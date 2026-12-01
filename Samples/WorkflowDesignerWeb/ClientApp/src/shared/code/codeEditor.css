@@ -1,0 +1,40 @@
+/* Editor de código (shared/code). Colores solo de tokens.css; los de sintaxis son --code-*. */
+.code-editor {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.code-editor__plain {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.code-editor--text .code-editor__plain {
+  white-space: pre-wrap;
+}
+.code-editor__cm .cm-editor {
+  width: 100%;
+}
+.code-editor__cm--disabled .cm-editor {
+  opacity: 0.75;
+}
+.code-editor__notice {
+  margin: 0 0 0.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fs-s);
+  color: var(--ink);
+  background: var(--warn-soft);
+  border-left: 3px solid var(--warn);
+}
+.code-editor__retry {
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-strong);
+  cursor: pointer;
+}

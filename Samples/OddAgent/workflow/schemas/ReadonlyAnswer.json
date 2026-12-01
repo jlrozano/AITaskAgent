@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "response": {
+      "type": "string"
+    },
+    "durableFindings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "response"
+  ],
+  "additionalProperties": false
+}

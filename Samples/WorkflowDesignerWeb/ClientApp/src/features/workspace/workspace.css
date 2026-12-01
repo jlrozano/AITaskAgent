@@ -1,0 +1,71 @@
+/* Feature workspace (control de la cabecera y diálogo «Abrir workspace»). Clases con prefijo ws-; solo variables de tokens.css. */
+.ws-control__path {
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+}
+.ws-control__warn {
+  color: var(--ink);
+}
+.ws-current {
+  margin: 0 0 12px;
+}
+.ws-current dt {
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+}
+.ws-current dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ws-git {
+  padding: 8px 10px;
+  border: 1px solid var(--rule-strong);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+}
+.ws-path {
+  width: 100%;
+  font-family: monospace;
+}
+.ws-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.ws-recent-title {
+  margin: 12px 0 4px;
+  font-size: var(--fs-s);
+}
+.ws-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-recent__item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-s);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ws-recent__item:hover:not(:disabled),
+.ws-recent__item:focus-visible {
+  background: var(--accent-soft);
+}
+.ws-recent__item:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+.ws-badge {
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+}

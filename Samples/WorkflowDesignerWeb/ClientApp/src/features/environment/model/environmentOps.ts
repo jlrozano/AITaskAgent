@@ -1,0 +1,199 @@
+// Operaciones puras sobre el modelo del entorno: altas, bajas, renombrados con arrastre de referencias y usos.
+import type { ProviderModelDto } from '../../../api/types';
+import { emptyInference, newUid } from './environmentMapping';
+import type { EnvModel, McpServerModel, ModelRow, ProviderModel, RoleModel } from './types';
+
+/** El motor compara nombres de proveedor y de rol sin distinguir mayúsculas (OrdinalIgnoreCase). */
+export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+export function uniqueName(base: string, taken: readonly string[]): string {
+  if (!taken.some((t) => sameName(t, base))) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}${n}`;
+    if (!taken.some((t) => sameName(t, candidate))) return candidate;
+  }
+}
+
+export function addProvider(model: EnvModel): { model: EnvModel; uid: string } {
+  const provider: ProviderModel = {
+    uid: newUid('prov'),
+    name: uniqueName('NewProvider', model.providers.map((p) => p.name)),
+    serviceType: 'openai',
+    baseUrl: '',
+    apiVersion: '',
+    apiKey: '',
+    apiKeyMasked: false,
+    inference: emptyInference(),
+    models: [],
+    extra: {},
+  };
+  return { model: { ...model, providers: [...model.providers, provider] }, uid: provider.uid };
+}
+
+export function addMcpServer(model: EnvModel): { model: EnvModel; uid: string } {
+  const server: McpServerModel = {
+    uid: newUid('mcp'),
+    name: uniqueName('server', model.mcp.map((s) => s.name)),
+    transport: 'Stdio',
+    command: '',
+    arguments: [],
+    workingDirectory: '',
+    url: '',
+    environment: [],
+    headers: [],
+    extra: {},
+  };
+  return { model: { ...model, mcp: [...model.mcp, server] }, uid: server.uid };
+}
+
+export function updateMcpServer(model: EnvModel, uid: string, patch: Partial<McpServerModel>): EnvModel {
+  return { ...model, mcp: model.mcp.map((s) => (s.uid === uid ? { ...s, ...patch } : s)) };
+}
+
+export function removeMcpServer(model: EnvModel, uid: string): EnvModel {
+  return { ...model, mcp: model.mcp.filter((s) => s.uid !== uid) };
+}
+
+export function addRole(model: EnvModel): { model: EnvModel; uid: string } {
+  const first = model.providers[0];
+  const role: RoleModel = {
+    uid: newUid('role'),
+    name: uniqueName('NewRole', model.roles.map((r) => r.name)),
+    provider: first?.name ?? '',
+    model: first?.models[0]?.name ?? '',
+    systemPrompt: '',
+    inference: emptyInference(),
+    fallbacks: [],
+    extra: {},
+  };
+  return { model: { ...model, roles: [...model.roles, role] }, uid: role.uid };
+}
+
+export function updateProvider(model: EnvModel, uid: string, patch: Partial<ProviderModel>): EnvModel {
+  return { ...model, providers: model.providers.map((p) => (p.uid === uid ? { ...p, ...patch } : p)) };
+}
+
+export function updateRole(model: EnvModel, uid: string, patch: Partial<RoleModel>): EnvModel {
+  return { ...model, roles: model.roles.map((r) => (r.uid === uid ? { ...r, ...patch } : r)) };
+}
+
+/** Renombra el proveedor y todas las referencias que lo nombran (roles, fallbacks de rol y globales). */
+export function renameProvider(model: EnvModel, uid: string, name: string): EnvModel {
+  const old = model.providers.find((p) => p.uid === uid)?.name;
+  if (old === undefined || old === name) return updateProvider(model, uid, { name });
+  const retarget = <T extends { provider: string }>(row: T): T => (row.provider === old ? { ...row, provider: name } : row);
+  return {
+    ...model,
+    providers: model.providers.map((p) => (p.uid === uid ? { ...p, name } : p)),
+    roles: model.roles.map((r) => ({ ...retarget(r), fallbacks: r.fallbacks.map(retarget) })),
+    fallbackProviders: model.fallbackProviders.map(retarget),
+  };
+}
+
+export function renameRole(model: EnvModel, uid: string, name: string): EnvModel {
+  const old = model.roles.find((r) => r.uid === uid)?.name;
+  const next = updateRole(model, uid, { name });
+  return old !== undefined && old !== '' && model.defaultRole === old ? { ...next, defaultRole: name } : next;
+}
+
+export function removeRole(model: EnvModel, uid: string): EnvModel {
+  return { ...model, roles: model.roles.filter((r) => r.uid !== uid) };
+}
+
+export interface ProviderUsage {
+  /** Nombres de los roles que lo usan como proveedor o en sus fallbacks. */
+  roles: string[];
+  /** Lo nombra algún elemento de `FallbackProviders` global. */
+  inGlobalFallbacks: boolean;
+}
+
+export function providerUsage(model: EnvModel, providerName: string): ProviderUsage {
+  const roles = model.roles
+    .filter((r) => sameName(r.provider, providerName) || r.fallbacks.some((f) => sameName(f.provider, providerName)))
+    .map((r) => r.name);
+  return { roles, inGlobalFallbacks: model.fallbackProviders.some((f) => sameName(f.provider, providerName)) };
+}
+
+export const isProviderInUse = (usage: ProviderUsage): boolean => usage.roles.length > 0 || usage.inGlobalFallbacks;
+
+/** Borra el proveedor; devuelve `null` (sin cambios) si algo lo referencia: el llamante debe avisar con `providerUsage`. */
+export function removeProvider(model: EnvModel, uid: string): EnvModel | null {
+  const provider = model.providers.find((p) => p.uid === uid);
+  if (!provider) return model;
+  if (isProviderInUse(providerUsage(model, provider.name))) return null;
+  return { ...model, providers: model.providers.filter((p) => p.uid !== uid) };
+}
+
+export const findProvider = (model: EnvModel, name: string): ProviderModel | undefined => model.providers.find((p) => sameName(p.name, name));
+
+export interface MergeModelsResult {
+  model: EnvModel;
+  /** Modelos del proveedor que la lista no traía y se han añadido a `Models`. */
+  added: number;
+  /** Total de modelos del proveedor tras la fusión. */
+  total: number;
+  /** Modelos que se conservan aunque el proveedor no los devuelva (los escribió el usuario o los usa un rol o fallback). */
+  keptOutside: string[];
+}
+
+/**
+ * Rellena `Models` del proveedor con los que ha devuelto la consulta. Nunca se pierde nada: los modelos ya declarados (con sus
+ * precios) se conservan aunque el proveedor no los devuelva, y también los que usa algún rol o fallback del proveedor, porque
+ * quitarlos haría inválida una configuración que lo era (el motor exige que el modelo de un rol esté en la lista).
+ */
+/** Entrada de `Models` a partir de lo que devolvió el listado: nombre y, si los trae, los precios por millón. */
+export function rowFromListing(listed: ProviderModelDto): ModelRow {
+  const row: ModelRow = { name: listed.name, extra: {} };
+  if (listed.inputPricePerMillion !== undefined) row.inputPrice = listed.inputPricePerMillion;
+  if (listed.outputPricePerMillion !== undefined) row.outputPrice = listed.outputPricePerMillion;
+  if (listed.cachedInputPricePerMillion !== undefined) row.cachedInputPrice = listed.cachedInputPricePerMillion;
+  return row;
+}
+
+/** Declara un modelo en el proveedor (por nombre) si aún no lo tiene; un modelo ya declarado no se toca. */
+export function declareProviderModel(model: EnvModel, providerName: string, row: ModelRow): EnvModel {
+  const provider = findProvider(model, providerName);
+  if (!provider || row.name.trim() === '' || provider.models.some((m) => sameName(m.name, row.name))) return model;
+  return updateProvider(model, provider.uid, { models: [...provider.models, row] });
+}
+
+export function mergeProviderModels(model: EnvModel, uid: string, listed: readonly string[], details: readonly ProviderModelDto[] = []): MergeModelsResult {
+  const provider = model.providers.find((p) => p.uid === uid);
+  if (!provider) return { model, added: 0, total: 0, keptOutside: [] };
+  const existing = new Map(provider.models.filter((m) => m.name !== '').map((m) => [m.name.toLowerCase(), m]));
+  const rows: ModelRow[] = [];
+  const seen = new Set<string>();
+  const push = (row: ModelRow) => {
+    const key = row.name.toLowerCase();
+    if (key === '' || seen.has(key)) return;
+    seen.add(key);
+    rows.push(row);
+  };
+  let added = 0;
+  for (const name of listed) {
+    const known = existing.get(name.toLowerCase());
+    if (!known) added++;
+    const detail = details.find((d) => d.name === name);
+    push(known ?? (detail ? rowFromListing(detail) : { name, extra: {} }));
+  }
+  const listedKeys = new Set(listed.map((n) => n.toLowerCase()));
+  const keptOutside: string[] = [];
+  for (const row of provider.models) {
+    if (row.name !== '' && !listedKeys.has(row.name.toLowerCase())) {
+      push(row);
+      keptOutside.push(row.name);
+    }
+  }
+  const targets = [
+    ...model.roles.flatMap((r) => [{ provider: r.provider, model: r.model }, ...r.fallbacks]),
+    ...model.fallbackProviders,
+  ];
+  for (const target of targets) {
+    if (sameName(target.provider, provider.name) && target.model.trim() !== '' && !seen.has(target.model.toLowerCase())) {
+      push({ name: target.model, extra: {} });
+      keptOutside.push(target.model);
+      added++;
+    }
+  }
+  return { model: updateProvider(model, uid, { models: rows }), added, total: rows.length, keptOutside };
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../WorkflowDesigner.NuGetAudit.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+    <AssemblyName>workflow-designer</AssemblyName>
+    <RootNamespace>WorkflowDesigner.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The Core brings the engine and, through AITaskAgent.Extensions.Script, the ScriptStep worker into the output. -->
+  <ItemGroup>
+    <ProjectReference Include="..\WorkflowDesigner.Core\WorkflowDesigner.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorkflowDesigner.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Result of analyzing user intention and classifying it into the categories listed in the prompt (derived from AITaskAgent.LLM.Results.Intention).",
+  "type": "object",
+  "properties": {
+    "selectedOption": {
+      "type": "string",
+      "enum": ["NewStory", "ReviewStory", "Questions", "Other"],
+      "description": "Select EXACTLY ONE from the 'Available Options' listed in the prompt. Use the exact option name. Do not invent new options."
+    },
+    "selectionReason": {
+      "type": "string",
+      "description": "Detailed explanation of why this option was chosen based on the user's message."
+    },
+    "detailedPrompt": {
+      "type": "string",
+      "description": "An optimized and detailed prompt for the next step, expanding on what the user is asking for."
+    }
+  },
+  "required": ["selectedOption", "selectionReason", "detailedPrompt"],
+  "additionalProperties": false
+}

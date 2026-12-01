@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../WorkflowDesigner.NuGetAudit.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>WorkflowDesigner.Core</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The engine the designer drives: core + LLM steps, YAML v2 and the JavaScript step. Referencing
+       AITaskAgent.Extensions.Script is what puts the script worker (AITaskAgent.Extensions.Script.Worker.dll
+       and its runtimeconfig) next to every application that references this project. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
+    <!-- NuGet resolver, shared-assembly set and isolated load context (architecture §16): the generic part, shared with any application. -->
+    <ProjectReference Include="..\..\AITaskAgent.NugetLoader\AITaskAgent.NugetLoader.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Yaml\AITaskAgent.Yaml.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.Script\AITaskAgent.Extensions.Script.csproj" />
+    <!-- C# steps and the unit of a package: Roslyn and the schema class generator live in this extension (architecture §15). -->
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.CSharp\AITaskAgent.Extensions.CSharp.csproj" />
+    <ProjectReference Include="..\..\OpenAILLmService\OpenAILLmService.csproj" />
+    <ProjectReference Include="..\..\GeminiLlmService\GeminiLlmService.csproj" />
+    <ProjectReference Include="..\..\ClaudeCodeLlmService\ClaudeCodeLlmService.csproj" />
+    <!-- Tools a run offers to its LLM steps (`tools:`): the file tools, confined to environment.json's FileTools roots,
+         and the MCP servers of its Mcp section. -->
+    <ProjectReference Include="..\..\FileTools\FileTools.csproj" />
+    <ProjectReference Include="..\..\McpIntegration\McpIntegration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.1" />
+    <PackageReference Include="YamlDotNet" Version="13.0.1" />
+    <!-- DPAPI for the API keys stored in environment.json (Windows; AES-GCM elsewhere). -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- The help of the code dialogs (HelpTopics: hooks, validators and the code steps): one Markdown file per topic, the single source. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\*.md" LogicalName="Help/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorkflowDesigner.Core.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+    <RootNamespace>OddAgent.Host</RootNamespace>
+    <AssemblyName>OddAgent.Host</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Independent host: it only depends on the OddAgent library (and through it on the framework), never on another sample. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OddAgent\OddAgent.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddAgent.Tests" />
+  </ItemGroup>
+
+</Project>

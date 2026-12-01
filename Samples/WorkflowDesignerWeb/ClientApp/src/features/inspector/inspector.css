@@ -1,0 +1,387 @@
+/* Estilos del inspector. Solo variables de styles/tokens.css. */
+
+.inspector {
+  display: grid;
+  gap: var(--gap);
+}
+.inspector-header__title {
+  margin: 0 0 6px;
+  font-size: var(--fs-l);
+  overflow-wrap: anywhere;
+}
+.inspector-header__tag {
+  margin: 0 0 8px;
+  font-size: var(--fs-s);
+}
+.inspector-header__note {
+  margin: -4px 0 8px;
+  font-size: var(--fs-xs);
+}
+.inspector-plugin {
+  padding: 0 5px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.inspector-header__tag code {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+.inspector-subtitle {
+  margin: 4px 0 8px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+.inspector-errors {
+  margin: 0;
+  padding: 8px 8px 8px 24px;
+  background: var(--bad-soft);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-s);
+  color: var(--bad);
+  font-size: var(--fs-s);
+}
+.inspector-warning {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--radius-s);
+  font-size: var(--fs-s);
+}
+.csharp-diagnostics { margin-top: 6px; }
+.csharp-diagnostics > li { margin-bottom: 6px; }
+.csharp-diagnostics__line {
+  margin: 2px 0 0;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: var(--radius-s);
+  overflow: auto;
+}
+.inspector-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.inspector-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.inspector-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.inspector-row__field {
+  flex: 1;
+  min-width: 0;
+}
+.inspector-row__remove {
+  margin-top: 18px;
+}
+.inspector-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.inspector-prompt {
+  display: grid;
+  gap: 4px;
+}
+.inspector-tools {
+  display: grid;
+  gap: 6px;
+}
+.inspector-tools__group {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  margin: 0;
+  padding: 4px 8px;
+}
+.inspector-tools__group legend {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 4px;
+}
+.inspector-tools__group--missing {
+  border-color: var(--warn);
+}
+.inspector-tools__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+.inspector-tools__name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+}
+.inspector-tools__qname {
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.inspector-tools__desc {
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.inspector-tools__more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.inspector-literal {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.inspector-literal--bad {
+  color: var(--bad);
+}
+.inspector-list {
+  display: grid;
+  gap: 4px;
+}
+.inspector-list__row {
+  display: flex;
+  gap: 4px;
+}
+.inspector-list__row input {
+  flex: 1;
+  min-width: 0;
+}
+.inspector-container {
+  margin-bottom: 12px;
+}
+.inspector-container__name {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+}
+.inspector-slot {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+}
+.inspector-key {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.inspector-key__field {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+.inspector-children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.inspector-children__item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.inspector-children__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-s);
+}
+.inspector-children__name:hover {
+  background: var(--surface-3);
+}
+.inspector-children__name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspector-children__move {
+  flex: none;
+  width: 4.75rem;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+.inspector input:focus-visible,
+.inspector select:focus-visible,
+.inspector textarea:focus-visible,
+.inspector button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.inspector-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: var(--fs-s);
+}
+
+.inspector-origin {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--fs-s);
+}
+.inspector-origin--stale {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* Hooks (§14): lista ordenable de nombres y slots sin asignar. */
+.inspector-note {
+  margin: 0 0 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+/* `.inspector-mono` es un cuadro redimensionable (código): aquí es una etiqueta, sin tirador. */
+.inspector-list__name {
+  resize: none;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.inspector-slots {
+  margin-top: 8px;
+}
+.inspector-slots > summary {
+  cursor: pointer;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+
+/* «Paquetes NuGet» del paquete (§16): una fila por paquete declarado y el lock con sus hashes. */
+.nuget-rows,
+.nuget-lock {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.nuget-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.nuget-lock li {
+  overflow-wrap: anywhere;
+}
+
+/* Pestañas internas del Inspector (Propiedades / Hooks) y cabecera de multiselección. */
+.inspector-tabs { margin-bottom: 2px; }
+.inspector-multi {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 96px;
+  overflow: auto;
+  font-size: var(--fs-s);
+}
+.inspector-multi code { font-family: var(--font-mono); color: var(--accent); }
+/* «Lenguaje» de un step de código (CodeLanguageSwitch): dos chips como grupo de radios. */
+.inspector-language {
+  margin: 0 0 10px;
+}
+.inspector-language__options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.inspector-language__label {
+  color: var(--ink-2);
+  font-size: var(--fs-s);
+  margin-right: 4px;
+}
+.inspector-language__chip {
+  font: inherit;
+  font-size: var(--fs-s);
+  padding: 2px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.inspector-language__chip--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Ayuda de un hook o validador en su diálogo (HookHelp.tsx). */
+.help-view {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+/* Vista compacta del código de un step de código: primeras líneas en solo lectura y el botón que abre el diálogo. */
+.inspector-code {
+  margin: 0 0 10px;
+}
+.inspector-code__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.inspector-code__preview {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 9.5em;
+  resize: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface-2, var(--surface));
+  color: var(--ink);
+}

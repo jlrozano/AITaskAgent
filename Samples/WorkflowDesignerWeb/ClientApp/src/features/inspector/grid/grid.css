@@ -1,0 +1,383 @@
+/* PropertyGrid y HooksGrid. Solo variables de styles/tokens.css. */
+
+.pgrid {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pgrid__toolbar {
+  display: flex;
+}
+.pgrid__filter {
+  flex: 1;
+  min-width: 0;
+}
+.pgrid__body {
+  position: relative;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+.pgrid__grid {
+  display: block;
+}
+.pgrid__empty {
+  margin: 0;
+  padding: 8px;
+}
+
+/* Controles de la rejilla (filtro y editores): el aspecto de los campos de `.ui-field`, sin especificidad para que lo pisen los editores (`.inspector-mono`...). */
+:where(.pgrid) :where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  padding: 3px 6px;
+}
+
+/* Fila: dos columnas, el ancho de la primera lo marca el divisor (--pgrid-split, en %). */
+.pgrid__row {
+  display: grid;
+  grid-template-columns: var(--pgrid-split, 38%) minmax(0, 1fr);
+  align-items: start;
+  border-bottom: 1px solid var(--rule);
+  outline: none;
+}
+.pgrid__row:last-child {
+  border-bottom: 0;
+}
+.pgrid__row:focus,
+.pgrid__row:focus-within {
+  background: var(--accent-soft);
+}
+.pgrid__row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.pgrid__row--invalid {
+  background: var(--bad-soft);
+}
+.pgrid__name {
+  padding: 5px 8px;
+  border-right: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.pgrid__name label {
+  cursor: default;
+}
+.pgrid__value {
+  padding: 3px 6px;
+  min-width: 0;
+}
+.pgrid__editor {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.pgrid__editor > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pgrid__editor input[type='text'],
+.pgrid__editor input:not([type]),
+.pgrid__editor select,
+.pgrid__editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pgrid__remove {
+  flex: none;
+}
+.pgrid__remove-slot {
+  flex: none;
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 54px;
+}
+.pgrid__error {
+  margin: 2px 0 0;
+}
+
+/* Valor no por defecto: negrita en nombre y valor. */
+.pgrid__row--modified .pgrid__name,
+.pgrid__row--modified .pgrid__summary,
+.pgrid__row--modified .pgrid__editor :where(input, select, textarea, .pgrid__mixed) {
+  font-weight: 600;
+}
+
+/* Categorías (y filas de lista de hooks): cabecera que ocupa toda la fila. */
+.pgrid__row--category {
+  display: block;
+  background: var(--surface-3);
+  cursor: pointer;
+}
+.pgrid__row--category:focus,
+.pgrid__row--category:focus-within {
+  background: var(--accent-soft);
+}
+.pgrid__category-cell {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+.pgrid__category-toggle {
+  display: inline-block;
+  width: 1em;
+  color: var(--ink-3);
+}
+.pgrid__category-count {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.pgrid__row--list {
+  cursor: pointer;
+}
+.pgrid__row--body {
+  display: block;
+  background: var(--surface-2);
+}
+.pgrid__list-cell {
+  padding: 6px 8px 8px 24px;
+}
+.pgrid__summary {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+}
+
+/* Botón «…» de la celda de diálogo: pequeño, a la derecha del valor, como el de Delphi. */
+.pgrid__ellipsis {
+  flex: none;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.pgrid__ellipsis:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.pgrid__ellipsis:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Diálogos de edición de la rejilla. */
+.pgrid-dialog {
+  width: min(640px, 92vw);
+}
+.pgrid-dialog .ui-dialog__body {
+  max-height: 65vh;
+  overflow: auto;
+}
+.pgrid-dialog__content {
+  display: grid;
+  gap: 8px;
+}
+.pgrid-dialog__hint {
+  margin: 0;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.pgrid-dialog__footer-start {
+  margin-right: auto;
+}
+.pgrid-dialog .inspector-mono {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pgrid-dialog textarea,
+.pgrid-dialog select,
+.pgrid-dialog input[type='text'] {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  padding: 3px 6px;
+}
+.pgrid-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pgrid-dialog .inspector-mono {
+  font-family: var(--font-mono);
+}
+.pgrid__summary--empty {
+  color: var(--ink-3);
+  font-family: inherit;
+}
+
+/* «(varios valores)»: botón con aspecto de campo vacío. */
+.pgrid__mixed {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-style: italic;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Divisor de columnas: franja fina sobre el borde entre nombre y valor, con zona de agarre más ancha. */
+.pgrid__splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  margin-left: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.pgrid__splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+}
+.pgrid__splitter:hover::after,
+.pgrid__splitter:focus-visible::after {
+  width: 3px;
+  left: 3px;
+  background: var(--accent);
+}
+.pgrid__splitter:focus-visible {
+  outline: none;
+}
+
+/* Barra de descripción de la fila enfocada. */
+.pgrid__desc {
+  /* Pegada al borde inferior del panel: con una rejilla más alta que él, la descripción de la fila enfocada sigue a la vista. */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  min-height: 3.2em;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.pgrid__desc-title {
+  color: var(--ink);
+}
+.pgrid__desc-mono {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.pgrid__desc-empty {
+  color: var(--ink-3);
+}
+
+/* Diálogo de código de un hook: el marco (ancho, ayuda acoplada, «Comprobar») está en ../hookCode.css. */
+.hook-code__name {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-s);
+}
+.hook-code__preview {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: var(--fs-s);
+}
+.hook-code__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--fs-s);
+}
+.hook-code__facts dt {
+  color: var(--ink-2);
+}
+.hook-code__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Selector C# | JS de un slot y de una lista de validadores (HooksGrid). */
+.pgrid__lang {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  overflow: hidden;
+}
+/* El desplegable de un slot no se aplasta por lo que lleva al lado (selector de lenguaje, «solo C#», «…»). */
+.pgrid--hooks .pgrid__editor > select:first-child {
+  min-width: 4.5em;
+}
+/* «solo C#» al lado del selector de un slot sin JavaScript (el motivo entero, en el título y en la barra inferior). */
+.pgrid__lang-why {
+  flex: none;
+  white-space: nowrap;
+  cursor: help;
+  font-size: var(--fs-xs, 0.75rem);
+  color: var(--ink-3);
+}
+.pgrid__lang-chip {
+  font: inherit;
+  font-size: var(--fs-xs, 0.75rem);
+  padding: 0 0.35rem;
+  border: none;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.pgrid__lang-chip--on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.pgrid__lang-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pgrid__list-tools {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.25rem 0;
+}
+.hook-code__fact {
+  display: contents;
+}
+.hook-code__preview.code-editor {
+  padding: 0;
+  overflow: hidden;
+}

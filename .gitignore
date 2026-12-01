@@ -1,0 +1,113 @@
+.vs/
+**/[Bb]in/
+**/[Oo]bj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+.vscode/
+.history/
+
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/.next/
+**/.nuxt/
+**/.output/
+**/.vite/
+**/.cache/
+**/coverage/
+*.tsbuildinfo
+*.eslintcache
+*.stylelintcache
+*.prettiercache
+
+.env
+.env.*
+*.secret
+*.snk
+**/appsettings.Development.json
+
+advanced-llm-simulator/
+VOLCADO_TOTAL_LITERAL_CONTEXTO.zip
+.editorconfig
+.agent/
+.trae/
+VOLCADO_TOTAL_LITERAL_CONTEXTO
+
+Samples/PipelineVisualizer/logs/
+Samples/AdvancedLlmPipeline/bin/
+Samples/AdvancedLlmPipeline/obj/
+Samples/AdvancedLlmPipeline/logs/
+Samples/AdvancedLlmPipeline/conversations/
+Samples/YamlPipelineDemo/logs/
+
+# Run-time output of any sample or of the repo root, and per-user tool state
+**/logs/
+**/conversations/
+.codebase/
+.claude/settings.local.json
+
+*.log
+*.tmp
+*.bak
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+AITaskAgent.Core/ANALISIS_Abstractions.md
+AITaskAgent.Core/ANALISIS_Base.md
+AITaskAgent.Core/ANALISIS_Constants.md
+AITaskAgent.Core/ANALISIS_Execution.md
+AITaskAgent.Core/ANALISIS_StepResults.md
+AITaskAgent.Core/ANALISIS_Steps.md
+AITaskAgent.Core/RESUMEN_FINAL.md
+analisis_abstractions.md
+analisis_framework_core.md
+analisis_models.md
+analisis_stepresults.md
+analisis.md
+GeminiAnalisis.md
+Recovering Lost Enrichment Features.md
+Samples/FileToolsTestApp/logs/events.jsonl
+
+# Worktrees
+.worktrees/
+
+# SPA compilada de CodebaseAnalysisWeb (npm run build en ClientApp/)
+Samples/CodebaseAnalysisWeb/wwwroot/
+
+# SPA compilada de WorkflowDesignerWeb (npm run build en ClientApp/)
+Samples/WorkflowDesignerWeb/wwwroot/
+
+# Datos de ejecución del workspace de ejemplo del diseñador: contextos y conversaciones guardados
+# (Storage de environment.json), registros de ejecuciones suspendidas e historial de sesiones
+Samples/WorkflowDesignerWeb/workspace/data/
+# Originales de un workspace plano movidos por `migrate`, y el lock de un paquete abierto (`.<nombre>.zip.lock`, RN-08)
+Samples/WorkflowDesignerWeb/workspace/legacy/
+*.zip.lock
+Samples/WorkflowDesignerWeb/workspace/runs/
+Samples/WorkflowDesignerWeb/workspace/sessions/
+
+# Salida de analizar este repositorio con CodebaseAnalysis (grafo, conocimiento, backups)
+.codebase/
+
+# Local handover notes (not shared)
+docs/RETOMAR.md
+# Development settings of the workflow designer: only points at its example workspace, no keys.
+!Samples/WorkflowDesignerWeb/appsettings.Development.json
+
+# Local only: never pushed
+logs/
+docs/odd-agent/
+*pbinagent-out*/
+Samples/CodebaseAnalysisWeb/ClientApp/public/brand/
+
+# Usuarios y contraseñas (texto plano, se editan a mano): se crea desde users.example.json en el primer arranque
+Samples/CodebaseAnalysisWeb/users.json
+
+# Removed samples: never commit them again
+Samples/CodebaseAnalysis*/
+Samples/DotNetEnricher*/

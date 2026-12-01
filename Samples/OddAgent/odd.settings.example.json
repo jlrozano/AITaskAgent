@@ -1,0 +1,31 @@
+{
+  "serviceType": "openai",
+  "baseUrl": "https://api.openai.com/v1",
+  "apiKeyEnvVar": "ODD_LLM_API_KEY",
+  "models": {
+    "Triage": "small-model-name",
+    "Explorer": "small-model-name",
+    "Planner": "strong-model-name",
+    "Scribe": "small-model-name",
+    "Coder": "strong-model-name",
+    "Verifier": "other-strong-model-name",
+    "Reporter": "small-model-name"
+  },
+  // EJEMPLO: cifras de muestra, NO son precios reales. El operador debe poner los precios vigentes de su proveedor (USD por millon de tokens).
+  // Con maxCostUsd > 0 hace falta un precio para el modelo de cada rol; sin el, el tope no actuaria nunca y el arranque falla
+  // (salvo "allowUnpricedModels": true, que acepta un tope que solo cuenta los modelos con precio).
+  "prices": {
+    "small-model-name":        { "inputPerMillion": 1.0, "outputPerMillion": 2.0, "cachedInputPerMillion": 0.5 },
+    "strong-model-name":       { "inputPerMillion": 10.0, "outputPerMillion": 20.0 },
+    "other-strong-model-name": { "inputPerMillion": 10.0, "outputPerMillion": 20.0 }
+  },
+  "allowUnpricedModels": false,
+  "allowSameVerifierModel": false,
+  "maxCostUsd": 5,
+  // Limites de tiempo en minutos (el motor trae 1 min por step y 10 por ejecucion, insuficiente para un modelo que itera con tools y un `dotnet test` real).
+  // stepTimeoutMinutes: un step (una llamada al modelo con su bucle de tools, un script, un comando). pipelineTimeoutMinutes: un turno completo.
+  // 0 = sin limite. Variables: ODD_STEP_TIMEOUT_MINUTES, ODD_PIPELINE_TIMEOUT_MINUTES. El limite de turno del anfitrion (OddHost:TurnTimeoutMinutes, 30;
+  // la consola, 60 y --turn-timeout) debe ser <= pipelineTimeoutMinutes: si no, el arranque avisa.
+  "stepTimeoutMinutes": 30,
+  "pipelineTimeoutMinutes": 60
+}

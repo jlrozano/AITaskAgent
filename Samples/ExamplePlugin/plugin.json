@@ -1,0 +1,7 @@
+{
+  "id": "Example",
+  "version": "1.0.0",
+  "contract": 1,
+  "assemblies": [ "ExamplePlugin.dll" ],
+  "description": "Minimal example plugin: the ExampleUppercase step and the Plugins.Example section."
+}

@@ -1,0 +1,138 @@
+/* Feature workflows (menú y YAML). Clases con prefijo wf-; solo variables de tokens.css. */
+.wf-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wf-menu__select select {
+  font: inherit;
+  font-size: var(--fs-s);
+  max-width: 280px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  padding: 3px 6px;
+}
+.wf-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wf-validation {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-s);
+}
+.wf-validation__summary {
+  max-width: 190px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wf-validation__summary--bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.wf-validation__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  min-width: 320px;
+  max-width: 480px;
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 4px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+.wf-validation__panel ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.wf-validation__heading {
+  margin: 8px 0 2px;
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+}
+
+.wf-yamlpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 100%;
+}
+.wf-yamlpanel__bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.wf-yamlpanel__error {
+  margin: 0;
+  color: var(--bad);
+}
+.wf-yaml {
+  flex: 1;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  tab-size: 2;
+}
+.wf-yaml__key {
+  color: var(--cat-flow);
+}
+.wf-yaml__string {
+  color: var(--ok);
+}
+.wf-yaml__number {
+  color: var(--cat-script);
+}
+.wf-yaml__const {
+  color: var(--cat-llm);
+}
+.wf-yaml__comment {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.wf-yaml__punct {
+  color: var(--ink-3);
+}
+
+.wf-import__text {
+  width: 100%;
+  min-width: min(560px, 80vw);
+}
+.wf-import__file {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-s);
+}
+.wf-import__errors {
+  margin: 8px 0 0;
+  padding: 6px 10px 6px 26px;
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-radius: var(--radius-s);
+  font-size: var(--fs-s);
+}

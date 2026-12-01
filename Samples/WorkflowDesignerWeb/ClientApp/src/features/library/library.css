@@ -1,0 +1,178 @@
+/* Feature library (biblioteca de configuraciones y, con P3b, plantillas). Clases con prefijo lib-; solo variables de tokens.css. */
+.lib {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+.lib__head {
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.lib__head h2 {
+  margin: 0;
+  font-size: var(--fs-l);
+}
+.lib__head p {
+  margin: 2px 0 6px;
+  font-size: var(--fs-s);
+}
+.lib__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.lib-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-right: 1px solid var(--rule);
+  overflow: auto;
+}
+.lib-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.lib-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.lib-item:hover {
+  background: var(--surface-3);
+}
+.lib-item[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.lib-item__name {
+  font-weight: 600;
+}
+.lib-item__desc,
+.lib-item__date {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.lib-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.lib-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.lib-detail__head h3 {
+  margin: 0;
+  font-size: var(--fs-l);
+}
+.lib-detail__actions {
+  display: flex;
+  gap: 6px;
+}
+.lib-detail__empty,
+.lib-placeholder {
+  padding: 24px;
+  text-align: center;
+}
+.lib-detail .env-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.lib-apply {
+  display: grid;
+  gap: 8px;
+}
+.lib-apply fieldset {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+}
+.lib-apply__mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: start;
+}
+.lib-apply__mode small {
+  grid-column: 2;
+  color: var(--ink-3);
+}
+.lib-result h3 {
+  margin: 8px 0 2px;
+  font-size: var(--fs-m);
+}
+.lib-result ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* ---- Plantillas ----------------------------------------------------------------------------------------------- */
+
+.lib-template {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+.lib-template h4 {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-s);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lib-params {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-s);
+}
+.lib-params th,
+.lib-params td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  font-weight: normal;
+}
+.lib-params thead th {
+  color: var(--ink-3);
+}
+.lib-template__preview {
+  height: 320px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.lib-apply__sections-actions {
+  display: flex;
+  gap: 4px;
+}

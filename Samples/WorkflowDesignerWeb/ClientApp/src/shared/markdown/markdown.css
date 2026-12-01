@@ -1,0 +1,57 @@
+/* Visor de la ayuda (shared/markdown). Colores solo de tokens.css. */
+.markdown {
+  font-size: var(--fs-s);
+  line-height: 1.5;
+  color: var(--ink);
+}
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 0.75rem 0 0.25rem;
+}
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote {
+  margin: 0.25rem 0 0.5rem;
+}
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  background: var(--surface-3);
+  padding: 0 0.2em;
+  border-radius: 2px;
+}
+.markdown__code {
+  font-family: var(--font-mono);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 0.5rem;
+  overflow: auto;
+}
+.markdown__code code {
+  background: none;
+  padding: 0;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--rule-strong);
+  padding-left: 0.5rem;
+  color: var(--ink-2);
+}
+.markdown__table {
+  overflow-x: auto;
+}
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.25rem 0 0.5rem;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--rule);
+  padding: 0.2rem 0.4rem;
+  vertical-align: top;
+}
+.markdown a {
+  color: var(--accent-strong);
+}

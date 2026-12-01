@@ -1,0 +1,18 @@
+name: ask-and-continue
+steps:
+  - id: prepare
+    type: ScriptStep
+    script: |
+      const qty = input && input.qty ? input.qty : 1;
+      return { order: input && input.order ? input.order : "A-1", qty: qty, total: qty * 12.5 };
+  - id: approve
+    type: SuspendStep
+    message: "¿Apruebas el pedido {{input.order}} por {{input.total}} €?"
+    dataToReview: input
+    marker: awaiting-approval
+    outputSchema: Approval
+  - id: apply
+    type: ScriptStep
+    script: |
+      log("approved: " + input.approved);
+      return { status: input.approved ? "applied" : "rejected", comment: input.comment || "" };

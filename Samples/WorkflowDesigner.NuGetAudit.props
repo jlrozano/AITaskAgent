@@ -1,0 +1,5 @@
+<Project>
+  <!-- The designer projects reference AITaskAgent.NugetLoader, which brings NuGet.Packaging and with it the advisories its own props acknowledge
+       (the suppression does not flow to consumers, so every project that references the loader imports the same file). -->
+  <Import Project="../AITaskAgent.NugetLoader/NuGetAudit.props" />
+</Project>

@@ -1,0 +1,8 @@
+{
+  "Storage": {
+    "Context": { "Type": "file", "Directory": "contexts" },
+    "Conversation": { "Type": "file", "Directory": "conversations" }
+  },
+  "FileTools": { "Enabled": false, "RootDirectory": "", "AdditionalAllowedDirectories": [] },
+  "Mcp": []
+}

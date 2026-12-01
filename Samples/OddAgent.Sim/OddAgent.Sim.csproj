@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+    <RootNamespace>OddAgent.Sim</RootNamespace>
+    <AssemblyName>OddAgent.Sim</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Simulador sin API: el motor real del flujo ODD con un ILlmService que habla por ficheros con un agente que hace de modelo.
+       Reutiliza los servicios del anfitrion en proceso (como OddAgent.Cli); no referencia ningun otro sample. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\OddAgent\OddAgent.csproj" />
+    <ProjectReference Include="..\OddAgent.Host\OddAgent.Host.csproj" />
+    <ProjectReference Include="..\OddAgent.Cli\OddAgent.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddAgent.Tests" />
+  </ItemGroup>
+
+</Project>

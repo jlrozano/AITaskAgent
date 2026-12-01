@@ -1,0 +1,117 @@
+name: advanced-story
+steps:
+  - id: classify
+    type: LlmStep
+    inputSchema: StoryRequest
+    outputSchema: UserIntention
+    profileName: IntentionAnalyzer
+    useConversationHistory: false
+    systemPrompt: classify_system
+    userPrompt: classify_prompt
+  - id: route
+    type: SwitchStep
+    on: input.selectedOption
+    cases:
+      NewStory:
+        - id: outliner
+          type: LlmStep
+          profileName: Outliner
+          useConversationHistory: false
+          systemPrompt: outliner_system
+          userPrompt: outliner_prompt
+        - id: writers
+          type: ParallelStep
+          branches:
+            - id: writer1Branch
+              steps:
+                - id: writer1
+                  type: LlmStep
+                  profileName: Writers
+                  useConversationHistory: false
+                  systemPrompt: writer1_system
+                  userPrompt: writer1_prompt
+                - id: keepDraft1
+                  type: ScriptStep
+                  script: |
+                    context.set("draft1", input);
+                    return input;
+            - id: writer2Branch
+              steps:
+                - id: writer2
+                  type: LlmStep
+                  profileName: Writers
+                  useConversationHistory: false
+                  systemPrompt: writer2_system
+                  userPrompt: writer2_prompt
+                - id: keepDraft2
+                  type: ScriptStep
+                  script: |
+                    context.set("draft2", input);
+                    return input;
+        - id: critic
+          type: LlmStep
+          outputSchema: CriticData
+          profileName: Critic
+          useConversationHistory: false
+          systemPrompt: critic_system
+          userPrompt: critic_prompt
+        - id: rewriter
+          type: LlmStep
+          profileName: Rewriter
+          useConversationHistory: false
+          systemPrompt: rewriter_system
+          userPrompt: rewriter_prompt
+        - id: publisher
+          type: LlmStep
+          profileName: Publisher
+          useConversationHistory: false
+          systemPrompt: publisher_system
+          userPrompt: publisher_prompt
+        - id: saveStory
+          type: ScriptStep
+          script: |
+            context.set("lastStory", input);
+            // The drafts are only needed within this turn: null keeps them out of the session memory.
+            context.set("draft1", null);
+            context.set("draft2", null);
+            return input;
+      ReviewStory:
+        - id: reviewContext
+          type: ScriptStep
+          script: |
+            const story = context.get("lastStory");
+            if (typeof story !== "string" || story.length === 0) return input;
+            return Object.assign({}, input, {
+              detailedPrompt: "## Cuento actual\n" + story + "\n\n## Petición\n" + input.detailedPrompt
+            });
+        - id: storyReviewer
+          type: LlmStep
+          profileName: StoryReviewer
+          useConversationHistory: false
+          systemPrompt: reviewer_system
+          userPrompt: reviewer_prompt
+        - id: saveRevisedStory
+          type: ScriptStep
+          script: |
+            context.set("lastStory", input);
+            return input;
+      Questions:
+        - id: questionsContext
+          type: ScriptStep
+          script: |
+            const story = context.get("lastStory");
+            if (typeof story !== "string" || story.length === 0) return input;
+            return Object.assign({}, input, {
+              detailedPrompt: "## Cuento actual\n" + story + "\n\n## Pregunta\n" + input.detailedPrompt
+            });
+        - id: questionsAssistant
+          type: LlmStep
+          profileName: QuestionsAssistant
+          useConversationHistory: false
+          systemPrompt: questions_system
+          userPrompt: questions_prompt
+    default:
+      - id: outOfScope
+        type: ScriptStep
+        script: |
+          return "Lo siento, solo puedo ayudarte con la creación y revisión de cuentos. ¿Puedo ayudarte con algo relacionado?";

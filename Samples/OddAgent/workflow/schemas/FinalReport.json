@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done"
+      ]
+    },
+    "verified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failedOrPending": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "believedNotProven": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "riskLine": {
+      "type": "string"
+    },
+    "nextStep": {
+      "type": "string"
+    },
+    "deliveryQuestion": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "verified",
+    "failedOrPending",
+    "believedNotProven",
+    "riskLine",
+    "nextStep",
+    "deliveryQuestion"
+  ],
+  "additionalProperties": false
+}

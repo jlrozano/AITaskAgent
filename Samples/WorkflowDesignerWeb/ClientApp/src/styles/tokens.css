@@ -1,0 +1,198 @@
+/* Variables de tema. Las features solo usan estas variables (nunca colores literales), así el tema claro/oscuro
+   funciona en todas sin tocarlas. Oscuro: por preferencia del sistema o con <html data-theme="dark">. */
+
+:root {
+  color-scheme: light;
+  --bg: #eef0f4;
+  --surface: #ffffff;
+  --surface-2: #f6f7fa;
+  --surface-3: #eceef3;
+  --ink: #161a24;
+  --ink-2: #454c5e;
+  --ink-3: #737b8f;
+  --rule: #d9dde6;
+  --rule-strong: #c3c9d6;
+  --accent: #4447b8;
+  --accent-strong: #2f3196;
+  --accent-ink: #ffffff;
+  --accent-soft: #e7e7fa;
+  --ok: #1c7f4a;
+  --ok-soft: #e1f3e8;
+  --warn: #9a6100;
+  --warn-soft: #fbf0d9;
+  --bad: #b8322a;
+  --bad-soft: #fbe5e3;
+  --focus: #4447b8;
+  --shadow: 0 1px 2px rgb(22 26 36 / 6%), 0 0 0 1px rgb(22 26 36 / 4%);
+  --shadow-pop: 0 8px 24px rgb(22 26 36 / 16%);
+  --backdrop: rgb(14 17 23 / 40%);
+
+  /* Categorías del catálogo (borde de los nodos y chips de la paleta). */
+  --cat-flow: #6a4fc4;
+  --cat-llm: #0f7a8a;
+  --cat-script: #9a5a00;
+  --cat-csharp: #2f6f3e;
+  --cat-system: #b3261e;
+  --cat-other: #737b8f;
+
+  /* Sintaxis del editor de código (shared/code). */
+  --code-keyword: #7a3e9d;
+  --code-string: #0b7a3e;
+  --code-number: #a14a00;
+  --code-comment: #6b7385;
+  --code-type: #0f6a8a;
+  --code-function: #3a3db0;
+  --code-property: #8a3a1f;
+  --code-meta: #9a5a00;
+  --code-invalid: #b8322a;
+
+  /* Estados de ejecución sobre el lienzo. */
+  --run-idle: var(--rule-strong);
+  --run-running: var(--accent);
+  --run-ok: var(--ok);
+  --run-failed: var(--bad);
+  --run-suspended: var(--warn);
+
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --fs-xs: 11.5px;
+  --fs-s: 12.5px;
+  --fs-m: 14px;
+  --fs-l: 16px;
+  --fs-xl: 19px;
+  --radius: 6px;
+  --radius-s: 4px;
+  --gap: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0e1117;
+    --surface: #151922;
+    --surface-2: #1a1f2a;
+    --surface-3: #222836;
+    --ink: #e3e6ed;
+    --ink-2: #aab1c0;
+    --ink-3: #7d8598;
+    --rule: #272d3a;
+    --rule-strong: #353c4c;
+    --accent: #9da0f6;
+    --accent-strong: #c0c2fa;
+    --accent-ink: #151735;
+    --accent-soft: #23264a;
+    --ok: #4cc083;
+    --ok-soft: #15301f;
+    --warn: #e2a63d;
+    --warn-soft: #33270f;
+    --bad: #f0746b;
+    --bad-soft: #3a1a18;
+    --focus: #9da0f6;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 5%);
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
+    --backdrop: rgb(0 0 0 / 55%);
+    --cat-flow: #a990f5;
+    --cat-llm: #5cc6d6;
+    --cat-script: #e9b36a;
+    --cat-csharp: #7fcf8e;
+  --cat-system: #f08d86;
+    --cat-other: #8d95a6;
+    --code-keyword: #c792ea;
+    --code-string: #9bd59b;
+    --code-number: #f2b36b;
+    --code-comment: #8a93a6;
+    --code-type: #6fc6d8;
+    --code-function: #a9acf8;
+    --code-property: #e9a37a;
+    --code-meta: #e9b36a;
+    --code-invalid: #f0746b;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e1117;
+  --surface: #151922;
+  --surface-2: #1a1f2a;
+  --surface-3: #222836;
+  --ink: #e3e6ed;
+  --ink-2: #aab1c0;
+  --ink-3: #7d8598;
+  --rule: #272d3a;
+  --rule-strong: #353c4c;
+  --accent: #9da0f6;
+  --accent-strong: #c0c2fa;
+  --accent-ink: #151735;
+  --accent-soft: #23264a;
+  --ok: #4cc083;
+  --ok-soft: #15301f;
+  --warn: #e2a63d;
+  --warn-soft: #33270f;
+  --bad: #f0746b;
+  --bad-soft: #3a1a18;
+  --focus: #9da0f6;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 5%);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
+  --backdrop: rgb(0 0 0 / 55%);
+  --cat-flow: #a990f5;
+  --cat-llm: #5cc6d6;
+  --cat-script: #e9b36a;
+  --cat-csharp: #7fcf8e;
+  --cat-system: #f08d86;
+  --cat-other: #8d95a6;
+  --code-keyword: #c792ea;
+  --code-string: #9bd59b;
+  --code-number: #f2b36b;
+  --code-comment: #8a93a6;
+  --code-type: #6fc6d8;
+  --code-function: #a9acf8;
+  --code-property: #e9a37a;
+  --code-meta: #e9b36a;
+  --code-invalid: #f0746b;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-m);
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+code,
+pre,
+textarea.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-3);
+}

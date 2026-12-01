@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "approved": { "type": "boolean" },
+    "comment": { "type": "string" }
+  },
+  "required": [ "approved" ]
+}

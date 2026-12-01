@@ -1,0 +1,28 @@
+# ScriptStep example: no LLM, pure JavaScript (V8 via AITaskAgent.Extensions.Script).
+# Not loaded by the demo (it reads only ./pipelines); it is exercised by
+# AITaskAgent.Extensions.Script.Tests/ScriptYamlPipelineTests.cs.
+#
+# Contract of `script`: it is the BODY of function (input, context); use `return`.
+#   input     previous step's value as a JS object
+#   context   get(key) / set(key, value) over the pipeline variables (JSON values only)
+#   log(...) / console.log|info|warn|error|debug(...)   go to the step's ILogger
+# Runs in its own worker process. Limits: timeoutMs (default 5000), maxHeapMb (default 64, 8 to 128), maxStackKb
+# (default 512, 64 to 2048), a memory cap on the whole process; no .NET, files, network or process access.
+# Registration: services.AddAITaskAgentCore().AddScriptExtension();
+name: invoice-totals
+steps:
+  - id: prepare
+    type: GroupStep
+    steps:
+      - id: totals
+        type: ScriptStep
+        script: |
+          // Subtotal, tax and total per invoice; strings with ":", "#", "{}" and accents pass untouched.
+          const subtotal = input.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+          const tax = Math.round(subtotal * input.taxRate * 100) / 100;
+          return { customer: input.customer, note: "Cliente: " + input.customer + " #1 {ok}", subtotal, tax, total: subtotal + tax };
+      - id: label
+        type: ScriptStep
+        timeoutMs: 2000
+        script: |
+          return Object.assign({}, input, { size: input.total >= 100 ? "large" : "small" });

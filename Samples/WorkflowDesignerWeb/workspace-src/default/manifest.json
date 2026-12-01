@@ -1,0 +1,11 @@
+{
+  "format": "workflow-designer/package",
+  "formatVersion": 1,
+  "kind": "config",
+  "id": "c41f7a2e8d6b4e53a9f0d2b7e1c86a95",
+  "name": "default",
+  "description": "Proveedores, roles y almacenamiento de la máquina de cuentos. Claves como ${VAR}.",
+  "createdAt": "2026-10-18T10:00:00+00:00",
+  "updatedAt": "2026-10-18T10:00:00+00:00",
+  "generator": "WorkflowDesigner 1.0"
+}

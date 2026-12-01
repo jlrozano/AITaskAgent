@@ -1,0 +1,12 @@
+{
+  "format": "workflow-designer/package",
+  "formatVersion": 1,
+  "kind": "workflow",
+  "id": "7c1f0a52d3b84e19a6f0c2d85b9e4a71",
+  "name": "odd-agent",
+  "description": "Agente estilo ODD: autorizar, explorar, planificar, documento de tarea, test-first con RED observado, verificador y cierre.",
+  "createdAt": "2026-10-31T12:00:00+00:00",
+  "updatedAt": "2026-10-31T12:00:00+00:00",
+  "generator": "WorkflowDesigner 1.0",
+  "requires": { "hostFunctions": ["file.readText", "file.exists"] }
+}

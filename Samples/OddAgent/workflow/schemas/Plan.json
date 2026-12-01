@@ -1,0 +1,114 @@
+{
+  "type": "object",
+  "properties": {
+    "docName": {
+      "type": "string"
+    },
+    "size": {
+      "type": "string",
+      "enum": [
+        "small",
+        "large"
+      ]
+    },
+    "riskItems": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "riskReason": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "resumeTestReason": {
+      "type": "string"
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "testFilter": {
+            "type": "string"
+          },
+          "estLines": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "specs",
+          "paths",
+          "testFilter",
+          "estLines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "alreadySatisfied": {
+      "type": "boolean"
+    },
+    "evidence": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "size",
+    "riskItems",
+    "riskReason",
+    "summary",
+    "resumeTestReason",
+    "specs",
+    "tasks"
+  ],
+  "additionalProperties": false
+}

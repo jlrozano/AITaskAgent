@@ -1,0 +1,74 @@
+/* Feature settings (botón «Ajustes» de la cabecera y su diálogo). Clases con prefijo set-; solo variables de tokens.css. */
+.set-section {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.set-section h3 {
+  margin: 0;
+  font-size: var(--fs-m);
+}
+.set-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: auto minmax(90px, 1fr) minmax(160px, 3fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.set-row--readonly {
+  grid-template-columns: minmax(90px, 1fr) minmax(160px, 3fr) auto auto;
+  color: var(--ink-3);
+}
+.set-row--repository {
+  grid-template-columns: minmax(90px, 1fr) minmax(160px, 3fr) auto auto;
+}
+/* Rutas y URL largas (repositorio local, orígenes del host): se parten en vez de montarse sobre la columna de al lado. */
+.set-row--readonly > span,
+.set-row--readonly > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-row--repository .set-row__action {
+  color: var(--ink);
+}
+.set-missing {
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.set-row input[type='text'] {
+  min-width: 0;
+  font-family: monospace;
+}
+.set-origin {
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+}
+.set-probe {
+  grid-column: 2 / -1;
+  font-size: var(--fs-s);
+}
+.set-probe--bad {
+  color: var(--ink);
+  font-weight: 600;
+}
+.set-problems {
+  margin: 0;
+  padding-left: 18px;
+}
+.set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

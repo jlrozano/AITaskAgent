@@ -1,0 +1,1143 @@
+name: odd-agent
+# Limites de tiempo. Cada step sin `timeout` hereda el limite por step del motor (OddSettings.stepTimeoutMinutes, 30 min por defecto) y toda la
+# ejecucion el del pipeline (OddSettings.pipelineTimeoutMinutes, 60 min). Un LoopStep o un ParallelStep cuenta el tiempo de TODOS sus hijos dentro de
+# su unica ejecucion (docs/guides/steps.md, «Timeout»): con el limite por step, `work` moriria a los 30 min aunque cada hijo fuese rapido (en la simulacion
+# del 2026-11-01 murio a los 60 s del motor). Por eso los cinco compuestos del paquete (explore, doc_loop, plan_loop, work, work_batch) llevan
+# `timeout: "-00:00:00.0010000"`, el valor «sin limite» (System.Threading.Timeout.InfiniteTimeSpan): los acota el limite del pipeline. Los SwitchStep no
+# envuelven a sus ramas (solo enrutan), asi que no lo necesitan; las hojas siguen acotadas por el limite por step.
+steps:
+  # ── 0. Entrada: guarda la petición literal y decide si retoma una tarea grande en curso ──────────
+  - id: intake
+    type: ScriptStep
+    display: { start: "Leyendo la petición", end: "Modo: {{ output.mode }}" }
+    script: |
+      const msg = input && input.message ? String(input.message) : "";
+      // Marcas de un turno anterior: el espejo del permiso pedido es de turno, y la marca de espera la consume este turno.
+      const waiting = context.get("awaitingPermission");
+      context.set("lastTask", null);
+      context.set("verdictOk", null);
+      context.set("awaitingPermission", null);
+      context.set("odd.permission", null);
+      context.set("currentMessage", msg);
+      if (waiting && context.get("plan")) {
+        // Reanudación tras conceder o denegar un permiso: se conserva la petición original y el plan; el mensaje nuevo es la respuesta.
+        context.set("permissionReply", msg);
+        return { mode: "retry", message: msg };
+      }
+      context.set("permissionReply", null);
+      const pending = context.get("pendingQuestion");
+      context.set("pendingQuestion", null);
+      if (pending && context.get("userMessage") && !context.get("taskDoc")) {
+        // El turno anterior terminó preguntando (end_ask): este mensaje es la RESPUESTA. userMessage sigue siendo la petición original
+        // (check_doc exige que L1 sea literalmente esa); la pregunta y su respuesta se acumulan. authorize decide si en realidad es otra petición.
+        const answers = context.get("userAnswers") || [];
+        answers.push({ question: String(pending), answer: msg });
+        context.set("userAnswers", answers);
+        return { mode: "new", message: msg };
+      }
+      context.set("userAnswers", []);
+      context.set("userMessage", msg);
+      return { mode: context.get("taskDoc") ? "resume" : "new", message: msg };
+
+  # ── 0b. Tarea abierta: un mensaje nuevo NO se salta authorize. Solo continúa el trabajo pendiente si authorize lo clasifica como continuación ──
+  - id: open_gate
+    type: SwitchStep
+    on: input.mode
+    cases:
+      resume:
+        - id: authorize_open
+          type: LlmStep
+          profileName: Triage
+          useConversationHistory: false
+          outputSchema: Authorization
+          systemPrompt: authorize_system
+          userPrompt: authorize_prompt
+          display: { start: "Hay una tarea abierta: ¿continúa o es otra cosa?", end: "Intención: {{ output.intent }}" }
+        - id: decide_open
+          type: ScriptStep
+          script: |
+            const msg = context.get("currentMessage");
+            if (input.intent === "change" && input.isNewRequest !== true) {
+              // Continuación: se retoma el documento de tarea.
+              return { mode: "resume", message: msg };
+            }
+            if (input.intent === "ambiguous") {
+              // No se sabe si continúa: se pregunta, y la tarea abierta se conserva; la respuesta vuelve a pasar por esta puerta.
+              context.set("openQuestion", input.question || "¿Continúo la tarea que dejé abierta o es otra petición?");
+              return { mode: "ask", message: msg };
+            }
+            // Otra petición (cambio nuevo o solo lectura): sigue el flujo normal. Un cambio nuevo descarta la tarea abierta en `reset_task`.
+            return { mode: "new", message: msg };
+    default:
+      - id: open_pass
+        type: ScriptStep
+        script: |
+          return input;
+
+  - id: front
+    type: SwitchStep
+    on: input.mode
+    cases:
+      # ── Pregunta sobre la tarea abierta: el turno termina con la pregunta ──────────────────────
+      ask:
+        - id: ask_open
+          type: ScriptStep
+          display: { end: "Pregunta al usuario" }
+          script: |
+            const question = context.get("openQuestion");
+            context.set("openQuestion", null);
+            context.set("pendingQuestion", question);
+            return { proceed: false, status: "awaiting_user", question: question };
+      # ── Turno nuevo ────────────────────────────────────────────────────────────────────────────
+      new:
+        # Memoria al empezar: un resumen breve para frame y plan (solo lectura, solo tools de memoria)
+        - id: recall
+          type: LlmStep
+          profileName: Explorer
+          useConversationHistory: false
+          tools: [memory_context, memory_search]
+          maxToolIterations: 6
+          systemPrompt: recall_system
+          userPrompt: recall_prompt
+          display: { start: "Recordando lo ya sabido" }
+        - id: keep_memory
+          type: ScriptStep
+          script: |
+            context.set("memory", String(input).trim() || "(sin memoria relevante)");
+            return { message: context.get("userMessage") };
+        - id: authorize
+          type: LlmStep
+          profileName: Triage
+          outputSchema: Authorization
+          systemPrompt: authorize_system
+          userPrompt: authorize_prompt
+          display: { start: "¿La petición autoriza un cambio?", end: "Intención: {{ output.intent }}" }
+        # Si había una pregunta pendiente y el mensaje era en realidad otra petición, se descarta lo anterior y se recuerda de nuevo para la nueva.
+        - id: route_reply
+          type: ScriptStep
+          script: |
+            const fresh = input.isNewRequest === true && (context.get("userAnswers") || []).length > 0;
+            context.set("auth", input);
+            return Object.assign({}, input, { fresh: fresh });
+        - id: reply_gate
+          type: SwitchStep
+          on: input.fresh
+          cases:
+            "true":
+              - id: new_request
+                type: ScriptStep
+                display: { end: "Era una petición nueva: se descarta la anterior" }
+                script: |
+                  context.set("userMessage", context.get("currentMessage"));
+                  context.set("userAnswers", []);
+                  context.set("memory", "");
+                  return input;
+              - id: recall_again
+                type: LlmStep
+                profileName: Explorer
+                useConversationHistory: false
+                tools: [memory_context, memory_search]
+                maxToolIterations: 6
+                systemPrompt: recall_system
+                userPrompt: recall_prompt
+                display: { start: "Recordando lo ya sabido (petición nueva)" }
+              - id: keep_memory_again
+                type: ScriptStep
+                script: |
+                  context.set("memory", String(input).trim() || "(sin memoria relevante)");
+                  return context.get("auth");
+          default:
+            - id: same_request
+              type: ScriptStep
+              script: |
+                return input;
+        - id: by_intent
+          type: SwitchStep
+          on: input.intent
+          cases:
+            # Solo lectura: en esta rama no existe ningún agente con herramientas de escritura.
+            readonly:
+              - id: answer_readonly
+                type: LlmStep
+                profileName: Explorer
+                tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, memory_search, memory_context]
+                maxToolIterations: 25
+                outputSchema: ReadonlyAnswer
+                systemPrompt: answer_system
+                userPrompt: answer_prompt
+              # La respuesta pasa por `remember` SOLO si el modelo declaró hallazgos duraderos (durableFindings): una pregunta sin hallazgos no escribe memoria.
+              - id: keep_answer
+                type: ScriptStep
+                script: |
+                  const r = input && typeof input === "object" && !Array.isArray(input) ? input : { response: String(input == null ? "" : input) };
+                  const found = (Array.isArray(r.durableFindings) ? r.durableFindings : []).map(x => String(x).trim()).filter(x => x);
+                  context.set("readonlyResponse", String(r.response || ""));
+                  context.set("readonlyFindings", found);
+                  return { durable: found.length > 0 };
+              - id: remember_gate
+                type: SwitchStep
+                on: input.durable
+                cases:
+                  "true":
+                    - id: remember_readonly
+                      type: LlmStep
+                      profileName: Scribe
+                      useConversationHistory: false
+                      tools: [memory_save, memory_session_summary]
+                      maxToolIterations: 8
+                      systemPrompt: remember_system
+                      userPrompt: remember_readonly_prompt
+                      display: { start: "Guardando hallazgos duraderos en la memoria" }
+                default:
+                  - id: no_remember
+                    type: ScriptStep
+                    script: |
+                      return input;
+              - id: end_answer
+                type: ScriptStep
+                script: |
+                  const response = String(context.get("readonlyResponse") || "");
+                  context.set("readonlyResponse", null);
+                  context.set("readonlyFindings", null);
+                  return { proceed: false, status: "done", response: response };
+            # Ambigua: el turno termina con la pregunta; la respuesta del usuario abre otro turno.
+            ambiguous:
+              - id: end_ask
+                type: ScriptStep
+                display: { end: "Pregunta al usuario" }
+                script: |
+                  // La pregunta queda en el contexto: el mensaje del turno siguiente se interpreta como su respuesta (intake).
+                  const question = input.question || "¿Qué quieres que haga exactamente?";
+                  context.set("pendingQuestion", question);
+                  return { proceed: false, status: "awaiting_user", question: question };
+            change:
+              # Un cambio nuevo es otra tarea: lo que quedara de una anterior (documento, plan, hechas) no debe colarse en esta.
+              - id: reset_task
+                type: ScriptStep
+                script: |
+                  ["taskDoc", "plan", "done", "evidence", "evidence_a", "evidence_b", "risk", "iterDone", "hasDoc", "batchIds", "lastVerdict", "verdictOk",
+                   "commit", "commitMessage", "docProblems", "slotA", "slotB", "a_filter", "b_filter", "regression", "satisfied", "docMode", "planDraft", "planProblems", "assumption"].forEach(k => context.set(k, null));
+                  return input;
+              # 2. Explorar en proporción: un scout barato y, solo si lo pide, el abanico de tres carriles de solo lectura
+              - id: scout
+                type: LlmStep
+                profileName: Explorer
+                useConversationHistory: false
+                tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, memory_search, memory_context]
+                maxToolIterations: 10
+                outputSchema: Scout
+                systemPrompt: scout_system
+                userPrompt: scout_prompt
+                display: { start: "Scout: explorando lo mínimo", end: "Abanico: {{ output.needsFanOut }}" }
+              - id: keep_scout
+                type: ScriptStep
+                script: |
+                  // El ejecutor de tests: solo es un HECHO si el scout vio el comando literal. Si no, el flujo aplica un valor por defecto
+                  // (el unico que ejecuta hoy: ExecStep llama a `dotnet`) y lo marca como tal, para que frame y plan no lo traten como observado.
+                  const seen = String(input.testRunner || "").trim();
+                  const text = [].concat(input.findings || []).join(" ");
+                  const dotnet = /\.(cs|csproj|sln|slnx|fs|vb)\b/i.test(text);
+                  const other = /\.(py|ts|tsx|js|jsx|java|go|rs|rb|php|cpp|c|kt|swift)\b/i.test(text);
+                  let info;
+                  if (seen) { info = seen + " (visto por el scout)"; }
+                  else if (other && !dotnet) { info = "sin determinar: el scout no vio ningún comando y el repositorio no parece .NET; el flujo solo ejecuta `dotnet test`"; }
+                  else { info = "dotnet test (VALOR POR DEFECTO del flujo: el scout no vio ningún comando de test literal; no es un hecho observado)"; }
+                  input.testRunnerSeen = !!seen;
+                  context.set("testRunnerInfo", info);
+                  context.set("scout", input);
+                  return input;
+              - id: fanout_gate
+                type: SwitchStep
+                on: input.needsFanOut
+                cases:
+                  "true":
+                    - id: explore
+                      type: ParallelStep
+                      timeout: "-00:00:00.0010000"   # sin limite propio (ver cabecera)
+                      maxDegreeOfParallelism: 3
+                      branches:
+                        - id: lane_docs
+                          steps:
+                            - id: explore_docs
+                              type: LlmStep
+                              profileName: Explorer
+                              useConversationHistory: false
+                              tools: [view_file, list_dir, find_by_name, grep_search, memory_search]
+                              maxToolIterations: 20
+                              outputSchema: Findings
+                              systemPrompt: explore_system
+                              userPrompt: explore_docs_prompt
+                            - id: keep_docs
+                              type: ScriptStep
+                              script: |
+                                context.set("f_docs", input);
+                                return input;
+                        - id: lane_code
+                          steps:
+                            - id: explore_code
+                              type: LlmStep
+                              profileName: Explorer
+                              useConversationHistory: false
+                              tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search]
+                              maxToolIterations: 25
+                              outputSchema: Findings
+                              systemPrompt: explore_system
+                              userPrompt: explore_code_prompt
+                            - id: keep_code
+                              type: ScriptStep
+                              script: |
+                                context.set("f_code", input);
+                                return input;
+                        - id: lane_tests
+                          steps:
+                            - id: explore_tests
+                              type: LlmStep
+                              profileName: Explorer
+                              useConversationHistory: false
+                              tools: [view_file, list_dir, find_by_name, grep_search]
+                              maxToolIterations: 20
+                              outputSchema: Findings
+                              systemPrompt: explore_system
+                              userPrompt: explore_tests_prompt
+                            - id: keep_tests
+                              type: ScriptStep
+                              script: |
+                                context.set("f_tests", input);
+                                return input;
+                default:
+                  - id: scout_only
+                    type: ScriptStep
+                    display: { end: "Sin abanico: basta el scout" }
+                    script: |
+                      const s = context.get("scout");
+                      context.set("f_docs", { summary: "Sin abanico: no se exploraron los documentos aparte; lo que el scout vio está en el hallazgo de código.", files: [], risks: [], testRunner: "" });
+                      context.set("f_code", { summary: s.summary, files: s.findings, risks: s.uncertainty, testRunner: s.testRunner });
+                      context.set("f_tests", { summary: "Sin abanico: los tests solo se miraron en el scout.", files: [], risks: s.testRunner ? [] : ["El scout no halló un comando de test: comprobarlo antes de planificar"], testRunner: s.testRunner });
+                      return input;
+              # 3. Resolver incertidumbre: una sola decisión de producto, con HITL real si hace falta
+              - id: frame
+                type: LlmStep
+                profileName: Planner
+                useConversationHistory: false
+                outputSchema: Framing
+                systemPrompt: frame_system
+                userPrompt: frame_prompt
+              # La suposición de alto impacto del encuadre viaja en el contexto a plan, close y remember (antes se perdía en el gate).
+              - id: keep_frame
+                type: ScriptStep
+                script: |
+                  const a = String(input && input.assumption ? input.assumption : "").trim();
+                  context.set("assumption", a ? a : null);
+                  return input;
+              - id: gate
+                type: SwitchStep
+                on: input.needsDecision
+                cases:
+                  "true":
+                    - id: ask_decision
+                      type: SuspendStep
+                      message: "{{ input.question }}"
+                      dataToReview: input.options
+                      marker: awaiting-decision
+                      outputSchema: Decision
+                    - id: absorb_decision
+                      type: ScriptStep
+                      script: |
+                        context.set("decision", input);
+                        return input;
+                default:
+                  - id: no_decision
+                    type: ScriptStep
+                    script: |
+                      context.set("decision", null);
+                      return input;
+              # 4. Clasificar: el modelo propone; el reparto lo decide el código
+              # Un plan sin tareas solo vale si declara `alreadySatisfied` con su evidencia: si no, es un error de plan y el planificador lo corrige en un
+              # segundo intento (los problemas van en `context.planProblems`); si tampoco, el turno falla con un mensaje claro en vez de cerrar «done» en silencio.
+              - id: plan_loop
+                type: LoopStep
+                timeout: "-00:00:00.0010000"   # sin limite propio (ver cabecera)
+                maxIterations: 2
+                steps:
+                  - id: plan
+                    type: LlmStep
+                    profileName: Planner
+                    useConversationHistory: false
+                    outputSchema: Plan
+                    systemPrompt: plan_system
+                    userPrompt: plan_prompt
+                    display: { end: "Plan: {{ output.size }}, ítems de riesgo {{ output.riskItems }}" }
+                  - id: check_plan
+                    type: ScriptStep
+                    script: |
+                      const p = input || {};
+                      const tasks = Array.isArray(p.tasks) ? p.tasks : [];
+                      const satisfied = p.alreadySatisfied === true;
+                      const problems = [];
+                      if (satisfied) {
+                        if (!String(p.evidence || "").trim()) { problems.push("alreadySatisfied es true pero `evidence` está vacío: cita la ruta:línea del código y de los tests existentes que cubren lo pedido."); }
+                        if (tasks.length > 0) { problems.push("alreadySatisfied es true pero `tasks` no está vacío: si lo pedido ya se cumple no hay tareas; si hay tareas, alreadySatisfied debe ser false."); }
+                      } else {
+                        if (tasks.length === 0) { problems.push("`tasks` está vacío y `alreadySatisfied` no es true: un plan sin tareas solo es válido si lo pedido ya se cumple, con `alreadySatisfied: true` y la `evidence` (ruta:línea). Si falta trabajo, define las tareas."); }
+                        if (p.size === "large" && !String(p.docName || "").trim()) { problems.push("la tarea es `large` y falta `docName` (nombre de fichero seguro, sin extensión)."); }
+                      }
+                      context.set("planDraft", p);
+                      context.set("planProblems", problems);
+                      return { ok: problems.length === 0, problems: problems };
+                  - id: plan_ok
+                    type: BreakStep
+                    when: input.ok
+              - id: plan_final
+                type: ScriptStep
+                script: |
+                  const problems = context.get("planProblems") || [];
+                  if (problems.length > 0) { throw new Error("Plan inválido tras dos intentos: " + problems.join(" ")); }
+                  context.set("planProblems", null);
+                  return context.get("planDraft");
+              - id: stash_plan
+                type: ScriptStep
+                script: |
+                  const satisfied = input.alreadySatisfied === true;
+                  context.set("satisfied", satisfied);
+                  context.set("docMode", satisfied ? "none" : input.size);
+                  input.risk = (input.riskItems && input.riskItems.length > 0) ? "high" : "low";
+                  // Los S# los define el planificador con su texto literal; si no los dio, un unico S1 con la peticion literal. Una tarea sin S# cubre todos.
+                  const specs = Array.isArray(input.specs) ? input.specs.filter(s => s && s.id && String(s.text || "").trim()) : [];
+                  if (specs.length === 0) { specs.push({ id: "S1", text: String(context.get("userMessage") || "") }); }
+                  input.specs = specs;
+                  (input.tasks || []).forEach(t => { if (!Array.isArray(t.specs) || t.specs.length === 0) { t.specs = specs.map(s => s.id); } });
+                  context.set("plan", input);
+                  context.set("done", []);
+                  context.set("evidence", []);
+                  context.set("regression", null);
+                  return input;
+              # 5. Documento de tarea ANTES de la primera escritura, solo si la tarea es grande
+              - id: doc_gate
+                type: SwitchStep
+                on: context.docMode
+                cases:
+                  large:
+                    - id: doc_loop
+                      type: LoopStep
+                      timeout: "-00:00:00.0010000"   # sin limite propio (ver cabecera)
+                      maxIterations: 3
+                      steps:
+                        - id: create_doc
+                          type: LlmStep
+                          profileName: Scribe
+                          useConversationHistory: false
+                          tools: [write_to_file, view_file]
+                          systemPrompt: scribe_system
+                          userPrompt: create_doc_prompt
+                        - id: check_doc
+                          type: ScriptStep
+                          allow: [file.readText, file.exists]
+                          display: { end: "Documento de tarea: {{ output.path }}, {{ output.tasks }} tareas" }
+                          script: |
+                            const plan = context.get("plan");
+                            const path = context.get("docsRoot") + "/tasks/" + plan.docName + ".md";
+                            const problems = [];
+                            let text = "";
+                            if (!host.file.exists(path)) { problems.push("no existe " + path); }
+                            else { text = host.file.readText(path); }
+                            ["## Specs", "## Tasks", "## Log"].forEach(h => { if (text.indexOf(h) < 0) problems.push("falta " + h); });
+                            const msg = context.get("userMessage");
+                            if (text.indexOf("L1: " + msg) < 0) problems.push("L1 no contiene la petición literal del usuario");
+                            const tasks = (text.match(/^- \[[ x]\] T\d+/gm) || []).length;
+                            if (tasks === 0) problems.push("no hay tareas con el formato '- [ ] T1 | ...'");
+                            context.set("docProblems", problems);
+                            if (problems.length === 0) { context.set("taskDoc", path); }
+                            return { ok: problems.length === 0, path: path, tasks: tasks, problems: problems };
+                        - id: doc_ok
+                          type: BreakStep
+                          when: input.ok
+                default:
+                  - id: no_doc
+                    type: ScriptStep
+                    script: |
+                      return input;
+              - id: ready
+                type: ScriptStep
+                script: |
+                  return { proceed: true };
+      # ── Reanudación tras un permiso: el plan y lo hecho siguen en el contexto; se vuelve a entrar al trabajo ──
+      retry:
+        - id: retry_ready
+          type: ScriptStep
+          display: { end: "Retomando tras la respuesta al permiso" }
+          script: |
+            return { proceed: true };
+      # ── Retomada de una tarea grande: el documento es el estado, no la conversación ──────────────
+      resume:
+        - id: load_plan
+          type: ScriptStep
+          allow: [file.readText]
+          display: { start: "Retomando el documento de tarea", end: "{{ output.open }} tareas abiertas" }
+          script: |
+            const path = context.get("taskDoc");
+            const text = host.file.readText(path);
+            const risk = (text.match(/^Risk:\s*(low|high)/m) || [null, "high"])[1];
+            const tasks = [], done = [];
+            text.split(/\r?\n/).forEach(line => {
+              const m = line.match(/^- \[([ x])\] (T\d+) \| ([^|]*) \| ([^|]*) \| ([^|]*) \| (.*)$/);
+              if (!m) return;
+              const t = { id: m[2], specs: m[3].split(",").map(s => s.trim()), paths: m[4].split(";").map(s => s.trim()), testFilter: m[5].trim(), title: m[6].trim(), estLines: 100 };
+              tasks.push(t);
+              if (m[1] === "x") done.push(t.id);
+            });
+            // Los textos de los S# salen de «## Specs» del documento (una linea «S1: texto» por requisito).
+            const specs = [];
+            let inSpecs = false;
+            text.split(/\r?\n/).forEach(line => {
+              if (/^## /.test(line)) { inSpecs = /^## Specs/.test(line); return; }
+              const sm = inSpecs ? line.match(/^\s*(?:[-*]\s*)?\**(S\d+)\**\s*[:.)\-]\s*(.+)$/) : null;
+              if (sm) { specs.push({ id: sm[1], text: sm[2].trim() }); }
+            });
+            context.set("plan", { docName: path, size: "large", risk: risk, summary: "retomada de " + path, specs: specs, tasks: tasks });
+            context.set("done", done);
+            context.set("evidence", []);
+            context.set("satisfied", false);
+            return { proceed: true, open: tasks.length - done.length };
+
+  # ── 6. Trabajo: bucle por lotes de tareas independientes ─────────────────────────────────────────
+  - id: proceed
+    type: SwitchStep
+    on: input.proceed
+    cases:
+      "true":
+        # Lo pedido ya se cumple (alreadySatisfied del plan): ni bucle de trabajo, ni RED/GREEN, ni regresión; el cierre informa «ya cumplido».
+        - id: work_gate
+          type: SwitchStep
+          on: context.satisfied
+          cases:
+            "true":
+              - id: skip_work
+                type: ScriptStep
+                display: { end: "Ya cumplido: sin trabajo ni regresión" }
+                script: |
+                  return { done: true };
+          default:
+            - id: work
+              type: LoopStep
+              timeout: "-00:00:00.0010000"   # sin limite propio (ver cabecera)
+              maxIterations: 8
+              outputIterationToMetadata: iteration
+              steps:
+                - id: next_batch
+                  type: ScriptStep
+                  display: { end: "Lote {{ context.iteration }}: {{ output.batch }}" }
+                  script: |
+                    const plan = context.get("plan");
+                    const done = context.get("done") || [];
+                    const open = plan.tasks.filter(t => done.indexOf(t.id) < 0);
+                    const batch = [], used = [];
+                    // Disparador de escritor paralelo: dos unidades independientes, rutas disjuntas y al menos ~100 líneas cada una.
+                    const WRITER_MIN_LINES = 100;
+                    open.forEach(t => {
+                      if (batch.length === 0) { batch.push(t); t.paths.forEach(p => used.push(p)); return; }
+                      const clash = t.paths.some(p => used.some(u => p.indexOf(u) === 0 || u.indexOf(p) === 0));
+                      if (!clash && batch.length < 2 && batch[0].estLines >= WRITER_MIN_LINES && t.estLines >= WRITER_MIN_LINES) { batch.push(t); t.paths.forEach(p => used.push(p)); }
+                    });
+                    // Los escritores reciben cada S# con su texto («S1: texto»), no solo el id.
+                    const specs = plan.specs || [];
+                    const specLines = t => (t.specs || []).map(id => {
+                      const s = specs.find(x => x.id === id);
+                      return s && s.text ? id + ": " + s.text : id + " (texto no disponible: mira el documento de tarea o la petición)";
+                    }).join("\n") || "(la tarea no declara S#: aplica la petición)";
+                    context.set("slotA", batch[0] ? Object.assign({ active: true, specLines: specLines(batch[0]) }, batch[0]) : { active: false });
+                    context.set("slotB", batch[1] ? Object.assign({ active: true, specLines: specLines(batch[1]) }, batch[1]) : { active: false });
+                    context.set("batchIds", batch.map(t => t.id));
+                    return { open: open.length, batch: batch.map(t => t.id) };
+                - id: work_batch
+                  type: ParallelStep
+                  timeout: "-00:00:00.0010000"   # sin limite propio (ver cabecera)
+                  maxDegreeOfParallelism: 2
+                  branches:
+                    - id: lane_a
+                      steps:
+                        - id: load_a
+                          type: ScriptStep
+                          script: |
+                            const s = context.get("slotA");
+                            if (s.active) { context.set("a_filter", s.testFilter); context.set("evidence_a", {}); }
+                            return s;
+                        - id: run_a
+                          type: SwitchStep
+                          on: input.active
+                          cases:
+                            "true":
+                              - id: test_a
+                                type: LlmStep
+                                profileName: Coder
+                                useConversationHistory: false
+                                tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, write_to_file, replace_file_content, multi_replace_file_content, run_command]
+                                maxToolIterations: 30
+                                systemPrompt: coder_system
+                                userPrompt: coder_test_prompt
+                              # Si el escritor pidió un permiso, esta rama no sigue: ni RED, ni implementación, ni GREEN.
+                              - id: perm_test_a
+                                type: ScriptStep
+                                script: |
+                                  return { pending: !!context.get("odd.permission") };
+                              - id: go_red_a
+                                type: SwitchStep
+                                on: input.pending
+                                cases:
+                                  "true":
+                                    - id: halt_red_a
+                                      type: ScriptStep
+                                      script: |
+                                        return input;
+                                default:
+                                  - id: red_a
+                                    type: ExecStep
+                                    executable: dotnet
+                                    args: ["test", "--filter", "{{ context.a_filter }}", "--nologo"]
+                                    workingDirectory: "{{ context.repoRoot }}"
+                                    # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                                    env:
+                                      USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                                      HOME: "{{ context.childenv.HOME }}"
+                                      APPDATA: "{{ context.childenv.APPDATA }}"
+                                      LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                                      ProgramData: "{{ context.childenv.ProgramData }}"
+                                      ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                                      "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                                      ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                                      DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                                      NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                                      HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                                      HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                                      NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                                    okExitCodes: [0, 1]
+                                    timeoutMs: 600000
+                                  - id: check_red_a
+                                    type: ScriptStep
+                                    display: { end: "RED observado" }
+                                    script: |
+                                      const out = String(input == null ? "" : input);
+                                      // Cola de la salida recibida, para diagnosticar de un vistazo; se tapa lo que parezca un secreto (el entorno de dotnet no los lleva, pero la salida es de un repo no fiable).
+                                      const tail = out.slice(-600).replace(/\s+$/, "").replace(/(sk-[A-Za-z0-9_-]{8,}|(?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*\S+)/gi, "***");
+                                      const seen = "\nSalida recibida (últimos " + tail.length + " caracteres):\n" + (tail || "(vacía)");
+                                      // Fallo de entorno o de restore (NuGet.targets: error : Value cannot be null, error NU1101...): ninguna prueba llegó a compilar, no prueba nada. «Value cannot be null» a secas
+                                      // no vale: un test real puede fallar con un ArgumentNullException.
+                                      const envFailure = /error NU\d+|Unable to find package|:\s*error\s*:|NuGet\.targets[^\n]*Value cannot be null/.test(out);
+                                      const compileFailure = /error (CS|MSB)\d+/.test(out);
+                                      // Solo marcadores de fallo real: el resumen de ÉXITO también lleva «Con error: 0» (es-ES) y «Failed: 0» (en).
+                                      const testFailure = /(Failed!|Failed:\s*[1-9]|Con error!|Con error:\s*[1-9]|Fallido!|Fallidos?:\s*[1-9]|^\s*(Failed|Con error)\s+\w)/m.test(out);
+                                      if (envFailure) throw new Error("Fallo de entorno o restore, no es un RED: dotnet no pudo restaurar ni compilar nada (variables de entorno, NuGet, red)." + seen);
+                                      if (compileFailure) throw new Error("El RED es un fallo de compilación, no del test" + seen);
+                                      if (!testFailure) throw new Error("RED no observado: el test nuevo pasa sin implementar nada" + seen);
+                                      // Evidencia estructurada de la tarea: comando, código de salida y cola. ExecStep no expone el código de salida de RED/GREEN (acepta 0 y 1): se juzga por la salida.
+                                      const slot = context.get("slotA");
+                                      context.set("evidence_a", { task: slot.id, redCommand: "dotnet test --filter " + context.get("a_filter") + " --nologo", redExitCode: null, red: out.slice(-1500) });
+                                      // La cola del RED viaja al escritor de la implementación: ve por qué falla el test.
+                                      return Object.assign({}, slot, { redTail: tail });
+                                  - id: impl_a
+                                    type: LlmStep
+                                    profileName: Coder
+                                    useConversationHistory: false
+                                    tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, write_to_file, replace_file_content, multi_replace_file_content, run_command]
+                                    maxToolIterations: 40
+                                    systemPrompt: coder_system
+                                    userPrompt: coder_impl_prompt
+                                  - id: perm_impl_a
+                                    type: ScriptStep
+                                    script: |
+                                      return { pending: !!context.get("odd.permission") };
+                                  - id: go_green_a
+                                    type: SwitchStep
+                                    on: input.pending
+                                    cases:
+                                      "true":
+                                        - id: halt_green_a
+                                          type: ScriptStep
+                                          script: |
+                                            return input;
+                                    default:
+                                      - id: green_a
+                                        type: ExecStep
+                                        executable: dotnet
+                                        args: ["test", "--filter", "{{ context.a_filter }}", "--nologo"]
+                                        workingDirectory: "{{ context.repoRoot }}"
+                                        # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                                        env:
+                                          USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                                          HOME: "{{ context.childenv.HOME }}"
+                                          APPDATA: "{{ context.childenv.APPDATA }}"
+                                          LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                                          ProgramData: "{{ context.childenv.ProgramData }}"
+                                          ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                                          "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                                          ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                                          DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                                          NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                                          HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                                          HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                                          NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                                        okExitCodes: [0, 1]
+                                        timeoutMs: 600000
+                                      - id: check_green_a
+                                        type: ScriptStep
+                                        display: { end: "GREEN observado" }
+                                        script: |
+                                          const out = String(input == null ? "" : input);
+                                          // Cola de la salida recibida, para diagnosticar de un vistazo; se tapa lo que parezca un secreto (el entorno de dotnet no los lleva, pero la salida es de un repo no fiable).
+                                          const tail = out.slice(-600).replace(/\s+$/, "").replace(/(sk-[A-Za-z0-9_-]{8,}|(?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*\S+)/gi, "***");
+                                          const seen = "\nSalida recibida (últimos " + tail.length + " caracteres):\n" + (tail || "(vacía)");
+                                          // Fallo de entorno o de restore (NuGet.targets: error : Value cannot be null, error NU1101...): ninguna prueba llegó a compilar, no prueba nada. «Value cannot be null» a secas
+                                          // no vale: un test real puede fallar con un ArgumentNullException.
+                                          const envFailure = /error NU\d+|Unable to find package|:\s*error\s*:|NuGet\.targets[^\n]*Value cannot be null/.test(out);
+                                          const compileFailure = /error (CS|MSB)\d+/.test(out);
+                                          // Solo marcadores de fallo real: el resumen de ÉXITO también lleva «Con error: 0» (es-ES) y «Failed: 0» (en).
+                                          const testFailure = /(Failed!|Failed:\s*[1-9]|Con error!|Con error:\s*[1-9]|Fallido!|Fallidos?:\s*[1-9]|^\s*(Failed|Con error)\s+\w)/m.test(out);
+                                          if (envFailure) throw new Error("Fallo de entorno o restore, no es un GREEN: dotnet no pudo restaurar ni compilar nada (variables de entorno, NuGet, red)." + seen);
+                                          if (compileFailure) throw new Error("GREEN no alcanzado: la implementación no compila" + seen);
+                                          if (testFailure) throw new Error("GREEN no alcanzado: el test sigue fallando" + seen);
+                                          if (!/(Passed:\s*[1-9]|Superado:\s*[1-9])/.test(out)) throw new Error("GREEN no observado: la salida no muestra ningún test superado (¿el filtro no encuentra el test?)" + seen);
+                                          return input;
+                                      - id: keep_green_a
+                                        type: ScriptStep
+                                        script: |
+                                          const e = context.get("evidence_a") || {};
+                                          e.greenCommand = "dotnet test --filter " + context.get("a_filter") + " --nologo";
+                                          e.greenExitCode = null;
+                                          e.green = input.slice(-1500);
+                                          context.set("evidence_a", e);
+                                          return input;
+                          default:
+                            - id: idle_a
+                              type: ScriptStep
+                              script: |
+                                return input;
+                    - id: lane_b
+                      steps:
+                        - id: load_b
+                          type: ScriptStep
+                          script: |
+                            const s = context.get("slotB");
+                            if (s.active) { context.set("b_filter", s.testFilter); context.set("evidence_b", {}); }
+                            return s;
+                        - id: run_b
+                          type: SwitchStep
+                          on: input.active
+                          cases:
+                            "true":
+                              - id: test_b
+                                type: LlmStep
+                                profileName: Coder
+                                useConversationHistory: false
+                                tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, write_to_file, replace_file_content, multi_replace_file_content, run_command]
+                                maxToolIterations: 30
+                                systemPrompt: coder_system
+                                userPrompt: coder_test_prompt
+                              # Si el escritor pidió un permiso, esta rama no sigue: ni RED, ni implementación, ni GREEN.
+                              - id: perm_test_b
+                                type: ScriptStep
+                                script: |
+                                  return { pending: !!context.get("odd.permission") };
+                              - id: go_red_b
+                                type: SwitchStep
+                                on: input.pending
+                                cases:
+                                  "true":
+                                    - id: halt_red_b
+                                      type: ScriptStep
+                                      script: |
+                                        return input;
+                                default:
+                                  - id: red_b
+                                    type: ExecStep
+                                    executable: dotnet
+                                    args: ["test", "--filter", "{{ context.b_filter }}", "--nologo"]
+                                    workingDirectory: "{{ context.repoRoot }}"
+                                    # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                                    env:
+                                      USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                                      HOME: "{{ context.childenv.HOME }}"
+                                      APPDATA: "{{ context.childenv.APPDATA }}"
+                                      LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                                      ProgramData: "{{ context.childenv.ProgramData }}"
+                                      ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                                      "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                                      ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                                      DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                                      NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                                      HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                                      HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                                      NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                                    okExitCodes: [0, 1]
+                                    timeoutMs: 600000
+                                  - id: check_red_b
+                                    type: ScriptStep
+                                    display: { end: "RED observado" }
+                                    script: |
+                                      const out = String(input == null ? "" : input);
+                                      // Cola de la salida recibida, para diagnosticar de un vistazo; se tapa lo que parezca un secreto (el entorno de dotnet no los lleva, pero la salida es de un repo no fiable).
+                                      const tail = out.slice(-600).replace(/\s+$/, "").replace(/(sk-[A-Za-z0-9_-]{8,}|(?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*\S+)/gi, "***");
+                                      const seen = "\nSalida recibida (últimos " + tail.length + " caracteres):\n" + (tail || "(vacía)");
+                                      // Fallo de entorno o de restore (NuGet.targets: error : Value cannot be null, error NU1101...): ninguna prueba llegó a compilar, no prueba nada. «Value cannot be null» a secas
+                                      // no vale: un test real puede fallar con un ArgumentNullException.
+                                      const envFailure = /error NU\d+|Unable to find package|:\s*error\s*:|NuGet\.targets[^\n]*Value cannot be null/.test(out);
+                                      const compileFailure = /error (CS|MSB)\d+/.test(out);
+                                      // Solo marcadores de fallo real: el resumen de ÉXITO también lleva «Con error: 0» (es-ES) y «Failed: 0» (en).
+                                      const testFailure = /(Failed!|Failed:\s*[1-9]|Con error!|Con error:\s*[1-9]|Fallido!|Fallidos?:\s*[1-9]|^\s*(Failed|Con error)\s+\w)/m.test(out);
+                                      if (envFailure) throw new Error("Fallo de entorno o restore, no es un RED: dotnet no pudo restaurar ni compilar nada (variables de entorno, NuGet, red)." + seen);
+                                      if (compileFailure) throw new Error("El RED es un fallo de compilación, no del test" + seen);
+                                      if (!testFailure) throw new Error("RED no observado: el test nuevo pasa sin implementar nada" + seen);
+                                      // Evidencia estructurada de la tarea: comando, código de salida y cola. ExecStep no expone el código de salida de RED/GREEN (acepta 0 y 1): se juzga por la salida.
+                                      const slot = context.get("slotB");
+                                      context.set("evidence_b", { task: slot.id, redCommand: "dotnet test --filter " + context.get("b_filter") + " --nologo", redExitCode: null, red: out.slice(-1500) });
+                                      // La cola del RED viaja al escritor de la implementación: ve por qué falla el test.
+                                      return Object.assign({}, slot, { redTail: tail });
+                                  - id: impl_b
+                                    type: LlmStep
+                                    profileName: Coder
+                                    useConversationHistory: false
+                                    tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search, write_to_file, replace_file_content, multi_replace_file_content, run_command]
+                                    maxToolIterations: 40
+                                    systemPrompt: coder_system
+                                    userPrompt: coder_impl_prompt
+                                  - id: perm_impl_b
+                                    type: ScriptStep
+                                    script: |
+                                      return { pending: !!context.get("odd.permission") };
+                                  - id: go_green_b
+                                    type: SwitchStep
+                                    on: input.pending
+                                    cases:
+                                      "true":
+                                        - id: halt_green_b
+                                          type: ScriptStep
+                                          script: |
+                                            return input;
+                                    default:
+                                      - id: green_b
+                                        type: ExecStep
+                                        executable: dotnet
+                                        args: ["test", "--filter", "{{ context.b_filter }}", "--nologo"]
+                                        workingDirectory: "{{ context.repoRoot }}"
+                                        # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                                        env:
+                                          USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                                          HOME: "{{ context.childenv.HOME }}"
+                                          APPDATA: "{{ context.childenv.APPDATA }}"
+                                          LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                                          ProgramData: "{{ context.childenv.ProgramData }}"
+                                          ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                                          "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                                          ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                                          DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                                          NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                                          HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                                          HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                                          NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                                        okExitCodes: [0, 1]
+                                        timeoutMs: 600000
+                                      - id: check_green_b
+                                        type: ScriptStep
+                                        display: { end: "GREEN observado" }
+                                        script: |
+                                          const out = String(input == null ? "" : input);
+                                          // Cola de la salida recibida, para diagnosticar de un vistazo; se tapa lo que parezca un secreto (el entorno de dotnet no los lleva, pero la salida es de un repo no fiable).
+                                          const tail = out.slice(-600).replace(/\s+$/, "").replace(/(sk-[A-Za-z0-9_-]{8,}|(?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*\S+)/gi, "***");
+                                          const seen = "\nSalida recibida (últimos " + tail.length + " caracteres):\n" + (tail || "(vacía)");
+                                          // Fallo de entorno o de restore (NuGet.targets: error : Value cannot be null, error NU1101...): ninguna prueba llegó a compilar, no prueba nada. «Value cannot be null» a secas
+                                          // no vale: un test real puede fallar con un ArgumentNullException.
+                                          const envFailure = /error NU\d+|Unable to find package|:\s*error\s*:|NuGet\.targets[^\n]*Value cannot be null/.test(out);
+                                          const compileFailure = /error (CS|MSB)\d+/.test(out);
+                                          // Solo marcadores de fallo real: el resumen de ÉXITO también lleva «Con error: 0» (es-ES) y «Failed: 0» (en).
+                                          const testFailure = /(Failed!|Failed:\s*[1-9]|Con error!|Con error:\s*[1-9]|Fallido!|Fallidos?:\s*[1-9]|^\s*(Failed|Con error)\s+\w)/m.test(out);
+                                          if (envFailure) throw new Error("Fallo de entorno o restore, no es un GREEN: dotnet no pudo restaurar ni compilar nada (variables de entorno, NuGet, red)." + seen);
+                                          if (compileFailure) throw new Error("GREEN no alcanzado: la implementación no compila" + seen);
+                                          if (testFailure) throw new Error("GREEN no alcanzado: el test sigue fallando" + seen);
+                                          if (!/(Passed:\s*[1-9]|Superado:\s*[1-9])/.test(out)) throw new Error("GREEN no observado: la salida no muestra ningún test superado (¿el filtro no encuentra el test?)" + seen);
+                                          return input;
+                                      - id: keep_green_b
+                                        type: ScriptStep
+                                        script: |
+                                          const e = context.get("evidence_b") || {};
+                                          e.greenCommand = "dotnet test --filter " + context.get("b_filter") + " --nologo";
+                                          e.greenExitCode = null;
+                                          e.green = input.slice(-1500);
+                                          context.set("evidence_b", e);
+                                          return input;
+                          default:
+                            - id: idle_b
+                              type: ScriptStep
+                              script: |
+                                return input;
+                # Si el escritor pidió un permiso, el lote no se cierra: ni regresión, ni tareas hechas, ni verificador, ni commit.
+                - id: perm_batch
+                  type: ScriptStep
+                  script: |
+                    return { pending: !!context.get("odd.permission") };
+                - id: batch_gate
+                  type: SwitchStep
+                  on: input.pending
+                  cases:
+                    "true":
+                      - id: stop_for_permission
+                        type: ScriptStep
+                        display: { end: "Turno parado: falta un permiso" }
+                        script: |
+                          return { done: true };
+                  default:
+                    # Si un test que ya existía falla, el paso falla con la cola de stderr: se para y se reporta, no se edita el test.
+                    - id: regression
+                      type: ExecStep
+                      executable: dotnet
+                      args: ["test", "--nologo"]
+                      workingDirectory: "{{ context.repoRoot }}"
+                      # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                      env:
+                        USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                        HOME: "{{ context.childenv.HOME }}"
+                        APPDATA: "{{ context.childenv.APPDATA }}"
+                        LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                        ProgramData: "{{ context.childenv.ProgramData }}"
+                        ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                        "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                        ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                        DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                        NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                        HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                        HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                        NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                      okExitCodes: [0]
+                      timeoutMs: 900000
+                      display: { start: "Regresión completa", end: "Regresión en verde" }
+                    - id: mark_done
+                      type: ScriptStep
+                      script: |
+                        const plan = context.get("plan");
+                        const done = context.get("done") || [];
+                        (context.get("batchIds") || []).forEach(i => { if (done.indexOf(i) < 0) done.push(i); });
+                        context.set("done", done);
+                        const open = plan.tasks.filter(t => done.indexOf(t.id) < 0).length;
+                        // La regresión completa: `input` es la salida del ExecStep `regression` (okExitCodes [0]: si llegamos aquí, el código de salida fue 0).
+                        const rOut = String(input == null ? "" : input);
+                        const rTail = rOut.slice(-1200).replace(/\s+$/, "").replace(/(sk-[A-Za-z0-9_-]{8,}|(?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*\S+)/gi, "***");
+                        const regression = { command: "dotnet test --nologo", exitCode: 0, tail: rTail || "(vacía)" };
+                        context.set("regression", regression);
+                        const ev = context.get("evidence") || [];
+                        ev.push({ iteration: context.get("iteration"), a: context.get("evidence_a"), b: context.get("evidence_b"), regression: regression });
+                        context.set("evidence", ev);
+                        context.set("risk", plan.risk);
+                        context.set("iterDone", open === 0);
+                        context.set("hasDoc", !!context.get("taskDoc"));
+                        return { open: open };
+                    # Verificador independiente solo con riesgo alto
+                    - id: verify_gate
+                      type: SwitchStep
+                      on: context.risk
+                      cases:
+                        high:
+                          - id: verifier
+                            type: LlmStep
+                            profileName: Verifier
+                            useConversationHistory: false
+                            tools: [view_file, view_file_outline, view_code_item, list_dir, find_by_name, grep_search]
+                            maxToolIterations: 30
+                            outputSchema: Verdict
+                            systemPrompt: verifier_system
+                            userPrompt: verifier_prompt
+                            display: { start: "Verificador independiente", end: "Veredicto emitido" }
+                          - id: apply_verdict
+                            type: ScriptStep
+                            script: |
+                              const failed = input.failedTasks || [];
+                              const done = (context.get("done") || []).filter(i => failed.indexOf(i) < 0);
+                              context.set("done", done);
+                              context.set("lastVerdict", input);
+                              context.set("verdictOk", failed.length === 0);
+                              if (failed.length > 0) { context.set("iterDone", false); }
+                              return input;
+                      default:
+                        - id: no_verify
+                          type: ScriptStep
+                          script: |
+                            context.set("verdictOk", true);
+                            return input;
+                    - id: sync_doc_gate
+                      type: SwitchStep
+                      on: context.hasDoc
+                      cases:
+                        "true":
+                          - id: sync_doc
+                            type: LlmStep
+                            profileName: Scribe
+                            useConversationHistory: false
+                            tools: [view_file, replace_file_content]
+                            systemPrompt: scribe_system
+                            userPrompt: sync_doc_prompt
+                      default:
+                        - id: no_sync
+                          type: ScriptStep
+                          script: |
+                            return input;
+                    # Commit solo si el usuario lo habilitó y el lote está verificado
+                    - id: commit_decide
+                      type: ScriptStep
+                      script: |
+                        const plan = context.get("plan");
+                        context.set("commit", context.get("autoCommit") === true && context.get("verdictOk") === true);
+                        context.set("commitMessage", "feat: " + plan.summary);
+                        return input;
+                    - id: commit_gate
+                      type: SwitchStep
+                      on: context.commit
+                      cases:
+                        "true":
+                          - id: git_add
+                            type: ExecStep
+                            executable: git
+                            args: ["add", "-A"]
+                            workingDirectory: "{{ context.repoRoot }}"
+                            # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                            env:
+                              USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                              HOME: "{{ context.childenv.HOME }}"
+                              APPDATA: "{{ context.childenv.APPDATA }}"
+                              LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                              ProgramData: "{{ context.childenv.ProgramData }}"
+                              ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                              "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                              ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                              DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                              NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                              HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                              HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                              NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                          - id: git_commit
+                            type: ExecStep
+                            executable: git
+                            args: ["commit", "-m", "{{ context.commitMessage }}"]
+                            workingDirectory: "{{ context.repoRoot }}"
+                            # Variables no secretas que dotnet, NuGet y git necesitan (el entorno mínimo de ExecStep no las lleva): las rellena OddRuntime con las reglas de run_command.
+                            env:
+                              USERPROFILE: "{{ context.childenv.USERPROFILE }}"
+                              HOME: "{{ context.childenv.HOME }}"
+                              APPDATA: "{{ context.childenv.APPDATA }}"
+                              LOCALAPPDATA: "{{ context.childenv.LOCALAPPDATA }}"
+                              ProgramData: "{{ context.childenv.ProgramData }}"
+                              ProgramFiles: "{{ context.childenv.ProgramFiles }}"
+                              "ProgramFiles(x86)": "{{ context.childenv.ProgramFilesX86 }}"
+                              ProgramW6432: "{{ context.childenv.ProgramW6432 }}"
+                              DOTNET_CLI_HOME: "{{ context.childenv.DOTNET_CLI_HOME }}"
+                              NUGET_PACKAGES: "{{ context.childenv.NUGET_PACKAGES }}"
+                              HTTP_PROXY: "{{ context.childenv.HTTP_PROXY }}"
+                              HTTPS_PROXY: "{{ context.childenv.HTTPS_PROXY }}"
+                              NO_PROXY: "{{ context.childenv.NO_PROXY }}"
+                      default:
+                        - id: no_commit
+                          type: ScriptStep
+                          script: |
+                            return input;
+                    - id: iter_end
+                      type: ScriptStep
+                      script: |
+                        return { done: context.get("iterDone") === true };
+                - id: stop
+                  type: BreakStep
+                  when: input.done
+        # 7. Cierre. Si el turno terminó por un permiso pendiente, no se cierra nada: se expone la petición.
+        - id: after_work
+          type: ScriptStep
+          script: |
+            return { pending: !!context.get("odd.permission") };
+        - id: closing
+          type: SwitchStep
+          on: input.pending
+          cases:
+            "true":
+              - id: halt_permission
+                type: ScriptStep
+                display: { end: "Esperando permiso" }
+                script: |
+                  const p = context.get("odd.permission");
+                  const args = p.args || [];
+                  // Marca de espera persistente: el turno siguiente (con el mensaje de permiso concedido o denegado) retoma el plan.
+                  context.set("awaitingPermission", p);
+                  const cmd = [p.command].concat(args).join(" ");
+                  return {
+                    proceed: false,
+                    status: "awaiting_permission",
+                    command: p.command,
+                    args: args,
+                    reason: p.reason || "",
+                    requestedAt: p.requestedAt,
+                    response: "Necesito permiso para ejecutar `" + cmd + "`" + (p.reason ? ": " + p.reason : "") + ". El trabajo de este lote queda parado y sus tareas no se han marcado como hechas."
+                  };
+          default:
+            # Lo verificado, lo fallido o pendiente, lo creído y el siguiente paso
+            - id: close
+              type: LlmStep
+              profileName: Reporter
+              useConversationHistory: false
+              outputSchema: FinalReport
+              systemPrompt: close_system
+              userPrompt: close_prompt
+            - id: keep_report
+              type: ScriptStep
+              script: |
+                context.set("finalReport", input);
+                return input;
+            # Memoria al cerrar: decisión, hallazgos y resultado verificado (solo lo verificado; lo creído, aparte)
+            - id: remember
+              type: LlmStep
+              profileName: Scribe
+              useConversationHistory: false
+              tools: [memory_save, memory_session_summary]
+              maxToolIterations: 8
+              systemPrompt: remember_system
+              userPrompt: remember_prompt
+              display: { start: "Guardando en la memoria" }
+            - id: return_report
+              type: ScriptStep
+              script: |
+                return context.get("finalReport");
+    default:
+      - id: pass
+        type: ScriptStep
+        script: |
+          return input;
+
+  - id: finish
+    type: ScriptStep
+    script: |
+      // Siempre lleva `status`: done | awaiting_user | awaiting_permission (con command, args y reason de la petición). Un `done` por «ya cumplido» añade `outcome: "already_satisfied"`.
+      // Una conversación que termina en `done` reinicia las preguntas y respuestas: la petición siguiente empieza limpia.
+      // Tarea terminada: si el turno acaba en `done` con TODAS las tareas del plan hechas y sin veredicto rechazado, el estado de la tarea se borra
+      // (documento, plan, hechas y lo derivado), de modo que el mensaje siguiente empieza una tarea nueva y pasa por authorize. Con tareas pendientes
+      // (se agotaron las vueltas, el verificador rechazó, falta un permiso) se conserva: el mensaje siguiente pasa por authorize y, si continúa, retoma.
+      // `lastTask` deja la foto de lo cerrado hasta el comienzo del turno siguiente (auditoría y pruebas).
+      const closeTask = () => {
+        const plan = context.get("plan");
+        const done = context.get("done") || [];
+        const complete = !!plan && Array.isArray(plan.tasks) && plan.tasks.every(t => done.indexOf(t.id) >= 0) && context.get("verdictOk") !== false;
+        if (!complete) { return; }
+        context.set("lastTask", {
+          taskDoc: context.get("taskDoc"), plan: plan, done: done, evidence: context.get("evidence"), risk: context.get("risk"),
+          verdictOk: context.get("verdictOk"), lastVerdict: context.get("lastVerdict")
+        });
+        ["taskDoc", "plan", "done", "evidence", "evidence_a", "evidence_b", "risk", "iterDone", "hasDoc", "batchIds", "lastVerdict", "verdictOk",
+         "commit", "commitMessage", "docProblems", "slotA", "slotB", "a_filter", "b_filter", "regression", "satisfied", "docMode", "planDraft", "planProblems", "assumption"].forEach(k => context.set(k, null));
+      };
+      // «Ya cumplido» (el plan declaró alreadySatisfied): el turno acaba en `done` con `outcome: "already_satisfied"`, que closeTask borra del contexto: se lee antes.
+      const satisfied = context.get("satisfied") === true;
+      const ap = context.get("awaitingPermission");
+      const base = input && typeof input === "object" && !Array.isArray(input) ? input : null;
+      if (ap) {
+        return Object.assign({ response: "Necesito permiso para ejecutar `" + ap.command + "`." }, base || {}, {
+          status: "awaiting_permission", command: ap.command, args: ap.args || [], reason: ap.reason || "", requestedAt: ap.requestedAt
+        });
+      }
+      if (base && base.status) {
+        if (base.status === "done") { context.set("userAnswers", []); context.set("pendingQuestion", null); closeTask(); }
+        return satisfied && base.status === "done" ? Object.assign({}, base, { outcome: "already_satisfied" }) : base;
+      }
+      context.set("userAnswers", []);
+      context.set("pendingQuestion", null);
+      closeTask();
+      return { status: "done", response: typeof input === "string" ? input : JSON.stringify(input) };

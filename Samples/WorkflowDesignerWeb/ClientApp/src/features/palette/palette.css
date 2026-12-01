@@ -1,0 +1,107 @@
+/* Paleta de steps. Solo variables de styles/tokens.css. */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.palette__search {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.palette__target {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.palette__groups,
+.palette-group__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.palette-group + .palette-group {
+  margin-top: 10px;
+}
+.palette-group__title {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.palette-item {
+  --cat: var(--cat-other);
+  margin-bottom: 6px;
+}
+.palette-cat--flow { --cat: var(--cat-flow); }
+.palette-cat--llm { --cat: var(--cat-llm); }
+.palette-cat--script { --cat: var(--cat-script); }
+.palette-cat--csharp { --cat: var(--cat-csharp); }
+.palette-cat--system { --cat: var(--cat-system); }
+.palette-cat--other { --cat: var(--cat-other); }
+.palette-cat--template { --cat: var(--accent); }
+
+.palette-item__icon {
+  color: var(--cat);
+}
+
+.palette-item__button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--cat);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+  text-align: left;
+  cursor: grab;
+}
+.palette-item__button:hover {
+  background: var(--surface-3);
+}
+.palette-item__button:active {
+  cursor: grabbing;
+}
+.palette-item__nuget {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+.palette-item__plugin {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.palette-item__description {
+  margin: 2px 0 0 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+
+.palette-templates {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.palette-item__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

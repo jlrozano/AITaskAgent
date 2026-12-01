@@ -1,0 +1,11 @@
+{
+  "format": "workflow-designer/package",
+  "formatVersion": 1,
+  "kind": "workflow",
+  "id": "3e8b6d0f94a14c7aa52d7c1e9f0b8346",
+  "name": "ask-and-continue",
+  "description": "Suspende para pedir una aprobación y continúa con la respuesta (sin LLM).",
+  "createdAt": "2026-10-18T10:00:00+00:00",
+  "updatedAt": "2026-10-18T10:00:00+00:00",
+  "generator": "WorkflowDesigner 1.0"
+}

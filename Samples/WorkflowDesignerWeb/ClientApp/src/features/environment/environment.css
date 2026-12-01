@@ -1,0 +1,323 @@
+/* Feature `environment`: clases con prefijo env-, solo variables de styles/tokens.css. */
+
+.env-panel .ui-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.env-message {
+  padding: 16px;
+}
+.env-empty {
+  max-width: 520px;
+  margin: 48px auto;
+  text-align: center;
+  color: var(--ink-2);
+}
+.env-hint {
+  margin: 0;
+  font-size: var(--fs-s);
+}
+.env-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.env-split {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.env-stack {
+  display: grid;
+  gap: 16px;
+}
+.env-list ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.env-list__item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.env-list__item:hover {
+  background: var(--surface-3);
+}
+.env-list__item[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.env-list__flag {
+  color: var(--bad);
+  font-size: var(--fs-xs);
+}
+.env-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.env-form__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.env-form__head h3,
+.env-global h3 {
+  margin: 0;
+  font-size: var(--fs-l);
+}
+.env-toolbar {
+  display: flex;
+  gap: 6px;
+}
+.env-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0 12px;
+}
+.env-form fieldset,
+.env-global fieldset {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  padding: 8px 12px;
+  margin: 0;
+}
+.env-form legend,
+.env-global legend {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 4px;
+}
+.env-kv__row,
+.env-fallbacks__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  margin-bottom: 6px;
+  align-items: start;
+}
+.env-fallbacks__row {
+  grid-template-columns: 1fr auto;
+}
+.env-kv__error {
+  grid-column: 1 / -1;
+}
+.env-kv input,
+.env-models input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  padding: 4px 8px;
+  min-width: 0;
+}
+.env-kv input[aria-invalid='true'],
+.env-models input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.env-models__row {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) repeat(3, minmax(90px, 1fr)) auto;
+  gap: 6px 10px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+.env-models__name {
+  display: grid;
+  gap: 4px;
+}
+.env-models__row > .ui-field__error {
+  grid-column: 1 / -1;
+}
+.env-apikey {
+  display: flex;
+  gap: 6px;
+}
+.env-apikey input {
+  flex: 1;
+}
+.env-apikey__saved {
+  flex: 1;
+  padding: 4px 8px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+}
+.env-editor {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.env-editor--mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+}
+.env-newname {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.env-chip {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+.env-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.env-warning {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: var(--fs-s);
+}
+.env-strings input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
+  padding: 4px 8px;
+  min-width: 0;
+}
+.env-stack fieldset {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  padding: 8px 12px;
+  margin: 0;
+}
+.env-stack legend {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 4px;
+}
+.env-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.env-savebar__status {
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+}
+.env-savebar__status--dirty {
+  color: var(--warn);
+}
+.env-savebar__status--error {
+  color: var(--bad);
+}
+.env-savebar__error {
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: var(--fs-xs);
+  color: var(--bad);
+}
+.env-tree,
+.env-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 16px;
+  font-size: var(--fs-s);
+}
+.env-tree {
+  padding-left: 0;
+}
+.env-tree__name {
+  font-weight: 600;
+}
+.env-tree__req {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+.env-tree__secret {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+
+/* Prompts de plugins (solo lectura): bajo la lista del paquete, agrupados por plugin. */
+.env-plugin-prompts {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.env-plugin-prompts h3 {
+  margin: 0;
+}
+.env-plugin-group__head {
+  margin: 8px 0 4px;
+}
+.env-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+/* Entrada «Por defecto (todos los roles)» de la lista de roles: no es un rol, se separa y se pinta distinta. */
+.env-list__special {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--rule-strong);
+}
+.env-list__item--special {
+  font-style: italic;
+  color: var(--ink-2);
+}
+.env-inference__sub {
+  margin: 8px 0 4px;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.env-inference__hidden {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+}
+.env-grid__wide {
+  grid-column: 1 / -1;
+}
+.env-model-pick {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.env-model-pick > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.env-models__picker {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}

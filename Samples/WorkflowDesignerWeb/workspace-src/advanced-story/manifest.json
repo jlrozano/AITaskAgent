@@ -1,0 +1,11 @@
+{
+  "format": "workflow-designer/package",
+  "formatVersion": 1,
+  "kind": "workflow",
+  "id": "a7c3e91d5b2f4086b1d9e3f7a2c45d18",
+  "name": "advanced-story",
+  "description": "Máquina de cuentos (sample AdvancedLlmPipeline convertido a YAML v2). Necesita GOOGLE_API_KEY, OPENROUTER_API_KEY y GROQ_API_KEY.",
+  "createdAt": "2026-10-18T10:00:00+00:00",
+  "updatedAt": "2026-10-18T10:00:00+00:00",
+  "generator": "WorkflowDesigner 1.0"
+}

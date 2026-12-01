@@ -1,0 +1,229 @@
+/* Diálogo de código de hooks y validadores (HookCodeDialog.tsx): ancho, con el código a la izquierda y la ayuda acoplada a la derecha. Colores
+   solo de tokens.css (tema claro y oscuro). Por debajo de 900 px los paneles se apilan. */
+.pgrid-dialog.hook-dialog {
+  width: min(1500px, 96vw);
+  max-width: 96vw;
+  min-width: min(420px, 96vw);
+}
+.pgrid-dialog.hook-dialog .ui-dialog__body {
+  max-height: none;
+  height: min(80vh, 900px);
+  overflow: hidden;
+  display: flex;
+  padding: 0;
+}
+.hook-dialog .pgrid-dialog__content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.hook-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.hook-code--help {
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+}
+.hook-code__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+.hook-code__editor {
+  display: grid;
+  gap: 4px;
+}
+.hook-code__editor .code-editor__cm .cm-editor {
+  max-height: none;
+}
+
+/* Bloqueo: visible, arriba, con el motivo y la acción. */
+.hook-code__lock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: var(--fs-m);
+}
+.hook-code__lock p {
+  margin: 0;
+  flex: 1;
+}
+.hook-code__lock strong {
+  color: var(--warn);
+}
+
+.hook-code__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.hook-code__name {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-s);
+}
+.hook-code__preview {
+  margin: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: var(--fs-s);
+}
+
+/* Comprobar. */
+.hook-code__check {
+  display: grid;
+  gap: 4px;
+}
+.hook-code__check-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hook-code__check-status {
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.hook-code__check-status[data-status='ok'] {
+  color: var(--ok);
+  font-weight: 600;
+}
+.hook-code__check-status[data-status='errors'] {
+  color: var(--bad);
+  font-weight: 600;
+}
+.hook-code__problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  max-height: 9.5em;
+  overflow: auto;
+}
+.hook-code__problems li[data-severity='error'] {
+  border-left: 3px solid var(--bad);
+}
+.hook-code__problems li[data-severity='warning'] {
+  border-left: 3px solid var(--warn);
+}
+.hook-code__problem {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.hook-code__problem {
+  cursor: pointer;
+}
+button.hook-code__problem:hover,
+button.hook-code__problem:focus-visible {
+  background: var(--surface-2);
+}
+
+/* Ayuda acoplada: se desplaza sola; Markdown con tipografía de lectura. */
+.hook-code__help {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--rule);
+  background: var(--surface-2);
+  padding: 12px 16px;
+}
+.hook-code__help:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.hook-code__help .help-view {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.hook-code__help .markdown {
+  font-size: var(--fs-m);
+  line-height: 1.6;
+  max-width: 72ch;
+}
+.hook-code__help .markdown h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-xl);
+}
+.hook-code__help .markdown h4 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: var(--fs-l);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.2rem;
+}
+.hook-code__help .markdown h5,
+.hook-code__help .markdown h6 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: var(--fs-m);
+}
+.hook-code__help .markdown ul,
+.hook-code__help .markdown ol {
+  padding-left: 1.4rem;
+}
+.hook-code__help .markdown li + li {
+  margin-top: 0.15rem;
+}
+.hook-code__help .markdown__code {
+  font-size: var(--fs-s);
+  line-height: 1.5;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+.hook-code__help .markdown table {
+  font-size: var(--fs-s);
+  width: 100%;
+}
+.hook-code__help .markdown th {
+  background: var(--surface-3);
+  text-align: left;
+}
+
+@media (max-width: 900px) {
+  .pgrid-dialog.hook-dialog .ui-dialog__body {
+    height: auto;
+    max-height: 82vh;
+    overflow: auto;
+  }
+  /* Apilados: el cuerpo del diálogo se desplaza entero, cada panel con su alto natural. */
+  .hook-dialog .pgrid-dialog__content,
+  .hook-code {
+    display: block;
+  }
+  .hook-code__main {
+    overflow: visible;
+  }
+  .hook-code__help {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+    max-height: 45vh;
+  }
+}

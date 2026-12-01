@@ -1,0 +1,108 @@
+/* Shell: cabecera fija y cuerpo que ocupa el resto. Cada feature trae sus propios estilos. */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap; /* por debajo de ≈1900 px no caben las dos filas de controles: baja la segunda en vez de desbordar */
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+.app-header__brand {
+  flex: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.app-header__title {
+  max-width: 200px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-header__status {
+  font-size: var(--fs-s);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.app-header__status--dirty {
+  color: var(--warn);
+}
+.app-header__history {
+  display: flex;
+  gap: 4px;
+}
+.app-header__views {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.app__main {
+  flex: 1;
+  min-height: 0;
+}
+
+.designer {
+  height: 100%;
+}
+.designer__pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.designer__canvas {
+  height: 100%;
+  background: var(--surface-2);
+}
+.designer__bottom {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+}
+.designer__bottom-body {
+  flex: 1;
+  min-height: 0;
+  container-type: size; /* el transcript de la sesión se dimensiona contra la altura del panel (cqh) */
+  overflow: auto;
+  padding: 8px 12px;
+}
+
+.resize-handle {
+  flex: 0 0 5px;
+  background: var(--rule);
+  transition: background-color 0.12s;
+}
+.resize-handle:hover,
+.resize-handle[data-separator='active'],
+.resize-handle:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
+/* Marcadores de los stubs de feature: desaparecen cuando cada feature trae su implementación. */
+.stub {
+  padding: 8px 12px;
+  overflow: auto;
+}
+.stub__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.app__loading {
+  margin: 16px;
+  color: var(--ink-3);
+}

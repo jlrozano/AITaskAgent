@@ -1,0 +1,37 @@
+/* Complemento de `.canvas-menu` (canvas.css): separadores, submenús y grupos de tipos del menú contextual del lienzo. */
+.canvas-menu__sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--rule);
+}
+.canvas-menu__subwrap {
+  position: relative;
+  display: grid;
+}
+.canvas-menu__item--sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.canvas-menu__sub {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  z-index: 31;
+}
+.canvas-menu__sub--left {
+  left: auto;
+  right: 100%;
+}
+.canvas-menu__heading {
+  padding: 6px 10px 2px;
+  color: var(--ink-3);
+  font-size: 0.75em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.canvas-menu__group {
+  display: grid;
+}

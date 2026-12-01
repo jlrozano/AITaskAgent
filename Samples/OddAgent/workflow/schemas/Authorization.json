@@ -1,0 +1,1 @@
+{ "type": "object", "properties": { "intent": { "type": "string", "enum": ["readonly", "change", "ambiguous"] }, "reason": { "type": "string" }, "question": { "type": "string" }, "isNewRequest": { "type": "boolean" } }, "required": ["intent", "reason", "question", "isNewRequest"], "additionalProperties": false }

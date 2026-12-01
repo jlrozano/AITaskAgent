@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Literary critique response containing recommendations and detailed analysis as plain text strings.",
+  "type": "object",
+  "properties": {
+    "recommendations": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Specific and actionable recommendations to improve the story. Write as a single paragraph or bullet-point list in plain text format. Do NOT use nested objects."
+    },
+    "detailedCritique": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Comprehensive critique of both drafts covering narrative structure, character development, language, and emotional impact. Write as plain text paragraphs. Do NOT use nested JSON objects - this must be a single string value."
+    }
+  },
+  "required": ["recommendations", "detailedCritique"],
+  "additionalProperties": false
+}

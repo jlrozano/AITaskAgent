@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+    <RootNamespace>OddAgent</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Proyecto independiente: solo depende del framework (ProjectReference), no de otros samples. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\AITaskAgent.Core\AITaskAgent.Core.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Yaml\AITaskAgent.Yaml.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
+    <ProjectReference Include="..\..\FileTools\FileTools.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.Script\AITaskAgent.Extensions.Script.csproj" />
+    <ProjectReference Include="..\..\OpenAILLmService\OpenAILLmService.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.1" />
+  </ItemGroup>
+
+  <!-- El paquete del workflow (manifiesto, config, YAML, schemas, prompts) viaja a la carpeta de salida. -->
+  <ItemGroup>
+    <None Include="workflow\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="odd.settings.example.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddAgent.Tests" />
+  </ItemGroup>
+
+</Project>

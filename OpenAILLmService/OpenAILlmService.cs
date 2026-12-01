@@ -1,0 +1,1518 @@
+using AITaskAgent.Core.Models;
+using AITaskAgent.LLM.Abstractions;
+using AITaskAgent.LLM.Configuration;
+using AITaskAgent.LLM.Constants;
+using AITaskAgent.LLM.Models;
+using AITaskAgent.LLM.Support;
+using AITaskAgent.Resilience;
+using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using OpenAILLmService.Normalization;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace OpenAILLmService;
+
+/// <summary>
+/// OpenAI-compatible implementation of ILlmService using direct HTTP calls.
+/// Supports any provider that implements the OpenAI chat completions protocol
+/// (OpenAI, OpenRouter, NVIDIA, Ollama, LM Studio, etc.) directly, and is the base for provider
+/// subclasses whose protocol diverges just enough to need it - see
+/// <see cref="AzureOpenAILlmService"/> (different endpoint shape and auth header) and
+/// <see cref="OpenRouterLlmService"/> (attribution headers). A provider only earns a subclass when
+/// its particularities are its own concept, never meaningful for another vendor served by this same
+/// class (Azure's deployment-based URL, OpenRouter's ranking headers) - particularities tied to the
+/// *model* rather than the vendor (a reasoning model's `&lt;think&gt;` tag, an XML tool-call dialect)
+/// belong in <see cref="OpenAiPluginRegistry"/> instead, since the same model can sit behind any of
+/// these vendors and the two kinds of quirk must be free to combine.
+/// </summary>
+public class OpenAILlmService : ILlmService, IDisposable
+{
+    public virtual string Name => "openai";
+
+    private readonly ConcurrentDictionary<string, HttpClient> _clients = new();
+    private readonly Lock _clientsLock = new();
+    private readonly ILogger _logger;
+
+    /// <summary>The logger, for subclasses of this assembly that reuse the transport (see the Responses services).</summary>
+    internal ILogger Logger => _logger;
+
+    private static readonly HashSet<int> TransientStatusCodes = [429, 500, 502, 503, 504];
+
+    private readonly int _retryMaxAttempts;
+    private readonly TimeSpan _retryInitialDelay;
+    private readonly TimeSpan _retryMaxDelay;
+
+    /// <param name="logger">Logger instance.</param>
+    /// <param name="retryPolicy">
+    /// Retry settings for transient failures. Only the attempt count and delays are used: whether
+    /// a given failure is transient is decided by <see cref="LlmResult.IsRetriable"/>.
+    /// </param>
+    public OpenAILlmService(ILogger<OpenAILlmService> logger, RetryPolicy? retryPolicy = null)
+        : this((ILogger)logger, retryPolicy)
+    {
+    }
+
+    /// <summary>
+    /// For a subclass whose own constructor requests <c>ILogger&lt;TSubclass&gt;</c> from DI and
+    /// forwards it here - the plain <see cref="ILogger"/> parameter (rather than
+    /// <c>ILogger&lt;OpenAILlmService&gt;</c>) is what lets that subclass's log lines carry its own
+    /// category instead of this base type's, without any generics on this class.
+    /// </summary>
+    protected OpenAILlmService(ILogger logger, RetryPolicy? retryPolicy = null)
+    {
+        _logger = logger;
+
+        var policy = retryPolicy ?? new RetryPolicy
+        {
+            MaxAttempts = DefaultRetryMaxAttempts,
+            InitialDelay = DefaultRetryInitialDelay,
+            MaxDelay = DefaultRetryMaxDelay
+        };
+
+        _retryMaxAttempts = Math.Max(1, policy.MaxAttempts);
+        _retryInitialDelay = policy.InitialDelay;
+        _retryMaxDelay = policy.MaxDelay;
+
+        if (_logger.IsEnabled(LogLevel.Information))
+            _logger.LogInformation("OpenAILlmService initialized.");
+    }
+
+    /// <summary>
+    /// Option (provider's or role's <c>Inference</c>) with the most calls in flight at once per endpoint+deployment;
+    /// 0 or less removes the limit. It has no facade in the framework: it travels in
+    /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.Options"/> and is excluded from the request body.
+    /// </summary>
+    public const string MaxConcurrentRequestsKey = "MaxConcurrentRequests";
+
+    /// <summary>Option (provider's or role's <c>Inference</c>): attempts per call, first one included. Overrides the service's policy.</summary>
+    public const string RetryMaxAttemptsKey = "RetryMaxAttempts";
+
+    /// <summary>
+    /// Option: seconds of the first backoff, and the floor of every wait after a 429/503 (the wait is never below
+    /// <c>floor * 2^(attempt-1)</c>, even when the provider's <c>Retry-After</c> is shorter: a token-per-minute quota
+    /// does not recover in two seconds).
+    /// </summary>
+    public const string RetryInitialDelaySecondsKey = "RetryInitialDelaySeconds";
+
+    /// <summary>Option: ceiling in seconds of a retry wait (and of the shared pause that follows a 429/503).</summary>
+    public const string RetryMaxDelaySecondsKey = "RetryMaxDelaySeconds";
+
+    /// <summary>Attempts when neither the option nor the injected policy say otherwise.</summary>
+    public const int DefaultRetryMaxAttempts = 7;
+    /// <summary>First backoff and 429/503 floor when nothing else is set.</summary>
+    public static readonly TimeSpan DefaultRetryInitialDelay = TimeSpan.FromSeconds(5);
+    /// <summary>Retry wait ceiling when nothing else is set.</summary>
+    public static readonly TimeSpan DefaultRetryMaxDelay = TimeSpan.FromSeconds(60);
+
+    /// <summary>Limit when the option is absent: the concurrency known to be safe against Azure's token quota.</summary>
+    public const int DefaultMaxConcurrentRequests = 9;
+
+    /// <summary>
+    /// Where the gates live. One service instance is created per role, and every instance pointing at the same
+    /// BaseUrl+deployment must share limit and pause, so it is the process-wide registry unless a test swaps it.
+    /// </summary>
+    internal LlmCallGateRegistry Gates { get; set; } = LlmCallGateRegistry.Shared;
+
+    internal LlmCallGate GateOf(LlmRequest request)
+    {
+        var limit = request.GetOption<int?>(MaxConcurrentRequestsKey) ?? DefaultMaxConcurrentRequests;
+        return Gates.For(LlmCallGateRegistry.KeyOf(request.BaseUrl, request.Model), limit);
+    }
+
+    /// <summary>The pause the provider asked for with a 429 or 503, shared with every call of the same gate.</summary>
+    internal static void ReportThrottle(LlmCallGate gate, int statusCode, TimeSpan? retryAfter)
+    {
+        if (statusCode is 429 or 503 && retryAfter is { } wait)
+            gate.ReportThrottle(wait);
+    }
+
+    public void Dispose()
+    {
+        foreach (var client in _clients.Values)
+            client.Dispose();
+        _clients.Clear();
+    }
+
+    // -------------------------------------------------------------------------
+    // Description and model listing
+    // -------------------------------------------------------------------------
+
+    /// <summary>The API this service calls when the request carries no BaseUrl.</summary>
+    public const string DefaultBaseUrl = "https://api.openai.com/v1";
+
+    /// <summary>
+    /// The properties of a provider that uses this service: <c>BaseUrl</c> optional (<see cref="DefaultBaseUrl"/>),
+    /// <c>ApiKey</c> an optional secret (a local server needs none) and what <see cref="BuildRequestBody"/> and the
+    /// transport read. Models are listed with <c>GET {BaseUrl}/models</c>.
+    /// </summary>
+    public virtual LlmProviderDescription Describe() => new(
+        OpenAIProviderSchemas.Create("OpenAI-compatible chat completions API (OpenAI, Groq, NVIDIA, LM Studio...).")
+            .AddBaseUrl("Base URL of the API, up to the version segment (the service appends /chat/completions).", required: false, defaultValue: DefaultBaseUrl)
+            .AddApiKey("API key, sent as a bearer token. A local server may need none.")
+            .AddChatCompletions(),
+        CanListModels: true);
+
+    /// <summary>
+    /// The models of the provider: <c>GET {BaseUrl}/models</c> with the key as a bearer token (no header without a
+    /// key). The OpenAI protocol returns identifiers only; a subclass whose vendor returns more reads it in
+    /// <see cref="ReadListedModel"/>.
+    /// </summary>
+    /// <exception cref="LlmModelListException">See <see cref="LlmModelListHttp"/>.</exception>
+    public virtual async Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var root = LlmModelListHttp.RequireHttpUrl(ModelListBaseUrl(request), LlmModelListHttp.LabelOf(request, Name));
+        var url = new Uri(root.ToString().TrimEnd('/') + "/models");
+        var body = await LlmModelListHttp.GetJsonAsync(request, url, message =>
+        {
+            if (!string.IsNullOrEmpty(request.ApiKey))
+                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
+        }, cancellationToken).ConfigureAwait(false);
+
+        var models = new List<LlmModelInfo>();
+        foreach (var item in (body as JObject)?["data"] as JArray ?? [])
+        {
+            if (ReadListedModel(item) is { } model)
+                models.Add(model);
+            if (models.Count >= LlmModelListHttp.MaxModels)
+                break;
+        }
+
+        return new LlmModelList(LlmModelListHttp.Sorted(models), LlmModelList.SourceApi);
+    }
+
+    /// <summary>The base URL the listing asks: the provider's, else <see cref="DefaultBaseUrl"/>.</summary>
+    protected internal virtual string? ModelListBaseUrl(LlmModelListRequest request) =>
+        string.IsNullOrWhiteSpace(request.BaseUrl) ? DefaultBaseUrl : request.BaseUrl;
+
+    /// <summary>One entry of the listing's <c>data</c> array as a model, or null to leave it out (no <c>id</c>).</summary>
+    protected internal virtual LlmModelInfo? ReadListedModel(JToken item)
+    {
+        var id = LlmModelListHttp.Text((item as JObject)?["id"]);
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+
+        var display = LlmModelListHttp.Text(item["name"]);
+        return new LlmModelInfo(id, string.IsNullOrWhiteSpace(display) || display == id ? null : display);
+    }
+
+    // -------------------------------------------------------------------------
+    // Infrastructure
+    // -------------------------------------------------------------------------
+
+    internal static bool IsRetriable(int statusCode) =>
+        TransientStatusCodes.Contains(statusCode);
+
+    /// <summary>How much of an unexpected response body reaches the log.</summary>
+    internal const int RawBodyLogLimit = 4000;
+
+    internal static string Truncate(string value, int maxLength) =>
+        string.IsNullOrEmpty(value) || value.Length <= maxLength
+            ? value
+            : value[..maxLength] + $"... [truncated, {value.Length} chars total]";
+
+    internal HttpClient GetOrCreateClient(LlmRequest request)
+    {
+        var cacheKey = $"{request.BaseUrl}|{request.ApiKey}";
+        if (_clients.TryGetValue(cacheKey, out var cached))
+            return cached;
+
+        // One creation per key: two first calls racing used to build a client each, and the one that lost the TryAdd
+        // was returned, used and never disposed. A lock rather than dispose-the-loser, because a subclass's handler
+        // may be shared between clients (disposing the loser would dispose it), and rather than Lazy, which would cache
+        // a creation that threw.
+        lock (_clientsLock)
+        {
+            if (_clients.TryGetValue(cacheKey, out cached))
+                return cached;
+
+            var created = CreateClient(request);
+            _clients[cacheKey] = created;
+            return created;
+        }
+    }
+
+    private HttpClient CreateClient(LlmRequest request)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Creating new HTTP client for provider: {Provider}, baseUrl: {BaseUrl}",
+                Name, request.BaseUrl);
+            // Only whether a key is set and its length: not even a prefix of it belongs in a log.
+            _logger.LogInformation(
+                "ApiKey: {State}",
+                string.IsNullOrEmpty(request.ApiKey) ? "not set" : $"set (length {request.ApiKey.Length})");
+        }
+
+        // No client-wide timeout: the limits are per request (RequestTimeoutOf, StreamingInactivityTimeoutOf), because
+        // they depend on the provider's or the role's settings and one client serves every role of a base URL and key.
+        // The old fixed 30 minutes meant a hung call cost half an hour and failed with an opaque cancellation.
+        var client = new HttpClient(CreateHttpMessageHandler())
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+
+        ConfigureAuthentication(client, request);
+        ConfigureExtraHeaders(client, request);
+        return client;
+    }
+
+    /// <summary>
+    /// The handler under each cached <see cref="HttpClient"/>. A subclass can supply its own (a proxy, a test double);
+    /// the client disposes it with itself.
+    /// </summary>
+    protected internal virtual HttpMessageHandler CreateHttpMessageHandler() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+    };
+
+    /// <summary>
+    /// Per-attempt limit of a non-streaming call when neither the provider nor the role sets
+    /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.RequestTimeoutSeconds"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Longest wait for the next line of a stream when neither the provider nor the role sets
+    /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.StreamingInactivityTimeoutSeconds"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultStreamingInactivityTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>Largest limit <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> accepts, in seconds; above it there is none.</summary>
+    private const int MaxTimeoutSeconds = (int)((uint.MaxValue - 1L) / 1000);
+
+    /// <summary>The request's per-attempt limit, or null when it is disabled (0 or less).</summary>
+    internal static TimeSpan? RequestTimeoutOf(LlmRequest request) =>
+        ToLimit(request.RequestTimeoutSeconds, DefaultRequestTimeout);
+
+    /// <summary>The request's streaming inactivity limit, or null when it is disabled (0 or less).</summary>
+    internal static TimeSpan? StreamingInactivityTimeoutOf(LlmRequest request) =>
+        ToLimit(request.StreamingInactivityTimeoutSeconds, DefaultStreamingInactivityTimeout);
+
+    private static TimeSpan? ToLimit(int? seconds, TimeSpan fallback) => seconds switch
+    {
+        null => fallback,
+        <= 0 => null,
+        > MaxTimeoutSeconds => null,
+        { } s => TimeSpan.FromSeconds(s)
+    };
+
+    internal static string FormatSeconds(TimeSpan limit) =>
+        limit.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Sets the client's auth header. The OpenAI chat-completions protocol authenticates with a
+    /// bearer token; a vendor whose auth scheme differs (Azure OpenAI uses an <c>api-key</c> header
+    /// instead) overrides this rather than the whole client-creation method.
+    /// </summary>
+    protected internal virtual void ConfigureAuthentication(HttpClient client, LlmRequest request)
+    {
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", request.ApiKey ?? "");
+    }
+
+    /// <summary>
+    /// Hook for headers specific to one vendor's own concept (e.g. OpenRouter's attribution
+    /// headers) rather than the shared chat-completions protocol. No-op by default: sending a
+    /// vendor's headers to every other vendor - which is what this used to do unconditionally - is
+    /// harmless to OpenRouter itself but leaks an unrelated vendor's identity into every request.
+    /// </summary>
+    protected internal virtual void ConfigureExtraHeaders(HttpClient client, LlmRequest request)
+    {
+    }
+
+    /// <summary>
+    /// Framework facade properties (see LlmInferenceSettings) that share the Options JObject with
+    /// vendor-specific passthrough keys. They are already handled explicitly above, or don't map
+    /// to anything in the OpenAI protocol, so they must not be forwarded as raw body fields.
+    /// </summary>
+    internal static readonly HashSet<string> FrameworkFacadeOptionKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Temperature", "TopP", "MaxTokens", "UseStreaming", "JsonSupport", "ToolSupport", "Stop",
+        "UseMaxCompletionTokens", "RequestTimeoutSeconds", "StreamingInactivityTimeoutSeconds",
+        MaxConcurrentRequestsKey, RetryMaxAttemptsKey, RetryInitialDelaySecondsKey, RetryMaxDelaySecondsKey
+    };
+
+    /// <summary>
+    /// Builds the chat-completions URL. Azure OpenAI's shape diverges enough (deployment in the
+    /// path, mandatory <c>api-version</c> query string) that <see cref="AzureOpenAILlmService"/>
+    /// overrides this rather than branching on vendor here.
+    /// </summary>
+    protected internal virtual string GetEndpoint(LlmRequest request)
+    {
+        var baseUrl = request.BaseUrl?.TrimEnd('/') ?? DefaultBaseUrl;
+        return $"{baseUrl}/chat/completions";
+    }
+
+    internal static JObject BuildRequestBody(LlmRequest request, bool stream = false)
+    {
+        var messages = new JArray();
+
+        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+            messages.Add(new JObject { ["role"] = "system", ["content"] = request.SystemPrompt });
+
+        // Same window the Gemini service applies and the step's trace log shows: sending the raw
+        // history ignored UseSlidingWindow entirely, so long tool loops grew the prompt without bound.
+        var conversationMessages = request.Conversation.GetMessagesForRequest(
+            maxTokens: request.SlidingWindowMaxTokens,
+            useSlidingWindow: request.UseSlidingWindow);
+
+        foreach (var msg in conversationMessages)
+            messages.Add(msg.ToJObject());
+
+        var body = new JObject
+        {
+            ["model"]    = request.Model,
+            ["messages"] = messages
+        };
+
+        if (request.Temperature.HasValue) body["temperature"] = request.Temperature.Value;
+        if (request.MaxTokens.HasValue)
+        {
+            // Same model-name guess as the Responses service (OpenAIReasoningModels): this one missed o4, gpt-6 and
+            // any o-series name with a prefix (openai/o3 on OpenRouter), which then got max_tokens and a 400.
+            var useMaxCompletion = request.UseMaxCompletionTokens || OpenAIReasoningModels.LooksLikeReasoningModel(request.Model);
+
+            body[useMaxCompletion ? "max_completion_tokens" : "max_tokens"] = request.MaxTokens.Value;
+        }
+        if (request.TopP.HasValue)        body["top_p"]       = request.TopP.Value;
+        if (request.User != null)         body["user"]        = request.User;
+
+        if (request.Stop?.Count > 0)
+            body["stop"] = new JArray(request.Stop);
+
+        if (request.ResponseFormat?.Type == ResponseFormatType.JsonObject)
+        {
+            body["response_format"] = request.ResponseFormat.JsonSchema == null
+                ? new JObject { ["type"] = "json_object" }
+                : new JObject
+                {
+                    ["type"] = "json_schema",
+                    ["json_schema"] = new JObject
+                    {
+                        ["name"]   = "custom_schema",
+                        ["strict"] = true,
+                        ["schema"] = JObject.Parse(request.ResponseFormat.JsonSchema.ToJson())
+                    }
+                };
+        }
+
+        if (request.Tools?.Count > 0)
+            body["tools"] = new JArray(request.Tools.Select(t => t.ToJObject()));
+
+        // Custom parameters: sin AsyncLocal, sin pipeline policy, sin re-serialización.
+        // Cualquier campo vendor-specific (thinking, provider, etc.) va aquí directamente.
+        // Las claves de fachada del framework (Temperature, JsonSupport, ...) viven en el mismo
+        // JObject que las opciones de proveedor (LlmInferenceSettings) pero ya se traducen arriba
+        // a sus campos OpenAI correspondientes (o no aplican al protocolo), así que se excluyen
+        // aquí para no reenviarlas en crudo - algunos endpoints (OpenRouter, Gemini compat) las
+        // rechazan con 400 al no reconocerlas.
+        foreach (var prop in request.Options.Properties())
+            if (!FrameworkFacadeOptionKeys.Contains(prop.Name))
+                body[prop.Name] = prop.Value.DeepClone();
+
+        if (stream)
+        {
+            body["stream"] = true;
+            // Los endpoints OpenAI-compat (incl. Ollama) solo incluyen el bloque `usage`
+            // en streaming si se solicita explícitamente. Sin esto, total_tokens nunca
+            // llega y TokensUsed queda a 0.
+            body["stream_options"] = new JObject { ["include_usage"] = true };
+        }
+
+        return body;
+    }
+
+    // -------------------------------------------------------------------------
+    // InvokeAsync
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Sends the request, retrying transient failures with exponential backoff.
+    /// </summary>
+    /// <remarks>
+    /// The retry lives here because this service converts transport failures into a failed
+    /// <see cref="LlmResult"/> instead of letting them surface as exceptions, so an
+    /// exception-driven policy would never see them.
+    /// Each attempt has its own deadline (<see cref="RequestTimeoutOf"/>), linked to the caller's token: an attempt
+    /// that outlives it is a retriable <see cref="TimeoutException"/> naming the setting, while a cancellation by the
+    /// caller still propagates as an <see cref="OperationCanceledException"/>.
+    /// </remarks>
+    public async Task<LlmResult> InvokeAsync(
+        LlmRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var (maxAttempts, initialDelay, maxDelay) = RetrySettingsOf(request);
+        var delay = initialDelay;
+        var requestTimeout = RequestTimeoutOf(request);
+        var gate = GateOf(request);
+        LlmResult result;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var info = new AttemptInfo();
+            // The slot covers the attempt, not the retry wait: sleeping on a Retry-After must not hold a place that
+            // another call could use once the shared pause is over. Queueing is outside the attempt's own deadline.
+            using (await gate.EnterAsync(cancellationToken))
+                result = await InvokeAttemptAsync(request, info, requestTimeout, cancellationToken);
+            if (!result.IsSuccess) ReportThrottle(gate, info.StatusCode, info.RetryAfter);
+
+            if (result.IsSuccess || !result.IsRetriable || attempt >= maxAttempts)
+            {
+                if (!result.IsSuccess && result.IsRetriable && attempt >= maxAttempts)
+                {
+                    _logger.LogError(
+                        "Giving up after {Attempts} attempts for model {Model}.",
+                        attempt, request.Model);
+                }
+
+                return result;
+            }
+
+            var throttled = info.StatusCode is 429 or 503;
+            var wait = throttled
+                ? ThrottleRetryDelay(attempt, info.RetryAfter, initialDelay, maxDelay)
+                : NextRetryDelay(delay, info.RetryAfter, maxDelay);
+            // The wait is also the shared pause: calls of the same gate do not go out before this one would retry.
+            if (throttled) gate.ReportThrottle(wait);
+            _logger.LogWarning(
+                "Attempt {Attempt}/{MaxAttempts} failed for model {Model}, retrying in {Delay}ms{RetryAfter}. Reason: {Reason}",
+                attempt, maxAttempts, request.Model, wait.TotalMilliseconds,
+                info.RetryAfter is { } hinted ? $" (Retry-After {hinted.TotalMilliseconds}ms)" : string.Empty,
+                result.Error?.Message);
+
+            await Task.Delay(wait, cancellationToken);
+            delay = TimeSpan.FromMilliseconds(
+                Math.Min(delay.TotalMilliseconds * 2, maxDelay.TotalMilliseconds));
+        }
+    }
+
+    /// <summary>
+    /// One attempt under its own deadline. Its token is the caller's plus the deadline, so the deadline expiring is told
+    /// apart from the caller cancelling by which token fired, whatever exception (or swallowed failure) the transport
+    /// turned the cancellation into. A success that raced the deadline is kept.
+    /// </summary>
+    private async Task<LlmResult> InvokeAttemptAsync(
+        LlmRequest request, AttemptInfo info, TimeSpan? timeout, CancellationToken cancellationToken)
+    {
+        if (timeout is not { } limit)
+            return await InvokeOnceAsync(request, info, cancellationToken);
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(limit);
+        bool Expired() => deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+
+        LlmResult? result;
+        try
+        {
+            result = await InvokeOnceAsync(request, info, deadline.Token);
+        }
+        catch (Exception) when (Expired())
+        {
+            result = null;
+        }
+
+        if (result is { IsSuccess: true } || !Expired())
+            return result!;
+
+        var ex = new TimeoutException(
+            $"The request to model '{request.Model}' got no response within the per-attempt limit of {FormatSeconds(limit)} s " +
+            "(RequestTimeoutSeconds); raise it or set 0 to remove it.");
+        _logger.LogError(ex, "LLM attempt timed out for model {Model}", request.Model);
+        return LlmResult.Failure(ex, isRetriable: true);
+    }
+
+    /// <summary>What a single attempt learned beyond its result: the provider's retry hint, if any.</summary>
+    internal sealed class AttemptInfo
+    {
+        public TimeSpan? RetryAfter { get; set; }
+        public int StatusCode { get; set; }
+    }
+
+    /// <summary>Retry settings of a call: the request's options when present, else the service's policy.</summary>
+    internal (int MaxAttempts, TimeSpan InitialDelay, TimeSpan MaxDelay) RetrySettingsOf(LlmRequest request)
+    {
+        var attempts = request.GetOption<int?>(RetryMaxAttemptsKey) is { } a && a > 0 ? a : _retryMaxAttempts;
+        var initial = request.GetOption<double?>(RetryInitialDelaySecondsKey) is { } i && i > 0
+            ? TimeSpan.FromSeconds(i) : _retryInitialDelay;
+        var max = request.GetOption<double?>(RetryMaxDelaySecondsKey) is { } m && m > 0
+            ? TimeSpan.FromSeconds(m) : _retryMaxDelay;
+        return (attempts, initial, max < initial ? initial : max);
+    }
+
+    /// <summary>
+    /// Wait after a 429/503: the larger of the provider's hint and an exponential backoff with a floor
+    /// (<c>initialDelay * 2^(attempt-1)</c>), capped at <paramref name="maxDelay"/>. A token-per-minute quota recovers over a
+    /// window of a minute, so three quick retries only burn attempts.
+    /// </summary>
+    internal static TimeSpan ThrottleRetryDelay(int attempt, TimeSpan? retryAfter, TimeSpan initialDelay, TimeSpan maxDelay)
+    {
+        var backoffMs = initialDelay.TotalMilliseconds * Math.Pow(2, Math.Max(attempt - 1, 0));
+        var wait = TimeSpan.FromMilliseconds(Math.Min(backoffMs, maxDelay.TotalMilliseconds));
+        if (retryAfter is { } hint && hint > wait) wait = hint;
+        return wait < maxDelay ? wait : maxDelay;
+    }
+
+    /// <summary>
+    /// Wait before the next attempt: the provider's <c>Retry-After</c> when it sends one (a 429 or 503 usually does),
+    /// capped at <paramref name="maxDelay"/>, or the exponential <paramref name="backoff"/> otherwise. Retrying a
+    /// rate-limited request before the window the provider asked for only burns another attempt on a second 429.
+    /// </summary>
+    internal static TimeSpan NextRetryDelay(TimeSpan backoff, TimeSpan? retryAfter, TimeSpan maxDelay) =>
+        retryAfter is { } wait && wait > TimeSpan.Zero ? (wait < maxDelay ? wait : maxDelay) : backoff;
+
+    /// <summary>
+    /// The response's retry hint: <c>retry-after-ms</c> (Azure OpenAI), else <c>Retry-After</c> in seconds or as an HTTP
+    /// date relative to <paramref name="now"/>. Null when there is none or it cannot be read.
+    /// </summary>
+    internal static TimeSpan? RetryAfterOf(HttpResponseMessage response, DateTimeOffset now)
+    {
+        if (response.Headers.TryGetValues("retry-after-ms", out var values)
+            && double.TryParse(values.FirstOrDefault(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var ms) && ms >= 0)
+            return TimeSpan.FromMilliseconds(ms);
+
+        var header = response.Headers.RetryAfter;
+        if (header?.Delta is { } delta)
+            return delta;
+        if (header?.Date is { } date)
+            return date > now ? date - now : TimeSpan.Zero;
+        return null;
+    }
+
+    internal virtual async Task<LlmResult> InvokeOnceAsync(
+        LlmRequest request,
+        AttemptInfo info,
+        CancellationToken cancellationToken)
+    {
+        var client   = GetOrCreateClient(request);
+        string endpoint;
+        JObject body;
+        try
+        {
+            endpoint = GetEndpoint(request);
+            body = BuildRequestBody(request);
+        }
+        catch (NotSupportedException ex)
+        {
+            // The request itself is unsupported (e.g. a PDF over chat completions): sending it again changes nothing.
+            _logger.LogError(ex, "Request not supported by {Provider}", Name);
+            return LlmResult.Failure(ex, isRetriable: false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // The provider's configuration cannot address the call (Azure without BaseUrl, deployment or ApiVersion):
+            // a failed result like any other provider failure, not an exception, and not worth repeating.
+            _logger.LogError(ex, "Request cannot be addressed by {Provider}", Name);
+            return LlmResult.Failure(ex, isRetriable: false);
+        }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
+                request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
+        }
+        else if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
+                request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
+        }
+        else if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint}",
+                request.Model, Name, endpoint);
+        }
+
+        string rawJson;
+        var elapsed = TimeSpan.Zero;
+        try
+        {
+            var httpContent = new StringContent(
+                body.ToString(Formatting.None), Encoding.UTF8, "application/json");
+
+            var clock = Stopwatch.StartNew();
+            using var httpResponse = await client.PostAsync(endpoint, httpContent, cancellationToken);
+            rawJson = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+            elapsed = clock.Elapsed;
+
+            if (!httpResponse.IsSuccessStatusCode)
+            {
+                var statusCode = (int)httpResponse.StatusCode;
+                info.StatusCode = statusCode;
+                info.RetryAfter = RetryAfterOf(httpResponse, DateTimeOffset.UtcNow);
+                // With the status: the step reads it to keep client errors (401, 400...) out of the circuit breaker.
+                var ex = new HttpRequestException($"HTTP {statusCode}: {rawJson}", null, httpResponse.StatusCode);
+                _logger.LogError(ex, "API error. Retriable: {Retriable}", IsRetriable(statusCode));
+                return LlmResult.Failure(ex, IsRetriable(statusCode));
+            }
+        }
+        // Any cancellation propagates, not only a TaskCanceledException: whether it was the caller or the attempt's
+        // deadline is decided by InvokeAttemptAsync from the tokens.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "HTTP request failed");
+            return LlmResult.Failure(ex, isRetriable: true);
+        }
+
+        JObject root;
+        try
+        {
+            root = JObject.Parse(rawJson);
+        }
+        catch (Exception ex)
+        {
+            // A 2xx status does not guarantee a JSON body: rate-limited free-tier models and
+            // gateway hiccups can return an HTML page here, and without the body there is no way
+            // to tell those apart from a genuine malformed response after the fact.
+            _logger.LogError(
+                ex,
+                "Failed to parse API response JSON for model {Model}. Raw body: {Body}",
+                request.Model, Truncate(rawJson, RawBodyLogLimit));
+            return LlmResult.Failure(ex, isRetriable: false);
+        }
+
+        // A 200 with no usable choices is not a success: providers signal upstream failures and
+        // free-tier limits this way, with the reason only present in the body. Returning success
+        // here would discard the one piece of evidence about what went wrong.
+        if (root["choices"] is not JArray { Count: > 0 })
+        {
+            var ex = new HttpRequestException(
+                $"Response contained no choices. Body: {Truncate(rawJson, RawBodyLogLimit)}");
+            _logger.LogError(
+                "Response contained no choices for model {Model}. Raw body: {Body}",
+                request.Model, Truncate(rawJson, RawBodyLogLimit));
+            return LlmResult.Failure(ex, isRetriable: true);
+        }
+
+        var choicesRaw = (JArray)root["choices"]!;
+        // "as JObject", not a plain indexer: a provider that sends an explicit `"usage": null`
+        // (common - some only populate usage on the last streaming chunk, or omit it entirely
+        // in error/content-filtered responses) hands back a non-null JValue wrapping JSON null,
+        // not a C# null. Indexing into that JValue with usageRaw?["total_tokens"] would then throw
+        // "Cannot access child value on Newtonsoft.Json.Linq.JValue" instead of the `?.` short-
+        // circuiting - the cast turns anything that isn't really an object into a real C# null.
+        var usageRaw   = root["usage"] as JObject;
+        var model      = root["model"]?.Value<string>() ?? request.Model;
+
+        var normCtx    = new NormalizationContext(Name, request.Tools?.Select(t => t.Name).ToList());
+        var candidates = choicesRaw
+            .Select(choice => ProcessChoice(choice, normCtx))
+            .ToList();
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+            TraceResponse(model, elapsed, choicesRaw, candidates, usageRaw);
+
+        return LlmResult.Success(
+            candidates,
+            tokensUsed:       usageRaw?["total_tokens"]?.Value<int?>(),
+            promptTokens:     usageRaw?["prompt_tokens"]?.Value<int?>(),
+            completionTokens: usageRaw?["completion_tokens"]?.Value<int?>(),
+            model:            model,
+            nativeResponse:   root,
+            reasoningTokens:  ReasoningTokensOf(usageRaw),
+            cachedPromptTokens: CachedTokensOf(usageRaw));
+    }
+
+    /// <summary>
+    /// Procesa una choice del array choices del JSON de respuesta.
+    /// Una sola fuente de datos: el raw JSON. Sin mezcla con tipos del SDK.
+    /// </summary>
+    internal LlmResponse ProcessChoice(JToken choiceToken, NormalizationContext normCtx)
+    {
+        var index     = choiceToken["index"]?.Value<int>() ?? 0;
+        // "as JObject": see the comment on usageRaw above - a choice with an explicit
+        // `"message": null` (a content-filtered choice, some error responses) must not crash
+        // when message?["content"] indexes into it.
+        var message   = choiceToken["message"] as JObject;
+        var finishStr = choiceToken["finish_reason"]?.Value<string>() ?? string.Empty;
+
+        var content      = message?["content"]?.Value<string>() ?? string.Empty;
+        var reasoning    = (message?["reasoning_content"] ?? message?["reasoning"])?.Value<string>();
+        var toolCallsRaw = message?["tool_calls"] as JArray;
+
+        (var finishReason, var rawFinishReason) = FinishReasonExtensions.Parse(finishStr);
+
+        var response = new LlmResponse
+        {
+            Index     = index,
+            Content   = content,
+            Reasoning = reasoning,
+            ToolCalls = toolCallsRaw?.Select(t => t.ToFrameworkToolCall()).ToList()
+        };
+
+        // Phase 1: extracción de reasoning (<think> tags, etc.)
+        response = OpenAiPluginRegistry.ApplyExtractors(response);
+
+        // Phase 2: normalización (XML tool calls, formatos, etc.)
+        response = OpenAiPluginRegistry.ApplyNormalizers(response, normCtx);
+
+        // FinishReason solo se asigna una vez, aquí, sin copias intermedias
+        return new LlmResponse
+        {
+            Index           = response.Index,
+            Content         = response.Content,
+            Reasoning       = response.Reasoning,
+            ToolCalls       = response.ToolCalls,
+            FinishReason    = finishReason,
+            RawFinishReason = rawFinishReason
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // InvokeStreamingAsync
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// <see cref="LlmStreamChunk.RawFinishReason"/> of a choice the provider never closed: the stream ended (end of the
+    /// body, <c>[DONE]</c> with no final chunk, a read error) before its <c>finish_reason</c>. It comes with
+    /// <see cref="FinishReason.Other"/>, so the answer is not taken for a normal <c>Stop</c>.
+    /// </summary>
+    public const string StreamClosedWithoutFinishReason = "stream_closed_without_finish_reason";
+
+    public virtual async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        // Without Trace nothing is accumulated or formatted: the chunks pass straight through.
+        if (!_logger.IsEnabled(LogLevel.Trace))
+        {
+            await foreach (var passthrough in InvokeStreamingCoreAsync(request, null, cancellationToken))
+                yield return passthrough;
+            yield break;
+        }
+
+        var trace = new StreamTrace();
+        try
+        {
+            await foreach (var chunk in InvokeStreamingCoreAsync(request, trace, cancellationToken))
+            {
+                trace.Observe(chunk);
+                yield return chunk;
+            }
+        }
+        finally
+        {
+            // In a finally so a stream that fails or is abandoned halfway still leaves what it received.
+            LogStreamTrace(request.Model, trace);
+        }
+    }
+
+   private async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingCoreAsync(
+    LlmRequest request,
+    StreamTrace? trace,
+    [EnumeratorCancellation] CancellationToken cancellationToken)
+{
+    // The slot is held for the whole stream (it is the call in flight until the last chunk) and released by the
+    // iterator's disposal, so a caller that abandons or fails halfway does not leak it.
+    var gate = GateOf(request);
+    using var slot = await gate.EnterAsync(cancellationToken);
+
+    var client   = GetOrCreateClient(request);
+    var endpoint = GetEndpoint(request);
+    var body     = BuildRequestBody(request, stream: true);
+
+    if (trace != null)
+    {
+        _logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} (streaming) with body: {Body}",
+            request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
+    }
+
+    var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
+    {
+        Content = new StringContent(
+            body.ToString(Formatting.None), Encoding.UTF8, "application/json")
+    };
+
+    // Inactivity limit: armed while waiting for the response and for each line, disarmed while the caller processes
+    // what was yielded, so only the provider's silence counts. The token is the caller's plus the limit; which one
+    // fired tells a stalled stream (TimeoutException, retriable upstream) from a cancellation by the caller.
+    var inactivityLimit = StreamingInactivityTimeoutOf(request);
+    using var activity = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    void Arm() { if (inactivityLimit is { } limit) activity.CancelAfter(limit); }
+    void Disarm() { if (inactivityLimit != null) activity.CancelAfter(Timeout.InfiniteTimeSpan); }
+    bool Stalled() => activity.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+    TimeoutException StalledError(string phase)
+    {
+        var ex = new TimeoutException(
+            $"The stream from model '{request.Model}' sent nothing for {FormatSeconds(inactivityLimit!.Value)} s {phase} " +
+            "(StreamingInactivityTimeoutSeconds); raise it or set 0 to remove it.");
+        _logger.LogError(ex, "Streaming call stalled for model {Model}", request.Model);
+        return ex;
+    }
+
+    HttpResponseMessage httpResponse;
+    Arm();
+    try
+    {
+        httpResponse = await client.SendAsync(
+            httpRequest, HttpCompletionOption.ResponseHeadersRead, activity.Token);
+    }
+    catch (Exception) when (Stalled())
+    {
+        throw StalledError("before the response headers arrived");
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        _logger.LogError(ex, "Streaming HTTP request failed");
+        throw;
+    }
+    finally
+    {
+        Disarm();
+    }
+
+    trace?.MarkHeaders();
+
+    // Disposed with the iterator, like the stream read from it: only the stream was, so the response was left to the GC.
+    using var response = httpResponse;
+
+    if (!httpResponse.IsSuccessStatusCode)
+    {
+        ReportThrottle(gate, (int)httpResponse.StatusCode, RetryAfterOf(httpResponse, DateTimeOffset.UtcNow));
+        var errBody = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+        _logger.LogError("Streaming API error {Status}: {Body}",
+            (int)httpResponse.StatusCode, errBody);
+        throw new HttpRequestException(
+            $"Provider returned HTTP {(int)httpResponse.StatusCode}: {errBody}",
+            null,
+            httpResponse.StatusCode);
+    }
+
+    // Un contexto de extracción por choiceIndex — fix bug de contexto compartido
+    var extractorContexts = new Dictionary<int, TagExtractionContext>();
+
+    TagExtractionContext GetExtractorCtx(int idx)
+    {
+        if (!extractorContexts.TryGetValue(idx, out var ctx))
+            extractorContexts[idx] = ctx = new TagExtractionContext();
+        return ctx;
+    }
+
+    // Buffer para tool calls embebidas en content (JSON-in-content, p.ej. Nemotron)
+    var embeddedToolCallBuffers = new Dictionary<int, StringBuilder>();
+
+    // Prefijo aún indeterminado por choice: un '[' (más blancos) que puede abrir un array de
+    // tool calls o ser texto normal ("[V] ...", "[link](...)"). Se decide con el siguiente chunk.
+    var undecidedPrefixBuffers = new Dictionary<int, string>();
+
+    // Choices que ya han emitido texto: por choice, porque el texto de uno no dice nada del
+    // prefijo de otro (con n>1, un choice puede empezar con texto y otro con una tool call).
+    var textYieldedChoices   = new HashSet<int>();
+    bool hasYieldedToolCalls = false;
+
+    // Choices cerrados por su finish_reason; los que no lo estén al acabar el stream se cierran después.
+    var finishedChoices = new HashSet<int>();
+
+    // Nombre y argumentos acumulados de las tool calls nativas, por choice e índice. El proveedor
+    // las reenvía según llegan y las ensambla el consumidor; esto solo sirve para avisar de las que
+    // quedan con los argumentos cortados si el stream se cierra sin finish_reason.
+    var nativeToolCalls = new Dictionary<int, Dictionary<int, (string? Name, StringBuilder Args)>>();
+
+    // Decide el destino del content ya limpio de <think>: devuelve el texto a emitir ahora
+    // (incluido el prefijo retenido, en orden) o null si queda retenido. Con endOfStream,
+    // un prefijo indeterminado se resuelve como texto para no perder contenido.
+    string? RouteContent(int idx, string content, bool endOfStream)
+    {
+        if (embeddedToolCallBuffers.TryGetValue(idx, out var tcBuf))
+        {
+            // Ya estamos en modo buffer para este choice — seguimos acumulando
+            tcBuf.Append(content);
+            return null;
+        }
+
+        if (textYieldedChoices.Contains(idx) && !undecidedPrefixBuffers.ContainsKey(idx))
+            return content;
+
+        // Se decide por el prefijo acumulado, no por el chunk suelto (RF-111)
+        var candidate = undecidedPrefixBuffers.Remove(idx, out var pending) ? pending + content : content;
+        switch (ClassifyContentPrefix(candidate))
+        {
+            case ContentPrefixKind.ToolCall:
+                embeddedToolCallBuffers[idx] = new StringBuilder(candidate);
+                return null;
+            case ContentPrefixKind.Undecided when !endOfStream:
+                undecidedPrefixBuffers[idx] = candidate;
+                return null;
+            default:
+                return candidate;
+        }
+    }
+
+    // Acumulador de tokens del stream. El bloque `usage` puede llegar en el chunk del
+    // finish_reason o, en proveedores como Ollama, en un chunk separado y final con
+    // `choices: []` (que se descartaría más abajo). Por eso se lee antes del `continue`.
+    int? totalTokens = null;
+    // Reparto prompt/completion del bloque `usage`. Imprescindible para detectar truncado
+    // de contexto: si el prompt llega al tope de ventana (p. ej. 32768 en Ollama),
+    // prompt_tokens se clava en el cap y completion_tokens queda en ~0.
+    int? promptTokens = null;
+    int? completionTokens = null;
+    // reasoning_tokens of completion_tokens_details, when the provider reports it.
+    int? reasoningTokens = null;
+    // cached_tokens of prompt_tokens_details (prompt cache hits), when the provider reports it.
+    int? cachedPromptTokens = null;
+    // True una vez que se emite un chunk con el contador de tokens, para no re-emitirlo
+    // si el bloque `usage` llega en el mismo chunk que el finish_reason.
+    bool tokensReported = false;
+
+    // Cierra un choice: vacía el PendingBuffer de <think>, resuelve el prefijo retenido, drena el
+    // buffer de tool calls embebidas y emite el chunk final. Lo usan su finish_reason y, con
+    // streamClosed, el fin del stream sin finish_reason; en ese caso una tool call embebida con el
+    // JSON cortado se descarta con aviso en lugar de salir como texto (no es una respuesta, es una
+    // llamada a medias), y se avisa de las tool calls nativas que quedaron con los argumentos cortados.
+    IEnumerable<LlmStreamChunk> CloseChoice(
+        int idx, FinishReason finishReason, string? rawFinishReason, bool streamClosed)
+    {
+        // Flush del PendingBuffer antes de cerrar — fix pérdida de contenido final
+        var flushed = OpenAiPluginRegistry.FlushStream(GetExtractorCtx(idx));
+
+        if (flushed.HasReasoning)
+        {
+            trace?.ThinkReasoning.Append(flushed.Reasoning);
+            yield return new LlmStreamChunk
+            {
+                ChoiceIndex = idx,
+                Delta       = flushed.Reasoning,
+                IsThinking  = true
+            };
+        }
+
+        // Un prefijo indeterminado se resuelve aquí aunque el flush venga vacío
+        if (flushed.HasContent || undecidedPrefixBuffers.ContainsKey(idx))
+        {
+            var text = RouteContent(idx, flushed.Content, endOfStream: true);
+            if (!string.IsNullOrEmpty(text))
+            {
+                textYieldedChoices.Add(idx);
+                yield return new LlmStreamChunk
+                {
+                    ChoiceIndex = idx,
+                    Delta       = text,
+                    IsThinking  = false
+                };
+            }
+        }
+
+        // ── Drain buffer de tool calls embebidas en content (RF-111) ─────────
+        if (embeddedToolCallBuffers.Remove(idx, out var embeddedBuf) && embeddedBuf.Length > 0)
+        {
+            var bufferedContent = embeddedBuf.ToString();
+
+            var availableNames  = request.Tools?.Select(t => t.Name).ToHashSet() ?? [];
+            var embeddedCalls   = ToolCallXmlParser.ParseToolCalls(bufferedContent, availableNames);
+
+            if (embeddedCalls.Count > 0)
+            {
+                hasYieldedToolCalls = true;
+                yield return new LlmStreamChunk
+                {
+                    ChoiceIndex     = idx,
+                    Delta           = string.Empty,
+                    ToolCallUpdates = [.. embeddedCalls.Select((tc, i) => new ToolCallUpdate
+                    {
+                        Index                   = i,
+                        ToolCallId              = tc.Id,
+                        FunctionName            = tc.Name,
+                        FunctionArgumentsUpdate = tc.Arguments
+                    })]
+                };
+            }
+            else if (streamClosed && availableNames.Count > 0 && IsIncompleteToolCall(bufferedContent))
+            {
+                if (_logger.IsEnabled(LogLevel.Warning))
+                    _logger.LogWarning(
+                        "The stream from model {Model} ended in the middle of an embedded tool call of choice {Choice}: " +
+                        "its JSON is incomplete, so it was discarded instead of guessed. Content: {Content}",
+                        request.Model, idx, Truncate(bufferedContent, RawBodyLogLimit));
+            }
+            else
+            {
+                // No son tool calls — emitir como texto (fallback)
+                textYieldedChoices.Add(idx);
+                yield return new LlmStreamChunk
+                {
+                    ChoiceIndex = idx,
+                    Delta       = bufferedContent,
+                    IsThinking  = false
+                };
+            }
+        }
+
+        if (streamClosed && nativeToolCalls.TryGetValue(idx, out var calls))
+        {
+            foreach (var (callIndex, (name, args)) in calls)
+            {
+                if (args.Length > 0 && IsIncompleteToolCall(args.ToString()) && _logger.IsEnabled(LogLevel.Warning))
+                    _logger.LogWarning(
+                        "The stream from model {Model} ended while the arguments of tool call {CallIndex} ('{Tool}') of " +
+                        "choice {Choice} were incomplete: the step receives them cut, as they arrived. " +
+                        "Arguments: {Arguments}",
+                        request.Model, callIndex, name, idx, Truncate(args.ToString(), RawBodyLogLimit));
+            }
+        }
+
+        yield return new LlmStreamChunk
+        {
+            ChoiceIndex     = idx,
+            Delta           = string.Empty,
+            IsComplete      = true,
+            FinishReason    = finishReason,
+            RawFinishReason = rawFinishReason,
+            // Usa el acumulado del stream: el bloque `usage` puede venir en el mismo chunk del
+            // finish_reason (algunos proveedores) o haberse leído en un chunk previo.
+            TokensUsed       = totalTokens,
+            PromptTokens     = promptTokens,
+            CompletionTokens = completionTokens,
+            ReasoningTokens  = reasoningTokens,
+            CachedPromptTokens = cachedPromptTokens
+        };
+        if (totalTokens.HasValue) tokensReported = true;
+    }
+
+    using var stream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken);
+    using var reader = new StreamReader(stream, Encoding.UTF8);
+
+    while (!cancellationToken.IsCancellationRequested)
+    {
+        string? line;
+        // Any line counts as activity, blank keep-alives and SSE comments included.
+        Arm();
+        try
+        {
+            line = await reader.ReadLineAsync(activity.Token);
+            if (line == null) break;
+        }
+        catch (Exception) when (Stalled())
+        {
+            throw StalledError("while waiting for the next chunk");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Error reading SSE stream");
+            break;
+        }
+        finally
+        {
+            Disarm();
+        }
+
+        // SSE parsing robusto: acepta "data:" con o sin espacio tras los dos puntos
+        if (string.IsNullOrEmpty(line) || !line.StartsWith("data:"))
+            continue;
+
+        var data = line["data:".Length..].TrimStart();
+        if (data == "[DONE]") break;
+
+        JObject chunk;
+        try { chunk = JObject.Parse(data); }
+        catch (JsonException ex)
+        {
+            if (_logger.IsEnabled(LogLevel.Warning))
+                _logger.LogWarning(ex, "Skipping a stream line from model {Model} that is not JSON: {Line}",
+                    request.Model, Truncate(data, RawBodyLogLimit));
+            continue;
+        }
+
+        // A provider error in the middle of a 200 stream arrives as `data: {"error":{...}}`. Without
+        // choices it used to be dropped below and the call ended as an empty or truncated success.
+        if (chunk["error"] is JObject streamError)
+        {
+            var errorMessage = streamError["message"]?.Value<string>() ?? streamError.ToString(Formatting.None);
+            _logger.LogError("Stream error from model {Model}: {Error}", request.Model, errorMessage);
+            throw new HttpRequestException($"Provider stream error: {errorMessage}");
+        }
+
+        // El bloque `usage` puede venir en cualquier chunk (incluido el final con
+        // choices vacío). Leerlo aquí, antes de descartar chunks sin choices.
+        // "as JObject": with stream_options.include_usage (set below in BuildRequestBody), OpenAI
+        // sends an explicit `"usage": null` on every chunk except the last - indexing into that
+        // JValue directly throws "Cannot access child value on Newtonsoft.Json.Linq.JValue".
+        var usage = chunk["usage"] as JObject;
+        if (trace != null)
+        {
+            trace.SseChunks++;
+            if (usage != null) trace.Usage = usage;
+        }
+        var usageReasoning = ReasoningTokensOf(usage);
+        if (usageReasoning.HasValue) reasoningTokens = usageReasoning.Value;
+        var usageCached = CachedTokensOf(usage);
+        if (usageCached.HasValue) cachedPromptTokens = usageCached.Value;
+        var usageTokens = usage?["total_tokens"]?.Value<int?>();
+        if (usageTokens.HasValue) totalTokens = usageTokens.Value;
+        var usagePrompt = usage?["prompt_tokens"]?.Value<int?>();
+        if (usagePrompt.HasValue) promptTokens = usagePrompt.Value;
+        var usageCompletion = usage?["completion_tokens"]?.Value<int?>();
+        if (usageCompletion.HasValue) completionTokens = usageCompletion.Value;
+
+        if (chunk["choices"] is not JArray choices || choices.Count == 0)
+            continue;
+
+        foreach (var choice in choices)
+        {
+            var choiceIndex = choice["index"]?.Value<int>() ?? 0;
+            // "as JObject": the final delta of a choice (once finish_reason is set) commonly
+            // arrives as `"delta": {}` but some providers send `"delta": null` instead - same
+            // JValue-indexing crash as usage/message above.
+            var delta       = choice["delta"] as JObject;
+            var extractCtx  = GetExtractorCtx(choiceIndex);
+
+            // ── Reasoning nativo (DeepSeek, etc.) ────────────────────────────
+            // Se emite directamente. Si hay reasoning nativo, el extractor
+            // de tags se bypasea en el content de este mismo chunk para
+            // evitar duplicados.
+            var reasoningDelta  = (delta?["reasoning_content"] ?? delta?["reasoning"])
+                ?.Value<string>();
+            var hasNativeReasoning = !string.IsNullOrEmpty(reasoningDelta);
+
+            if (hasNativeReasoning)
+            {
+                trace?.NativeReasoning.Append(reasoningDelta);
+                yield return new LlmStreamChunk
+                {
+                    ChoiceIndex = choiceIndex,
+                    Delta       = reasoningDelta!,
+                    IsThinking  = true
+                };
+            }
+
+            // ── Content con extracción de <think> ────────────────────────────
+            var textDelta = delta?["content"]?.Value<string>();
+            if (!string.IsNullOrEmpty(textDelta))
+            {
+                if (hasNativeReasoning)
+                {
+                    // El proveedor ya separó el reasoning — emitir content limpio, precedido
+                    // del prefijo indeterminado si lo hubiera para no perderlo ni desordenarlo
+                    var nativeText = undecidedPrefixBuffers.Remove(choiceIndex, out var pendingPrefix)
+                        ? pendingPrefix + textDelta
+                        : textDelta;
+                    textYieldedChoices.Add(choiceIndex);
+                    yield return new LlmStreamChunk
+                    {
+                        ChoiceIndex = choiceIndex,
+                        Delta       = nativeText,
+                        IsThinking  = false
+                    };
+                }
+                else
+                {
+                    // Extraer <think> del content
+                    var result = OpenAiPluginRegistry.ProcessStreamChunk(textDelta, extractCtx);
+
+                    if (result.HasReasoning)
+                    {
+                        trace?.ThinkReasoning.Append(result.Reasoning);
+                        yield return new LlmStreamChunk
+                        {
+                            ChoiceIndex = choiceIndex,
+                            Delta       = result.Reasoning,
+                            IsThinking  = true
+                        };
+                    }
+
+                    if (result.HasContent)
+                    {
+                        // Si aún no hemos emitido texto y el contenido parece un JSON de
+                        // tool call (Nemotron, Llama, etc.), lo bufferizamos en lugar de
+                        // emitirlo — se resolverá al recibir finish_reason (RF-111).
+                        var text = RouteContent(choiceIndex, result.Content, endOfStream: false);
+                        if (text != null)
+                        {
+                            textYieldedChoices.Add(choiceIndex);
+                            yield return new LlmStreamChunk
+                            {
+                                ChoiceIndex = choiceIndex,
+                                Delta       = text,
+                                IsThinking  = false
+                            };
+                        }
+                    }
+                }
+            }
+
+            // ── Tool call deltas ──────────────────────────────────────────────
+            if (delta?["tool_calls"] is JArray toolUpdates && toolUpdates.Count > 0)
+            {
+                List<ToolCallUpdate> updates = [.. toolUpdates.Select(t => t.ToFrameworkToolCallUpdate())];
+
+                if (!nativeToolCalls.TryGetValue(choiceIndex, out var calls))
+                    nativeToolCalls[choiceIndex] = calls = [];
+                foreach (var update in updates)
+                {
+                    var call = calls.TryGetValue(update.Index, out var known) ? known : (null, new StringBuilder());
+                    if (update.FunctionName != null) call.Name = update.FunctionName;
+                    call.Args.Append(update.FunctionArgumentsUpdate);
+                    calls[update.Index] = call;
+                }
+
+                hasYieldedToolCalls = true;
+                yield return new LlmStreamChunk
+                {
+                    ChoiceIndex     = choiceIndex,
+                    Delta           = string.Empty,
+                    ToolCallUpdates = updates
+                };
+            }
+
+            // ── Finish ────────────────────────────────────────────────────────
+            var finishStr = choice["finish_reason"]?.Value<string>();
+            if (!string.IsNullOrEmpty(finishStr))
+            {
+                finishedChoices.Add(choiceIndex);
+                (var finishReason, var rawFinishReason) = ParseFinishReasonSafe(finishStr);
+                foreach (var closing in CloseChoice(choiceIndex, finishReason, rawFinishReason, streamClosed: false))
+                    yield return closing;
+            }
+        }
+    }
+
+    // Una cancelación del llamante no vacía nada: sigue siendo cancelación, no un fin de stream.
+    cancellationToken.ThrowIfCancellationRequested();
+
+    // Stream cerrado (EOF, [DONE] sin chunk final o error de lectura) con choices sin finish_reason:
+    // se cierran como lo haría su finish_reason para no perder lo retenido (texto de un tag a medias,
+    // prefijo indeterminado, tool call embebida), pero con FinishReason.Other, porque el fin es anómalo.
+    foreach (var idx in extractorContexts.Keys.Where(k => !finishedChoices.Contains(k)).Order().ToList())
+    {
+        if (_logger.IsEnabled(LogLevel.Warning))
+            _logger.LogWarning(
+                "The stream from model {Model} closed without a finish_reason for choice {Choice}: what it held is " +
+                "flushed and the choice ends with FinishReason.Other ('{RawFinishReason}').",
+                request.Model, idx, StreamClosedWithoutFinishReason);
+
+        foreach (var closing in CloseChoice(idx, FinishReason.Other, StreamClosedWithoutFinishReason, streamClosed: true))
+            yield return closing;
+    }
+
+    // Ollama (y otros) envían el bloque `usage` en un chunk final con `choices: []`,
+    // posterior al chunk del finish_reason. En ese caso los tokens no se reportaron
+    // todavía: se emite un chunk de cierre que solo transporta el contador.
+    if (totalTokens.HasValue && !tokensReported)
+    {
+        yield return new LlmStreamChunk
+        {
+            ChoiceIndex      = 0,
+            Delta            = string.Empty,
+            IsComplete       = true,
+            TokensUsed       = totalTokens.Value,
+            PromptTokens     = promptTokens,
+            CompletionTokens = completionTokens,
+            ReasoningTokens  = reasoningTokens,
+            CachedPromptTokens = cachedPromptTokens
+        };
+    }
+
+    // Detector de truncado de contexto: si el modelo no generó texto ni tool calls pero sí
+    // consumió prompt y la salida fue ~0, lo más probable es que el prompt llenara la ventana
+    // de contexto (p. ej. el cap de 32768 de Ollama por /v1) sin dejar hueco para generar.
+    // Front-truncation de Ollama, además, descarta el system prompt y los mensajes antiguos.
+    if (textYieldedChoices.Count == 0 && !hasYieldedToolCalls)
+    {
+        if ((completionTokens ?? 0) <= 1 && (promptTokens ?? 0) > 0 && _logger.IsEnabled(LogLevel.Warning))
+            _logger.LogWarning(
+                "Empty completion for model {Model}: prompt_tokens={Prompt}, completion_tokens={Completion}, total={Total}. " +
+                "Posible TRUNCADO DE CONTEXTO: el prompt llenó la ventana (cap del proveedor) sin dejar espacio de generación; " +
+                "el system prompt y los mensajes antiguos pueden haberse descartado.",
+                request.Model, promptTokens, completionTokens, totalTokens);
+        else if (_logger.IsEnabled(LogLevel.Warning))
+            _logger.LogWarning(
+                "Streaming completed without yielding any text content for model {Model} (prompt_tokens={Prompt}, completion_tokens={Completion})",
+                request.Model, promptTokens, completionTokens);
+    }
+}
+
+    // -------------------------------------------------------------------------
+    // Trace
+    // -------------------------------------------------------------------------
+
+    /// <summary><c>usage.completion_tokens_details.reasoning_tokens</c>, or null when the provider does not send it.</summary>
+    internal static int? ReasoningTokensOf(JObject? usage) =>
+        (usage?["completion_tokens_details"] as JObject)?["reasoning_tokens"]?.Value<int?>();
+
+    /// <summary><c>usage.prompt_tokens_details.cached_tokens</c>, or null when the provider does not send it.</summary>
+    internal static int? CachedTokensOf(JObject? usage) =>
+        (usage?["prompt_tokens_details"] as JObject)?["cached_tokens"]?.Value<int?>();
+
+    /// <summary>
+    /// What a streamed call received, accumulated only while Trace is enabled. It never holds the request
+    /// headers or the API key: only the model's output and the timings of the stream.
+    /// </summary>
+    private sealed class StreamTrace
+    {
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly SortedDictionary<string, (string? Name, StringBuilder Args)> _toolCalls = [];
+
+        public TimeSpan? HeadersAt { get; private set; }
+        public TimeSpan? FirstDeltaAt { get; private set; }
+        public TimeSpan? LastDeltaAt { get; private set; }
+        public int Deltas { get; private set; }
+        public int SseChunks { get; set; }
+        public JObject? Usage { get; set; }
+        public string? FinishReason { get; private set; }
+        public StringBuilder Content { get; } = new();
+        public StringBuilder NativeReasoning { get; } = new();
+        public StringBuilder ThinkReasoning { get; } = new();
+        public TimeSpan Elapsed => _clock.Elapsed;
+        public IEnumerable<string> ToolCalls =>
+            _toolCalls.Select(kv => $"{kv.Value.Name}({kv.Value.Args})");
+
+        public void MarkHeaders() => HeadersAt = _clock.Elapsed;
+
+        public void Observe(LlmStreamChunk chunk)
+        {
+            var hasDelta = chunk.Delta.Length > 0 || chunk.ToolCallUpdates is { Count: > 0 };
+            if (hasDelta)
+            {
+                var now = _clock.Elapsed;
+                FirstDeltaAt ??= now;
+                LastDeltaAt = now;
+                Deltas++;
+            }
+
+            if (!chunk.IsThinking) Content.Append(chunk.Delta);
+
+            if (chunk.ToolCallUpdates != null)
+            {
+                foreach (var update in chunk.ToolCallUpdates)
+                {
+                    var key = $"{chunk.ChoiceIndex}.{update.Index}";
+                    var call = _toolCalls.TryGetValue(key, out var known) ? known : (null, new StringBuilder());
+                    if (update.FunctionName != null) call.Name = update.FunctionName;
+                    call.Args.Append(update.FunctionArgumentsUpdate);
+                    _toolCalls[key] = call;
+                }
+            }
+
+            if (chunk.IsComplete && (chunk.RawFinishReason ?? chunk.FinishReason?.ToString()) is { } finish) FinishReason = finish;
+        }
+    }
+
+    private void LogStreamTrace(string model, StreamTrace trace)
+    {
+        // Timings are from the start of the call; first == last means the server sent everything at once.
+        _logger.LogTrace(
+            "Streamed response from {Model}: finish_reason={FinishReason}, deltas={Deltas}, sse_chunks={SseChunks}, " +
+            "headers_ms={HeadersMs}, first_delta_ms={FirstDeltaMs}, last_delta_ms={LastDeltaMs}, total_ms={TotalMs}\n" +
+            "[Content]: {Content}\n[Reasoning native]: {NativeReasoning}\n[Reasoning <think>]: {ThinkReasoning}\n" +
+            "[ToolCalls]: {ToolCalls}\n[Usage]: {Usage}\n" +
+            "reasoning_tokens={ReasoningTokens}, cached_tokens={CachedTokens}",
+            model, trace.FinishReason, trace.Deltas, trace.SseChunks,
+            Ms(trace.HeadersAt), Ms(trace.FirstDeltaAt), Ms(trace.LastDeltaAt), (long)trace.Elapsed.TotalMilliseconds,
+            trace.Content.ToString(), trace.NativeReasoning.ToString(), trace.ThinkReasoning.ToString(),
+            string.Join(", ", trace.ToolCalls), trace.Usage?.ToString(Formatting.None),
+            ReasoningTokensOf(trace.Usage), CachedTokensOf(trace.Usage));
+    }
+
+    private static long? Ms(TimeSpan? value) => value is { } v ? (long)v.TotalMilliseconds : null;
+
+    private void TraceResponse(
+        string model, TimeSpan elapsed, JArray choicesRaw, List<LlmResponse> candidates, JObject? usage)
+    {
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var candidate = candidates[i];
+            var message   = choicesRaw[i]["message"] as JObject;
+            var native    = (message?["reasoning_content"] ?? message?["reasoning"])?.Value<string>();
+            _logger.LogTrace(
+                "Response from {Model} (choice {Choice}): finish_reason={FinishReason}, total_ms={TotalMs}\n" +
+                "[Content]: {Content}\n[Reasoning native]: {NativeReasoning}\n[Reasoning after <think> extraction]: {Reasoning}\n" +
+                "[ToolCalls]: {ToolCalls}",
+                model, candidate.Index, choicesRaw[i]["finish_reason"]?.Value<string>(), (long)elapsed.TotalMilliseconds,
+                candidate.Content, native, candidate.Reasoning,
+                string.Join(", ", (candidate.ToolCalls ?? []).Select(tc => $"{tc.Name}({tc.Arguments})")));
+        }
+
+        _logger.LogTrace(
+            "Usage from {Model}: {Usage}, reasoning_tokens={ReasoningTokens}, cached_tokens={CachedTokens}",
+            model, usage?.ToString(Formatting.None), ReasoningTokensOf(usage), CachedTokensOf(usage));
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    internal enum ContentPrefixKind { Text, ToolCall, Undecided }
+
+    /// <summary>
+    /// Heurística sobre el prefijo acumulado del content de un choice: si sugiere un JSON de
+    /// tool call embebido en content (no en tool_calls) se bufferiza (RF-111). Un '[' solo
+    /// abre un array de tool calls si lo siguiente no blanco es '{'; "[V] ..." o "[link](...)"
+    /// son texto. '[' seguido solo de blancos queda indeterminado hasta el siguiente chunk.
+    /// Los '&lt;' distintos de &lt;tool_call los gestiona StreamingTagParser: aquí son texto.
+    /// </summary>
+    internal static ContentPrefixKind ClassifyContentPrefix(string content)
+    {
+        var t = content.AsSpan().TrimStart();
+        if (t.Length == 0) return ContentPrefixKind.Text;
+        if (t[0] == '{' || t.StartsWith("<tool_call", StringComparison.OrdinalIgnoreCase))
+            return ContentPrefixKind.ToolCall;
+        if (t[0] != '[') return ContentPrefixKind.Text;
+
+        var rest = t[1..].TrimStart();
+        if (rest.Length == 0) return ContentPrefixKind.Undecided;
+        return rest[0] == '{' ? ContentPrefixKind.ToolCall : ContentPrefixKind.Text;
+    }
+
+    /// <summary>
+    /// Si una tool call (embebida en content o los argumentos de una nativa) quedó cortada: un
+    /// &lt;tool_call&gt; sin su cierre, o un JSON con una cadena o un objeto/array sin cerrar. Solo
+    /// mira la estructura, no si el JSON es válido: un JSON completo pero mal formado no es un corte.
+    /// </summary>
+    internal static bool IsIncompleteToolCall(string content)
+    {
+        var t = content.AsSpan().Trim();
+        if (t.StartsWith("<tool_call", StringComparison.OrdinalIgnoreCase))
+            return t.IndexOf("</tool_call>", StringComparison.OrdinalIgnoreCase) < 0;
+
+        var depth    = 0;
+        var inString = false;
+        var escaped  = false;
+        foreach (var c in t)
+        {
+            if (inString)
+            {
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') inString = false;
+                continue;
+            }
+
+            switch (c)
+            {
+                case '"':        inString = true; break;
+                case '{' or '[': depth++;         break;
+                case '}' or ']': depth--;         break;
+            }
+        }
+
+        return inString || depth > 0;
+    }
+
+    private (FinishReason Reason, string? Raw) ParseFinishReasonSafe(string rawFinish)
+    {
+        try
+        {
+            return FinishReasonExtensions.Parse(rawFinish);
+        }
+        catch (Exception ex)
+        {
+            if (_logger.IsEnabled(LogLevel.Warning))
+                _logger.LogWarning(
+                    "Unknown finish_reason: '{Reason}'. Exception: {Message}",
+                    rawFinish, ex.Message);
+
+            return (FinishReason.Other, rawFinish);
+        }
+    }
+
+    public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
+
+    public int GetMaxContextTokens(string? model = null) => 8_192;
+}

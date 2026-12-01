@@ -1,0 +1,47 @@
+name: DocumentProcessingPipeline
+steps:
+  # Step 1: Classify document type.
+  # Output carries forward `content` so step 2 can use it.
+  # Stateless: the classification depends only on the input document, not on prior turns.
+  - id: step_1_classify
+    type: LlmStep
+    inputSchema: DocumentInput
+    outputSchema: ClassificationOutput
+    profileName: default
+    useConversationHistory: false
+    systemPrompt: classifier
+    userPrompt: |
+      Document content: {{input.content}}
+      Classify the document and return the original content in the `content` field.
+
+  # Step 2: Extract key fields.
+  # Input is ClassificationOutput (matches step_1_classify.outputSchema).
+  # Stateless: all needed data (type, content) arrives via structured input.
+  - id: step_2_extract
+    type: LlmStep
+    dependsOn: [step_1_classify]
+    inputSchema: ClassificationOutput
+    outputSchema: ExtractionOutput
+    profileName: default
+    useConversationHistory: false
+    systemPrompt: extractor
+    userPrompt: |
+      Document type: {{input.type}} (confidence: {{input.confidence}})
+      Document content: {{input.content}}
+      Extract the relevant key fields for this document type.
+
+  # Step 3: Generate final summary.
+  # Input is ExtractionOutput (matches step_2_extract.outputSchema).
+  # Stateless: all needed data (documentType, key_fields) arrives via structured input.
+  - id: step_3_summarize
+    type: LlmStep
+    dependsOn: [step_2_extract]
+    inputSchema: ExtractionOutput
+    outputSchema: FinalOutput
+    profileName: default
+    useConversationHistory: false
+    systemPrompt: summarizer
+    userPrompt: |
+      Document type: {{input.documentType}}
+      Extracted fields: {{input.key_fields | json}}
+      Create an executive summary with key insights and recommendations.

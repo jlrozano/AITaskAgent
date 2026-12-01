@@ -1,0 +1,26 @@
+{
+  "DefaultRole": "Triage",
+  "Providers": {
+    "Main": {
+      "ServiceType": "openai",
+      "BaseUrl": "https://api.openai.com/v1",
+      "ApiKey": "${ODD_LLM_API_KEY}",
+      "Inference": { "Temperature": 0.2, "JsonSupport": true }
+    }
+  },
+  "Roles": {
+    "Triage":   { "Provider": "Main", "Model": "MODEL_TRIAGE",   "SystemPrompt": "Clasificas peticiones con precisión.", "Inference": { "Temperature": 0.0, "MaxTokens": 1500, "JsonSupport": true } },
+    "Explorer": { "Provider": "Main", "Model": "MODEL_EXPLORER", "SystemPrompt": "Exploras código y documentos sin modificar nada.", "Inference": { "Temperature": 0.1, "MaxTokens": 4000 } },
+    "Planner":  { "Provider": "Main", "Model": "MODEL_PLANNER",  "SystemPrompt": "Planificas cambios pequeños, verificables y reanudables.", "Inference": { "Temperature": 0.2, "MaxTokens": 6000, "JsonSupport": true } },
+    "Scribe":   { "Provider": "Main", "Model": "MODEL_SCRIBE",   "SystemPrompt": "Escribes documentos de tarea fieles a lo que dijo el usuario.", "Inference": { "Temperature": 0.0, "MaxTokens": 6000 } },
+    "Coder":    { "Provider": "Main", "Model": "MODEL_CODER",    "SystemPrompt": "Implementas cambios con tests primero.", "Inference": { "Temperature": 0.1, "MaxTokens": 12000 } },
+    "Verifier": { "Provider": "Main", "Model": "MODEL_VERIFIER", "SystemPrompt": "Verificas de forma independiente, sin confiar en el autor.", "Inference": { "Temperature": 0.0, "MaxTokens": 6000, "JsonSupport": true } },
+    "Reporter": { "Provider": "Main", "Model": "MODEL_REPORTER", "SystemPrompt": "Reportas solo lo verificado y separas lo creído.", "Inference": { "Temperature": 0.2, "MaxTokens": 3000, "JsonSupport": true } }
+  },
+  "Storage": {
+    "Context": { "Type": "file", "Directory": "contexts" },
+    "Conversation": { "Type": "file", "Directory": "conversations" }
+  },
+  "FileTools": { "Enabled": true, "RootDirectory": "", "AdditionalAllowedDirectories": [] },
+  "Mcp": []
+}

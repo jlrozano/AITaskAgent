@@ -1,0 +1,27 @@
+// Contratos de estado que consumen las features (docs/designer/architecture.md §8).
+export { ApiProvider, errorMessage, useApi } from './api';
+export { CatalogProvider, useCatalog, type CatalogValue } from './catalog';
+export { EnvironmentProvider, EnvironmentSourceProvider, useEnvironment, type EnvironmentValue } from './environment';
+export { useLibraryConfigs, useLibraryTemplates, type LibraryConfigsValue } from './libraryConfigs';
+export { RunProvider, useRun, type RunValue } from './run';
+export { SecretsProvider, useSecrets, type SecretsValue } from './secrets';
+export { WorkspaceProvider, useWorkspace, type WorkspaceValue } from './workspace';
+export { TOOLS_TRUST_MESSAGE, ToolsProvider, useTools, type ToolsValue } from './tools';
+export { HooksProvider, useHooks, type HooksValue } from './hooks';
+export { ScriptsProvider, useScripts, type ScriptsValue } from './scripts';
+export { PluginsProvider, useInstalledSummary, usePlugins, usePluginsOptional, type InstalledSummary, type PluginsValue } from './plugins';
+export { ValidationProvider, useValidation, type ValidationValue } from './validation';
+export type { RunPhase, RunTotals, StepRunInfo, StepRunState, SuspensionInfo } from './runReducer';
+export { WorkflowProvider, useWorkflow, type WorkflowActions, type WorkflowValue } from './workflow';
+export { PackagesProvider, usePackages, type PackagesValue, type SaveOutcome } from './packages';
+export { isPackageDirty, isTrusted, packageTitle, type OpenPackage, type PackagePrompt } from './packagesReducer';
+export { importNameFor, isTrustSummaryEmpty, trustSummary, type TrustSummary } from './packageModel';
+export { emptyDocument, initialWorkflowState } from './workflowReducer';
+export { TemplateUiProvider, useTemplateUi, type InsertRequest, type InsertTarget, type TemplateUiValue } from './templateUi';
+export { TemplateOriginsProvider, useTemplateOrigins, type TemplateOriginsValue } from './templateOrigins';
+export { useTemplateInsert, type InsertTemplate, type InsertTemplateOptions } from './templateInsert';
+export { sharedSnippets, useCodeSnippets, useCSharpCompletion, useJsValidatorSnippets, useTemplateCompletion } from './codeAssist';
+export { useApiOptional } from './api';
+export { useCatalogOptional } from './catalog';
+export { usePackagesOptional } from './packages';
+export { useWorkflowOptional } from './workflow';

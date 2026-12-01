@@ -1,0 +1,71 @@
+/* Panel lateral único: columna con pestañas, o raíl cuando está plegado. Solo variables de tokens.css. */
+.designer-shell {
+  display: flex;
+  height: 100%;
+}
+.designer-shell > .designer {
+  flex: 1;
+  min-width: 0;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--rule);
+}
+.side__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.side__fold,
+.side-rail__tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.side__fold {
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+}
+.side__fold:hover,
+.side-rail__tab:hover {
+  background: var(--surface-3);
+}
+.side__panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+.side__panel[hidden] {
+  display: none;
+}
+.side-rail {
+  flex: 0 0 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  background: var(--surface);
+  border-left: 1px solid var(--rule);
+}
+.side-rail__tab {
+  writing-mode: vertical-rl;
+  padding: 10px 6px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.side__fold:focus-visible,
+.side-rail__tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

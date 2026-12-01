@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "positions": {
+    "classify": {
+      "x": 2483,
+      "y": 1303
+    },
+    "route": {
+      "x": 1389,
+      "y": 1557
+    },
+    "outliner": {
+      "x": 194,
+      "y": 44
+    },
+    "writers": {
+      "x": 16,
+      "y": 222
+    },
+    "writer1Branch": {
+      "x": 16,
+      "y": 60
+    },
+    "writer1": {
+      "x": 16,
+      "y": 60
+    },
+    "keepDraft1": {
+      "x": 16,
+      "y": 188
+    },
+    "writer2Branch": {
+      "x": 308,
+      "y": 60
+    },
+    "writer2": {
+      "x": 16,
+      "y": 60
+    },
+    "keepDraft2": {
+      "x": 16,
+      "y": 188
+    },
+    "critic": {
+      "x": 194,
+      "y": 580
+    },
+    "rewriter": {
+      "x": 194,
+      "y": 708
+    },
+    "publisher": {
+      "x": 194,
+      "y": 836
+    },
+    "saveStory": {
+      "x": 194,
+      "y": 964
+    },
+    "reviewContext": {
+      "x": 16,
+      "y": 44
+    },
+    "storyReviewer": {
+      "x": 16,
+      "y": 172
+    },
+    "saveRevisedStory": {
+      "x": 16,
+      "y": 300
+    },
+    "questionsContext": {
+      "x": 16,
+      "y": 44
+    },
+    "questionsAssistant": {
+      "x": 16,
+      "y": 172
+    },
+    "outOfScope": {
+      "x": 16,
+      "y": 44
+    }
+  },
+  "viewport": {
+    "x": -701.793685002782,
+    "y": -602.5056391150699,
+    "zoom": 0.527803164309158
+  },
+  "collapsed": []
+}
