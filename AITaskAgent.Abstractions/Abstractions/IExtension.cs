@@ -42,7 +42,7 @@ public interface IExtension
 
     /// <summary>
     /// Default values of the extension's configuration as flat keys relative to its section (<c>"Suffix"</c>, <c>"Limits:Max"</c>) or, for a key
-    /// of one of <see cref="RootSections"/>, relative to the configuration root (<c>"DotNetEnricher:CliPath"</c>). Only a host that gives the
+    /// of one of <see cref="RootSections"/>, relative to the configuration root (<c>"Acme:CliPath"</c>). Only a host that gives the
     /// extension a configuration section of its own (the designer's plugins) reads it; the host's own values win. Default: none.
     /// </summary>
     IReadOnlyDictionary<string, string?> ConfigurationDefaults(PluginContext context) => new Dictionary<string, string?>();

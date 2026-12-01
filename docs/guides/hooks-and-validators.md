@@ -323,16 +323,15 @@ Consequences worth knowing:
 | An `Enrichable` or an override of `EnrichActivityAfter` / `EnrichCompletedEvent` | Not caught: a successful step is reported as a failed `step.completed` event and the pipeline stops with an error result |
 | `postProcess` and every LLM slot | `StepHookException` (names the hook and the step): fatal, no retry; the step is finalized with the error. `BaseLlmStep` only switches provider for an `LlmProviderException`, so no fallback either |
 | A validator bound from YAML or wrapped in `DelegateValidator` / `DelegateResultValidator` | `StepHookException`: the step is finalized and ends in error without retry |
+| Any other validator (`IStepValidator`, `IResultValidator`, an override of `ValidateAsync`) | The exception is kept as the error's `OriginalException`; the step is finalized and ends in error without retry |
 | `onFinalize` | `StepHookException` escapes `RetryMiddleware`; `ObservabilityMiddleware` sends a failed `step.completed` and the pipeline turns it into an error result |
 | A validator returns `(false, error)` / `parseResponse` sets `Error` | Not an exception: the attempt is retried while attempts remain |
 
 `OperationCanceledException` is never wrapped: `HookDispatch` lets it through.
 
-> [!WARNING]
-> `RetryMiddleware` only catches `StepHookException` around validation. An `IStepValidator` or `IResultValidator` you
-> implement yourself and add directly (not through `DelegateValidator` / `DelegateResultValidator`) that throws another
-> exception escapes the retry loop **without** `FinalizeAsync`, so `onFinalize` and the LLM conversation clean-up do not
-> run. Return `(false, error)` instead, or throw a `StepHookException`.
+> [!NOTE]
+> A validator that throws ends the step: it is not retried. Return `(false, error)` when the model should get another
+> attempt with the error as feedback. An `OperationCanceledException` thrown by a validator is not caught and propagates.
 
 ---
 

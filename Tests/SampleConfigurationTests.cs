@@ -50,7 +50,7 @@ public class SampleConfigurationTests
 
         // Only the checked-in file of each sample. Build output holds stale copies of exactly the
         // configuration this test is meant to police.
-        // appsettings.analysis.json is the codebase-analysis app's file (CodebaseAnalysis.Core), shared by its CLI and web.
+        // appsettings.analysis.json is checked too, for samples that keep a separate analysis configuration.
         foreach (var dir in Directory.GetDirectories(samplesRoot))
         {
             foreach (var name in new[] { "appsettings.json", "appsettings.analysis.json" })

@@ -665,7 +665,7 @@ public sealed class PluginServiceTests : IDisposable
     [Fact]
     public async Task A_legacy_folder_with_the_id_of_a_plugin_installed_from_another_folder_is_ignored_with_a_note_and_never_offered_as_its_update()
     {
-        // A workspace equivalent to one that had CodebaseAnalysis published in extensions/ (extension.json) and republished into plugins/.
+        // A workspace equivalent to one that had Acme.Analysis published in extensions/ (extension.json) and republished into plugins/.
         WorkflowDesignerOptions options = NewOptions("ws-dup");
         options.AutoDiscoverPlugins = true;
         string plugins = Path.Combine(options.Workspace, "plugins");

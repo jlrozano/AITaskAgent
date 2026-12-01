@@ -576,7 +576,7 @@ export interface ToolDto {
   /** `FileTools`, `Mcp:<servidor>`, `Plugin:<id>` o `Host`. */
   source: string;
   parameters: JsonSchema;
-  /** `<origen>:<nombre>` (`FileTools:view_file`, `Plugin:CodebaseAnalysis:view_file`): siempre vale en `tools` y nunca es ambiguo. Falta en un servidor antiguo. */
+  /** `<origen>:<nombre>` (`FileTools:view_file`, `Plugin:Acme.Analysis:view_file`): siempre vale en `tools` y nunca es ambiguo. Falta en un servidor antiguo. */
   qualifiedName?: string;
 }
 

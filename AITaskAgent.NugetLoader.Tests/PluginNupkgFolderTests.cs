@@ -11,7 +11,7 @@ namespace AITaskAgent.NugetLoader.Tests;
 /// <summary>
 /// A NuGet plugin shaped as a folder (architecture §25.2): the <c>.nupkg</c> carries <c>plugin/plugin.json</c>, its own assemblies, private
 /// DLLs and content files under <c>plugin/</c>, and declares its third-party libraries as nuspec dependencies that the resolver downloads from
-/// the configured sources. This is how <c>Samples/CodebaseAnalysis.Designer</c> ships as one file.
+/// the configured sources. This is how a large folder plugin ships as one file.
 /// </summary>
 [Collection(PluginCollection.Name)]
 public sealed class PluginNupkgFolderTests : IDisposable

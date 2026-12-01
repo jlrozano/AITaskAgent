@@ -76,7 +76,7 @@ Samples/FileToolsTestApp/logs/events.jsonl
 # Worktrees
 .worktrees/
 
-# SPA compilada de CodebaseAnalysisWeb (npm run build en ClientApp/)
+# SPA compilada de un sample retirado (npm run build en ClientApp/)
 Samples/CodebaseAnalysisWeb/wwwroot/
 
 # SPA compilada de WorkflowDesignerWeb (npm run build en ClientApp/)
@@ -91,7 +91,7 @@ Samples/WorkflowDesignerWeb/workspace/legacy/
 Samples/WorkflowDesignerWeb/workspace/runs/
 Samples/WorkflowDesignerWeb/workspace/sessions/
 
-# Salida de analizar este repositorio con CodebaseAnalysis (grafo, conocimiento, backups)
+# Salida de analizar este repositorio con un analizador de código (grafo, conocimiento, backups)
 .codebase/
 
 # Local handover notes (not shared)

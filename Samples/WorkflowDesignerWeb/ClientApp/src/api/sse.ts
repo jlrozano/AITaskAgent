@@ -1,4 +1,4 @@
-// Cliente SSE sobre fetch + ReadableStream, tomado de CodebaseAnalysisWeb/ClientApp/src/api/sse.ts.
+// Cliente SSE sobre fetch + ReadableStream.
 // EventSource no sirve: hace falta controlar la reconexión y reanudar con `after` / `Last-Event-ID` (§6).
 
 export interface SseMessage {

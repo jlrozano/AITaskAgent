@@ -357,7 +357,7 @@ time = the last one wins. A turn is only completed by the process that started i
 Tests: `SessionTests`, `AdvancedStoryWorkspaceTests` (two turns of the story machine), `SessionEndpointTests`
 (Web) and `SessionCommandTests` (CLI).
 
-## 9. Packages (P1a, 2026-10-18; specification `PACKAGES-AND-TEMPLATES-SPEC.md` §4-§11)
+## 9. Packages (P1a, 2026-10-18)
 
 Namespace `WorkflowDesigner.Core.Packages`. Everything in this section is registered by `AddWorkflowDesigner`
 (§1); reference tests: `PackageArchiveTests`, `PackageStoreTests`, `PackageRunTests`, `WorkspaceMigrationTests`.

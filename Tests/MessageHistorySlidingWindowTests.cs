@@ -71,7 +71,7 @@ public sealed class MessageHistorySlidingWindowTests
     }
 
     /// <summary>
-    /// Reproduces a real Azure OpenAI 400 from the CodebaseAnalysisPipeline sample: a stateless
+    /// Reproduces a real Azure OpenAI 400 from a sample pipeline: a stateless
     /// step whose prompt alone exceeds the budget. The assistant(tool_calls) message is in the
     /// always-kept head, so it is sent; its tool results are not, because the head already spent
     /// the budget - and a request with tool calls but no tool responses is invalid. The results
@@ -176,7 +176,7 @@ public sealed class MessageHistorySlidingWindowTests
     }
 
     /// <summary>
-    /// Reproduces the Azure 400 of the CodebaseAnalysisPipeline sample with UseSlidingWindow=false:
+    /// Reproduces the Azure 400 of a sample pipeline with UseSlidingWindow=false:
     /// eight large tool results exceeded the budget, trimming backwards cut the run in the middle and
     /// the request started with a tool message whose assistant(tool_calls) message was missing.
     /// </summary>

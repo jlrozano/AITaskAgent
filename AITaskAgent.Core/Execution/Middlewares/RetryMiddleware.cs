@@ -117,17 +117,19 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
             }
 
             // CASE 2: Structural validation (IStepResult.ValidateAsync)
-            // A validator bound from YAML or a registry that throws is a fatal error of the step (no retry),
-            // not an exception that escapes the middleware without finalizing.
+            // A validator that throws (bound from YAML or a registry, or any IStepValidator / IResultValidator /
+            // ValidateAsync override) is a fatal error of the step (no retry), not an exception that escapes the
+            // middleware without finalizing: FinalizeAsync, onFinalize and the LLM clean-up must still run once.
+            // Cancellation is not a validator failure and still propagates.
             bool structValid;
             string? structError;
             try
             {
                 (structValid, structError) = await result.ValidateAsync(context);
             }
-            catch (StepHookException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return await FailOnHookAsync(step, ex, context, cancellationToken);
+                return await FailOnValidatorAsync(step, ex, context, cancellationToken);
             }
 
             if (!structValid)
@@ -166,9 +168,9 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
             {
                 (semValid, semError) = await step.ValidateAsync(result, context, cancellationToken);
             }
-            catch (StepHookException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return await FailOnHookAsync(step, ex, context, cancellationToken);
+                return await FailOnValidatorAsync(step, ex, context, cancellationToken);
             }
 
             if (!semValid)
@@ -218,9 +220,9 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
         return finalError;
     }
 
-    private async Task<IStepResult> FailOnHookAsync(IStep step, StepHookException ex, PipelineContext context, CancellationToken cancellationToken)
+    private async Task<IStepResult> FailOnValidatorAsync(IStep step, Exception ex, PipelineContext context, CancellationToken cancellationToken)
     {
-        _logger.LogError(ex, "Step {StepName}: a validator hook threw", step.Name);
+        _logger.LogError(ex, "Step {StepName}: a validator threw", step.Name);
         ErrorStepResult error = ErrorStepResult.FromException(step, ex);
         await step.FinalizeAsync(error, context, cancellationToken);
         return error;

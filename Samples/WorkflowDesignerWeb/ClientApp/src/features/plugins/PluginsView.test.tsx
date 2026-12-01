@@ -31,13 +31,13 @@ describe('Plugins instalados: la lista', () => {
   it('una sola lista con plugins de carpeta y de NuGet, cada uno con su insignia de origen y de estado', async () => {
     mount();
     const cards = within(await screen.findByRole('region', { name: 'Plugins instalados' })).getAllByRole('listitem', { name: /^Plugin / });
-    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['Plugin Broken.Tools', 'Plugin ExamplePlugin', 'Plugin Plain.Steps', 'Plugin Acme.Steps', 'Plugin CodebaseAnalysis']);
+    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['Plugin Broken.Tools', 'Plugin ExamplePlugin', 'Plugin Plain.Steps', 'Plugin Acme.Analysis', 'Plugin Acme.Steps']);
 
-    const ca = await card('CodebaseAnalysis');
+    const ca = await card('Acme.Analysis');
     expect(ca).toHaveAttribute('data-origin', 'folder');
     expect(within(ca).getByText('Carpeta', { selector: '.pl-badge' })).toBeInTheDocument();
     expect(within(ca).getByText('Cargado')).toBeInTheDocument();
-    expect(ca).toHaveTextContent('C:\\mock\\workspace\\plugins\\CodebaseAnalysis');
+    expect(ca).toHaveTextContent('C:\\mock\\workspace\\plugins\\Acme.Analysis');
     expect(ca).toHaveTextContent('carpeta «plugins» del workspace');
     expect(ca).toHaveTextContent(/SHA-512\s*sha512-[0-9a-zA-Z]{12}…\s*\(del árbol de la carpeta\)/);
 
@@ -70,23 +70,23 @@ describe('Plugins instalados: la lista', () => {
 
   it('las secciones plegables cuentan lo que aporta: pasos (tag y tipo), tools, hooks por tipo, tipos de respuesta, plantillas, avisos y notas', async () => {
     mount();
-    const ca = await card('CodebaseAnalysis');
+    const ca = await card('Acme.Analysis');
     for (const title of ['Pasos (3)', 'Tools (3)', 'Hooks y validadores (3)', 'Tipos de respuesta (2)', 'Plantillas', 'Configuración', 'Avisos y notas (2)']) {
       expect(within(ca).getByText(title, { selector: 'summary' })).toBeInTheDocument();
     }
-    const steps = within(ca).getByRole('list', { name: 'Steps de CodebaseAnalysis' });
+    const steps = within(ca).getByRole('list', { name: 'Steps de Acme.Analysis' });
     expect(steps).toHaveTextContent('AnalyzeRepo');
-    expect(steps).toHaveTextContent('CodebaseAnalysis.Designer.Steps.AnalyzeRepoStep');
+    expect(steps).toHaveTextContent('Acme.Analysis.Steps.AnalyzeRepoStep');
     expect(within(steps).getAllByText('En la paleta')).toHaveLength(3);
-    expect(within(ca).getByRole('list', { name: 'Tools de CodebaseAnalysis' })).toHaveTextContent('analysis_graph');
-    const hooks = within(ca).getByRole('list', { name: 'Hooks de CodebaseAnalysis' });
-    expect(hooks).toHaveTextContent('CodebaseAnalysis.AuditorToolLimit');
+    expect(within(ca).getByRole('list', { name: 'Tools de Acme.Analysis' })).toHaveTextContent('analysis_graph');
+    const hooks = within(ca).getByRole('list', { name: 'Hooks de Acme.Analysis' });
+    expect(hooks).toHaveTextContent('Acme.Analysis.AuditorToolLimit');
     expect(within(hooks).getByText('Hook')).toBeInTheDocument();
     expect(within(hooks).getByText('Validador de paso')).toBeInTheDocument();
     expect(within(hooks).getByText('Validador de resultado')).toBeInTheDocument();
-    expect(within(ca).getByRole('list', { name: 'Tipos de respuesta de CodebaseAnalysis' })).toHaveTextContent('AnalysisSummary');
-    expect(within(ca).getByRole('list', { name: 'Avisos de CodebaseAnalysis' })).toHaveTextContent('Usa extension.json: renómbralo a plugin.json');
-    expect(within(ca).getByRole('list', { name: 'Notas de CodebaseAnalysis' })).toHaveTextContent('Ensamblados propios');
+    expect(within(ca).getByRole('list', { name: 'Tipos de respuesta de Acme.Analysis' })).toHaveTextContent('AnalysisSummary');
+    expect(within(ca).getByRole('list', { name: 'Avisos de Acme.Analysis' })).toHaveTextContent('Usa extension.json: renómbralo a plugin.json');
+    expect(within(ca).getByRole('list', { name: 'Notas de Acme.Analysis' })).toHaveTextContent('Ensamblados propios');
     // Un plugin sin plantillas ni configuración no pinta esas secciones.
     const plain = await card('Plain.Steps');
     expect(within(plain).queryByText('Plantillas', { selector: 'summary' })).not.toBeInTheDocument();
@@ -95,9 +95,9 @@ describe('Plugins instalados: la lista', () => {
 
   it('la configuración pinta el esquema con SchemaTree y enmascara los campos x-secret', async () => {
     mount();
-    const ca = await card('CodebaseAnalysis');
-    expect(ca).toHaveTextContent('Plugins.CodebaseAnalysis');
-    expect(ca).toHaveTextContent('sube a la raíz: CodebaseAnalysis, JavaAnalyzer, DotNetEnricher');
+    const ca = await card('Acme.Analysis');
+    expect(ca).toHaveTextContent('Plugins.Acme.Analysis');
+    expect(ca).toHaveTextContent('sube a la raíz: Acme.Analysis, JavaAnalyzer, AcmeEnricher');
     expect(within(ca).getByText('Neo4jUrl')).toBeInTheDocument();
     expect(ca).toHaveTextContent('bolt://localhost:7687');
     const password = within(ca).getByText('Neo4jPassword').closest('li')!;
@@ -109,7 +109,7 @@ describe('Plugins instalados: la lista', () => {
   it('los pasos de un plugin cargado están en la paleta con la insignia «Plugin» (el id, de tooltip) y el enlace a esta vista', async () => {
     mount();
     const button = await screen.findByRole('button', { name: /AnalyzeRepo/ });
-    expect(within(button).getByText('Plugin')).toHaveAttribute('title', 'CodebaseAnalysis');
+    expect(within(button).getByText('Plugin')).toHaveAttribute('title', 'Acme.Analysis');
     expect(screen.getByRole('link', { name: '¿De dónde vienen estos pasos?' })).toHaveAttribute('href', '#/installed');
   });
 });
@@ -142,7 +142,7 @@ describe('Plugins instalados: problemas, rutas y contador', () => {
     expect(screen.queryByRole('alert', { name: 'Problemas de los plugins' })).not.toBeInTheDocument();
   });
 
-  it('«Dónde se instalan»: carpetas de plugins, registro, caché, repositorio local y el comando para publicar CodebaseAnalysis', async () => {
+  it('«Dónde se instalan»: carpetas de plugins, registro, caché, repositorio local y el comando para instalar un plugin de carpeta', async () => {
     mount();
     const where = await screen.findByRole('region', { name: 'Dónde se instalan' });
     expect(within(where).getByRole('list', { name: 'Carpetas de plugins' })).toHaveTextContent('C:\\mock\\workspace\\plugins');
@@ -156,15 +156,13 @@ describe('Plugins instalados: problemas, rutas y contador', () => {
     expect(nuget).toHaveTextContent('C:\\mock\\data\\plugins');
     expect(nuget).toHaveTextContent('C:\\mock\\data\\nuget');
     expect(nuget).toHaveTextContent('C:\\mock\\data\\nuget-repo');
-    // Con CodebaseAnalysis ya instalado, el comando es para actualizar.
-    expect(where).toHaveTextContent('Para actualizar el plugin de CodebaseAnalysis');
-    expect(where).toHaveTextContent('dotnet publish Samples/CodebaseAnalysis.Designer -c Release -o "C:\\mock\\workspace\\plugins\\CodebaseAnalysis"');
+    expect(where).toHaveTextContent('Para instalar un plugin de carpeta: dotnet publish <proyecto> -c Release -o "C:\\mock\\workspace\\plugins\\<NombreDelPlugin>"');
   });
 
-  it('sin plugins: lista vacía, comando para instalar CodebaseAnalysis y el botón de la cabecera sin contador de problemas', async () => {
+  it('sin plugins: lista vacía, comando para instalar un plugin de carpeta y el botón de la cabecera sin contador de problemas', async () => {
     mount({});
     expect(await screen.findByText(/^No hay plugins\./)).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Dónde se instalan' })).toHaveTextContent('Para instalar el plugin de CodebaseAnalysis');
+    expect(screen.getByRole('region', { name: 'Dónde se instalan' })).toHaveTextContent('Para instalar un plugin de carpeta: dotnet publish <proyecto> -c Release -o "C:\\mock\\workspace\\plugins\\<NombreDelPlugin>"');
     await waitFor(() => expect(headerButton()).toHaveTextContent('Plugins instalados (0)'));
   });
 

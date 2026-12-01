@@ -24,10 +24,10 @@ describe('PaletteItem y plugins', () => {
     expect(screen.getByText('Plugin')).toHaveAttribute('title', 'Acme.Steps');
     rerender(
       <ul>
-        <PaletteItem step={step({ plugin: { id: 'CodebaseAnalysis', version: '1.0.0', origin: 'folder' } })} onAdd={vi.fn()} />
+        <PaletteItem step={step({ plugin: { id: 'Acme.Analysis', version: '1.0.0', origin: 'folder' } })} onAdd={vi.fn()} />
       </ul>,
     );
-    expect(screen.getByText('Plugin')).toHaveAttribute('title', 'CodebaseAnalysis');
+    expect(screen.getByText('Plugin')).toHaveAttribute('title', 'Acme.Analysis');
   });
 
   it('un step integrado no lleva insignia ni menciona extensiones ni NuGet', () => {

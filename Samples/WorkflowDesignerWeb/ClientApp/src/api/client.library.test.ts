@@ -114,7 +114,7 @@ describe('createHttpApi: secciones de la importación (§20.1) y ajustes NuGet (
 
     await api.getLibraryConfigSections('team');
     await api.getPackageConfigSections('a'.repeat(32));
-    await api.importConfigFromPackage({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:CodebaseAnalysis'] });
+    await api.importConfigFromPackage({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:Acme.Analysis'] });
     await api.importConfigFromPackage({ package: 'p', fromPackage: 'q', mode: 'merge' });
     await api.applyLibraryConfig('team', { package: 'p', mode: 'replace', sections: ['roles'] });
 
@@ -126,7 +126,7 @@ describe('createHttpApi: secciones de la importación (§20.1) y ajustes NuGet (
       'POST /api/library/configs/from-package',
       'POST /api/library/configs/team/apply',
     ]);
-    expect(JSON.parse(all[2]![1].body as string)).toEqual({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:CodebaseAnalysis'] });
+    expect(JSON.parse(all[2]![1].body as string)).toEqual({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:Acme.Analysis'] });
     expect(JSON.parse(all[3]![1].body as string)).toEqual({ package: 'p', fromPackage: 'q', mode: 'merge' });
     expect(JSON.parse(all[4]![1].body as string)).toEqual({ package: 'p', mode: 'replace', sections: ['roles'] });
   });

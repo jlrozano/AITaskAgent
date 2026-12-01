@@ -93,11 +93,9 @@ Terminal middleware that handles retry logic:
    skipped after a fallback switch
 5. Calls `step.FinalizeAsync(...)` on completion (in `StepBase`: the virtual `FinalizeAsync`, then the `onFinalize` hook)
 
-A `StepHookException` thrown by a validator is fatal too: the step is finalized and an error result
-returned, without retry. Hooks that run inside `step.ExecuteAsync` (`postProcess` and the LLM slots) throw a
-`StepHookException` too, which is handled like any other exception of the step: fatal, no retry. Only
-`StepHookException` is caught around validation: a validator of your own that throws another exception escapes this
-middleware without `FinalizeAsync`. Where each hook runs and how its errors are handled is in
+An exception thrown by a validator (any type except `OperationCanceledException`) is fatal too: the step is finalized
+and an error result returned, without retry. Hooks that run inside `step.ExecuteAsync` (`postProcess` and the LLM slots)
+throw a `StepHookException`, which is handled like any other exception of the step: fatal, no retry. Where each hook runs and how its errors are handled is in
 [Hooks and Validators](hooks-and-validators.md).
 
 When the attempts run out it returns the last attempt's result, whose `Error` holds the last

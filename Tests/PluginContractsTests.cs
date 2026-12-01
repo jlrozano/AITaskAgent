@@ -28,7 +28,7 @@ public sealed class PluginContractsTests
     }
 
     [Theory]
-    [InlineData("CodebaseAnalysis", null)]
+    [InlineData("Acme.Analysis", null)]
     [InlineData("AITaskAgent", "reserved")]
     [InlineData("aitaskagent", "reserved")]
     [InlineData("AITaskAgent:Plugins", "top-level")]

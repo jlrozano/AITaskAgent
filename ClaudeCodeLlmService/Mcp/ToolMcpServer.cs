@@ -13,7 +13,7 @@ namespace AITaskAgent.ClaudeCode.Mcp;
 /// Code: <c>initialize</c>, <c>tools/list</c>, <c>tools/call</c>, <c>ping</c> and the cancellation notification. Only
 /// read-only tools (<see cref="ITool.IsReadOnly"/>) are served unless the host says otherwise, so what Claude Code can
 /// reach through it cannot change anything. The host application is a console program that registers the tools and runs
-/// <see cref="RunAsync"/> (see <c>CodebaseAnalysis.GraphMcp</c>); Claude Code launches it from the generated <c>--mcp-config</c>.
+/// <see cref="RunAsync"/>; Claude Code launches it from the generated <c>--mcp-config</c>.
 /// </summary>
 /// <remarks>
 /// Written by hand rather than on the official <c>ModelContextProtocol</c> package (which is in the repo for the client side

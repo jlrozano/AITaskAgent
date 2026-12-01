@@ -141,7 +141,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
         // repository) that contains "@[path]" to an existing file also gets that file into the prompt; with
         // baseDirectory null, absolute paths are accepted. Do not reorder or restrict this pass without checking
         // which pipelines rely on it. Callers that interpolate untrusted text neutralize "@[" themselves
-        // (CodebaseAnalysis: ReportVerification, document facets, analysis profiles).
+        // (e.g. report verification, document facets, analysis profiles).
         result = FileIncludePattern.Replace(result, match =>
         {
             var rawPath = match.Groups[1].Value.Trim();

@@ -27,7 +27,7 @@ public interface IPluginConfiguration
 
     /// <summary>
     /// Default values, as flat configuration keys relative to the plugin's section (<c>"Suffix"</c>, <c>"Limits:Max"</c>) or, for a key of
-    /// one of <see cref="RootSections"/>, relative to the configuration root (<c>"DotNetEnricher:CliPath"</c>). The host's values win.
+    /// one of <see cref="RootSections"/>, relative to the configuration root (<c>"Acme:CliPath"</c>). The host's values win.
     /// </summary>
     IReadOnlyDictionary<string, string?> Defaults(PluginContext context) => new Dictionary<string, string?>();
 

@@ -137,8 +137,8 @@ describe('Validadores JavaScript en la API simulada (§18.7)', () => {
       ['analysis.fileCount', 'analysis'],
       ['analysis.ping', 'analysis'],
     ]);
-    expect(catalog.libraries).toEqual([{ name: 'findings', description: null, source: 'plugin:CodebaseAnalysis' }]);
-    const plugin = (await api.getPlugins()).plugins.find((p) => p.id === 'CodebaseAnalysis')!;
+    expect(catalog.libraries).toEqual([{ name: 'findings', description: null, source: 'plugin:Acme.Analysis' }]);
+    const plugin = (await api.getPlugins()).plugins.find((p) => p.id === 'Acme.Analysis')!;
     expect(plugin.scriptObjects!.map((o) => o.name)).toEqual(['analysis']);
     expect(plugin.scriptLibraries).toEqual(['findings']);
   });

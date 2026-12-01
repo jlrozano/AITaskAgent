@@ -26,7 +26,7 @@ public sealed class ConfigSectionsTests
         ["Storage"] = new JsonObject { ["Context"] = new JsonObject { ["Type"] = "memory" } },
         ["Extensions"] = new JsonObject
         {
-            ["CodebaseAnalysis"] = new JsonObject { ["Mode"] = "A" },
+            ["Acme.Analysis"] = new JsonObject { ["Mode"] = "A" },
             ["Other"] = new JsonObject { ["X"] = 1 }
         }
     };
@@ -53,7 +53,7 @@ public sealed class ConfigSectionsTests
     {
         var sections = ConfigSections.Describe(Source());
 
-        Assert.Equal(["providers", "roles", "mcp", "timeouts", "storage", "plugins:CodebaseAnalysis", "plugins:Other"], sections.Select(s => s.Id));
+        Assert.Equal(["providers", "roles", "mcp", "timeouts", "storage", "plugins:Acme.Analysis", "plugins:Other"], sections.Select(s => s.Id));
         Assert.Equal(2, sections.Single(s => s.Id == "providers").Count);
         Assert.Equal(["OpenAiBase", "Azure"], sections.Single(s => s.Id == "providers").Names);
         Assert.Equal(["docs"], sections.Single(s => s.Id == "mcp").Names);
@@ -65,7 +65,7 @@ public sealed class ConfigSectionsTests
     public void Normalize_rejects_unknown_and_empty_selections_and_keeps_none_as_everything()
     {
         Assert.Null(ConfigSections.Normalize(null));
-        Assert.Equal(["providers", "plugins:CodebaseAnalysis"], ConfigSections.Normalize(["Providers", " providers ", "Extensions:CodebaseAnalysis", "plugins:CodebaseAnalysis"]));
+        Assert.Equal(["providers", "plugins:Acme.Analysis"], ConfigSections.Normalize(["Providers", " providers ", "Extensions:Acme.Analysis", "plugins:Acme.Analysis"]));
         Assert.Throws<ArgumentException>(() => ConfigSections.Normalize(["secrets"]));
         Assert.Throws<ArgumentException>(() => ConfigSections.Normalize([]));
         Assert.Throws<ArgumentException>(() => ConfigSections.Normalize(["extensions:"]));
@@ -133,20 +133,20 @@ public sealed class ConfigSectionsTests
         await using TestWorkspace ws = await WithDestinationAsync();
 
         // The source still says Extensions (before plugins): it is read as Plugins, and the package gets Plugins.
-        ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["plugins:CodebaseAnalysis"]);
+        ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["plugins:Acme.Analysis"]);
         Assert.Null(Raw(ws)["Extensions"]);
-        Assert.Equal(["CodebaseAnalysis"], Raw(ws)["Plugins"]!.AsObject().Select(p => p.Key));
-        Assert.Equal("A", Raw(ws)["Plugins"]!["CodebaseAnalysis"]!["Mode"]!.GetValue<string>());
+        Assert.Equal(["Acme.Analysis"], Raw(ws)["Plugins"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("A", Raw(ws)["Plugins"]!["Acme.Analysis"]!["Mode"]!.GetValue<string>());
 
         JsonObject changed = Source();
-        changed["Extensions"]!["CodebaseAnalysis"]!["Mode"] = "B";
-        ConfigApplyResult again = ws.Library.ApplyConfigObject(changed, ws.Main, ApplyMode.Merge, ["plugins:CodebaseAnalysis"]);
-        Assert.Equal("A", Raw(ws)["Plugins"]!["CodebaseAnalysis"]!["Mode"]!.GetValue<string>());
+        changed["Extensions"]!["Acme.Analysis"]!["Mode"] = "B";
+        ConfigApplyResult again = ws.Library.ApplyConfigObject(changed, ws.Main, ApplyMode.Merge, ["plugins:Acme.Analysis"]);
+        Assert.Equal("A", Raw(ws)["Plugins"]!["Acme.Analysis"]!["Mode"]!.GetValue<string>());
         ConfigConflict conflict = Assert.Single(again.Conflicts);
-        Assert.Equal(("plugin", "CodebaseAnalysis"), (conflict.Kind, conflict.Name));
+        Assert.Equal(("plugin", "Acme.Analysis"), (conflict.Kind, conflict.Name));
 
-        ws.Library.ApplyConfigObject(changed, ws.Main, ApplyMode.Replace, ["extensions:CodebaseAnalysis"]);
-        Assert.Equal("B", Raw(ws)["Plugins"]!["CodebaseAnalysis"]!["Mode"]!.GetValue<string>());
+        ws.Library.ApplyConfigObject(changed, ws.Main, ApplyMode.Replace, ["extensions:Acme.Analysis"]);
+        Assert.Equal("B", Raw(ws)["Plugins"]!["Acme.Analysis"]!["Mode"]!.GetValue<string>());
     }
 
     [Fact]

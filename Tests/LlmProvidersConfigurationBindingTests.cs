@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 namespace AITaskAgent.Tests;
 
 /// <summary>
-/// Three ways the configuration binder lost or mangled values of <c>AITaskAgent:LlmProviders</c>, found while moving the
-/// codebase-analysis sample onto it: <c>Inference:Options</c> wiped the facade keys bound before it, a <c>null</c> price
+/// Three ways the configuration binder lost or mangled values of <c>AITaskAgent:LlmProviders</c>, found while moving a
+/// sample onto it: <c>Inference:Options</c> wiped the facade keys bound before it, a <c>null</c> price
 /// in <c>Models</c> refused to start, and an <c>ApiVersion</c> shaped like a date came back as a reformatted date.
 /// </summary>
 public sealed class LlmProvidersConfigurationBindingTests

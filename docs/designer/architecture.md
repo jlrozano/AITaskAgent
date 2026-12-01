@@ -1,18 +1,15 @@
 # Visual workflow designer: architecture and contracts
 
-> **Nota (2026-11-09, F5):** las referencias a `ReportType`, a los nueve auditores `Auditor_<ReportType>` y a `DomainDiscoveryStep` (§ del paquete CodebaseAnalysis) describen el paquete **congelado** (Q7): el catálogo es ahora `CodebaseAnalysis:Agents` (cinco agentes tras F2a, ocho tras F3b) y `DomainDiscoveryStep` es `SubsystemDiscoveryStep`. El paquete se regenera tras F3 (pendiente, `TO_DO.md`); sus 4 tests rotos lo reflejan.
-
 > **Approved change pending construction (2026-10-18):** the flat workspace of §2 and the single `environment.json` of
 > §10.1 are replaced by per-workflow `.zip` packages with their own configuration, portable `enc:v2` encryption with a
-> master password, and a library of configurations and step templates. Design in
-> `Samples/WorkflowDesignerWeb/PACKAGES-AND-TEMPLATES-SPEC.md`; to resume, `Samples/WorkflowDesignerWeb/RETOMAR.md`.
+> master password, and a library of configurations and step templates (contract: §12).
 > Until it is built, §2 and §10.1 describe what exists.
 
 Working document for the build (2026-10-18). It fixes the decisions taken and the contracts between
 `WorkflowDesigner.Core`, `WorkflowDesignerWeb` (backend), `WorkflowDesigner.Cli` and the frontend
 (`WorkflowDesignerWeb/ClientApp`). The user's decisions are not reopened:
 
-1. React + backend in `Samples/`, with a reusable Core, as in CodebaseAnalysis (Core + CLI + Web).
+1. React + backend in `Samples/`, with a reusable Core (Core + CLI + Web).
 2. The node layout lives in a separate file from the YAML.
 3. v1 scope: the steps registered in `IStepRegistry` (Group, Loop, Parallel, Break, Switch, LlmStep,
    ScriptStep) and the JavaScript step. `Framework/` (Abstractions, Core, Yaml, Extensions) is not touched.
@@ -29,8 +26,7 @@ Working document for the build (2026-10-18). It fixes the decisions taken and th
 | `Samples/WorkflowDesigner.Cli` | `validate`, `list-steps`, `run`, `suspended`, `resume`, `session`. |
 | `Samples/WorkflowDesigner.Core.Tests` | xUnit for the Core. |
 
-Backend port: `http://127.0.0.1:5190`. Vite in development: `5174` with a proxy of `/api` to `5190`
-(5180 and 5173 belong to CodebaseAnalysis and may be occupied).
+Backend port: `http://127.0.0.1:5190`. Vite in development: `5174` with a proxy of `/api` to `5190`.
 
 ## 2. On-disk workspace
 
@@ -147,7 +143,7 @@ interface StepTypeDto {
 | `POST /runs/{id}/cancel` | → 202 |
 
 Errors: `{ "error": "mensaje" }` with 400/404/409/422. Loopback only, allowed `Host`, `CrossSiteGuard`,
-CSP and mandatory JSON, as in `Samples/CodebaseAnalysisWeb/Hosting/WebSecurity.cs`.
+CSP and mandatory JSON (`Samples/WorkflowDesignerWeb/Hosting/WebSecurity.cs`).
 
 **From P1b (packages) onwards, the `/workflows` routes (except `to-yaml` and `from-yaml`), `/environment`, `/schemas`, `/prompts` and
 `/tools` in this table respond 410, and `POST /runs` and `POST /sessions` carry `package` (id) instead of `workflow`.** The current
@@ -302,7 +298,7 @@ optional); selecting a step (not adding one from the palette) switches to «Insp
   canvas. (3) After a box, xyflow's `nodesselection-rect` swallowed clicks on the selected steps: it is kept as a frame with
   `pointer-events: none` (dragging a selected node already moves the set).
 - **Deferred:** double-click to create a C# stub, «add without replacing» in mixed hook lists, delegate variance in the signature
-  filter (see `PENDIENTES.md`).
+  filter.
 
 ### 8.2 Code editor (2026-10-23)
 
@@ -397,7 +393,7 @@ Contracts between layers (all features consume them; `state/` defines them):
 - Restore with `dotnet restore <proyecto> --ignore-failed-sources -p:WarningsNotAsErrors=NU1801` and build/test with
   `--no-restore` (a configured local NuGet source does not exist on this machine).
 - New code follows the style of its neighbours: C# with brief XML comments and names in English; frontend with strict
-  TypeScript, reducers and hooks (as in `CodebaseAnalysisWeb/ClientApp`).
+  TypeScript, reducers and hooks.
 - Each piece comes with its tests (xUnit; Vitest on the frontend). If something in the contract cannot be met, it is
   noted in the "Deviations" section of this document and work goes on.
 - Running tests that call a real LLM is prohibited. ScriptStep and LLM test doubles are enough.
@@ -435,9 +431,9 @@ Contracts between layers (all features consume them; `state/` defines them):
   `useWorkflowFiles()` (list, open, save, new, delete), so that the menu and the Ctrl+S shortcut share logic.
 - **`npm install` from scratch fails** on this machine with `Cannot read properties of null (reading 'edgesOut')`
   (Arborist bug with the optional peers of Vitest 5). It was solved by seeding the `package-lock.json` from
-  `CodebaseAnalysisWeb/ClientApp` and letting npm add the new entries; the resulting lock now installs with `npm ci`.
-- **`Samples/WorkflowDesignerWeb/wwwroot/` (output of `npm run build`) is not in `.gitignore`**: the root only
-  ignores CodebaseAnalysisWeb's and this agent could not touch anything outside `ClientApp`. It has to be added.
+  another existing ClientApp and letting npm add the new entries; the resulting lock now installs with `npm ci`.
+- **`Samples/WorkflowDesignerWeb/wwwroot/` (output of `npm run build`) was not in `.gitignore`** at the time and this
+  agent could not touch anything outside `ClientApp`. It is now in the root `.gitignore`.
 
 ### Core (`Samples/WorkflowDesigner.Core`, 2026-10-18)
 
@@ -792,7 +788,7 @@ README updated; `Cli.Tests` 103/103 (previously 57), two consecutive runs.
 
 ### Web P1b: packages (`Samples/WorkflowDesignerWeb`, 2026-10-18, contract §12)
 
-Implements the routes of `PACKAGES-AND-TEMPLATES-SPEC.md` §9.2 except the library (`/library/*`, P3) over the API
+Implements the package routes of the specification (REST API) except the library (`/library/*`, P3) over the API
 of `core-api.md` §9, without touching the Core. The routes are summarized in `Samples/WorkflowDesignerWeb/README.md` (API section);
 here, what the frontend (P1d) must know and what departs from the specification. Tests: `Samples/WorkflowDesignerWeb.Tests`
 (`PackageEndpointTests`, `TrustTests` and the rest adapted to packages).
@@ -928,7 +924,7 @@ releases the host, as `PackageStore.Dispose` does).
   unknown step type using the catalog's tags (`validateDocument(doc, { knownTags })`).
 - **Names**: `isValidResourceName` applies RN-01 in full (up to 100, no `..`, no trailing dot, no device names), and the
   HTTP client rejects locally schema or prompt names that the browser would normalize (`..`, `.`) before requesting.
-- **Behaviour changes in the canvas and palette** (from `PENDIENTES.md`): with a nested step selected, the palette adds as its sibling
+- **Behaviour changes in the canvas and palette**: with a nested step selected, the palette adds as its sibling
   right after it, inside its container (before, at the end of the root); a click on an edge moves focus to the canvas section
   (`tabIndex=-1`) so that Supr reaches it (cannot be tested in jsdom: it does not paint edges).
 - **Duplicates unified**: `ConfirmDialog` moves to `shared/ui` (used by the menu and by canvas deletion), the duplicated `beforeunload`
@@ -982,7 +978,7 @@ and trust against the real backend.
   `wrong_master_key` (`secret_tampered` is not simulated); locked with encrypted keys, running and opening a session return 423 only if the workflow has an `LlmStep` (case 18), validating returns the error, and saving a new literal key without a password returns 423 (`RequireMasterKeyForNewSecrets`).
   `exportPackage('strip')` and the configuration export list `WD_<SERVIDOR>_<CLAVE>`. The key rules (masking, sentinel, validation) moved from `mock.ts` to `mockConfig.ts` and are used by packages and library. **Effect on the existing mock**: the example MCP server carries a token,
   so all seeded packages have `hasSecrets`.
-- **Catalog (`PENDIENTES.md`)**: `schemaToFields` no longer marks as mandatory (`*`) a property with a default value even if the schema lists it in `required` (test in `schemaToFields.test.ts`). The other «Catalog» items (`structural: ['dependsOn']`, `required` of `BreakStep`, empty descriptions)
+- **Catalog**: `schemaToFields` no longer marks as mandatory (`*`) a property with a default value even if the schema lists it in `required` (test in `schemaToFields.test.ts`). The other «Catalog» items (`structural: ['dependsOn']`, `required` of `BreakStep`, empty descriptions)
   belong to the Core or the framework; of «Sessions», nothing is verifiable in jsdom (narrow window and message box, CSS and browser; the message in English, Core; repeated titles, not decided which datum distinguishes them; orphaned sessions, no route lists them).
 
 **Contract assumptions** (from «Web P2/P3»; if they change, the client breaks at these points): `GET /secrets/status` with `firstTime`; `POST /secrets/unlock { password }` and `lock` return the state (or 204: the client asks) and 422 `wrong_master_key`; `POST /packages/{id}/save` with
@@ -1071,7 +1067,7 @@ the template twice in two cases of a Switch and **runs the resulting YAML withou
 
 ### Web P2/P3: encryption, library and templates (`Samples/WorkflowDesignerWeb`, 2026-10-18, contract §12)
 
-Routes from `PACKAGES-AND-TEMPLATES-SPEC.md` §9.2 that were missing, over `SecretsManager`, `LibraryStore` and `PackageStore` (API in `core-api.md` §10), without touching the Core. Summary
+Package routes of the specification (REST API) that were missing, over `SecretsManager`, `LibraryStore` and `PackageStore` (API in `core-api.md` §10), without touching the Core. Summary
 in the `WorkflowDesignerWeb` README. `Web.Tests` 238/238 (previously 211), two consecutive runs. What the frontend must know and what departs from the specification:
 
 **Host.** `WorkflowDesigner:MasterKey` → `WorkflowDesignerOptions.MasterKey` (source `configuration`; the `WORKFLOW_DESIGNER_KEY` variable is the source `environment`) and
@@ -1172,7 +1168,7 @@ real browser or against the real backend: jsdom with the mock API only. Decision
 - **Mock** (`api/mockTemplates.ts` and `mockTemplateEngine.ts`): three seeded templates (`ConCuentoActual` with a role and a prompt via `x-editor`, its own schema and prompt, and layout; `repetir-hasta`, with Loop, `maxIterations: ${{ params.n }}` and nested layout; `solo-script`, with no parameters or layout) and the behaviours of
   cases 22-29: id remapping with prefix and `_n`, full value with type and an absent optional that removes the property, prompts with the value substituted and `_2` if it differs, reused schemas or `_2`, role warning, tools unchecked with an untrusted package, shifted layout, `manifest.templates` in the working copy,
   candidates (`role` ticked; `prompt`, `maxIterations`, `contextKey` unticked) and `unchanged|changed|missing` by content hash (renaming does not change the hash). `PackageContent` gains `templates?` and enters the signature of «copia de trabajo cambiada» (working copy changed).
-- **Canvas (from `PENDIENTES.md`)**: a `SwitchStep` with `cases: {}` and no `default` had a single slot (the declared `default`) and `LayoutBuilder.measure` treated it as a single body with no lane (no «default» label); now a single slot is painted without a lane only if the step declares no more containers.
+- **Canvas**: a `SwitchStep` with `cases: {}` and no `default` had a single slot (the declared `default`) and `LayoutBuilder.measure` treated it as a single body with no lane (no «default» label); now a single slot is painted without a lane only if the step declares no more containers.
   Tested in jsdom (the lane exists and accepts a drop); the appearance, no.
 
 **Contract assumptions** (from «Web P2/P3» and `core-api.md` §10.3; if they change, the client breaks at these points): `GET /library/templates` with `steps`, `parameters` (names), `requires` and `sha256`; `GET /library/templates/{n}` with `template.steps`/`template.parameters`/`layout?`/`requires`/`schemas`/`prompts`/`warnings`; the `steps` of the template and of
@@ -1222,7 +1218,7 @@ with environment variables.
 
 - `GET /api/tools` → `{ name, description, source: 'FileTools' | 'Mcp:<server>' | 'Plugin:<id>' | 'Host', parameters: JsonSchema, qualifiedName }[]`
   (the ones that remain active with the current environment). **Qualified names (2026-10-22):** every tool has a second name
-  `<source>:<name>` (`FileTools:write_to_file`, `Plugin:CodebaseAnalysis:view_file`, `Mcp:<server>:<tool>`, `Host:<name>`), returned as
+  `<source>:<name>` (`FileTools:write_to_file`, `Plugin:Acme.Steps:view_file`, `Mcp:<server>:<tool>`, `Host:<name>`), returned as
   `qualifiedName`, accepted in `tools: [...]` (ignoring case, trimmed) and never ambiguous, so it is also the way out of `tool_ambiguous`. The name the
   model sees (`ITool.Name`) never changes (providers reject `:`). A tool whose bare name another tool wins (the plugin's `view_file` over
   FileTools') is listed twice: the winner under its bare `name`, the loser as an extra entry whose `name` is its qualified name (so a picker offers it).
@@ -1316,8 +1312,8 @@ interface TurnDto {
 
 ## 12. Packages, portable encryption, library and templates (contract added 2026-10-18)
 
-Current contract: `Samples/WorkflowDesignerWeb/PACKAGES-AND-TEMPLATES-SPEC.md` §4-§9 (zip format, RN-01..08,
-working copy, REST API §9.2, CLI §9.3) and §5-§7 (encryption, library, templates). It replaces §2 (flat workspace) and the
+Current contract: the packages specification (zip format, RN-01..08,
+working copy, REST API, CLI, encryption, library, templates), whose API is in `core-api.md` §9 and §10. It replaces §2 (flat workspace) and the
 `environment.json` of §10.1 (it becomes the package's `config.json`). The routes, DTOs and error codes of the specification are the
 names used by backend, CLI and frontend; where an agent has to decide an unwritten detail, it notes it in
 «Deviations» (its subsection) and in `core-api.md`. Build order: P1a Core → (P1b Web ∥ P1c CLI ∥ P1d Frontend) →
@@ -1325,7 +1321,7 @@ P2/P3 Core → (Web ∥ CLI ∥ Frontend) → P1e examples → E2E → P4.
 
 ## 13. Contract changes after the E2E verification (2026-10-18)
 
-Details and the full list of findings are in `Samples/WorkflowDesignerWeb/E2E-FINDINGS.md`; these are the changes that affect contracts.
+These are the findings of the E2E verification that affect contracts.
 
 - **`WorkflowError.Code`** (Core): optional machine-readable code, serialized as `code` and omitted when null (`secrets_locked`,
   `wrong_master_key`). The CLI (`validate`) and the frontend decide on the code, never on the message text.
@@ -1475,7 +1471,6 @@ per-service declarations are in `docs/guides/configuration.md`. What the designe
 - **Model list editor** (`forms/ModelListEditor.tsx`, `forms/ProviderModelPicker.tsx`): adds models from the provider's listing (context window and prices in the option label) and copies the prices into the `Models`
   entry. `allowsCustomModel` decides between pick-or-type and a strict select (`shared/ui/Combobox.tsx`, `allowCustom`); a `builtin` source is reported as a fixed list of the service (`model/listing.ts`, `describeSource`).
 - The step inspector is unchanged: `profileName` was already a role dropdown, and step-scoped inference (`x-scope: step`) is not rendered (the framework has no declarative per-step inference).
-- Known limits and open decisions: `Samples/WorkflowDesignerWeb/PENDIENTES.md`.
 
 ### 13.3 The `timeout` of a step is a duration in the YAML and whole seconds in the document (2026-10-18)
 
@@ -1616,7 +1611,7 @@ repository by mistake. The example workspaces without keys are added to the repo
 
 ## 14. Step hooks, validators and result validators (contract added 2026-10-19, phase A)
 
-Built in the framework (not in the designer). Phase B (designer integration) consumes what is described under «Designer contract». Study: `STUDY-CODEBASE-ANALYSIS-IN-DESIGNER.md`, study F (design) and «Objections» (what was not built as studied).
+Built in the framework (not in the designer). Phase B (designer integration) consumes what is described under «Designer contract».
 
 ### 14.1 Types
 
@@ -1702,8 +1697,8 @@ designer). In the designer a hook has **no `next`**: it receives `args` with a w
 - **Binding.** `HookBinder` takes a registered hook of **either** form, by signature: the property's `HookAround`, or `Func<TArgs, Task>` adapted with
   `HookForms.AfterAsAround`. The after form must return exactly `Task` (delegate variance would also let a `Task<T>` method through and its value would be
   ignored: it is refused). A name of neither form is a build error that names both: «the signature of 'X' is …, but slot 'postProcess' expects
-  Func<PostProcessArgs, Task> or HookAround<PostProcessArgs, IStepResult>». `HookAround` stays supported (CodebaseAnalysis's `ReportPostProcess` and every
-  existing package hook keep working; the R1/R3 rules and `HookReflectionTests` are unchanged because the dispatch did not move).
+  Func<PostProcessArgs, Task> or HookAround<PostProcessArgs, IStepResult>». `HookAround` stays supported (every
+  existing package hook keeps working; the R1/R3 rules and `HookReflectionTests` are unchanged because the dispatch did not move).
 - **Semantics kept.** The virtual methods still dispatch through `HookDispatch.AroundAsync` with their built-in behaviour as `next`, so the order (postProcess
   once per successful attempt, before result validators and validators; build messages once per invocation round; parseResponse per response) and the exception
   rules (a hook exception is a `StepHookException`, fatal, no retry, no provider fallback; `parseResponse` with `Error` or a null result retries) are the same for
@@ -2019,7 +2014,7 @@ Everything below also applies to §21-§24, which point here.
 
 ## 18. Extensible JavaScript (contract added 2026-10-19, phase F)
 
-Decisions: study A (all of it), study §3 point 3 and §5 point 2 (declarative next steps), RETOMAR §0.3. The worker keeps its shape (one process per execution, JSON in and out, bare V8, no .NET object exposed). **Reading of «`proto`»:** study A's own wording is «add a `proto` integer to `ready` and to `run`» (protocol version); it is implemented as that, not as a prototype extension. Everything below lives in `AITaskAgent.Extensions.Script` (+ `.Worker`) and in the shared designer Core, so the CLI and the Web behave the same.
+Decisions: study A (all of it), study §3 point 3 and §5 point 2 (declarative next steps). The worker keeps its shape (one process per execution, JSON in and out, bare V8, no .NET object exposed). **Reading of «`proto`»:** study A's own wording is «add a `proto` integer to `ready` and to `run`» (protocol version); it is implemented as that, not as a prototype extension. Everything below lives in `AITaskAgent.Extensions.Script` (+ `.Worker`) and in the shared designer Core, so the CLI and the Web behave the same.
 
 ### 18.1 Protocol (version 2; superseded by version 3, §18.6)
 
@@ -2269,64 +2264,9 @@ behaviour stays out.
 - **Frontend.** `ScriptsProvider`/`useScripts` (state), «Librerías JS» and «Funciones del host» in the workflow settings (`ScriptsSection`), `ScriptNamesField` for `uses`/`allow` (a name the catalog lacks is kept and marked «no disponible»; a function the host would not grant is flagged), a «JavaScript» section in the trust dialog, and a «dinámico» marker for run-table rows whose id is not in the workflow. No browser E2E was run for this phase (the plan asks for it for B, C and G).
 - **Measured / counted.** `AITaskAgent.Extensions.Script.Tests` 91/91 (51 before, +40 in `ScriptExtensibilityTests`, one existing test was told about the protocol version, two lines of the «no host globals» theory changed), designer Core 572/574 (+12 `ScriptLibrariesTests`; the 2 failures are the known `ExampleWorkspaceDeterminismTests`), Web 311/311 (+8), CLI 179/179 (+6), Vitest 832/832 (+17), framework `Tests` 388/388 (untouched). Three existing tests used `scripts/x.js` as the example of a hostile entry and now use `scripts/x.exe`.
 
-## 19. CodebaseAnalysis hosted in the designer (contract added 2026-10-19, phase G)
+## 19. (Removed)
 
-Decisions: study §3, §8 (rows «Office scope», «D-2 rest», «D-4», «D-5», F4, F5/F6 deferred, `FileToolsConfiguration` static, `TemplateLlmStep` untouched), study B (inventory, YAML expressibility), study D3 (global state). **This is a complex test of the extension mechanism, not a replacement:** `Samples/CodebaseAnalysis.Core` and its tests are not modified (its 1533 tests stay as they were); the variant is a new project, `Samples/CodebaseAnalysis.Designer` (folder plugin id `CodebaseAnalysis` since plugins phase 5; it was an extension of that name), that references the sample and adds adapters, tools, hooks and glue. Office/Access ingestion of the analyzed repository is not part of the variant: no step or option of the package enables it (the original `DetectAndIndexGraphStep` still contains it and is run as it is, for repositories with such files; the variant's repositories are code).
-
-### 19.1 The package pipeline (mode A, the factory's `Preparation:Mode = Off`)
-
-`workspace-src/codebase-analysis` (zip `workspace/workflows/codebase-analysis.zip`, no keys, `requires.plugins: [{ id: CodebaseAnalysis }]`, configuration section `Plugins.CodebaseAnalysis`). Step ids are the ones of `AnalysisPipelineFactory` (`AnalysisEventMapper` and the web progress depend on them):
-
-| Order | id | type | What it is |
-|---|---|---|---|
-| 1 | `Init` | `CaInit` | New: builds `AnalysisPipelineInput` from the run input and the configuration (`AnalysisRunOptions.BuildInput`), seeds the context keys of `AnalysisRunner.CreateContext` plus `KnowledgePaths`, points the file tools at the repository (`DesignerRun.Begin`, what `AnalysisToolRegistration.Register` does for them) |
-| 2 | `DetectAndIndexGraphStep` | `CaDetect` | Adapter over the original step |
-| 3 | `LanguageEnricherStep` | `CaLanguageEnrich` | Adapter |
-| 4 | `DotNetEnricherStep` | `CaDotNetEnrich` | Adapter; builds the original `DotNetEnricherStep` with its `SemanticEnrichmentStep` fallback and the role `Enricher` |
-| 5 | `SqlFacetExtractorStep` | `CaFacets` | Adapter |
-| 6 | `ParallelReportsExecution` | `ParallelStep`, `failFast: false` | Nine branches `Auditor_<ReportType>`: **plain YAML `LlmStep`** with `profileName` (the role of `AnalysisPipelineInput.GetRoleName`), `userPrompt`/`systemPrompt` (the sample's template names), `useConversationHistory: false`, the seven auditor tools, `maxToolIterations`, and `hooks: { onToolLimit: CodebaseAnalysis.AuditorToolLimit, postProcess: CodebaseAnalysis.ReportPostProcess }` |
-| 7 | `ExecutiveSynthesizerStep` | `CaSynthesis` | Adapter that turns the YAML auditors' results into the `SingleReportResult`s the original takes and runs it (the synthesis LLM call stays inside it) |
-
-Not in the package: `RepositoryInventoryStep`/`DomainDiscoveryStep`/`CoveragePlanningStep`/`TimeBudgetStep`/`SharedPassStep` and mode B (`SubsystemInvestigationReportStep`): study B §3.3 says they need F5/F6 or the factory's object graph (`AuditorStepRegistry`). `CaInventory` is registered and tested alone; the others are listed as not hosted (objections 54-58).
-
-### 19.2 What the plugin contributes (plugins phase 5)
-
-No registration code: `plugin.json` (`{ "id": "CodebaseAnalysis", "version": "1.0.0", "contract": 1, "assemblies": ["CodebaseAnalysis.Designer.dll"] }`) names the only assembly the loader scans (§25.2, §25.3), and the engine wires what it finds (§25.9). `CodebaseAnalysis.Core.dll`, the plugin's copy of `FileTools.dll` and the other DLLs of the published folder are private dependencies, never scanned. Contributions of `CodebaseAnalysis.Designer.dll`:
-
-- **Steps**: the seven adapters (`CaAdapterStep<TIn,TOut> : StepBase`, abstract, skipped as `not-concrete`; original created per execution, `MaxRetries = 1`, typed results travel between steps as in the factory), by their `[StepTag]`: `CaInit`, `CaDetect`, `CaLanguageEnrich`, `CaDotNetEnrich`, `CaFacets`, `CaInventory`, `CaSynthesis`.
-- **Tools**: `CodebaseAnalysisTools : IToolSource` creates the sample's 14 graph, file and document tools (`graph_map`, `graph_health`, `graph_domain`, `graph_flows`, `graph_search`, `graph_neighbors`, `view_file`, `view_file_outline`, `view_code_item`, `list_dir`, `find_by_name`, `grep_search`, `list_documents`, `read_document`), not the process-wide `AvailableTools.Instance`; listed as `Plugin:CodebaseAnalysis`. The ones named like FileTools win over FileTools with an informative notice (phase 3); the package keeps `FileTools.Enabled: false`.
-- **Hooks**: `CodebaseAnalysisHooks`, `public static` methods with `[Hook(Name = …)]`: `CodebaseAnalysis.AuditorToolLimit` (`OnAuditorToolLimit`), `CodebaseAnalysis.VerifierToolLimit` (`OnVerifierToolLimit`), `CodebaseAnalysis.ReportPostProcess` (`PostProcess`); source `plugin:CodebaseAnalysis`. The names are the package's contract and did not change.
-- **Templates**: `CodebaseAnalysisTemplates : ITemplateSource` returns `AnalysisTemplateProvider(<plugin folder>/templates)` (else `templates/` beside the host); the engine chains the package's `prompts/` first, so a name only the sample knows is rendered by the sample's provider and the 45 templates and `@[file.md]` includes are used as they are, the input flattened exactly as in the sample.
-- **Configuration**: `CodebaseAnalysisConfiguration : IPluginConfiguration` (below).
-
-### 19.3 Configuration and the plugin's folder
-
-- **Configuration (decision D-3; `CodebaseAnalysisConfiguration : IPluginConfiguration` since plugins phase 5):** `Plugins.CodebaseAnalysis` of the package's `config.json` (exposed by the engine as `AITaskAgent:Plugins:CodebaseAnalysis:*`) mirrors the sections of `appsettings.analysis.json`. `RootSections` = `CodebaseAnalysis`, `JavaAnalyzer`, `DotNetEnricher`, `CodebaseMemory`; the engine composes (`PluginWiring.Compose`, §25.9) the plugin's `Defaults` (`CodebaseAnalysis:Preparation:Mode=Off`, `CodebaseAnalysis:SharedPass:Enabled=false`, and `DotNetEnricher:CliPath` = `dotnet-enricher/DotNetEnricher(.exe|.dll)` or `DotNetEnricher(.exe|.dll)` inside the plugin folder when the file is there) < the engine configuration < the four sections lifted to the root, so `AnalysisTimeouts.FromServices`, `PreparationOptions.FromServices`, `JavaAnalyzerOptions.FromConfiguration`… read the same keys as in the sample. `Schema()` is the hand-written schema of the four sections (open objects). Roles are the package's `Roles` (`LlmRoleFactory.RequiredRoles`: `Enricher`, nine auditors, `ExecutiveSynthesizer`, `ReportVerifier`).
-- **The plugin's folder:** a plugin is loaded from bytes, so it has no `Assembly.Location`; the folder reaches it as `PluginContext.Folder` (in `Defaults` and in the template source), which replaced `AppContext.SetData("WorkflowDesigner.ExtensionFolder:<Name>")`. Statically referenced (`AddPlugin`, tests) it is the assembly's folder.
-- The Java analyzer source (`JavaAnalyzer.java`) is still searched beside the host executable by the original runner, which has no option for it: Java enrichment needs the file copied there (objection 55).
-
-### 19.4 Global state (study D3)
-
-`MaxConcurrentRuns = 1` stays. The plugin keeps the sample's statics but contains them: the file tools read the plugin's own copy of `FileTools.dll` (`FileTools` is not in the shared set, so its `FileToolsConfiguration` is private to the plugin's load context and separate from the one `FileToolsScope.Apply` sets for the designer's own tools); `CaInit` sets it for the run. `DesignerRun` (process-wide, set by `CaInit`) gives the code-item locator the database and repository. `SqliteConnection.ClearAllPools()` is called by the original `DetectAndIndexGraphStep` and stays: with one run at a time it is harmless. Two runs over the same repository share the SQLite DB and `.codebase` by design (D-5).
-
-### 19.5 Hooks
-
-`onToolLimit` replaces `CustomStatelessTemplateLlmStep`'s final-answer attempt (F1) with the phase A hook (second call in the same attempt, `tool_choice: none`; see objections 1-2 of the phase A report). `postProcess` is F3: the report clean-up, critical-findings reconciliation, provenance and the **single write point** of the individual reports, at the end of each auditor, so reports survive a failed synthesis exactly as in the original.
-
-### 19.6 Parity test
-
-`CodebaseAnalysis.Designer.Tests`: the original `AnalysisRunner.RunAsync` (Off) and the package run by the designer's `RunManager`, over the same small repository and the same pre-built enriched graph, with a deterministic LLM double: same step ids and order for the deterministic steps and for the nine auditors, same report files, same report content up to the provenance keys, same calls to the model. What is not equal is listed in «Deviations of phase G».
-
-### Deviations of phase G (2026-10-19)
-
-- **Changes outside the new project** (replaced by plugins, 2026-10-21: `ExtensionHost`, the `AppContext` folder lookup and the `Extension` tool source are gone, see §19.2, §19.3 and §25.9) (all in the designer Core, none in the framework nor in the original sample): `ExtensionHost` publishes each extension's folder with `AppContext.SetData("WorkflowDesigner.ExtensionFolder:<Name>", folder)` (§19.3); `ToolCatalog(loggerFactory, options)` lists the `ITool` services that extensions register (source `Extension`; §19.2, objection 62), because the designer's pre-check rejected a `tools: [...]` name it did not know; `InternalsVisibleTo CodebaseAnalysis.Designer.Tests` in the Core; `AITaskAgent.slnx` has the two new projects (the `.sln` is untouched).
-- **Auditors are plain `LlmStep`s as the study asked, the synthesis is not.** The nine `Auditor_*` are YAML `LlmStep`s with the hooks `onToolLimit` and `postProcess`; the synthesis is the adapter `CaSynthesis` around the original step (objection 57). `postProcess` returns the model's result unchanged (the output type of a YAML `LlmStep` is `LlmStringStepResult`, sealed, so it cannot be a `SingleReportResult`); the processed report goes to disk and `CaSynthesis` reads it back.
-- **`failFast: false` replaces `TolerantReportsParallelStep`**, which kept the aggregate error when every branch failed; `CaSynthesis` restores that rule (it fails with the reasons when no auditor produced a report).
-- **Roles, prompts and limits are the package's, not the factory's:** the nine role names and the template prefixes are written in the YAML from `AnalysisPipelineInput.GetRoleName/GetTemplatePrefix`; a role's own `SystemPrompt`, `MaxToolIterations` per role and the `CodebaseAnalysis:Timeouts` reach only what the inner steps read themselves (objection 59).
-- **What is the same, measured by `CodebaseAnalysis.Designer.Tests`** (the original `AnalysisRunner.RunAsync` with `Preparation:Mode = Off` against the package run by `RunManager`, same repository, same enriched graph, deterministic double): the same ten report files with the same content up to the provenance keys (`generated_at`, `model`, `provider`, `system_sha`, `prompt_sha`, `graph`, `app`), the same step ids in the same order (`Init` is the designer's addition), the nine `Auditor_*` names `AnalysisEventMapper` parses, ten report-written notifications, the same progress lines of the deterministic steps (the designer repeats none and adds none; the original's `[LLM]` per-call lines are missing, as listed), and the same number of model calls (nine auditors and the synthesis; the enricher is not called because the graph is already enriched). **Parallelism is 1 in the comparison** because of objection 54.
-- **Tests:** `CodebaseAnalysis.Designer.Tests` 6/6 (stable in 7 consecutive runs after fixing the parallelism); designer Core 574/576 (the 2 known `ExampleWorkspaceDeterminismTests` failures caused by the user's `advanced-story.zip`; +2 passing tests for the new example), Web 311/311, CLI 179/179, the original `CodebaseAnalysis.Core.Tests` 1533/1533 (unchanged). Vitest and the framework `Tests` were not run: neither the frontend nor the framework changed.
-- **Browser check (phase G, before plugins; the folder is now `plugins/CodebaseAnalysis` and needs approval) (Playwright, own host on 5191, scratch workspace with `extensions/CodebaseAnalysis` from `dotnet publish`, the model double registered by a scratch host through `ConfigureEngineServices`): 20/20.** The extension is loaded from the workspace folder (7 steps, no problems, configuration schema published); the canvas shows the package; the inspector of an auditor shows its two hooks; `GET /api/hooks` lists the three extension hooks; after the trust dialog (names the extension, its folder, its hash and the steps that use it) **Validar** compiles the package; the run ends `run.completed` with the ids of the factory, the nine auditors, ten `analysis.report_written` events and ten report files with `analysis-meta` and provenance (`model=fake-model`, `prompt_sha=…`); `GET /packages/{id}/tools` lists the extension's tools; the extension panel shows it. On the first run the editor also logged one `403 untrusted_package` (objection 60). The check ran with `maxDegreeOfParallelism: 1` in the scratch copy of the package (objection 54).
-- **Not done:** the hosted preparation, mode B, shared pass, notes, verification and regeneration (objection 56); Java enrichment without copying `JavaAnalyzer.java` (55); a real LLM, `cbm` indexing and the `DotNetEnricher` CLI were not run (the graph was prepared; no process, no network, no cost); `CaInventory` is only tested alone.
+This section described a sample that is no longer part of the repository.
 
 ### Import a configuration from another package (2026-10-19, after phase G)
 
@@ -2337,9 +2277,8 @@ The user asked to reuse providers and roles of another zip without typing them a
 - **CLI:** `library config import --source <other.zip> --package <package.zip> [--mode merge|replace] --workspace <dir>`; exit code 2 for usage errors.
 - **Frontend:** «Aplicar configuración…» has a new first choice «De dónde viene»: «Biblioteca» (as before) or «Otro paquete» (select of the other saved packages of the workspace; `combinar` by default); `api.importConfigFromPackage`, mock `pkgs.savedContent`.
 - **Keys:** copied as stored (`${VAR}` as text, `enc:v2:` values unchanged, never plaintext, nothing printed). Encrypted values open with the same master password; those that do not decrypt come back in `reenter`; they are re-sealed to the package's salt at the next save (as with apply).
-- **Merge rules (unchanged):** providers, roles, fallbacks and MCP servers the package lacks are added; same name = the package's is kept and listed in `conflicts`; `Storage`, `FileTools`, `Timeouts` and `DefaultRole` are copied only if the package has none. Consequence for the CodebaseAnalysis package: its roles keep pointing to `OpenAiBase`; after importing another provider, change the `Provider` of the roles (or name the imported provider `OpenAiBase`).
+- **Merge rules (unchanged):** providers, roles, fallbacks and MCP servers the package lacks are added; same name = the package's is kept and listed in `conflicts`; `Storage`, `FileTools`, `Timeouts` and `DefaultRole` are copied only if the package has none.
 - **Tests:** Web `Import_from_another_package_merges_its_saved_configuration_without_the_library`, CLI `Config_import_takes_the_configuration_of_another_package_zip_without_the_library_and_never_prints_keys`, Vitest «Otro paquete importa la configuración…».
-- **Java analyzer, objection 55 (workaround, original sample untouched):** `WorkflowDesignerWeb.csproj` and `WorkflowDesigner.Cli.csproj` copy `CodebaseAnalysis.Core/Enrichment/Java/JavaAnalyzer.java` to `<output>/Enrichment/Java/` on every build (the original runner looks for it at `AppContext.BaseDirectory/Enrichment/Java/JavaAnalyzer.java`). A `dotnet run` build of the Web project therefore finds it.
 
 
 ## 20. Import by sections and the application's NuGet settings (contract added 2026-10-19)
@@ -2405,7 +2344,7 @@ What of the 2026-10-20 design survives unchanged in the NuGet origin of `PluginL
 
 Problem it solved: the two global registries (extensions and NuGet step packages) were tabs of the per-package Environment view, which says «Abre un paquete» when no package is open. The header view `#/installed` needs no open package; with plugins it is one list (phase 4, «Deviations of plugins phase 4»): `features/plugins` (`PluginsView`, `PluginCard`, `PluginTrustDialog`, `PluginLoadResult`, `AddPluginButton`/`AddPluginDialog`, `RepositoryList`, `WhereInstalled`) and `state/plugins.tsx`; the route and the header button stay, now «Plugins instalados (N ⚠)» (⚠: a plugin in error, pending or needing a restart, or a registry problem that belongs to no plugin).
 
-- Each plugin is a card with an origin badge (Carpeta / NuGet), its state (`loaded`, `pending-trust`, `error`, `restart-required`), folder, hash, the steps with their tag, tools, hooks, templates and configuration (schema with secret fields flagged), warnings and notes; install by id/version, «Añadir plugin…» (`.nupkg` files or a folder, §25.8, §25.10), approve (the two-step trust dialog lists hashes, assemblies and contributions) and remove. «Dónde se instalan» shows the roots, install, cache and repository folders from `GET /api/plugins`, and the `dotnet publish` command of the CodebaseAnalysis plugin.
+- Each plugin is a card with an origin badge (Carpeta / NuGet), its state (`loaded`, `pending-trust`, `error`, `restart-required`), folder, hash, the steps with their tag, tools, hooks, templates and configuration (schema with secret fields flagged), warnings and notes; install by id/version, «Añadir plugin…» (`.nupkg` files or a folder, §25.8, §25.10), approve (the two-step trust dialog lists hashes, assemblies and contributions) and remove. «Dónde se instalan» shows the roots, install, cache and repository folders from `GET /api/plugins`, and a `dotnet publish` command to publish a folder plugin.
 - The palette marks steps of a plugin with a «Plugin» badge (the id as tooltip) and the inspector links the step to the view; the old «Extensión» / «NuGet» badges are gone.
 - Data comes from `GET /api/plugins` (§25.10) and `CatalogDto.plugins` / `StepTypeDto.plugin`; the view edits no plugin configuration.
 - **Not done**: the class name of a step is not shown (`StepTypeDto` has no type name); there are no per-package plugins (a plugin is global to the application, per workspace folder).
@@ -2450,9 +2389,8 @@ cache key changed (`csu2`), so every cached unit compiles once again.
   shared set is not). The manifest's `id` must be the package id (`id-mismatch`); the nuspec's version wins over the manifest's. Every file of
   `plugin/` is checked against the verified `.nupkg` (a file added, missing or changed in the cache is `content-mismatch`) and its SHA-512 is
   what the load context accepts. A `*.deps.json` should not be shipped there (its packages would not be beside the main assembly).
-  `Samples/CodebaseAnalysis.Designer/pack-plugin.ps1` builds such a package.
 - **Folder plugin**: a folder used in place (nothing is copied), usually a `dotnet publish` output. Optional `plugin.json`:
-  `{ "id": "CodebaseAnalysis", "version": "1.0.0"?, "description": "…"?, "contract": 1, "assemblies": ["CodebaseAnalysis.Designer.dll"]? }`.
+  `{ "id": "Example", "version": "1.0.0"?, "description": "…"?, "contract": 1, "assemblies": ["ExamplePlugin.dll"]? }`.
   `id` (a NuGet-style id) and an integer `contract` ≥ 1 are required; `contract` above `PluginFolder.SupportedContract` (1) is
   `contract-too-new`; `assemblies` are file names inside the folder (no `..`, no rooted path, `.dll`). Without `plugin.json`, a legacy
   `extension.json` is read as one (`name` → `id`, `assembly` → `assemblies`, warning `legacy-manifest`; its `nuget` section is ignored:
@@ -2550,7 +2488,7 @@ Nothing is loaded before `ITrustPolicy.ApproveAsync(TrustRequest)` approves, unl
   is hashed through a handle that denies writes and loaded before it is closed; a file not in the approved set is not loaded from the
   context, a changed one is a `FileLoadException` whose `Data["plugin-problem"]` is `content-changed` (the loader turns it into the stopping
   problem `content-changed` while it loads). Folder: the same with the tree's hashes (native libraries included). **Limit**: executables a
-  plugin starts by itself (CodebaseAnalysis's `dotnet-enricher/`) are part of the tree hash at approval time but nothing re-checks them when the
+  plugin starts by itself (for example a CLI shipped in a subfolder) are part of the tree hash at approval time but nothing re-checks them when the
   plugin runs them.
 
 ### 25.5 Load, collisions, restart
@@ -2588,7 +2526,7 @@ nothing writes nothing; an unreadable file is copied to `plugins.json.corrupt-<u
 { "version": 1, "plugins": [
   { "id": "Acme.Steps", "origin": "nuget", "version": "1.2.0", "requested": "[1.0,2.0)", "sha512": "sha512-…", "approvedSha512": "sha512-…",
     "approvedClosure": "<sha256 hex>", "installedAtUtc": "…", "steps": ["AcmeTag"] },
-  { "id": "CodebaseAnalysis", "origin": "folder", "version": "1.0.0", "folder": "C:\\…\\CodebaseAnalysis", "sha512": "sha512-<tree>",
+  { "id": "Example", "origin": "folder", "version": "1.0.0", "folder": "…/plugins/Example", "sha512": "sha512-<tree>",
     "approvedSha512": "sha512-<tree>", "description": "…", "installedAtUtc": "…", "steps": ["…"] } ] }
 ```
 
@@ -2872,16 +2810,16 @@ its lock, collision) is a `warning: plugin not loaded (code)` with the approving
 | `Info()` | what you declare you will register; by discovery or by hand; compared with the real registration after loading (`info-mismatch`, a warning) |
 | `extension.json` (`name`, `assembly`, `nuget`, `extensionType`) | `plugin.json` `{ id, version?, description?, contract: 1, assemblies?, extension? }` (`extension` only to choose among several `IExtension` classes); ship the dependencies in the folder (`dotnet publish`): a folder plugin has no `nuget` section |
 
-**Moving a discovery-only plugin to an extension** (`Samples/ExamplePlugin` and `Samples/CodebaseAnalysis.Designer` were moved on 2026-10-22): add a class `: IExtension` whose `Register` calls `AddStepsFromAssembly`/`AddAllFromAssembly`, move `IPluginConfiguration` into `ConfigurationType`/`ConfigurationModel()`/`ConfigurationDefaults`/`RootSections`, and return `Info()`. Nothing else changes: attributes, tool sources and template sources stay as they are.
+**Moving a discovery-only plugin to an extension** (`Samples/ExamplePlugin` was moved on 2026-10-22): add a class `: IExtension` whose `Register` calls `AddStepsFromAssembly`/`AddAllFromAssembly`, move `IPluginConfiguration` into `ConfigurationType`/`ConfigurationModel()`/`ConfigurationDefaults`/`RootSections`, and return `Info()`. Nothing else changes: attributes, tool sources and template sources stay as they are.
 
-What a plugin cannot do in this version (nothing in the engine reads it): replace or decorate `ILlmService`, `IExecStepPolicy`, `ICSharpExecutionPolicy`, `IConfiguration` or other services, `ICodeItemLocator`, `IScriptHostFunction`, `IScriptLibrary`. Check the result with `workflow-designer plugin verify <folder|file.nupkg>` and `plugin info <folder>`; both read metadata only. Examples: `Samples/ExamplePlugin` (small) and `Samples/CodebaseAnalysis.Designer` (large, with a private copy of `FileTools.dll`; §19).
+What a plugin cannot do in this version (nothing in the engine reads it): replace or decorate `ILlmService`, `IExecStepPolicy`, `ICSharpExecutionPolicy`, `IConfiguration` or other services, `ICodeItemLocator`, `IScriptHostFunction`, `IScriptLibrary`. Check the result with `workflow-designer plugin verify <folder|file.nupkg>` and `plugin info <folder>`; both read metadata only. Example: `Samples/ExamplePlugin`.
 
 **A NuGet step-package author.** The package installs as it was, now as a plugin (`plugin install <id>`). Two visible differences: a step without `[StepTag]` is registered under `Type.FullName` (it was the class name), so a workflow written against the old tag needs `[StepTag("ClassName")]`; and the package's tools, hooks, response types, templates and configuration are now discovered too. The recorded installs are migrated once from `steps-packages.json` with their approvals (§25.6), but the next reload registers the new tags.
 
 **A user.**
-- Folders in `<workspace>/extensions/<Name>` are still found (legacy root, warning `legacy-manifest` when they carry `extension.json`) and show as **pending trust**: nothing is loaded until you approve them in «Plugins instalados» or with `plugin trust <folder>`. Moving them to `<workspace>/plugins/` removes the warning; republishing CodebaseAnalysis needs `-o <workspace>/plugins/CodebaseAnalysis`.
+- Folders in `<workspace>/extensions/<Name>` are still found (legacy root, warning `legacy-manifest` when they carry `extension.json`) and show as **pending trust**: nothing is loaded until you approve them in «Plugins instalados» or with `plugin trust <folder>`. Moving them to `<workspace>/plugins/` removes the warning.
 - Approving is needed once per folder and again after any change of any file of it (tree hash). Extensions used to be trusted at host level, so this is new for them.
-- Workflow zips that used an extension read `requires.extensions` as `requires.plugins` and `Extensions.<Name>` of `config.json` as `Plugins.<id>`; both are written in the new form on the next save. The trust hash of such a zip changed (`|ext:` → `|plugin:`), so it asks for trust **once more**. `workspace/workflows/codebase-analysis.zip` was repacked already.
+- Workflow zips that used an extension read `requires.extensions` as `requires.plugins` and `Extensions.<Name>` of `config.json` as `Plugins.<id>`; both are written in the new form on the next save. The trust hash of such a zip changed (`|ext:` → `|plugin:`), so it asks for trust **once more**.
 - Settings and flags with the old names are gone, without alias: `WorkflowDesigner:ExtensionDirectories` → `PluginDirectories`, `WorkflowDesigner:AutoDiscoverExtensions` → `AutoDiscoverPlugins`, `WORKFLOW_DESIGNER_EXTENSIONS` → `WORKFLOW_DESIGNER_PLUGINS`, `--extensions` → `--plugins`, `extension …` and `steps …` → `plugin …`. REST clients: `/api/extensions` and `/api/step-packages` → `/api/plugins`.
 - **Plugin secrets** (since the audit fixes of 2026-10-21): the fields a loaded plugin's schema marks `x-secret` (format `password`: `[PasswordPropertyText]` or `[DataType(DataType.Password)]` on its options class, or `x-secret` in a hand-written `Schema()`) are encrypted in `config.json` like API keys, masked (`********`) when read and replaced by `${WD_<ID>_<KEY>}` in an export without keys; a name alone (`ApiKey`, `Token`…) no longer makes a field secret, so a plugin author must declare it. A value saved in clear before the plugin was loaded is encrypted on the next save.
 - A backend or CLI started before the migration keeps its old loaded state: restart it (the backend without `--no-build`, since the Core changed).
@@ -2912,13 +2850,12 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
 ### Deviations of plugins phase 2 (2026-10-21)
 
 - **Folder roots are `<Workspace>/plugins` and `<install dir>/plugins`**, not the former `extensions/` folders: a workspace with
-  `extensions/CodebaseAnalysis` must move (or point `PluginDirectories` at) it. Every folder now needs approval (rescan → pending), also an
+  `extensions/<Name>` must move (or point `PluginDirectories` at) it. Every folder now needs approval (rescan → pending), also an
   explicit one, as the spec says («nada se carga antes de aprobar»).
 - **Local repository first in the source list** (`[<data>/nuget-repo, ..NuGetSources]`): with the same id and version in a feed, the uploaded
   file wins. The repository folder is created by the first upload, not by the service.
 - **`tool_ambiguous` applies to FileTools and MCP alike** (spec §2): a plugin tool shadowing a FileTools tool is listed and run as the
-  plugin's, and a step naming it fails validation. CodebaseAnalysis ships `FileTools.Enabled: false`, so its package is not affected; a
-  user who enables FileTools in that package gets `tool_ambiguous` on the auditors (objection: an exemption for FileTools would avoid it).
+  plugin's, and a step naming it fails validation (objection: an exemption for FileTools would avoid it).
 - **Template chain order is by plugin id**, not by the order of `requires.plugins` (the engine collection does not know the manifest).
 - **`CatalogDto.plugins` lists the loaded plugins only**; pending and failed ones are in `GET /api/plugins` (`PluginListDto`). Built-in
   IExtensions (LLM, Script, C#) and their `ConfigurationModel()` are no longer in the catalog.
@@ -2926,15 +2863,14 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
   connection string, credential; or `format: password`) and the trust hash ignores their values, but `ConfigStore` neither masks nor
   encrypts values under `Plugins` (they are stored as written; `${VAR}` is the way). Pending.
 - **Static plugins (`AddPlugin`) are registered inside `ConfigureEngineServices`**, after the designer's tool set: a FileTools tool of the
-  same name wins there in a run (CodebaseAnalysis has FileTools off).
+  same name wins there in a run.
 - **Temporary in other projects** (phases 3 and 5 replace them): Web `StepPackageEndpoints` (`/api/step-packages`) and `/api/extensions`
   serve `PluginService` (`PluginListDto`), `PackageTrust` uses `PluginUse`/`TrustFragment`/`TrustDto.plugins`, `Program.cs` reads
   `PluginDirectories`/`AutoDiscoverPlugins`; CLI `steps …` and `extension …` run on `PluginService`/`PluginLoader.InspectFolder` (`extension
-  restore` is a usage error), `--extensions` fills `PluginDirectories`; `CodebaseAnalysis.Designer/DesignerConfiguration.SectionPath` reads
-  `AITaskAgent:Plugins:CodebaseAnalysis`; the CLI and Web test files that named the removed types compile against the new ones.
+  restore` is a usage error), `--extensions` fills `PluginDirectories`; the CLI and Web test files that named the removed types compile against the new ones.
 - **Tests**: designer Core 578/578 (`PluginServiceTests` 20 and `PluginEngineTests` 20 cases replace `ExtensionLoadingTests` and
-  `StepPackageTests`; `ConfigSectionsTests`, `CatalogTests`, `ExampleWorkspaceDeterminismTests` adapted), `AITaskAgent.NugetLoader.Tests` 97/97,
-  `CodebaseAnalysis.Designer.Tests` 6/6; CLI 178/198 and Web 318/332, the failures being the extension/step-package suites phase 3 rewrites.
+  `StepPackageTests`; `ConfigSectionsTests`, `CatalogTests`, `ExampleWorkspaceDeterminismTests` adapted), `AITaskAgent.NugetLoader.Tests` 97/97;
+  CLI 178/198 and Web 318/332, the failures being the extension/step-package suites phase 3 rewrites.
   The fixture is `Samples/TestShared/PluginTestFixture.cs` (was `ExtensionTestFixture`). No network.
 
 ### Deviations of plugins phase 3 (2026-10-21)
@@ -2950,11 +2886,11 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
 - **`WorkflowDesignerOptions.MaxPluginUploadBytes`** (new, default 100 MiB, key `WorkflowDesigner:MaxPluginUploadBytes`): `PluginService` passes it to the repository as `NupkgLimits.MaxBytes`;
   `WebLimits.MaxPluginUploadBytes` is the web layer's copy for the early 413 and the request body limit of the route.
 - **Core: plugin vs FileTools is no longer `tool_ambiguous`** (decision of the user, replaces the second bullet of phase 2): the plugin's tool wins the listing and the run and the tool list carries an
-  informative problem («the plugin's is listed and used»); CodebaseAnalysis carries its own copy of FileTools on purpose (§19.4). Plugin vs an MCP server of the package stays `tool_ambiguous`
+  informative problem («the plugin's is listed and used»). Plugin vs an MCP server of the package stays `tool_ambiguous`
   (`ToolCatalog.Deduplicate`, now `internal`, has the unit test). Consequence to know: a step that names `view_file` in a package with FileTools enabled and a plugin that offers `view_file`
   runs the plugin's copy without any validation error.
 - **Core: the legacy root `<workspace>/extensions` is searched** (scope `workspace`, between `<workspace>/plugins` and `<install dir>/plugins`; `AutoDiscoverPlugins = false` turns it off with the others):
-  a folder there with `extension.json` is read as `plugin.json` (warning `legacy-manifest`) and waits for approval like any folder, so the user's published CodebaseAnalysis shows up as pending
+  a folder there with `extension.json` is read as `plugin.json` (warning `legacy-manifest`) and waits for approval like any folder, so a folder published there under the old model shows up as pending
   without moving it by hand. It replaces the first bullet of phase 2 (there, only `plugins/`).
 - **CLI: `plugin install <id>` without `--version`** takes the highest version of that id in the local repository (usage error when there is none): the spec wrote `[--version v]`, and a floating
   «latest» is not accepted by the loader. `--file` copies the package into the local repository before the trust question, so a command that exits 7 has written a file there (and nothing
@@ -2963,13 +2899,13 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
 - **CLI keys that changed**: `package info --json` has `plugins { used: [{ id, version, folder, sha512, origin, steps }], requires: [{ id, min, sha, status, installed }] }` (was `extensions` with `name`);
   `list-steps --json` has `plugin { id, version, origin }` (was `extension: name`); text lines say `plugins:`/`plugin 'X'`. The `Offline` flag of `plugin list` is true with only folder sources.
 - **Not temporary any more**: all `TEMPORARY (plugins phase 2)` patches of Web and CLI are gone (`StepPackageEndpoints`, `/api/extensions`, `ExtensionCommand`, `StepsCommand`,
-  `StepPackageSupport`, the key names). Still open elsewhere: `CodebaseAnalysis.Designer/DesignerConfiguration.SectionPath` (phase 5), `Samples/ExampleExtension` still ships an `IExtension`
+  `StepPackageSupport`, the key names). Still open elsewhere: `Samples/ExampleExtension` still ships an `IExtension`
   (phase 5), the ClientApp still called `/api/extensions` and `/api/step-packages` when this was written (phase 4 replaced them: it now calls only `/api/plugins…`), and the READMEs of `WorkflowDesignerWeb`
-  (`workspace/README.md`, `PENDIENTES.md`, `RETOMAR.md`) still describe the old model (phase 6).
+  (`workspace/README.md`) still describe the old model (phase 6).
 - **Tests**: designer Core 580/580 (+2: legacy root, `Deduplicate`; the FileTools test now asserts the new behaviour), CLI 204/204 (`PluginCommandTests`, 35 cases, replaces `ExtensionCommandTests` and
   `StepsCommandTests` and adds `--file`, `repo`, `trust`, `rescan`, the legacy root and the read-only check), Web 362/362 (`PluginEndpointTests.cs` with `PluginFolderEndpointTests` and
   `PluginNugetEndpointTests` replaces `ExtensionEndpointTests` and `StepPackageEndpointTests`; `PluginFileEndpointTests.cs` is new: not a zip, bad ids, DTD and bomb, cap declared and chunked,
-  conflict, idempotence, missing dependency, nothing registered or loaded, multipart/JSON 415, cross-site 403, install from the repository, delete), `CodebaseAnalysis.Designer.Tests` 6/6. No network.
+  conflict, idempotence, missing dependency, nothing registered or loaded, multipart/JSON 415, cross-site 403, install from the repository, delete). No network.
 
 ### Deviations of plugins phase 4 (2026-10-21)
 
@@ -2989,99 +2925,59 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
   installing from Settings closes it and hands the request to the view through `shared/pluginInstall.ts` (the view owns the trust flow). `features/plugins/index.ts` exports only
   `AddPluginButton`; `App` lazy-loads `PluginsView` by its module path so the view stays in its own chunk.
 - **Secrets**: `SchemaTree` masks defaults and flags `x-secret` / `format: password` fields; the view edits no plugin configuration.
-- **`?mock=1`** starts with the demo state of `mockPlugins.ts` (`plugins: { demo: true }`: CodebaseAnalysis and Acme.Steps loaded, Plain.Steps needing a restart, ExamplePlugin pending,
+- **`?mock=1`** starts with the demo state of `mockPlugins.ts` (`plugins: { demo: true }`: a folder plugin and Acme.Steps loaded, Plain.Steps needing a restart, ExamplePlugin pending,
   Broken.Tools in error, two `.nupkg` in the repository); tests use the empty default.
 - **Tests**: ClientApp Vitest 1188/1189 in 125 files (the one failure of the last full run is `templates.test` «desde la paleta», a known flake that passes alone); `tsc -b --noEmit` clean. Browser (Playwright, `vite build` to a temporary folder, `?mock=1`, own server on 5191): list, states, sections, menu, file and folder upload,
   trust dialogs of both origins, repository, Settings and dark theme, screenshots reviewed. Not seen against the real backend.
 
 ### Deviations of plugins phase 5 (2026-10-21)
 
-- **CodebaseAnalysis is a folder plugin** (§19.2, §19.3): `CodebaseAnalysisDesignerExtension.cs` and `ServiceDecoration.cs` are gone; `extension.json` → `plugin.json`
-  (`assemblies: ["CodebaseAnalysis.Designer.dll"]`, copied by the csproj); `DesignerConfiguration` → `CodebaseAnalysisConfiguration : IPluginConfiguration` (the phase 2 patch
-  `DesignerConfiguration.SectionPath` and the `AppContext` folder lookup are gone); `DesignerTools` → `CodebaseAnalysisTools : IToolSource`; `DesignerHooks` →
-  `CodebaseAnalysisHooks` (`[Hook(Name = …)]` on `OnAuditorToolLimit`, `OnVerifierToolLimit`, `PostProcess`; the const names and the hook names are unchanged);
-  `DesignerTemplates` (`CompositeTemplateProvider`) → `CodebaseAnalysisTemplates : ITemplateSource`. `Steps/*`, `DesignerRun` and `RunCodeItemLocator` are unchanged (the
-  `[Description]` of `CaInit` still says «extension configuration»).
-- **What the engine composes is narrower than the old bridge**: the bridge lifted the whole extension section to the root; the engine lifts only the four `RootSections`, so a key
-  of `Plugins.CodebaseAnalysis` outside them stays under `AITaskAgent:Plugins:CodebaseAnalysis` (the original steps read none). `Schema()` is the former hand-written schema
-  (`OptionsType` is null). A hook name that is already registered is now logged and skipped by the engine (the old code skipped it silently). The sample's template provider is
-  built when the collection's `ITemplateProvider` is resolved (it was lazy); `templates/` beside the host stays as a fallback.
-- **Publish command** (the one verified, into a scratch folder outside the repository): `dotnet publish Samples/CodebaseAnalysis.Designer -c Release --no-restore -o
-  <scratch>/plugins-ws/plugins/CodebaseAnalysis`; for a workspace, `-o <workspace>/plugins/CodebaseAnalysis`. The folder has 354 files (measured before OfficeTools was retired on 2026-11-16; one `.dll` fewer today; `templates/`, `dotnet-enricher/`,
-  `Enrichment/`, `CodebaseAnalysis.Core.dll`, `FileTools.dll`, Sqlite, Roslyn…; also a copy of `AITaskAgent.Abstractions.dll`, never loaded from there because the
-  host wins, but part of the tree hash). `publish` without `OutDir` also leaves `bin/Release` in the referenced projects.
-- **Checked on that real folder**: CLI `plugin verify` valid (0); `plugin info <folder> --json`: contributions read from metadata with `assemblies: ["CodebaseAnalysis.Designer.dll"]`
-  only, seven `Ca*` steps (`CaAdapterStep<TIn,TOut>` skipped as `not-concrete`), no tool classes, one tool source, three hooks, one template source, the configuration, no
-  `legacyExtensions`, no problems; `plugin install --folder` without `--trust` exit 7 and nothing recorded, with `--trust` exit 0; `plugin list --json`: `loaded`, `folder`,
-  `explicit`, 7 steps, the 14 tools, 3 hooks, templates, the four root sections and the four schema properties, no warnings; `plugin info CodebaseAnalysis`; `list-steps`
-  marks the seven as `(plugin CodebaseAnalysis)`; `validate codebase-analysis.zip --data <that data>` valid (0) while with an empty data folder it fails (1: `plugin_missing`
-  on the six adapter steps, unknown tools and hooks on the auditors); `package info --json` shows the plugin used and `requires` `present`. `CodebaseAnalysis.Designer.Tests`
-  with `CODEBASE_ANALYSIS_PLUGIN_FOLDER` pointing at that folder: 8/8, twice.
-- **`FolderPluginTests`** (new, `CodebaseAnalysis.Designer.Tests`): the folder through the designer's `PluginService` with `ApprovalTrustPolicy` (pending first, contributions from
-  metadata, nothing loaded; then approved), the plugin's load context `plugin:folder:CodebaseAnalysis/1.0.0` (not the test's copy of the assembly), steps, tool source, 14 tools
-  listed as `Plugin:CodebaseAnalysis`, hooks with source `plugin:CodebaseAnalysis`, templates, schema, the package validating, and a full run of the package on the folder plugin
-  with the model double (completed, ten reports with `analysis-meta`, ten model calls). Without the variable the folder is assembled from the test output (`plugin.json`,
-  `CodebaseAnalysis.Designer.dll`, `CodebaseAnalysis.Core.dll`, `FileTools.dll`, `templates/`); the other dependencies then come from the test's default context.
-- **`ParityTests`**: `services.AddPlugin(typeof(CodebaseAnalysisConfiguration).Assembly, "CodebaseAnalysis")` instead of `AddExtension`; the front-half test sets
-  `Plugins.CodebaseAnalysis.CodebaseAnalysis.Preparation.Mode` (was `Extensions…`), which exercises the lifting of a root section.
+- **A hook name that is already registered is now logged and skipped by the engine** (the old code skipped it silently).
 - **`Samples/ExampleExtension` → `Samples/ExamplePlugin`** (project, folder, namespace and DLL `ExamplePlugin`; `AITaskAgent.slnx` and the three designer test projects reference
   it): no `IExtension`; `ExampleConfiguration : IPluginConfiguration` (`OptionsType = ExampleOptions`); `UppercaseStep` reads `AITaskAgent:Plugins:Example:Suffix`
   (`UppercaseStep.SuffixKey`); `plugin.json` (`id: Example`). `PluginTestFixture`, `PluginCommandTests`, `PluginEndpointTests` and `PluginServiceTests` name `ExamplePlugin.dll`. The
   Core test of the legacy folder (`A_legacy_extension_folder_loads_…`) now compiles its own `IExtension` variant with Roslyn (the example no longer has one); a new Core test
   checks the example's schema and that `Plugins.Example.Suffix` reaches the step.
-- **Workflow zips**: only `workspace-src/codebase-analysis` declared `requires.extensions` / `Extensions`: its `manifest.json` has `requires.plugins: [{ "id": "CodebaseAnalysis" }]`,
-  `config.json` `Plugins.CodebaseAnalysis`, and the description and README speak of the plugin; `workspace/workflows/codebase-analysis.zip` was repacked with `workflow-designer
-  package pack` (the other zips have no such section and are unchanged). Inspected: the only key-like value is `${OPENAI_API_KEY}`; no `enc:` value.
-- **Tests**: `CodebaseAnalysis.Designer.Tests` 8/8 (6 parity + 2 folder), designer Core 581/581 (+1), CLI 204/204, `AITaskAgent.NugetLoader.Tests` 97/97. **Not run**: Web
+- **Tests**: designer Core 581/581 (+1), CLI 204/204, `AITaskAgent.NugetLoader.Tests` 97/97. **Not run**: Web
   (`WorkflowDesignerWeb.Tests`: only the project reference and three `ExamplePlugin.dll` strings changed; not built because the frontend phase was working on that project) and
-  the browser E2E of the spec's phase 5; `CodebaseAnalysis.Core.Tests` was not touched. Documentation left for phase 6: done, see «Deviations of plugins phase 6» (only `RESULTS-2026-10-19.md` stays as it was).
+  the browser E2E of the spec's phase 5. Documentation left for phase 6: done, see «Deviations of plugins phase 6».
 
 ### Deviations of plugins phase 6 (documentation, 2026-10-21)
 
-- **§17 and §21-§24 are not rewritten as contracts: each is a «Superseded by §25» note** with what still holds (§17.1, §21 install sequence, §22 catalog swap, workspaces and the two-step approval, §23 CLI process model, §24 the single view) and the table of renames (§17.2). Their route tables, DTO lists, file formats, problem codes and «Deviations» of 2026-10-19/20 were deleted because they describe code that no longer exists; git history has them. §16 (phase D), §19 (phase G) and §20 keep their history, with a marker where a name changed (`extensions:<Name>` → `plugins:<id>`, conflict kind `extension` → `plugin`, `ExtensionNuget`).
-- **§25.12 is the migration guide**; the user-facing steps in it are the ones that follow from the code and the deviations above, not a tested upgrade of a real user workspace (`%USERPROFILE%\WorkflowDesigner` was not touched). Two statements there are inferred from the loader's behaviour and were not run: that a CodebaseAnalysis folder published by the old model (an `IExtension` registering its hooks) does not validate its package, and that two folders with the same plugin id clash.
-- **Documentation updated:** this file, `core-api.md` («Plugins» replaces «Dynamic extensions»; catalog and NuGet paragraphs), `Samples/WorkflowDesignerWeb/workspace/README.md`, `Samples/WorkflowDesignerWeb/RETOMAR.md` §0 (new entry and markers), `PENDIENTES.md` (new «Plugins» section and markers), `docs/extensibility/custom-extensions.md` (the designer loads plugins, not `IExtension`), `AITaskAgent.Extensions.CSharp/README.md` (attributes now in Abstractions, `[Hook(Name)]`), `docs/designer/STUDY-CODEBASE-ANALYSIS-IN-DESIGNER.md` (note at the top, text untouched). Already correct when checked (phases 1-5 wrote them): `AITaskAgent.NugetLoader/README.md`, `Samples/CodebaseAnalysis.Designer/README.md`, `Samples/ExamplePlugin/README.md`, `Samples/WorkflowDesigner.Cli/README.md`, `Samples/WorkflowDesignerWeb/README.md`.
-- **Not changed on purpose:** the framework documents that describe `IExtension`/`AddExtension` as DI composition (`README.md`, `AITaskAgent.Core/README.md`, `docs/ARCHITECTURE-v2.md`, `docs/getting-started/architecture.md`, `docs/api-reference/*`, `docs/guides/yaml-pipelines.md`, `docs/informe-reestructuracion-v2.md`, `docs/RETOMAR.md`) because it is still true; `Samples/WorkflowDesignerWeb/RESULTS-2026-10-18.md`, `RESULTS-2026-10-19.md`, `PACKAGES-AND-TEMPLATES-SPEC.md`, `REUSABLE-FLOWS-ANALYSIS.md` (dated records); `docs/assets/diagrams/yaml-schema-compilation.excalidraw` (it has no mention of `IExtension`).
+- **§17 and §21-§24 are not rewritten as contracts: each is a «Superseded by §25» note** with what still holds (§17.1, §21 install sequence, §22 catalog swap, workspaces and the two-step approval, §23 CLI process model, §24 the single view) and the table of renames (§17.2). Their route tables, DTO lists, file formats, problem codes and «Deviations» of 2026-10-19/20 were deleted because they describe code that no longer exists; git history has them. §16 (phase D) and §20 keep their history, with a marker where a name changed (`extensions:<Name>` → `plugins:<id>`, conflict kind `extension` → `plugin`, `ExtensionNuget`).
+- **§25.12 is the migration guide**; the user-facing steps in it are the ones that follow from the code and the deviations above, not a tested upgrade of a real user workspace (the user's workspace was not touched). Two statements there are inferred from the loader's behaviour and were not run: that a plugin folder published by the old model (an `IExtension` registering its hooks) does not validate its package, and that two folders with the same plugin id clash.
+- **Documentation updated:** this file, `core-api.md` («Plugins» replaces «Dynamic extensions»; catalog and NuGet paragraphs), `Samples/WorkflowDesignerWeb/workspace/README.md`, `docs/extensibility/custom-extensions.md` (the designer loads plugins, not `IExtension`), `AITaskAgent.Extensions.CSharp/README.md` (attributes now in Abstractions, `[Hook(Name)]`). Already correct when checked (phases 1-5 wrote them): `AITaskAgent.NugetLoader/README.md`, `Samples/ExamplePlugin/README.md`, `Samples/WorkflowDesigner.Cli/README.md`, `Samples/WorkflowDesignerWeb/README.md`.
+- **Not changed on purpose:** the framework documents that describe `IExtension`/`AddExtension` as DI composition (`README.md`, `AITaskAgent.Core/README.md`, `docs/ARCHITECTURE-v2.md`, `docs/getting-started/architecture.md`, `docs/api-reference/*`, `docs/guides/yaml-pipelines.md`) because it is still true; `docs/assets/diagrams/yaml-schema-compilation.excalidraw` (it has no mention of `IExtension`).
 - **Verification pass fixes (2026-10-21):** (1) a plugin removed while loaded stays in `GET /api/plugins` as `restart-required` with `error: { code: "removed", message: "Se quitó; desaparecerá al reiniciar." }` (no `installedAtUtc`, so no «Quitar») until the restart; the list `restartRequired` was already true. (2) `invalid_nupkg` messages of an upload speak of «the uploaded file» (a file added by name, as the CLI does, keeps its own name); a read error on the temporary file is a generic «could not be read». (3) Additive: `PluginRootDto.legacy` (bool) marks `<workspace>/extensions`. (4) `LoadReport.Skipped` no longer carries `not-concrete` or `generic` (see §25.3). (5) UI only: «Añadir plugin» shows «Ya instalado» instead of «Instalar…» for a NuGet plugin loaded at that version. (6) The web backend logs each tool-listing problem once per process (Warning, or Information for the informative FileTools one) and repeats at Debug; `/tools` and `pluginProblems` still carry all of them. (7) Additive: `NugetMaterializedPackage.Description` is read from the nuspec of the direct package and fills `PluginDto.description` of NuGet plugins.
 - **Audit fixes (2026-10-21, after the independent audit of the plugin system).** Each one has its tests (loader `PluginLoaderTests`/`PluginFolderTests`/`LocalNupkgRepositoryTests`, designer Core `PluginServiceTests`/`PluginEngineTests`, CLI `PluginCommandTests`, Web `PluginFileEndpointTests`, framework `TypeSchemaBuilderTests`, ClientApp `AddPlugin.test.tsx`).
   (A1) **Updates go through the collision rules**: an update of a loaded plugin (another version, or other content; NuGet and folder) is checked against the other owners' step tags, hook names and response types before trust, loaded aside after approval and offered to `Accept` (tool names), and only then recorded (§25.5). Before, only the scan's own problems were checked and the clash fell at the next start on whichever plugin loaded second by id. The step tags of an update recorded for the next start count as taken. Cost: one more load context per approved update, kept until the restart.
   (A2) **A `.nupkg` with the id and version of something the loader would reuse is refused**: `PluginLoader.ContentConflict(id, version, sha512)` (new, public) names the installed entry, the lock or the cached `.nupkg` of that id and version with another hash; `PluginService.AddNupkgAsync`/`AddNupkgFileAsync`/`AddNupkgFolderAsync` turn it into `package_conflict` (Web 409, CLI exit 2) and take the file they added out again. `plugin install --file --trust` approves only a request whose `sha512` is the file's (`InstallTrust.ForFile`) and fails (exit 1) when what was or would be installed is other content; the UI compares the uploaded `sha512` with the one of the request before offering trust (`usePluginFlow.start(request, expectedSha512)`, `AddPluginDialog.onInstall(id, version, sha512?)`, `PluginInstallRequest.sha512?`). Before, the upload succeeded and the install loaded the copy the cache or the lock already had.
   (M1) **Plugin secrets are secrets**: the `x-secret` fields of each loaded plugin (`PluginSecretFields`, published by `PluginService` after a load) are `SecretSlot`s of `config.json` (`Plugins.<id>` and the former `Extensions.<id>`): encrypted on save (`enc:v1:`, or `enc:v2:` with the master password unlocked), masked on read, decrypted for the engine (also when MCP secrets are left encrypted), replaced by `${WD_<ID>_<KEY>}` in an export without keys, checked when a library is applied; an `enc:` value or a `********` under `Plugins` is a secret even when its plugin is not loaded. A field of a plugin that is not loaded is left as it is. Paths follow nested `properties` only (not arrays, maps or `$ref`). Static plugins (`services.AddPlugin`) do not publish their fields.
   (M2) **Only the schema decides what is secret**: `PluginWiring.IsSecretName` and its regex are gone (they matched `MaxTokens`, `TokenEndpoint`, `TokenizerPath` and missed `Key`, `Pat`); `x-secret` = already `x-secret` in the schema or format `password`, and `TypeSchemaBuilder` (configuration flavour) gives format `password` to a string with `[PasswordPropertyText]` or `[DataType(DataType.Password)]`. The trust fragment masks exactly those fields (and `enc:`/`********` values), so a shared zip that changes `TokenEndpoint` asks for trust again. Plugins without a schema have no secret fields (no name heuristic, not even as a UI hint: they show no configuration at all).
-  (M3) **Checks after approval** (§25.4): `IsolatedLoadContext.Named(…, IReadOnlyDictionary<string,string> approvedFiles)` (new overload) and the tree check now cover `Load` of NuGet dependencies and `LoadUnmanagedDll` (both origins); `content-changed` in `Exception.Data[IsolatedLoadContext.ProblemKey]` and as a stopping problem while loading. Executables a plugin starts are outside (limit in §25.4 and PENDIENTES).
+  (M3) **Checks after approval** (§25.4): `IsolatedLoadContext.Named(…, IReadOnlyDictionary<string,string> approvedFiles)` (new overload) and the tree check now cover `Load` of NuGet dependencies and `LoadUnmanagedDll` (both origins); `content-changed` in `Exception.Data[IsolatedLoadContext.ProblemKey]` and as a stopping problem while loading. Executables a plugin starts are outside (limit in §25.4).
   (M4) **The cache check has the extraction caps**: `ContentProblem` decompresses only entries whose file name is one of the extracted files, each and all together within `PluginLoaderOptions.MaxExtractedEntryBytes` / `MaxExtractedPackageBytes` (new, default 256 MiB / 1 GiB, also passed to the resolver), bytes really read; past them `nuget-too-large`. Before, every `.dll` entry was hashed with no cap.
   (M5) **A legacy folder that duplicates an installed id is ignored**: a rescan skips a folder of `<workspace>/extensions` whose id is installed from another folder (or from NuGet) and reports it as the warning `legacy-duplicate` (`PluginService.LegacyDuplicateCode`) in `problems` and in that plugin's `notes`; it can still be approved by naming it. Before, every rescan offered it as an update and approving it pointed the plugin back at the old folder. Covered with a temporary workspace equivalent to the user's (the real one was not read).
   Low: (a) installing again a folder plugin removed while loaded, with the same content, records it without `restart-required` (it asks trust as an install); (b) `LocalNupkgRepository` keeps the identity of each file by path, size and write time for the availability of dependencies (an import of N files no longer inspects N² of them; a listing always inspects again); (c) UNC and device paths are left out of the NuGet sources by `NugetSourceConfig.Resolve` (warning on stderr, or the new `refused` callback) and by `PluginService.Create` (logged), and the resolver never counts them as local folders when remote sources are off; (d) the phase 3 note about the ClientApp calling `/api/extensions` is corrected (phase 4 removed those calls).
 
 ### Deviations of the plugin folder inside a `.nupkg` (2026-10-22)
 
-- **Why** (request of the user): CodebaseAnalysis could only be installed as a published folder of 354 files; he wants one `.nupkg` through «Añadir plugin… →
+- **Why** (request of the user): a large plugin could only be installed as a published folder of hundreds of files; he wants one `.nupkg` through «Añadir plugin… →
   Archivo(s) .nupkg…» and `plugin install --file`, and, as in his BRMS, the third-party libraries downloaded from the configured NuGet sources instead of
   embedded. Before this change a NuGet plugin's own assemblies were every DLL of `lib/<tfm>` and nothing else was extracted (`NugetResolver.Cache.ExtractTo`:
-  only `lib/<tfm>/*.dll`, flattened, and `runtimes/<rid>/native`), so putting `CodebaseAnalysis.Core.dll` and `FileTools.dll` in `lib/` would have scanned
-  them as the plugin's (their original steps and tools), and `templates/` and `dotnet-enricher/` would not have existed for `PluginContext.Folder`.
+  only `lib/<tfm>/*.dll`, flattened, and `runtimes/<rid>/native`), so putting the plugin's private libraries in `lib/` would have scanned
+  them as the plugin's (their own steps and tools), and content folders such as `templates/` or a private executable would not have existed for `PluginContext.Folder`.
 - **Chosen: the folder inside the package** (§25.2): `plugin/plugin.json` turns `plugin/` into a folder plugin's folder with the same manifest rules, while the
   nuspec's `dependencies` remain NuGet dependencies resolved, hashed (trust request and lock) and loaded as before. One code path for both origins'
-  manifest; no new file format. **Discarded**: (a) `plugin.json` at the root with everything in `lib/` (the DLLs of a private executable such as
-  `dotnet-enricher/` would be lib items, flattened by name with the plugin's own copies, and the content files would still not be extracted); (b) one
-  `.nupkg` per own project (Designer, CodebaseAnalysis.Core, FileTools, OpenAILLmService) as dependencies of each other (four files to upload or
-  publish to a feed, and `lib/` of a dependency is still not a place for templates or the enricher); (c) contentFiles (NuGet's `contentFiles/any/any/…` is
+  manifest; no new file format. **Discarded**: (a) `plugin.json` at the root with everything in `lib/` (the DLLs of a private executable shipped in a
+  subfolder would be lib items, flattened by name with the plugin's own copies, and the content files would still not be extracted); (b) one
+  `.nupkg` per own project as dependencies of each other (one file per project to upload or
+  publish to a feed, and `lib/` of a dependency is still not a place for templates or a private executable); (c) contentFiles (NuGet's `contentFiles/any/any/…` is
   a build-time concept: the loader would need the same extraction anyway, under a less obvious name).
-- **Packing**: `Samples/CodebaseAnalysis.Designer/pack-plugin.ps1` (publish, stage, generated nuspec, `dotnet pack --no-build -p:NuspecFile=…`) → `bin/nupkg/`
-  (git-ignored). Own = the Designer and the project references that are not `AITaskAgent.*`; dependencies = their PackageReferences from
-  `obj/project.assets.json` (highest version per id), with `exclude="Build,Analyzers"`. Not in `plugin/`: third-party DLLs, `runtimes/`, satellite folders,
-  `*.deps.json`, `*.pdb`, `*.xml`. Result: 28 MB, 235 files under `plugin/` (27 MB of it the `dotnet-enricher/` CLI, a separate process that ships whole).
 - **Upload dialog and errors**: `availableIn: "host"` (above); the dialog says that dependencies missing from the local repository will be downloaded from the
   configured sources at install (with no source: upload them or configure one); `nuget-not-found` while installing ends with `PluginLoader.NotFoundHint`, and
   the UI's text for the code says the same in Spanish.
-- **Verified for real**: CLI `plugin install --file … --trust` against a folder feed (12.3 s) and against nuget.org with an empty cache (17.9 s): `loaded`, 7
-  `Ca*` steps, 14 tools, 3 hooks, templates, schema, no warnings or problems, only `CodebaseAnalysis.Designer.dll` scanned; the same closure (22 packages,
-  83 MB of `.nupkg`, identical lock hashes) from both sources; `validate codebase-analysis.zip` valid; without a source: exit 1 `nuget-not-found` naming
-  `DocumentFormat.OpenXml`. Browser (Playwright) against a backend on 5191 with a temporary workspace and nuget.org: upload, trust dialog with the 18
-  downloaded dependencies and their hashes, plugin `loaded` (NuGet), seven palette entries with the «Plugin» badge, the package validating.
 - **Tests**: `AITaskAgent.NugetLoader.Tests` 115/115 (`PluginNupkgFolderTests` 5 new, `LocalNupkgRepositoryTests` +1), designer Core 585/585, CLI 206/206,
-  Web 364/364, `CodebaseAnalysis.Designer.Tests` 10/10 (`NupkgPluginTests` 2 new; also 10/10 with the real package and the folder feed), ClientApp plugins
-  suites 49/49 and `tsc -b --noEmit` clean. Open points: `PENDIENTES.md` «CodebaseAnalysis as one `.nupkg`».
+  Web 364/364, ClientApp plugins suites 49/49 and `tsc -b --noEmit` clean.
 
 ### Deviations of the IExtension-driven plugins (2026-10-22)
 
@@ -3114,12 +3010,8 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
   as `extension`. (i) The CLI prints the entry point (`plugin info`, trust request) and, for an installed plugin, `Info: N declared, M registered, K different`.
   (j) The plugins view got a «Punto de entrada» fact, an «Info() y registro» section (declared vs registered, difference marked) and Spanish texts for the new codes;
   the trust dialog shows the entry point and says that its code runs only after approval; the mock API simulates an extension per plugin.
-- **Migrated**: `Samples/CodebaseAnalysis.Designer` (`CodebaseAnalysisExtension`: `AddAllFromAssembly`, `Info()` = `AssemblyDiscovery.Describe` + root sections;
-  `CodebaseAnalysisConfiguration` is now a static helper) and `Samples/ExamplePlugin` (`ExampleExtension`). The Designer plugin was repacked
-  (`pwsh Samples/CodebaseAnalysis.Designer/pack-plugin.ps1`, same version 1.0.0, 28 MB) and `NupkgPluginTests` ran against that real package with a folder feed
-  (`CODEBASE_ANALYSIS_PLUGIN_NUPKG`, `CODEBASE_ANALYSIS_PLUGIN_FEED` = the user's global NuGet packages folder, read-only): loaded, `Info()` matches, no warnings.
-  **A version cannot be replaced in the local repository** (`package_conflict`): if the previous 1.0.0 of this package was already uploaded, delete it from the
-  repository first or bump the version in `plugin.json` and `-Version`.
+- **Migrated**: `Samples/ExamplePlugin` (`ExampleExtension`). **A version cannot be replaced in the local repository** (`package_conflict`): if a
+  previous upload has the same id and version, delete it from the repository first or bump the version in `plugin.json`.
 - **Not changed**: `wwwroot` (not rebuilt: `npm run build` is needed for the backend on 5190; the Vite on 5174 serves the sources, and the `src` files were touched at
   the end), the user's workspace, zips and servers.
 - **Tests** (run serially, 2026-10-22): `AITaskAgent.NugetLoader.Tests` 124/124 (+9, `PluginExtensionTests`: one extension, mismatch, two extensions before trust,
@@ -3127,9 +3019,8 @@ What a plugin cannot do in this version (nothing in the engine reads it): replac
   throws); framework `Tests` 408/408 (+13, `ExtensionInfoTests`: default `Info()`, `Difference`, discovery helpers, capture, the service-collection builder, a builder that
   cannot wire things); `Extensions.CSharp.Tests` 34/34 (+1); designer Core 594/594 (+4 `PluginExtensionEngineTests`: the engine wires what `Register` registered, the
   mismatch in the DTO, a pending plugin shows only its entry point, a host-referenced assembly; one test rewritten in `PluginServiceTests`); CLI 206/206; Web 366/366;
-  `CodebaseAnalysis.Designer.Tests` 11/11 (also with the real package and a feed); `CodebaseAnalysis.Core.Tests` 1533/1533; `tsc -b --noEmit` clean; Vitest 1209/1209
-  (128 files; `PluginExtension.test.tsx` is new: the card, the mismatch, the pending plugin, the trust dialog, the mock). No real LLM, no MCP, no network. Open points:
-  `PENDIENTES.md` «Plugins driven by an `IExtension`».
+  `tsc -b --noEmit` clean; Vitest 1209/1209
+  (128 files; `PluginExtension.test.tsx` is new: the card, the mismatch, the pending plugin, the trust dialog, the mock). No real LLM, no MCP, no network.
 
 ### Deviations and backend of the code editor (2026-10-23)
 

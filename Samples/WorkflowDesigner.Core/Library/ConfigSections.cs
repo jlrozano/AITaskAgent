@@ -29,7 +29,7 @@ public static class ConfigSections
     /// <summary>The <c>Mcp</c> servers.</summary>
     public const string Mcp = "mcp";
 
-    /// <summary>Prefix of the id of one plugin's section: <c>plugins:CodebaseAnalysis</c>.</summary>
+    /// <summary>Prefix of the id of one plugin's section: <c>plugins:Acme.Analysis</c>.</summary>
     public const string PluginPrefix = "plugins:";
 
     /// <summary>The former prefix (<c>extensions:</c>), accepted by <see cref="Normalize"/> as <see cref="PluginPrefix"/>.</summary>

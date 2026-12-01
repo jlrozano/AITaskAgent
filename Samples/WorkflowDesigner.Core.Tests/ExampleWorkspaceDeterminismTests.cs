@@ -21,8 +21,8 @@ internal static class ExampleSources
     public static string Folder(string name) => Path.Combine(SourceRoot, name);
 
     /// <summary>
-    /// True when the example needs a plugin that is not part of the designer (<c>codebase-analysis</c> needs <c>CodebaseAnalysis</c>): it only
-    /// validates and runs where that plugin is installed, which <c>CodebaseAnalysis.Designer.Tests</c> and the browser check cover. A source
+    /// True when the example needs a plugin that is not part of the designer (e.g. one that requires <c>Acme.Analysis</c>): it only
+    /// validates and runs where that plugin is installed, which that plugin's own tests and the browser check cover. A source
     /// that still says <c>requires.extensions</c> is read as <c>requires.plugins</c>.
     /// </summary>
     public static bool NeedsExtension(string name)

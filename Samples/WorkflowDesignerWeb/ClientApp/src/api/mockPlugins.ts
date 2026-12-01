@@ -111,7 +111,7 @@ const feedOf = (id: string) => FEED.find((p) => p.id.toLowerCase() === id.toLowe
 const SECRET_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
-    CodebaseAnalysis: {
+    'Acme.Analysis': {
       type: 'object',
       properties: {
         Neo4jUrl: { type: 'string', default: 'bolt://localhost:7687', description: 'Dirección del grafo.' },
@@ -119,7 +119,7 @@ const SECRET_SCHEMA: JsonSchema = {
         MaxFiles: { type: 'integer', default: 5000 },
       },
     },
-    DotNetEnricher: { type: 'object', properties: { CliPath: { type: 'string', description: 'Ruta del CLI; por defecto, junto a la carpeta del plugin.' } } },
+    AcmeEnricher: { type: 'object', properties: { CliPath: { type: 'string', description: 'Ruta del CLI; por defecto, junto a la carpeta del plugin.' } } },
   },
 };
 
@@ -133,7 +133,7 @@ interface FolderCandidate {
 
 /** Los prompts (plantillas) que trae cada plugin con `hasTemplates`, por nombre sin extensión; el simulador solo los lee, como el servidor. */
 const MOCK_PLUGIN_PROMPTS: Record<string, Record<string, string>> = {
-  CodebaseAnalysis: {
+  'Acme.Analysis': {
     _common_rules: 'Responde siempre en español.\nCita cada afirmación con fichero:línea.\n',
     report_errores_system: 'Eres un auditor de código. Busca errores reales, no estilo.\n\n@[_common_rules.md]\n',
     report_errores_prompt: 'Analiza el repositorio {{ repo_name }} y lista los errores con su evidencia.\n\n@[_common_rules.md]\n',
@@ -173,31 +173,31 @@ const CANDIDATES: FolderCandidate[] = [
 ];
 
 const DEMO_FOLDER: FolderCandidate = {
-  folder: 'C:\\mock\\workspace\\plugins\\CodebaseAnalysis',
+  folder: 'C:\\mock\\workspace\\plugins\\Acme.Analysis',
   scope: 'workspace',
   version: '1.0.0',
-  spec: base('CodebaseAnalysis', {
+  spec: base('Acme.Analysis', {
     description: 'Análisis de repositorios: grafo, clasificación y auditorías.',
-    assemblies: ['CodebaseAnalysis.Designer.dll'],
+    assemblies: ['Acme.Analysis.dll'],
     steps: [
-      { tag: 'AnalyzeRepo', type: 'CodebaseAnalysis.Designer.Steps.AnalyzeRepoStep', description: 'Analiza un repositorio y deja el grafo listo.' },
-      { tag: 'ClassifyFiles', type: 'CodebaseAnalysis.Designer.Steps.ClassifyFilesStep', description: 'Clasifica los ficheros por capa.' },
-      { tag: 'AuditSecurity', type: 'CodebaseAnalysis.Designer.Steps.AuditSecurityStep', description: 'Audita la seguridad con las tools del grafo.' },
+      { tag: 'AnalyzeRepo', type: 'Acme.Analysis.Steps.AnalyzeRepoStep', description: 'Analiza un repositorio y deja el grafo listo.' },
+      { tag: 'ClassifyFiles', type: 'Acme.Analysis.Steps.ClassifyFilesStep', description: 'Clasifica los ficheros por capa.' },
+      { tag: 'AuditSecurity', type: 'Acme.Analysis.Steps.AuditSecurityStep', description: 'Audita la seguridad con las tools del grafo.' },
     ],
     tools: ['analysis_graph', 'read_code_item', 'search_symbols'],
     hooks: [
-      { name: 'CodebaseAnalysis.AuditorToolLimit', kind: 'hook', description: 'Pide una respuesta final al agotar las tools.' },
-      { name: 'CodebaseAnalysis.NoDuplicateFindings', kind: 'validator', description: 'Rechaza hallazgos repetidos.' },
-      { name: 'CodebaseAnalysis.FindingsShape', kind: 'resultValidator' },
+      { name: 'Acme.Analysis.AuditorToolLimit', kind: 'hook', description: 'Pide una respuesta final al agotar las tools.' },
+      { name: 'Acme.Analysis.NoDuplicateFindings', kind: 'validator', description: 'Rechaza hallazgos repetidos.' },
+      { name: 'Acme.Analysis.FindingsShape', kind: 'resultValidator' },
     ],
     responseTypes: ['Finding', 'AnalysisSummary'],
     hasTemplates: true,
     configurationSchema: SECRET_SCHEMA,
-    rootSections: ['CodebaseAnalysis', 'JavaAnalyzer', 'DotNetEnricher'],
+    rootSections: ['Acme.Analysis', 'JavaAnalyzer', 'AcmeEnricher'],
     warnings: [{ code: 'legacy-manifest', message: 'extension.json was read as plugin.json; rename it.' }],
-    notes: ['Ensamblados propios: CodebaseAnalysis.Designer.dll'],
+    notes: ['Ensamblados propios: Acme.Analysis.dll'],
     scriptObjects: [
-      { name: 'analysis', type: 'CodebaseAnalysis.Designer.Scripting.AnalysisScriptObject', methods: ['fileCount', 'ping'], description: 'Consulta el grafo del análisis desde un script.' },
+      { name: 'analysis', type: 'Acme.Analysis.Scripting.AnalysisScriptObject', methods: ['fileCount', 'ping'], description: 'Consulta el grafo del análisis desde un script.' },
     ],
     scriptLibraries: { findings: ['hasEvidence', 'noDuplicates'] },
   }),

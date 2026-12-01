@@ -576,11 +576,11 @@ public sealed class PluginEngineTests : IDisposable
     {
         PackageManifest read = PackageManifest.Parse("""
             { "format": "workflow-designer/package", "formatVersion": 1, "kind": "workflow", "id": "0123456789abcdef0123456789abcdef", "name": "m",
-              "requires": { "extensions": [ { "name": "CodebaseAnalysis", "min": "1.0.0", "sha256": "abc" }, { "name": "Other" } ],
+              "requires": { "extensions": [ { "name": "Acme.Analysis", "min": "1.0.0", "sha256": "abc" }, { "name": "Other" } ],
                             "plugins": [ { "id": "Other", "min": "2.0.0" } ] } }
             """);
 
-        Assert.Equal([new PluginRequirement("Other", null, "2.0.0"), new PluginRequirement("CodebaseAnalysis", null, "1.0.0")],
+        Assert.Equal([new PluginRequirement("Other", null, "2.0.0"), new PluginRequirement("Acme.Analysis", null, "1.0.0")],
             read.Requires!.Plugins!.OrderByDescending(p => p.Id == "Other").ToList());
         string written = System.Text.Encoding.UTF8.GetString(read.ToBytes());
         Assert.DoesNotContain("\"extensions\"", written);
@@ -708,10 +708,10 @@ public sealed class PluginEngineTests : IDisposable
     [Fact]
     public void Config_sections_name_plugins_and_read_the_former_extensions_prefix()
     {
-        JsonObject config = new() { ["Extensions"] = new JsonObject { ["CodebaseAnalysis"] = new JsonObject() } };
+        JsonObject config = new() { ["Extensions"] = new JsonObject { ["Acme.Analysis"] = new JsonObject() } };
 
-        Assert.Equal(["plugins:CodebaseAnalysis"], ConfigSections.Describe(config).Select(s => s.Id));
-        Assert.Equal(["plugins:CodebaseAnalysis", "plugins:Other"], ConfigSections.Normalize(["Extensions:CodebaseAnalysis", "PLUGINS:Other"]));
+        Assert.Equal(["plugins:Acme.Analysis"], ConfigSections.Describe(config).Select(s => s.Id));
+        Assert.Equal(["plugins:Acme.Analysis", "plugins:Other"], ConfigSections.Normalize(["Extensions:Acme.Analysis", "PLUGINS:Other"]));
     }
 
     // ── Folders and sources ──────────────────────────────────────────────────

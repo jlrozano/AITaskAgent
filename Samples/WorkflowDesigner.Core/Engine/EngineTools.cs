@@ -22,7 +22,7 @@ namespace WorkflowDesigner.Core.Engine;
 /// <param name="Description">What the tool does, as the model sees it.</param>
 /// <param name="Source"><c>Plugin:&lt;id&gt;</c>, <c>Host</c> (an <c>ITool</c> the host registers), <c>FileTools</c> or <c>Mcp:&lt;server&gt;</c>.</param>
 /// <param name="Parameters">JSON Schema of its arguments (null when the tool declares none that parse).</param>
-/// <param name="QualifiedName"><c>&lt;Source&gt;:&lt;name&gt;</c> (<c>FileTools:view_file</c>, <c>Plugin:CodebaseAnalysis:view_file</c>): always accepted in <c>tools</c>, never ambiguous.</param>
+/// <param name="QualifiedName"><c>&lt;Source&gt;:&lt;name&gt;</c> (<c>FileTools:view_file</c>, <c>Plugin:Acme.Analysis:view_file</c>): always accepted in <c>tools</c>, never ambiguous.</param>
 public sealed record ToolInfoDto(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("description")] string Description,
@@ -361,8 +361,8 @@ public sealed class ToolCatalog(ILoggerFactory? loggerFactory = null, WorkflowDe
 
     /// <summary>
     /// The first tool of each name (case-insensitive, as the step resolves them); later ones are reported. A plugin's tool comes first and wins
-    /// over one of FileTools with the same name, with an informative problem only (a plugin may carry its own copy of FileTools on purpose:
-    /// CodebaseAnalysis does). Against an MCP server of the package it also wins, but the name goes to <paramref name="ambiguous"/> so a step
+    /// over one of FileTools with the same name, with an informative problem only (a plugin may carry its own copy of FileTools on
+    /// purpose). Against an MCP server of the package it also wins, but the name goes to <paramref name="ambiguous"/> so a step
     /// that names it is invalid (<c>tool_ambiguous</c>): the package's own server is not something to override silently. The losers are added to
     /// <paramref name="shadowed"/> and stay reachable by their qualified name (<see cref="EngineToolSet.QualifiedName"/>).
     /// </summary>

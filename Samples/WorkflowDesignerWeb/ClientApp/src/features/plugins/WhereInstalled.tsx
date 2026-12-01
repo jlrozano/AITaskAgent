@@ -5,14 +5,13 @@ import { SCOPE_TEXT } from './pluginModel';
 /** La raíz `<workspace>/extensions` de la época de las extensiones: se detecta, pero con aviso (`legacy-manifest`). */
 const LEGACY_ROOT_TEXT = 'raíz heredada «extensions» (legada, detectada con aviso)';
 
-/** Dónde se instalan los plugins (rutas calculadas por el backend) y cómo se instala el de CodebaseAnalysis. */
+/** Dónde se instalan los plugins (rutas calculadas por el backend) y cómo se instala un plugin de carpeta. */
 export function WhereInstalled({ list }: { list: PluginListDto | null }) {
   const { loading } = useCatalog();
   const roots: PluginRootDto[] = list?.roots ?? [];
   const workspaceRoot = roots.find((r) => r.origin === 'workspace' && !r.legacy) ?? roots[0];
   const separator = workspaceRoot?.path.includes('\\') ? '\\' : '/';
-  const target = workspaceRoot ? `${workspaceRoot.path}${separator}CodebaseAnalysis` : '<workspace>/plugins/CodebaseAnalysis';
-  const hasCodebaseAnalysis = list?.plugins.some((p) => p.id === 'CodebaseAnalysis') ?? false;
+  const target = workspaceRoot ? `${workspaceRoot.path}${separator}<NombreDelPlugin>` : '<workspace>/plugins/<NombreDelPlugin>';
   return (
     <section className="pl-section-block pl-where" aria-label="Dónde se instalan">
       <h3>Dónde se instalan</h3>
@@ -34,8 +33,7 @@ export function WhereInstalled({ list }: { list: PluginListDto | null }) {
         ))}
       </ul>
       <p>
-        {hasCodebaseAnalysis ? 'Para actualizar el plugin de CodebaseAnalysis' : 'Para instalar el plugin de CodebaseAnalysis'}:{' '}
-        <code>dotnet publish Samples/CodebaseAnalysis.Designer -c Release -o &quot;{target}&quot;</code>, pulsa «Buscar de nuevo en las carpetas» y aprueba el plugin (no hace falta
+        Para instalar un plugin de carpeta: <code>dotnet publish &lt;proyecto&gt; -c Release -o &quot;{target}&quot;</code>, pulsa «Buscar de nuevo en las carpetas» y aprueba el plugin (no hace falta
         reiniciar el backend).
       </p>
       <h4>Plugins de NuGet y repositorio local</h4>

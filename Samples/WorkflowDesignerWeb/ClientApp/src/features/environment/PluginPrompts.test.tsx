@@ -1,5 +1,5 @@
 // Prompts de plugins (§25.10): la sección «De plugins» de la pestaña Prompts los lista por plugin, se leen y no se pueden cambiar, y un rol
-// puede elegirlos como SystemPrompt. Sobre la API simulada con el estado de demostración (CodebaseAnalysis cargado, con plantillas).
+// puede elegirlos como SystemPrompt. Sobre la API simulada con el estado de demostración (Acme.Analysis cargado, con plantillas).
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -48,9 +48,9 @@ describe('Prompts de plugins en la configuración', () => {
 
     const section = await screen.findByRole('region', { name: 'Prompts de plugins' });
     expect(within(section).getByRole('heading', { name: 'De plugins' })).toBeInTheDocument();
-    expect(within(section).getByText('CodebaseAnalysis')).toBeInTheDocument();
+    expect(within(section).getByText('Acme.Analysis')).toBeInTheDocument();
     expect(within(section).getAllByText('Plugin').length).toBeGreaterThan(0);
-    const list = within(section).getByRole('list', { name: 'Prompts de CodebaseAnalysis' });
+    const list = within(section).getByRole('list', { name: 'Prompts de Acme.Analysis' });
     expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['_common_rules', 'report_errores_prompt', 'report_errores_system']);
 
     await user.click(within(list).getByRole('button', { name: 'report_errores_system' }));
@@ -69,7 +69,7 @@ describe('Prompts de plugins en la configuración', () => {
     await user.click(await screen.findByRole('tab', { name: 'Roles' }));
     const picker = await screen.findByLabelText('Usar plantilla como SystemPrompt');
     await waitFor(() => expect(within(picker).getByRole('option', { name: 'report_errores_system' })).toBeInTheDocument());
-    expect(within(picker).getByRole('group', { name: 'Plugin CodebaseAnalysis' })).toBeInTheDocument();
+    expect(within(picker).getByRole('group', { name: 'Plugin Acme.Analysis' })).toBeInTheDocument();
 
     await user.selectOptions(picker, 'report_errores_system');
     expect(screen.getByLabelText('SystemPrompt')).toHaveValue('report_errores_system');

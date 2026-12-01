@@ -212,10 +212,10 @@ describe('plugins: API simulada', () => {
 
   it('el simulador da los prompts del plugin cargado, 404 si no está cargado o no existe, y nunca los cambia', async () => {
     const api = mock({ plugins: { demo: true } });
-    expect(await api.listPluginPrompts('CodebaseAnalysis')).toEqual(['_common_rules', 'report_errores_prompt', 'report_errores_system']);
-    expect((await api.getPluginPrompt('CodebaseAnalysis', 'report_errores_system')).text).toContain('auditor');
+    expect(await api.listPluginPrompts('Acme.Analysis')).toEqual(['_common_rules', 'report_errores_prompt', 'report_errores_system']);
+    expect((await api.getPluginPrompt('Acme.Analysis', 'report_errores_system')).text).toContain('auditor');
     await expect(api.listPluginPrompts('Nope')).rejects.toMatchObject({ status: 404, body: { code: 'plugin_not_found' } });
-    await expect(api.getPluginPrompt('CodebaseAnalysis', 'nope')).rejects.toBeInstanceOf(ApiError);
+    await expect(api.getPluginPrompt('Acme.Analysis', 'nope')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('`offline` se refleja en la lista', async () => {
@@ -229,7 +229,7 @@ describe('plugins: API simulada', () => {
     expect(new Set(list.plugins.map((p) => p.origin))).toEqual(new Set(['folder', 'nuget']));
     expect(new Set(list.plugins.map((p) => p.state))).toEqual(new Set(['loaded', 'restart-required', 'pending-trust', 'error']));
     expect((await api.getPluginRepository()).packages.map((p) => `${p.id} ${p.version}`)).toEqual(['Acme.Steps 1.2.0', 'Acme.Core 1.0.0']);
-    expect((await api.getCatalog()).steps.find((s) => s.tag === 'AnalyzeRepo')!.plugin?.id).toBe('CodebaseAnalysis');
+    expect((await api.getCatalog()).steps.find((s) => s.tag === 'AnalyzeRepo')!.plugin?.id).toBe('Acme.Analysis');
   });
 
   describe('repositorio local', () => {
