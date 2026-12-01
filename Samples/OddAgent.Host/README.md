@@ -7,7 +7,7 @@ Minimal API that serves the ODD agent (`Samples/OddAgent`) to a chat: `POST /tur
 ```powershell
 copy ..\OddAgent\odd.settings.example.json odd.settings.json   # provider, models per role, maxCostUsd; Verifier must differ from Coder
 $env:ODD_LLM_API_KEY = "..."                                     # the key is never read from a file
-$env:ODD_HOST_RepoRoot = "C:\path\to\the\repo\the\agent\works\on"
+$env:ODD_HOST_RepoRoot = "<path of the repository the agent works on>"
 dotnet run --project Samples\OddAgent.Host
 ```
 
@@ -40,7 +40,7 @@ It listens on `http://127.0.0.1:5200` (loopback). Configuration errors are print
 
 ## Time limits of the engine
 
-The framework's own defaults (1 minute per step, 10 minutes per run) kill a real turn: a model that loops over tools plus a real `dotnet test` do not fit (the simulation of 2026-11-01 died with `Step work exceeded its limit of 60 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
+The framework's own defaults (1 minute per step, 10 minutes per run) kill a real turn: a model that loops over tools plus a real `dotnet test` do not fit (a step fails with `Step work exceeded its limit of 60 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|
@@ -50,8 +50,6 @@ The framework's own defaults (1 minute per step, 10 minutes per run) kill a real
 `0` means no limit; a negative number, one above 14 days or a value that is not a number is a configuration error. The five steps of the package that run other steps inside their own execution (`explore`, `doc_loop`, `plan_loop`, `work`, `work_batch`) declare no limit in `workflow.yaml`, so the run limit is what covers them (a loop or a parallel counts the time of all its children). The framework's `DefaultToolTimeout` is opt-in (no limit by default) and this host does not set it, so `run_command` is only limited by its own timeout (`OddToolOptions.CommandTimeout`, 2 minutes, `Tools/OddPermissions.cs:17`). `TurnTimeoutMinutes` (30 here, 60 by default in the console, `--turn-timeout`) should not exceed `pipelineTimeoutMinutes`.
 
 ## Security
-
-Full threat model, what was fixed and the residual risks: `docs/odd-agent/IMPLEMENTACION.md`, section «Seguridad».
 
 - `HostApiKey` needs at least 16 characters. `SettingsFile`, `AllowListFile` and `PersistenceDir` must be outside `RepoRoot` and `DocsRoot` (real paths, links followed): the agent writes there and could rewrite its own configuration. `DocsRoot` may be inside `RepoRoot` (default) or outside; outside, it is granted to the file tools and `host.file` as a second root.
 - Commands get a minimal environment (never `ODD_*`, the API key or anything that looks like a secret) and live in a job object that dies with the call.
@@ -75,7 +73,7 @@ JSON, camelCase, nulls omitted. Errors: `{ "error": "<code>", "message": "..." }
 
 ```bash
 curl -s http://127.0.0.1:5200/turn -H "Content-Type: application/json" -H "X-Api-Key: $KEY" \
-  -d '{"message":"Añade validación de importes negativos en los pedidos"}'
+  -d '{"message":"Add validation of negative amounts to the orders"}'
 ```
 
 Body: `message` (required unless `permission`), `idConversacion` (absent: a new one is created and returned; only ids the host minted exist), `idContexto` (resume a suspended run), `permission` (`{ "command": "node", "grant": true }`), `answer` (resume only: JSON answer; absent, the answer is `{ "choice": message }`).
@@ -83,7 +81,7 @@ Body: `message` (required unless `permission`), `idConversacion` (absent: a new 
 Answer:
 
 ```json
-{ "status": "done", "idConversacion": "3f2a...", "response": "Verificado:\n- ...", "finalReport": { "status": "done", "verified": [], "riskLine": "Risk: none", "nextStep": "...", "deliveryQuestion": "..." },
+{ "status": "done", "idConversacion": "3f2a...", "response": "...", "finalReport": { "status": "done", "verified": [], "riskLine": "Risk: none", "nextStep": "...", "deliveryQuestion": "..." },
   "costUsd": 0.42, "turnCostUsd": 0.42 }
 ```
 
@@ -98,7 +96,7 @@ Answer:
 
 `costUsd` is the conversation's accumulated cost, `turnCostUsd` this turn's.
 
-`outcome` is a new optional field of a `done` answer, absent in every other case (a client that does not know it keeps working). The only value today is `already_satisfied`: the planner found, with code and existing tests it cites (`path:line`, in `finalReport.verified`), that what was asked already exists, so the workflow changed nothing and ran no RED/GREEN/regression. `response` then starts with «Ya cumplido». Tests: `OddSimulation2FixesTests.cs` (`OddSimulation2HostTests`).
+`outcome` is a new optional field of a `done` answer, absent in every other case (a client that does not know it keeps working). The only value today is `already_satisfied`: the planner found, with code and existing tests it cites (`path:line`, in `finalReport.verified`), that what was asked already exists, so the workflow changed nothing and ran no RED/GREEN/regression. `response` then starts with «Ya cumplido» ("already done"; the workflow's prompts are in Spanish). Tests: `OddSimulation2FixesTests.cs` (`OddSimulation2HostTests`).
 
 The workflow's context also carries `conversationId` (the `idConversacion`, set by the host in every turn, never taken from stored keys) and `projectName` (the repository folder as a memory segment); the `remember` prompt gives both to `memory_save` / `memory_session_summary`.
 
@@ -117,10 +115,10 @@ curl -s http://127.0.0.1:5200/turn -H "Content-Type: application/json" \
 
 ```bash
 curl -s http://127.0.0.1:5200/turn -H "Content-Type: application/json" \
-  -d '{"idContexto":"<idContexto>","answer":{"choice":"Rechazar","comment":""}}'
+  -d '{"idContexto":"<idContexto>","answer":{"choice":"<one of the options>","comment":""}}'
 ```
 
-The steps already done are not repeated. An answer the step's schema rejects suspends again with the same `idContexto`. An `idContexto` is consumed when the run ends; a failed resume discards the run. A `/turn` on that conversation without `idContexto` discards the suspended run and starts a new turn. Limit of the framework (`docs/guides/human-in-the-loop.md`): a `SuspendStep` inside a `ParallelStep` branch is lost; the ODD workflow suspends only outside parallel steps.
+The steps already done are not repeated. An answer the step's schema rejects suspends again with the same `idContexto`. An `idContexto` is consumed when the run ends; a failed resume discards the run. A `/turn` on that conversation without `idContexto` discards the suspended run and starts a new turn. Limit of the framework ([Human in the loop](../../docs/guides/human-in-the-loop.md)): a `SuspendStep` inside a `ParallelStep` branch is lost; the ODD workflow suspends only outside parallel steps.
 
 ### `GET /events?idConversacion=<id>`
 

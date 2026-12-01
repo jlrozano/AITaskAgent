@@ -34,14 +34,29 @@ live in `LlmEnvironment.Roles` and replace the old "provider profile" concept.
 Wraps step execution to add cross-cutting concerns (observability, retry, timeout). Registered
 globally through `PipelineMiddlewareRegistry`.
 
-`StepBase` also exposes `Hooks` (a `StepHooks`; see [Steps](steps.md#hooks)) and `ResultValidators`.
+### Hook
+A delegate attached to one named slot of a step (`StepBase.Hooks`, a `StepHooks`; `LlmStepHooks` for LLM steps) that changes or observes
+part of its behaviour without subclassing: post-processing a result, finalization, enrichment of activities and events, and in LLM steps the
+request, the message and the response. Hooks can be set in C#, or named in YAML (`hooks:`) from a `HookRegistry`. See
+[Steps](steps.md#hooks) and [Hooks and validators](hooks-and-validators.md).
+
+### Validator
+A check run on each attempt's result. Step validators (`IStepValidator`, `StepBase.AddValidator`, YAML `validators:`) are the semantic layer;
+result validators (`IResultValidator`, `StepBase.AddResultValidator`, YAML `resultValidators:`) join the result's own structural
+`ValidateAsync`. A failed validation consumes an attempt and feeds the error back; a validator bound by name (YAML or a registry) that throws ends the step
+without retry (`StepHookException`).
+
+### Extension point
+The places where an application adds behaviour without changing the framework: custom steps, middlewares, hooks and validators, events, tools,
+LLM providers, extensions and plugins, and run-level hooks (`IPipelineRunHook`). The [extensibility](../extensibility/custom-steps.md) guides cover
+each one.
 
 ### Extension and plugin
 
 `IExtension` is the unit that adds services and steps to an application (`Register`, plus optional
 configuration members). `Info()` declares what the extension is going to register (empty by default);
 a host that loads it as a plugin compares it with what `Register` really registered. See
-[Custom extensions](../extensibility/custom-extensions.md).
+[Custom extensions](../extensibility/custom-extensions.md) and [Plugins](../extensibility/plugins.md).
 
 ## Step Lifecycle
 

@@ -22,7 +22,7 @@ Base interface for all events:
 ```csharp
 public interface IProgressEvent
 {
-    string StepName { get; }          // Emitting step
+    string StepName { get; }          // Emitting step (TagCompletedEvent carries the step path)
     string EventType { get; }         // e.g., "step.completed"
     DateTimeOffset Timestamp { get; }
     string? CorrelationId { get; }
@@ -48,6 +48,69 @@ The channel knows nothing about concrete event types; each event decides what it
 `AddAITaskAgent` takes its level from `AITaskAgent:Observability:EventLogLevel`
 (`ObservabilityOptions`, default `Debug`). The `new EventChannel()` constructor used outside DI
 defaults to `Information`.
+
+The default line carries the common fields only:
+
+```
+step.started from ChatAgent | CorrelationId: abc-123
+```
+
+`LlmResponseEvent` overrides `WriteLog` to add its own fields:
+
+```
+llm.response from ChatAgent | CorrelationId: abc-123 | IsThinking: False | FinishReason: Streaming | Content: Hello | Tokens: 0
+```
+
+Set the level in `appsettings.json`; `None` turns the logging off while subscribers keep receiving events:
+
+```json
+{
+  "AITaskAgent": {
+    "Observability": {
+      "EventLogLevel": "Debug"
+    }
+  }
+}
+```
+
+The lines are written with `ILogger<EventChannel>`, so their category (Serilog's `SourceContext`) is
+`AITaskAgent.Observability.EventChannel`. That lets you route them separately, for example with Serilog:
+
+```json
+{
+  "Serilog": {
+    "MinimumLevel": {
+      "Default": "Information",
+      "Override": {
+        "AITaskAgent.Observability.EventChannel": "Debug"
+      }
+    }
+  }
+}
+```
+
+Because `CorrelationId` is a named property of the message template, a structured sink stores it as a property. With
+logging on, filtering by that category and correlation id replays what a user saw during one execution (with
+`LlmResponseEvent` the content is logged too). The query depends on your sink; for a SQL sink that maps both
+properties to columns it looks like:
+
+```sql
+SELECT * FROM Logs
+WHERE SourceContext = 'AITaskAgent.Observability.EventChannel'
+  AND CorrelationId = 'abc-123'
+ORDER BY Timestamp
+```
+
+### Events, logs, traces and metrics
+
+| Mechanism | Purpose | Audience |
+|-----------|---------|----------|
+| `IEventChannel` | Real-time progress, replay through the event log | End users, audit |
+| `ILogger` | Debugging | Developers |
+| OpenTelemetry traces | Latency and call structure | Operations |
+| Metrics | Aggregates and dashboards | Operations, business |
+
+Traces and metrics are covered in [OpenTelemetry](opentelemetry.md).
 
 ### IEventChannel
 
@@ -95,6 +158,11 @@ await context.SendEventAsync(new MyEvent
 `PipelineContext.SendEventAsync` is a no-op returning `false` when the context has no channel, and
 swallows delivery exceptions so event problems can never fail a pipeline.
 
+> [!IMPORTANT]
+> Always copy `context.CorrelationId` into the events you send. `SendEventAsync` does not fill it in, and a
+> subscriber filtered by correlation id skips every event whose `CorrelationId` differs from its own, `null`
+> included. An event without it reaches only global subscribers, so it never shows up in a per-request SSE stream.
+
 ---
 
 ## Subscribing
@@ -125,7 +193,13 @@ using IDisposable subscription = eventChannel.Subscribe(async (evt, ct) =>
 ```
 
 Events are written non-blocking into an internal bounded channel and the handler runs on a
-background loop. Disposing unsubscribes and drains the handler.
+background loop, one event at a time. The handler always receives `CancellationToken.None`; an exception it throws is
+logged (`Error executing subscription handler for event ...`) and the loop goes on with the next event.
+
+Disposing the subscription removes it and completes its buffer: no new events are accepted, and the background loop
+finishes delivering what was already buffered. `Dispose` does not wait for that; `EventChannel.DisposeAsync` does
+(it completes every subscription and awaits all the background loops), which is how late events such as
+`step.completed` and `pipeline.completed` are guaranteed to reach a handler before the channel goes away.
 
 ### Reader-based (`await foreach`, SSE, WebSockets)
 
@@ -142,8 +216,14 @@ await foreach (IProgressEvent evt in subscription.Reader.ReadAllAsync(cancellati
 `IEventSubscription` is `IAsyncDisposable` and exposes `ChannelReader<IProgressEvent> Reader`. The
 channel is bounded with `BoundedChannelFullMode.DropOldest`: once a slow consumer fills
 `capacity`, each new event evicts the **oldest** buffered one (with a warning log) rather than
-blocking the pipeline. Handler-based `Subscribe` uses the same mode with a capacity of
-`EventChannelOptions.ChannelCapacity` (1000).
+blocking the pipeline. The warning is logged once per episode (further drops are logged at debug level until the
+buffer drains to half its capacity). Handler-based `Subscribe` uses the same mode with a capacity of
+`EventChannelOptions.ChannelCapacity` (1000 by default; `AITaskAgent:Observability:EventChannelCapacity` for the
+channel registered in DI).
+
+> [!NOTE]
+> The per-subscriber channels are created with `SingleWriter = true`, although several parallel branches can send
+> through the same channel at the same time. This is a known limitation of the current implementation.
 
 ### Per-execution subscribers
 
@@ -204,7 +284,7 @@ which is what a progress UI actually has to model:
 Two consequences are worth stating outright, because they break the obvious implementation:
 `StepStartedEvent` arrives **more than once** for the same step (once per attempt, from two
 different middlewares), while `StepCompletedEvent` arrives **once** — so pairing them one-to-one
-will leak. And a run that suspends still ends with `PipelineCompletedEvent`, but with `Success = false` and `ErrorMessage = "Suspended awaiting input"` (`Pipeline.cs:203-216`).
+will leak. And a run that suspends still ends with `PipelineCompletedEvent`, but with `Success = false` and `ErrorMessage = "Suspended awaiting input"`.
 
 ### Declared but not yet emitted
 
@@ -404,11 +484,129 @@ services.AddSingleton<IDisplayTextProvider>(new MyCatalogProvider());
 - Not covered: pipeline and model-call events carry no `Display`; an `IStepCompletedEvent` that is not a
   `StepCompletedEvent` is not rendered.
 
-## Enriching Events in Custom Steps
+## Enriching Events
 
-Enrichment moved from inheritance to **composition**. The interface is now `IEnrichable` (not
-`IEnrichableStep`, and it no longer extends `IStep`), and `StepBase` exposes an
-`Enrichable` property:
+The framework builds the `step.started` and `step.completed` events and the `Step.<name>` span itself. You can add
+data to them in three ways, and you can send events of your own.
+
+| Way | How | Use it when |
+|-----|-----|-------------|
+| **Hooks** | `StepHooks.EnrichActivityBefore`, `EnrichActivityAfter`, `EnrichStarted`, `EnrichCompleted` (C#, or YAML `hooks:` with C# or JavaScript) | You want to enrich a step you do not own, or configure it per pipeline |
+| **Overrides** | Override the `Enrich*` methods of `StepBase` in your own step, or attach an `IEnrichable` to `StepBase.Enrichable` | The data is intrinsic to the step, or one enricher is shared by many steps |
+| **Custom event types** | Derive from `ProgressEventBase` and send it with `context.SendEventAsync` | The information is not part of the start or the end of a step (progress, snapshots, domain events) |
+
+### Order
+
+`ObservabilityMiddleware` calls the four `IEnrichable` methods of the step. In `StepBase` each one runs, in this order:
+
+1. your override, if the step overrides the method (it decides whether and when to call `base`);
+2. `base`: the attached `Enrichable`, if any;
+3. then the hook of the matching slot, which receives what `Enrichable` returned.
+
+Across the step, the calls happen in this order:
+
+1. `EnrichActivityBefore`, then `EnrichStartedEvent` (the `Display` text is rendered after it), then `step.started` is sent;
+2. the attempts run, and `FinalizeAsync` / `onFinalize` run at the end of them;
+3. `EnrichActivityAfter` (after `step.duration_ms` and `step.success` are set), then the metrics, then
+   `EnrichCompletedEvent`, then `step.completed` is sent.
+
+The complete lifecycle, with the other hooks, is in [Hooks and Validators](hooks-and-validators.md#lifecycle-where-each-hook-runs).
+
+> [!WARNING]
+> **Only the first attempt is enriched.** `RetryMiddleware` sends the `step.started` event of every retry itself, without
+> calling `EnrichStartedEvent`, and `step.completed` is enriched once, after the last attempt. And when an exception
+> escapes the retry loop, neither `EnrichActivityAfter` nor `EnrichCompletedEvent` is called: the failed
+> `step.completed` event goes out without enrichment.
+
+### Errors: hooks are forgiving, overrides are not
+
+| Where the exception comes from | Effect |
+|--------------------------------|--------|
+| A hook (`Hooks.Enrich*`, C# or JavaScript) | Logged as a warning and ignored; the event before the hook is used |
+| `Enrichable` or an override of `EnrichActivityBefore` / `EnrichStartedEvent` | Thrown outside the middleware's `try`: the step never runs, no `step.completed` is sent, and the pipeline turns the exception into an error result |
+| `Enrichable` or an override of `EnrichActivityAfter` / `EnrichCompletedEvent` | Thrown inside the middleware's `try`: a step that succeeded is reported with a failed `step.completed` (the exception message as `ErrorMessage`), and the pipeline stops with an error result |
+
+Keep overrides and enrichers free of exceptions, or prefer a hook when the enrichment may fail.
+
+### The pattern: copy, `with`, `base`
+
+Events are immutable records. Build a new event with `with`, copy `AdditionalData` before adding to it
+(`StepStartedEvent.AdditionalData` may be null), and call `base` so the attached `Enrichable` and the hooks still run.
+The first override below is the one `ExecStep` uses; the other two follow the same pattern (`_rowsRead` stands for a
+value your step computed):
+
+```csharp
+protected override StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context)
+{
+    Dictionary<string, object> data = new(baseEvent.AdditionalData ?? []) { ["executable"] = Executable };
+    return base.EnrichStartedEvent(baseEvent with { AdditionalData = data }, input, context);
+}
+
+protected override IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context)
+{
+    IStepCompletedEvent enriched = baseEvent is StepCompletedEvent completed
+        ? completed with { AdditionalData = new(completed.AdditionalData) { ["rows"] = _rowsRead } }
+        : baseEvent;
+    return base.EnrichCompletedEvent(enriched, result, context);
+}
+
+protected override void EnrichActivityAfter(Activity? activity, IStepResult result, PipelineContext context)
+{
+    activity?.SetTag("app.rows", _rowsRead);
+    base.EnrichActivityAfter(activity, result, context);
+}
+```
+
+`EnrichActivityBefore` and `EnrichActivityAfter` are declared `protected internal` (outside the framework assembly you
+override them as `protected override`); `EnrichStartedEvent` and `EnrichCompletedEvent` are `protected`. An override that does not call `base` silently disables `Enrichable` and the
+hooks of that method.
+
+### Option A: hooks
+
+```csharp
+using AITaskAgent.Core.Hooks;
+using AITaskAgent.Observability.Events;
+
+step.Hooks = new StepHooks
+{
+    EnrichActivityBefore = args => args.Activity?.SetTag("app.tenant", args.Context.Metadata.GetValueOrDefault("tenant")),
+    EnrichCompleted = args => args.BaseEvent is StepCompletedEvent completed
+        ? completed with { AdditionalData = new(completed.AdditionalData) { ["tenant"] = args.Context.Metadata.GetValueOrDefault("tenant") } }
+        : args.BaseEvent,
+};
+```
+
+From YAML, name a registered C# hook or a JavaScript function. A JavaScript `enrich*` hook sees data, not objects: the
+span's ids (read-only) with `displayName` and `tags` writable, or the event's fields (read-only) with `additionalData`
+and `suppressFromUser` writable.
+
+```yaml
+- id: extract
+  type: LlmStep
+  hooks:
+    enrichActivityBefore: js:telemetry.tagTenant
+    enrichCompleted: js:telemetry.addLines
+```
+
+```javascript
+exports.tagTenant = function (args) {
+  var tags = args.tags;
+  tags['app.tenant'] = args.vars.tenant || 'unknown';
+  args.tags = tags;
+};
+exports.addLines = function (args) {
+  var data = args.additionalData || {};
+  data.lines = args.result && args.result.lines ? args.result.lines.length : 0;
+  args.additionalData = data;
+};
+```
+
+Registration, the other slots and the JavaScript rules are in [Hooks and Validators](hooks-and-validators.md).
+
+### Option B: an enricher attached to the step
+
+`IEnrichable` (namespace `AITaskAgent.Core.Abstractions`) has default no-op implementations for the two activity
+methods; the two event methods must be implemented:
 
 ```csharp
 public interface IEnrichable
@@ -420,74 +618,82 @@ public interface IEnrichable
 }
 ```
 
-`StepBase` itself implements `IEnrichable` and delegates to `Enrichable` when one is attached, so
-you have two options.
-
-### Option A — attach an enricher
-
 ```csharp
-public sealed class LlmMetricsEnricher : IEnrichable
+public sealed class LlmUsageEnricher : IEnrichable
 {
-    public StepStartedEvent EnrichStartedEvent(
-        StepStartedEvent baseEvent, IStepResult input, PipelineContext context) => baseEvent;
+    public StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context)
+        => baseEvent;
 
-    public IStepCompletedEvent EnrichCompletedEvent(
-        IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context)
-    {
-        if (result is ILlmStepResult llm)
-        {
-            baseEvent.AdditionalData["tokensUsed"] = llm.TokensUsed;
-            baseEvent.AdditionalData["model"] = llm.Model;
-            baseEvent.AdditionalData["costUsd"] = llm.CostUsd;
-        }
-        return baseEvent;
-    }
+    public IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context)
+        => result is ILlmStepResult llm && baseEvent is StepCompletedEvent completed
+            ? completed with
+            {
+                AdditionalData = new(completed.AdditionalData)
+                {
+                    ["tokensUsed"] = llm.TokensUsed,
+                    ["model"] = llm.Model,
+                    ["costUsd"] = llm.CostUsd,
+                }
+            }
+            : baseEvent;
 
     public void EnrichActivityAfter(Activity? activity, IStepResult result, PipelineContext context)
     {
         if (result is ILlmStepResult llm)
         {
-            activity?.SetTag("llm.tokens_used", llm.TokensUsed);
-            activity?.SetTag("llm.model", llm.Model);
+            activity?.SetTag("app.llm.cost_usd", llm.CostUsd);
         }
     }
 }
 
-var step = new MyStep { Enrichable = new LlmMetricsEnricher() };
+var step = new MyStep { Enrichable = new LlmUsageEnricher() };
 ```
 
-### Option B — override the protected hooks on `StepBase`
+`StepBase` implements `IEnrichable` itself and calls the attached `Enrichable` from its own `Enrich*` methods. A step
+that does not derive from `StepBase` can implement `IEnrichable` directly: `ObservabilityMiddleware` calls it on any
+`IStep`. `Enrichable` cannot be set from YAML (a live object cannot come from JSON); use hooks there.
 
-`StepBase` declares protected virtual `EnrichActivityBefore` / `EnrichActivityAfter` /
-`EnrichStartedEvent` / `EnrichCompletedEvent` methods that call the attached `Enrichable` by
-default. Override them in a derived step when the enrichment is intrinsic to that step.
+### Option C: an event of your own
 
-### BaseLlmStep Enrichment
+When the information belongs to neither the start nor the end of a step, send your own event. The four steps (define the
+type, send it with the right `CorrelationId`, subscribe and filter, serialize to the front end) are in
+[Custom Events](../extensibility/custom-events.md#recipe-create-and-emit-a-new-event).
 
-`BaseLlmStep` opens a child `LLM.Invoke` activity (`ActivityKind.Client`) for every LLM call and
-tags it with:
+### Enrichment elsewhere
 
-- `llm.model` - Model used
-- `llm.provider` - Provider name
-- `llm.iteration` - Tool-loop iteration
-- `llm.has_tools` - Whether tools were sent
-- `llm.tokens_used` - Total tokens
-- `llm.finish_reason` - Finish reason
+- **LLM calls.** `BaseLlmStep` opens a child `LLM.Invoke` span (`ActivityKind.Client`) for every provider call and tags it
+  with `llm.model`, `llm.provider`, `llm.iteration` (tool-loop iteration), `llm.has_tools`, `llm.tokens_used` and
+  `llm.finish_reason`. There is no hook on that span; tag the step's span instead.
+- **Tools.** `LlmTool` has its own four protected `Enrich*` methods, with `AdditionalData["parameters"]` and
+  `["result"]` already filled in; see [Tools - Advanced Guide](tools-advanced.md#enrichment-hooks). `McpToolWrapper` sends
+  tool events but has no enrichment methods and no span.
+- **Tags.** `TagHandlerBase` has a protected virtual `EnrichCompletedEvent(TagCompletedEvent, attributes, content,
+  placeholder)` to add handler data to `tag.completed` (`placeholder` is null when the action failed).
 
 ---
 
 ## Creating Custom Events
 
 Derive from `ProgressEventBase` and override `EventType` (and `WriteLog`, if the automatic log
-line should carry more than the common fields):
+line should carry more than the common fields). This is the event the `PipelineVisualizer` sample sends after every
+step:
 
 ```csharp
 public sealed record ContextSnapshotEvent : ProgressEventBase
 {
     public override string EventType => "context.snapshot";
-    public string? StepPath { get; init; }
-    public IReadOnlyDictionary<string, string>? StepResults { get; init; }
+    public required Dictionary<string, object?> StepResults { get; init; }
+    public required Dictionary<string, object?> Metadata { get; init; }
+    public required string CurrentPath { get; init; }
 }
 ```
 
 See [Custom Events](../extensibility/custom-events.md) for the full walkthrough.
+
+## See Also
+
+- [Hooks and Validators](hooks-and-validators.md)
+- [Custom Events](../extensibility/custom-events.md)
+- [OpenTelemetry](opentelemetry.md)
+- [Middlewares](middlewares.md)
+- [Observability namespace](../api-reference/observability-namespace.md)

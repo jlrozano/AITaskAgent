@@ -1,3 +1,5 @@
+# Tools
+
 ## Overview
 
 Tools are functions that LLMs can call to perform actions or get information. The framework provides two ways to create tools:
@@ -162,11 +164,38 @@ only counted from the last such iteration on. When the guard fires, the step doe
 response is turned into a final answer telling the model why it was cut off. A tool can also end
 the loop itself by throwing `ToolLoopStopRequestedException`; its message becomes the tool result
 and the final answer. `MaxToolIterations` (default 5) is the hard backstop: reaching it returns a
-failed result with `ToolIterationLimitExceededException`.
+failed result with `ToolIterationLimitExceededException`. To ask the model for a final answer instead
+of failing (or of accepting the cut response), set the step's `OnToolLimit` hook; see
+[LLM Steps](llm-steps.md#hooks).
 
 Re-reading the same file can be legitimate exploration; repeating a write with identical arguments
 cannot. The flag is declared per tool rather than inferred from a list of known names, so the
 framework stays independent of any particular tool package.
+
+## Execution timeout
+
+Every `LlmTool` call runs under a time limit. `ExecutionTimeout` (a virtual, settable `TimeSpan?`) sets it
+per tool; when it is `null` (the default) the limit is `AITaskAgent:Timeouts:DefaultToolTimeout`, read
+from the context's service provider, whose default is `Timeout.InfiniteTimeSpan` (no limit); there is
+no limit either when the options are not registered. Zero, a negative
+value or `Timeout.InfiniteTimeSpan` means no limit for that tool.
+
+```csharp
+var weather = new WeatherTool { ExecutionTimeout = TimeSpan.FromSeconds(30) };
+```
+
+When the limit fires, the cancellation token passed to `InternalExecuteAsync` is cancelled and the call
+fails with a `TimeoutException`. The tool loop returns that error to the model as the call's result,
+and the step goes on: the step itself is not cancelled. A tool that does not observe its token is not
+cut, so pass the token to every I/O call. Tools that implement `ITool` directly get no limit from the
+framework.
+
+## Pausing for a human
+
+`SuspendTool` and its ready-made subclass `RequestUserInputTool` let the model pause the execution and
+ask the user something; the run resumes when the answer arrives. See
+[Human-in-the-loop](human-in-the-loop.md). For providers that do not run the framework's tools, the
+same request exists as a tag (`RequestUserInputTagHandler`); see [Tag Handlers](tag-handlers.md).
 
 ## Using Tools in an LLM Step
 
@@ -294,3 +323,10 @@ See [Tools Advanced Guide](tools-advanced.md#automatic-observability) for enrich
 3. **Handle errors** - Return clear error messages; a thrown exception is caught by the step and sent to the model as `Error executing tool: <message>`
 4. **Log execution** - Use the provided logger
 5. **Document parameters** - Clear descriptions help LLMs
+
+## See also
+
+- [Tools Advanced](tools-advanced.md)
+- [Custom Tools](../extensibility/custom-tools.md)
+- [Tag Handlers](tag-handlers.md): in-text actions as an alternative to tools
+- [LLM Steps](llm-steps.md)

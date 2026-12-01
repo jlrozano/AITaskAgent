@@ -55,7 +55,7 @@ var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
 |----------|---------|-------------|
 | `Tools` | `role.Tools ?? []` | Tools offered to the model |
 | `MaxToolIterations` | `5` | Tool-calling round trips before aborting |
-| `TagHandlers` | `[]` | `ITagHandler` instances for in-text action tags (e.g. `<write_file>`); scanned in every response, streamed or not, reasoning or content |
+| `TagHandlers` | `[]` | `ITagHandler` instances for in-text action tags (e.g. `<write_file>`); scanned in every response, streamed or not, reasoning or content. See [Tag Handlers](tag-handlers.md) |
 | `SystemPrompt` / `Prompt` | from ctor | Mutable after construction |
 | `MaxRetries` | `3` | Inherited from `StepBase` |
 
@@ -113,8 +113,8 @@ Keys are matched case-insensitively. Formatters are **pipes**:
 {{ context.total ?? 0 }}
 ```
 
-`default` only replaces a value that exists but is empty; a key that does not resolve at all renders
-empty unless you use the `?? fallback` form.
+`default` replaces a value that is missing, null or empty. A key that does not resolve and has neither
+a `default` filter nor a `?? fallback` renders empty, and a warning is logged.
 
 Available filters: `json`, `yaml`, `upcase`, `downcase`, `capitalize`, `strip`, `date`, `default`,
 `csv`, `size`. The engine also supports `{{ include 'path' }}`, the legacy `@[path]` include form,
@@ -140,9 +140,9 @@ public sealed class FileTemplateProvider(
 ```
 
 Templates are `.md` files under `folderPath`. The provider **appends `.md`** to the name it is
-given: `GetTemplate("Analyze_prompt")` reads `Analyze_prompt.md`. Note that `TemplateLlmStep`'s
-default names already end in `.md` (`"{name}_prompt.md"`), so with this provider they resolve to
-`{name}_prompt.md.md`. Paths that escape `folderPath` are rejected.
+given: `GetTemplate("Analyze_prompt")` reads `Analyze_prompt.md`. A name that already ends in `.md`
+is used as is, so `TemplateLlmStep`'s default names (`"{name}_prompt.md"`, `"{name}_system.md"`)
+resolve to `{name}_prompt.md` and `{name}_system.md`. Paths that escape `folderPath` are rejected.
 
 The provider keeps an LRU + TTL + size-bounded cache. When the file does not exist `Render` returns
 `null`, and `TemplateLlmStep` then uses the name it passed **as is, unrendered**: an inline template
@@ -199,13 +199,76 @@ These reflect the *active* fallback position, not the role's primary entry.
 
 ## Hooks
 
-`BaseLlmStep` is marked `[HooksType(typeof(LlmStepHooks))]`, so its `Hooks` (from `StepBase`) are an
-`LlmStepHooks`: the generic `StepHooks` plus `BuildUserMessage`, `BuildSystemMessage`,
-`ConfigureRequest`, `ParseResponse`, `SelectConversation`, `OnConversationCreated` and `OnToolLimit`. In
-C# the slots that wrap built-in behaviour (`BuildUserMessage`, `BuildSystemMessage`, `ParseResponse`)
-are `HookAround` delegates that receive `next`, the built-in behaviour; the form without `next` exists
-only in JavaScript and YAML. See
-[Hooks and Validators on Any Step](yaml-pipelines.md#hooks-and-validators-on-any-step).
+`BaseLlmStep` is marked `[HooksType(typeof(LlmStepHooks))]`, so the `Hooks` property it inherits
+from `StepBase` takes an `LlmStepHooks`: the generic `StepHooks` plus seven LLM-specific slots. Hooks
+let you change one stage of the step without subclassing it.
+
+| Slot | Delegate | When it runs |
+|------|----------|--------------|
+| `BuildUserMessage` | `HookAround<BuildMessageArgs, string?>` | When the user message is built; `next` returns the step's own message (`Prompt`, or the rendered template) |
+| `BuildSystemMessage` | `HookAround<BuildMessageArgs, string?>` | Same, for the system message. Tool guidelines and tag instructions are appended **after** it, so the hook does not see them |
+| `ConfigureRequest` | `Func<ConfigureRequestArgs, LlmRequest>` | After the request is built and **before** the JSON response format is applied; returns the request to send |
+| `ParseResponse` | `HookAround<ParseResponseArgs, (IStepResult? Result, string? Error)>` | When the response is parsed; a non-null `Error` fails the attempt and the step retries with it as feedback |
+| `SelectConversation` | `Func<SelectConversationArgs, Task>` | First attempt of every round: set `args.UseHistory` to `false` to run on a fresh empty conversation |
+| `OnConversationCreated` | `Func<ConversationCreatedArgs, Task>` | Notification right after the conversation is chosen |
+| `OnToolLimit` | `Func<ToolLimitArgs, Task<ToolLimitDecision>>` | When the tool loop ends without an answer (`MaxToolIterations` reached, or the repeat detector cut the loop) |
+
+The three *around* slots receive `next`, the built-in behaviour. When you only want to adjust what the
+built-in behaviour produced, wrap a plain callback with `HookForms.After` (namespace
+`AITaskAgent.Core.Hooks`): it runs `next` first, stores its value in the arguments (`Message`, or
+`Result`/`Error`) and continues with whatever your callback leaves there.
+
+```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Hooks;
+using AITaskAgent.LLM.Steps;
+
+var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
+    "Summarize", role, "Summarize the conversation so far.")
+{
+    Hooks = new LlmStepHooks
+    {
+        // Lower the temperature for this step only.
+        ConfigureRequest = args => args.Request with { Temperature = 0.2f },
+
+        // Reject answers that are too short: the step retries with this error as feedback.
+        ParseResponse = HookForms.After<ParseResponseArgs, (IStepResult? Result, string? Error)>(args =>
+        {
+            if (args.Error is null && args.Response.Content.Length < 40)
+                args.Error = "The summary is too short; write at least two sentences.";
+            return Task.CompletedTask;
+        }),
+
+        // Instead of failing at the tool limit, ask once more for an answer without tools.
+        OnToolLimit = args => Task.FromResult(
+            ToolLimitDecision.FinalAnswer("Stop calling tools and answer with what you have."))
+    }
+};
+```
+
+Things to keep in mind:
+
+- `SelectConversation` and `OnConversationCreated` run again after a provider fallback restarts the
+  invocation, so they must be idempotent.
+- `ToolLimitDecision.FinalAnswer(prompt)` adds `prompt` as a user message and calls the model once
+  more, in the same attempt, with `tool_choice: none`. `ToolLimitDecision.Fail` (or no hook) keeps the
+  default behaviour: the iteration limit is an error and a loop cut is the answer.
+- Any exception thrown by a hook (other than a cancellation) is wrapped in a `StepHookException` that
+  names the hook and the step.
+- The same slots can be declared in YAML and JavaScript; see the guide below for those forms.
+
+For the full hook model (generic `StepHooks`, validators, YAML/JavaScript forms, error handling) see
+[Hooks and Validators](hooks-and-validators.md). To enrich the step's activity and events, see
+[Event System](event-system.md); for the `PostProcess` override and other extension points of a step
+class, see [Custom Steps](../extensibility/custom-steps.md).
+
+### Observability of LLM calls
+
+Each provider call records the metrics `aitaskagent.llm.requests`, `aitaskagent.llm.tokens`,
+`aitaskagent.llm.cost` (USD) and `aitaskagent.llm.duration` (ms) on the `AITaskAgent.Pipeline` meter, and emits
+`LlmRequestEvent` / `LlmResponseEvent`. The step-level activity and `StepStarted`/`StepCompleted`
+events can be enriched (override, `Enrichable` or `Hooks`); the LLM request/response events have no
+enrichment point of their own. See [OpenTelemetry](opentelemetry.md).
 
 ## Tool Execution
 
@@ -256,6 +319,11 @@ using var subscription = eventChannel.Subscribe(async (evt, ct) =>
 `LlmResponseEvent.IsThinking` marks reasoning/thought chunks, so a UI can render them separately
 from the answer.
 
+When the step has `TagHandlers`, the streamed text is scanned as it arrives: the body of an action tag
+is never emitted, and the handler's placeholder is emitted where the tag closes. `TagStartedEvent` and
+`TagCompletedEvent` report the action. See [Tag Handlers](tag-handlers.md) and
+[Event System](event-system.md).
+
 ## LlmResult and LlmResponse
 
 `ILlmService.InvokeAsync` returns `Task<LlmResult>` — **not** `LlmResponse`, which is now a single
@@ -269,6 +337,10 @@ public interface ILlmService
     IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(LlmRequest request, CancellationToken ct = default);
     int EstimateTokenCount(string text);
     int GetMaxContextTokens(string? model = null);
+
+    // Default implementations: generic schema, no model listing.
+    LlmProviderDescription Describe();
+    Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken ct = default);
 }
 ```
 
@@ -309,8 +381,9 @@ public sealed record LlmResponse
 
 `LlmResult` follows the Result pattern for provider-level failures: build it with
 `LlmResult.Success(...)` or `LlmResult.Failure(error, isRetriable)` instead of throwing.
-`IsRetriable` is consumed by the provider services themselves (`OpenAILlmService`,
-`GeminiLlmService`), which retry those failures internally with the delays of their `RetryPolicy`.
+`IsRetriable` is consumed by the provider services themselves (`OpenAILlmService` and its subclasses,
+`OllamaLlmService`, `GeminiLlmService`), which retry those failures internally with the delays of their
+`RetryPolicy`.
 Whatever failure reaches the step, retriable or not, is wrapped in an `LlmProviderException`, is not
 retried by `RetryMiddleware`, and goes to the fallback chain.
 
@@ -348,3 +421,13 @@ var step = new BaseLlmStep<LlmStringStepResult, LlmStepResult<Analysis>>(
 
 For open-weight models whose tool-call formatting is non-standard, see
 [Open Weight Models](open-weight-models.md).
+
+## See also
+
+- [Tools](tools.md) and [Tools Advanced](tools-advanced.md)
+- [Tag Handlers](tag-handlers.md): in-text action tags
+- [Attachments](attachments.md): images and PDFs in user messages
+- [Hooks and Validators](hooks-and-validators.md)
+- [Conversation](conversation.md)
+- Provider READMEs: [OpenAI-compatible](../../OpenAILLmService/README.md), [Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md)
+- [Pricing configuration](../../AITaskAgent.Extensions.Llm/Configuration/PRICING.md)

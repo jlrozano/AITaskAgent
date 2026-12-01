@@ -3,7 +3,7 @@
 `AITaskAgent.Observability.*`
 
 > Assemblies: the contracts (`IEventChannel`, `IProgressEvent`, `IEventSubscription`, `StepStatus`) and the base events live in
-> `AITaskAgent.Abstractions`; `EventChannel` and the tracers in `AITaskAgent.Core`; the five LLM events (`LlmResponseEvent`,
+> `AITaskAgent.Abstractions`; `EventChannel` and the obsolete tracers (see [Deprecated types](#deprecated-types)) in `AITaskAgent.Core`; the five LLM events (`LlmResponseEvent`,
 > `ToolStartedEvent`, `ToolCompletedEvent`, `TagStartedEvent`, `TagCompletedEvent`) in `AITaskAgent.Extensions.Llm`. The namespace is the
 > same everywhere.
 
@@ -55,7 +55,10 @@ await foreach (var evt in reader.Reader.ReadAllAsync(cancellationToken))
 }
 ```
 
-Handlers always receive `IProgressEvent`; filter by type yourself. Events with
+Handlers always receive `IProgressEvent`; filter by type yourself. A handler runs on a background loop, receives
+`CancellationToken.None`, and an exception it throws is logged and ignored. Events are routed by `CorrelationId`, which
+`PipelineContext.SendEventAsync` does not fill in: an event of your own must carry `context.CorrelationId` or subscribers
+filtered by execution skip it. Events with
 `SuppressFromUser = true` are never delivered to subscribers, but they still go through automatic
 logging: before routing, the channel calls `evt.WriteLog(logger, eventLogLevel)` for every event,
 unless the level is `LogLevel.None`, in which case nothing is logged.
@@ -75,7 +78,7 @@ builds its own options from `eventLogLevel`, so its per-subscriber buffer of `Su
 registration (`AddAITaskAgentCore`) and the channel `PipelineContextFactory` creates when `subscribers` are passed use the second constructor with
 `AITaskAgentOptions.Observability.EventChannelCapacity` (default 1000), so that setting sets the buffer.
 
-**Source:** [EventChannel.cs](../../AITaskAgent.Core/Observability/EventChannel.cs)
+**Source:** [EventChannel.cs](../../AITaskAgent.Core/Observability/EventChannel.cs). Guide: [Event System](../guides/event-system.md).
 
 ---
 
@@ -516,6 +519,11 @@ public sealed record TagCompletedEvent : ProgressEventBase
 }
 ```
 
+`TagHandlerBase` sets `StepName` to the step **path** (`context.CurrentStepPath`) and lets a handler add its own data to
+this event by overriding `protected virtual TagCompletedEvent EnrichCompletedEvent(TagCompletedEvent baseEvent,
+Dictionary<string, string> attributes, string content, string? placeholder)` (`placeholder` is null when the action
+failed). `WriteFileTagHandler` uses it to report the written file.
+
 ---
 
 ## Internal Middlewares
@@ -530,7 +538,12 @@ Always present, in this order, after any user-registered middleware:
 
 `RetryMiddleware` is **terminal**: it calls `step.ExecuteAsync` directly instead of `next()`, so its
 retry loop runs inside the single `next()` call made by the middlewares above it. That is why it
-emits its own `StepStartedEvent` for attempts after the first.
+emits its own `StepStartedEvent` for attempts after the first, and why those retry events are not enriched.
+
+`ObservabilityMiddleware` calls the step's `IEnrichable` methods around the first attempt; in `StepBase` they run the
+override, the attached `Enrichable` and the `enrich*` hooks. See [Middlewares](../guides/middlewares.md),
+[Event System - Enriching events](../guides/event-system.md#enriching-events) and
+[Hooks and Validators](../guides/hooks-and-validators.md).
 
 ---
 
@@ -576,4 +589,23 @@ public static class AITaskAgentConstants.TelemetryTags
 
 Note `correlation.id`, not `correlation_id`.
 
+The spans are created on `Telemetry.Source` (`AITaskAgent.Core.Base.Telemetry`) through `Telemetry.StartActivity`, which
+returns null while `Telemetry.TracingEnabled` is false. The metric instruments live in an `internal` class; hosts add
+their own `Meter`. See [OpenTelemetry](../guides/opentelemetry.md).
+
 **Source:** [AITaskAgentConstants.TelemetryTags.cs](../../AITaskAgent.Abstractions/Constants/AITaskAgentConstants.TelemetryTags.cs)
+
+---
+
+## Deprecated types
+
+`IStepTracer`, `NullStepTracer`, `ConsoleStepTracer` and `StepTraceEvent` (namespace `AITaskAgent.Observability`, assembly
+`AITaskAgent.Core`) are marked `[Obsolete]`: the framework never calls them. Use `IEventChannel` events or the
+`ActivitySource` traces instead. `EventEnrichmentResult<TEvent>` is public but nothing in the framework uses it.
+
+## See Also
+
+- [Event System](../guides/event-system.md)
+- [Custom Events](../extensibility/custom-events.md)
+- [Hooks and Validators](../guides/hooks-and-validators.md)
+- [OpenTelemetry](../guides/opentelemetry.md)

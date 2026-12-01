@@ -13,7 +13,7 @@ File-based implementation with intelligent caching:
 - **LRU (Least Recently Used)**: Evicts oldest accessed items
 - **TTL (Time To Live)**: Items expire after 5 minutes (default)
 - **Size-based**: Cache limited to 1MB (default) with 10% margin
-- **File format**: `.md` (markdown); the provider appends `.md` to the name, so names are given **without** extension
+- **File format**: `.md` (markdown). A name is accepted with or without the extension: `critic_prompt` and `critic_prompt.md` both load `critic_prompt.md`. A name that resolves outside the folder (`../x`) is treated as missing
 - **Missing template**: `Render` returns null, or throws `FileNotFoundException` when `validateTemplates: true`
 - **Engine**: the optional `templateEngine` (`ITemplateRendered`); when null, `TinyTemplateRendered` is used with the template folder as base directory for includes
 
@@ -42,7 +42,14 @@ var criticStep = new TemplateLlmStep<ParallelResult, CriticResult>(
 );
 ```
 
-With a provider, the prompt and system strings are template **names**. If the prompt name is omitted it defaults to `"{name}_prompt.md"`, and the system one to the role's `SystemPrompt` or `"{name}_system.md"`; since `FileTemplateProvider` appends `.md` itself, pass the names explicitly.
+With a provider, the prompt and system strings are looked up as template **names** first. If the prompt name is omitted it defaults to `"{name}_prompt.md"`, and the system one to the role's `SystemPrompt` or `"{name}_system.md"`; `FileTemplateProvider` loads those defaults as they are (it does not add a second `.md`).
+
+How a string is resolved (`PromptTemplateResolver.Resolve`, shared by `TemplateLlmStep`, `StatelessTemplateLlmStep` and the YAML `LlmStep`):
+
+1. With a provider, `Render(name, model)` is tried first; a template found by that name is the result.
+2. Not found, and the string is a single line ending in `.md`: `InvalidOperationException` (a template file name is never sent to the model as the prompt).
+3. Not found otherwise: the string is rendered as inline template text (with a warning in the log when it is a single word, which is probably a misspelled name).
+4. Without a provider: always rendered as inline text.
 
 #### StatelessTemplateLlmStep<TIn, TOut> (Stateless)
 Creates clean conversation context for each execution.
@@ -62,7 +69,7 @@ var writerStep = new StatelessTemplateLlmStep<UserIntentionResponse, LlmStringSt
 
 ## Template Syntax
 
-Templates use the `TinyTemplateRendered` syntax (see `TemplateEngineExamples.md`). Inside template-based steps the model is `{ Input, Context }`: `Input` is the step input's `Value`, `Context` the pipeline metadata plus step variables. Property names are matched case-insensitively.
+Templates use the `TinyTemplateRendered` syntax (see [TemplateEngineExamples.md](TemplateEngineExamples.md)). Inside template-based steps the model is `{ Input, Context }`: `Input` is the step input's `Value`, `Context` the pipeline metadata plus step variables. Property names are matched case-insensitively.
 
 ### Basic Interpolation
 ```markdown
@@ -204,6 +211,28 @@ You are a harsh literary critic. Be constructive but demanding.
 ```
 
 ---
+
+## Templates contributed by plugins: `ITemplateSource`
+
+`ITemplateSource` (`AITaskAgent.Support.Template`) is how an extension or plugin brings its own templates:
+
+```csharp
+public sealed class MyTemplates : ITemplateSource
+{
+    public ITemplateProvider? Create(PluginContext context) =>
+        new FileTemplateProvider(Path.Combine(context.Folder, "templates"));
+}
+```
+
+It is registered from an `IExtension` with `builder.AddTemplates(new MyTemplates())` or
+`builder.AddTemplatesFromAssembly(assembly)` (`AITaskAgent.LLM.Configuration.ExtensionBuilderToolExtensions`), which add
+it as an `ITemplateSource` service.
+
+> [!NOTE]
+> The framework only registers the sources. Nothing in the framework chains their providers after the host's own
+> templates: the host has to read `GetServices<ITemplateSource>()`, call `Create` and combine the providers itself.
+> The workflow designer sample (`Samples/WorkflowDesigner.Core/Plugins/PluginWiring.cs`) is the host that does this
+> in this repository. See [Plugins](../../../docs/extensibility/plugins.md).
 
 ## Benefits
 

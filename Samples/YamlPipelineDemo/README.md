@@ -4,10 +4,10 @@ A 3-step pipeline that demonstrates the YAML engine with OpenRouter integration 
 
 ## Features
 
-- ✨ **LLM Reasoning Observation**: Captures and shows the LLM's internal thinking in real time
-- 🔄 **3-Step Pipeline**: Classification → Extraction → Summary
-- 📊 **JSON Schemas at run time**: `SchemaRegistry` loads `schemas/*.json` and each step validates its output against its `outputSchema` (NJsonSchema), without generating C# types
-- 🎯 **Real-Time Events**: Observability system with `IEventChannel`
+- **LLM output observation**: prints the content of every `LlmResponseEvent` (reasoning included, when the model streams it) while the pipeline runs
+- **3-step pipeline**: Classification → Extraction → Summary
+- **JSON Schemas at run time**: `SchemaRegistry` loads `schemas/*.json` and each step validates its output against its `outputSchema` (NJsonSchema), without generating C# types
+- **Real-time events**: a subscription on `IEventChannel`
 
 ## Structure
 
@@ -81,9 +81,12 @@ dotnet run
 
 ## Expected Output
 
-During execution you will see in yellow the **content of each `LlmResponseEvent`** (including the reasoning, if the model emits it) and the remaining events serialized as JSON. The `IsThinking` filter and the header `[💭 LLM Thinking - ...]` are commented out in `Program.cs`, as is the printing of the results of steps 1 and 2; the output below is illustrative:
+`Program.cs` prints four progress lines (in Spanish), then everything the event subscription receives in yellow: the
+`Content` of each `LlmResponseEvent` as it streams, and every other event serialized as indented JSON. The
+`IsThinking` filter and a `[LLM Thinking - <step>]` header are commented out in `Program.cs`, so reasoning and answer
+text are printed alike. At the end it prints the fields of the final step's JSON:
 
-```
+```text
 === YAML Pipeline Engine Demo with LLM Reasoning ===
 
 1. Cargando schemas JSON...
@@ -96,51 +99,31 @@ During execution you will see in yellow the **content of each `LlmResponseEvent`
 
 4. Ejecutando pipeline (observando razonamiento en tiempo real)...
 
-[💭 LLM Thinking - step_1_classify]
-Let me analyze this document content to determine its type.
-This appears to be an invoice because:
-1. It mentions "Invoice from [company]"
-2. It specifies an amount in dollars ($1500.00)
-3. It has a date (March 1, 2026)
-4. It describes services rendered
-
-The document type should be INVOICE with high confidence.
-
-[💭 LLM Thinking - step_2_extract]
-Now I need to extract key fields for an INVOICE:
-- Vendor/Company: Acme Corporation
-- Amount: $1500.00
-- Date: March 1, 2026
-- Description: Consulting services
-
-...
-
+(streamed model output and event JSON, in yellow)
 
 === Pipeline Results ===
 HasError: False
 
-[Step 1 - Classification]
-Type: INVOICE, Confidence: 0.95
-
-[Step 2 - Extraction]
-Key Fields: {"vendor":"Acme Corporation","amount":"$1500.00","date":"March 1, 2026",...}
-
 [Step 3 - Final Output]
 Document Type: INVOICE
-Summary: Invoice from Acme Corporation for $1500.00 of consulting services in March 2026...
-Recommendation: Process payment and file in Q1 2026 expenses
+Summary: ...
+Recommendation: ...
 ```
+
+The progress lines mean: loading the JSON schemas, building the pipeline from YAML, input created (validated against
+`DocumentInput` when the run starts), and running the pipeline. The model's text varies from run to run. Logs go to
+`logs/` next to the executable (`YamlFileLoggerProvider`), not to the console.
 
 ## Key Files
 
 - `pipelines/main.yaml` - Pipeline definition with 3 steps (YAML v2 format: each step is a map with `id`, `type` and its properties)
 - `schemas/*.json` - JSON Schemas for inputs and outputs
-- `examples/script-invoice.yaml` - example of a `ScriptStep` (JavaScript, no LLM); the demo does not load it (it only reads `pipelines/`) and it runs as a test in `AITaskAgent.Extensions.Script.Tests`. Full grammar in `docs/guides/yaml-pipelines.md`
+- `examples/script-invoice.yaml` - example of a `ScriptStep` (JavaScript, no LLM); the demo does not load it (it only reads `pipelines/`) and it runs as a test in `AITaskAgent.Extensions.Script.Tests`. Full grammar in [YAML pipelines](../../docs/guides/yaml-pipelines.md)
 - `prompts/*.md` - System prompts for each step
 - `appsettings.json` - OpenRouter and `default` role configuration
 - `appsettings.development.json` - Optional local override (excluded from git, not included in the repo)
 
-## How the Reasoning Observation Works
+## How the Event Observation Works
 
 The program uses the `IEventChannel` event system to capture `LlmResponseEvent` in real time:
 
@@ -149,7 +132,7 @@ The program uses the `IEventChannel` event system to capture `LlmResponseEvent` 
 3. **Display**: Everything is shown in **yellow**
 4. **Execution**: The reasoning is captured **in parallel** while the pipeline runs
 
-Relevant code in [Program.cs](Program.cs#L66-L88):
+Relevant code in [Program.cs](Program.cs#L65-L93):
 ```csharp
 var eventSubscription = eventChannel?.CreateSubscription(capacity: 500);
 if (eventSubscription != null)
@@ -179,5 +162,6 @@ if (eventSubscription != null)
 - `systemPrompt: classifier` names the template `prompts/classifier.md` (loaded by `FileTemplateProvider`).
 - The pipeline input is JSON (`JObject`): it is validated against the `inputSchema` of the first step before anything runs; the output of each step with `outputSchema` is JSON validated against it (if it does not comply, it is retried with the errors as feedback).
 - The schemas have `"additionalProperties": false`, as the types that were generated before did: providers with strict JSON Schema require it.
-- Each step runs sequentially with dependency validation (DAG)
+- `YamlPipelineFactory.CreateFromFolderAsync` validates the document and the step graph (DAG) when it builds the pipeline; the steps then run in order.
+- `Program.cs` publishes the static `PipelineContextFactory` with `sp.GetRequiredService<PipelineContextFactory>()` instead of calling `UseAITaskAgent()`. That works here because the pipeline uses no tools; with tools, call `UseAITaskAgent()` so they reach `AvailableTools` (see [Starting a New Project](../../docs/getting-started/new-project.md#4-two-calls-you-cannot-skip)).
 - The event system is **asynchronous** and does not block the execution of the pipeline

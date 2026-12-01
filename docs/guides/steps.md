@@ -74,8 +74,9 @@ public class MyStep : TypedStep<InputResult, OutputResult>
 
 ### GroupStep
 
-Sequential execution of sub-steps, in the **same** pipeline context. The group appends its steps to
-`NextSteps` and returns; the parent pipeline runs them in order and then resumes.
+Sequential execution of sub-steps, in the **same** pipeline context. The group clears the `NextSteps` of the result it
+receives, puts its own steps there and returns that result; the parent pipeline runs them in order and then resumes. Any
+`NextSteps` the previous step had added are therefore discarded.
 
 ```csharp
 var group = new GroupStep("ProcessGroup", [new Step1(), new Step2(), new Step3()]);
@@ -261,6 +262,20 @@ public class MyStep : TypedStep<In, Out>
 var step = new MyStep { MaxRetries = 1 };
 ```
 
+The pause between attempts is `IStep.MiillisecondsBetweenRetries` (the misspelling is the real name), a default interface member that returns
+`100`. `StepBase` does not expose it, so it cannot be set from YAML or with an initializer; to change it, re-implement the interface member
+in your step:
+
+```csharp
+public sealed class PatientStep() : StepBase("Patient", typeof(IStepResult), typeof(IStepResult)), IStep
+{
+    int IStep.MiillisecondsBetweenRetries => 2000;   // 0 disables the pause
+    // ...
+}
+```
+
+See [Resilience](resilience.md) for which failures are retried at all.
+
 ### Timeout
 
 ```csharp
@@ -335,7 +350,7 @@ step.DisplayEnd   = "{{ output.rows }} rows in {{ durationMs }} ms";
 
 ### Hooks
 
-`StepBase.Hooks` (a `StepHooks`, set once when the step is built) holds the code the host attaches to a
+`StepBase.Hooks` (a `StepHooks`, replaced as a whole, one delegate per slot) holds the code the host attaches to a
 step's extension points: `PostProcess`, `OnFinalize`, `EnrichActivityBefore` / `EnrichActivityAfter`,
 `EnrichStarted` and `EnrichCompleted`. A step type declares its own hooks class with
 `[HooksType(typeof(...))]`; LLM steps use `LlmStepHooks` (see [LLM Steps](llm-steps.md#hooks)). In C# the
@@ -343,6 +358,10 @@ slots that wrap built-in behaviour (`PostProcess`, and `BuildUserMessage` or `Pa
 steps) are `HookAround` delegates that receive `next`, the built-in behaviour. The forms without `next`
 exist in the declarative layers (JavaScript and YAML); see
 [Hooks and Validators on Any Step](yaml-pipelines.md#hooks-and-validators-on-any-step).
+
+Each slot holds a single delegate (hooks are not chained), and binding `hooks:` from YAML replaces the whole `Hooks` object the constructor may
+have set. Signatures, execution order, what happens when a hook throws, and how to declare slots of your own with `[HooksType]` are in
+[Hooks and validators](hooks-and-validators.md).
 
 ### Observability enrichment
 

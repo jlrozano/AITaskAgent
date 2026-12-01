@@ -43,6 +43,7 @@ public class DataTransformStep : TypedStep<DataInput, DataOutput>
         PipelineContext context, 
         CancellationToken cancellationToken)
     {
+        // DataOutput : StepResult<string>. Overriding Validate without calling base skips the attached IStepValidators.
         if (result is DataOutput output && output.Value?.Length > 0)
             return Task.FromResult((true, (string?)null));
         
@@ -107,9 +108,15 @@ public sealed class UppercaseStep : StepBase
 ```
 
 The registry creates the step with the dependency injection container (constructor arguments are resolved from `IServiceProvider`; parameters with
-defaults may be left out) and then populates its public writable properties from the YAML mapping. Only types that are concrete, non-generic and carry a
-tag can be registered; an open generic such as `TemplateLlmStep<,>` cannot, which is why the typed LLM steps are built in code and `LlmStep` is the only
-LLM step YAML knows. The factory sets the step's `Name` to its YAML `id`. A property whose type is `List<IStep>` or `Dictionary<string, List<IStep>>` is a
+defaults may be left out) and then populates its public writable properties from the YAML mapping. Only concrete, non-generic `IStep` types can be
+registered; an open generic such as `TemplateLlmStep<,>` cannot, which is why the typed LLM steps are built in code and `LlmStep` is the only
+LLM step YAML knows.
+
+The tag is optional for `Add`: `registry.Add<MyStep>()` (and `builder.AddStep<MyStep>()`) uses the explicit tag if one is passed, else the
+`[StepTag]` of the class, else the **class name** (`Type.Name`, without namespace). Only the assembly scan, `AddFromAssembly` /
+`builder.AddStepsFromAssembly`, skips classes without `[StepTag]`. Registering the same type under the same tag twice does nothing; a tag already
+taken by another type throws `InvalidOperationException`. (The XML documentation of `IStepRegistry.Add` still says a type without a tag is rejected; the
+implementation does not do that.) The factory sets the step's `Name` to its YAML `id`. A property whose type is `List<IStep>` or `Dictionary<string, List<IStep>>` is a
 container property: its YAML value is built recursively into steps (this is how `GroupStep.Steps` or `ParallelStep.Branches` work). The full
 configuration contract is in [YAML pipelines](../guides/yaml-pipelines.md).
 
@@ -132,6 +139,9 @@ error result with the same message. Inside the step, cast with a helper that fai
 inheritance**: `StepBase` already implements `IEnrichable` and exposes the hooks as
 `protected virtual` methods, so a step just overrides what it needs.
 
+Each default implementation first calls the attached `Enrichable` and then the matching hook slot (`StepHooks.EnrichActivityBefore`, …).
+An override that does not call `base` silently disables both, so the example below calls `base` first.
+
 ```csharp
 public class ObservableStep : TypedStep<In, Out>
 {
@@ -143,7 +153,8 @@ public class ObservableStep : TypedStep<In, Out>
         IStepResult input, 
         PipelineContext context)
     {
-        activity?.SetTag("custom.input_size", input.Value?.ToString().Length);
+        base.EnrichActivityBefore(activity, input, context);   // keeps Enrichable and hooks working
+        activity?.SetTag("custom.input_size", input.Value?.ToString()?.Length);
     }
     
     protected override void EnrichActivityAfter(
@@ -151,6 +162,7 @@ public class ObservableStep : TypedStep<In, Out>
         IStepResult result, 
         PipelineContext context)
     {
+        base.EnrichActivityAfter(activity, result, context);
         activity?.SetTag("custom.success", !result.HasError);
     }
     
@@ -159,6 +171,7 @@ public class ObservableStep : TypedStep<In, Out>
         IStepResult result, 
         PipelineContext context)
     {
+        baseEvent = base.EnrichCompletedEvent(baseEvent, result, context);
         return baseEvent is StepCompletedEvent completed
             ? completed with
               {
@@ -177,6 +190,10 @@ Alternatively, attach an external enricher without touching the step's class:
 ```csharp
 step.Enrichable = new MyEnricher();   // StepBase's default hooks delegate to it
 ```
+
+An exception thrown by an enrichment method of `Enrichable` or by an `enrich*` hook slot is logged and ignored. See
+[Event system](../guides/event-system.md#enriching-events) for the events and [OpenTelemetry](../guides/opentelemetry.md) for
+the activity tags.
 
 ## Hooks
 
@@ -204,6 +221,61 @@ var step = new MyStep { Hooks = new StepHooks
 `PostProcessAsync` runs after each successful attempt and before validation, and only for results without error. A step can also declare the
 text its start and completion events carry with `DisplayStart` and `DisplayEnd` (YAML: `display: { start, end }`), see
 [Custom events](custom-events.md#display-text).
+
+The slots, their order, the exception rules, registration by name for YAML and declaring hook slots of your own with `[HooksType]` are
+covered in [Hooks and validators](../guides/hooks-and-validators.md).
+
+## Choosing how steps are constructed
+
+`StepRegistry` creates steps through an `IStepActivator` (`object Create(Type stepType, IServiceProvider? serviceProvider)`). The default resolves
+constructor arguments from DI. To use another activator, register your own registry **as an instance** before anything asks for it, so that
+`AddAITaskAgentCore()` and `AddExtension(...)` reuse it (`GetOrAddStepRegistry` throws if `IStepRegistry` was registered by type or factory):
+
+```csharp
+services.AddSingleton<IStepRegistry>(new StepRegistry(new MyActivator()));
+services.AddAITaskAgentCore();
+```
+
+A registry created this way does not contain the core's tagged steps (`GetOrAddStepRegistry` only adds them when it creates the registry itself);
+add them with `registry.AddFromAssembly(typeof(StepRegistry).Assembly)`.
+
+## Once-per-run preparation
+
+A kind of step that needs something prepared once per pipeline run (the JavaScript steps compile all their scripts and start one worker process)
+implements `IPipelineRunHookProvider` and returns a shared `IPipelineRunHook`:
+
+```csharp
+public sealed class MyRunHook : IPipelineRunHook
+{
+    public static readonly MyRunHook Instance = new();
+
+    public async Task<IAsyncDisposable?> RunStartingAsync(
+        IReadOnlyList<KeyValuePair<string, IStep>> steps, PipelineContext context, CancellationToken cancellationToken)
+    {
+        // steps: "path/of/step" -> step, in tree order, only the steps that named this hook
+        MyRunResources resources = await MyRunResources.StartAsync(steps, cancellationToken);
+        return resources;            // disposed when the run ends (success, error, cancellation or suspension)
+    }
+}
+
+public sealed class MyStep() : StepBase("My", typeof(IStepResult), typeof(IStepResult)), IPipelineRunHookProvider
+{
+    public IPipelineRunHook RunHook => MyRunHook.Instance;
+    // ...
+}
+```
+
+`IPipeline.ExecuteAsync` calls each distinct hook once, before any step runs; an exception fails the run before the first step. A resumed run is a new
+run and prepares again. Validators, result validators and hook targets of a `StepBase` can name a run hook too. Only steps whose place is known before
+the run are passed (top level and children of Group, Parallel, Loop and declarative Switch): a step reached through `NextSteps` or a programmatic
+switch is not, and must work without the preparation.
+
+## Making a step configurable by a designer
+
+A designer or any host that does not know your step can still list and configure it, because everything it needs comes from the registry:
+`IStepRegistry.Describe(tag)` returns a `StepDescription` with the class `[Description]` and a JSON Schema of the public settable properties.
+What the step author has to do (public setters, `[Description]`, nullable optional settings, `[JsonIgnore]`) is explained in
+[Plugins](plugins.md#making-a-step-configurable-by-a-designer-that-does-not-know-it).
 
 ## Custom StepResult
 
@@ -266,9 +338,11 @@ step.AddValidator(new NonEmptyValidator());
 
 ## Fallbacks
 
-Implement `SwitchToNextFallback` to give a step a second chance with a different backing resource.
-`RetryMiddleware` calls it when an attempt fails; returning `true` resets the attempt counter to 1
-and runs again. `BaseLlmStep` uses this to walk `LlmRole.Fallbacks`.
+Override `SwitchToNextFallback` (`StepBase` implements `IFallbackable`) to give a step a second chance with a different backing
+resource. `RetryMiddleware` calls it only for **fatal** failures: when `ExecuteAsync` throws, or when it returns an error result whose
+`Error.OriginalException` is set. It is not called for a recoverable error (an error without exception, which is simply retried) nor for a failed
+validation. Returning `true` resets the attempt counter to 1 and runs again; returning `false` finalizes the step with the error.
+`BaseLlmStep` uses this to walk `LlmRole.Fallbacks`.
 
 ```csharp
 protected override bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)

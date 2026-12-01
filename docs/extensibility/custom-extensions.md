@@ -1,45 +1,70 @@
-# Extensiones propias
+# Custom Extensions
 
-Una extensión es la unidad con la que se añade capacidad a una aplicación AITaskAgent: servicios de DI, pasos declarables en YAML o ambos. El LLM (`LlmExtension`), el JavaScript (`ScriptExtension`), las herramientas de ficheros (`FileToolsExtension`) y cada servidor MCP (`McpExtension`) son extensiones que el core no conoce: el core ofrece el contrato y el registro, y la aplicación referencia directamente los ensamblados que quiere y los añade. El framework no carga ensamblados ni paquetes NuGet por sí mismo (eso lo hace, si se quiere, el diseñador de workflows con sus plugins: un paquete NuGet o una carpeta con `plugin.json`, véase `docs/designer/architecture.md` §25; un plugin se lleva con una clase `IExtension` (desde el 2026-10-22; si no tiene ninguna, el diseñador descubre por tipos sus `IStep`, `ITool`/`IToolSource`, hooks por atributo, `ITemplateSource` e `IPluginConfiguration`); en el diseñador su `Register` solo se ejecuta después de que el usuario apruebe el plugin, y `Info()` declara lo que va a registrar, que el cargador compara con lo registrado de verdad), y por eso una extensión es código normal compilado contra `AITaskAgent.Abstractions` (para el contrato) y, si necesita el motor, contra `AITaskAgent.Core`.
+An extension is the unit that adds capability to an AITaskAgent application: DI services, steps declarable in YAML, hooks, response types, tools
+and templates. The LLM layer (`LlmExtension`), JavaScript (`ScriptExtension`), C# (`CSharpExtension`), the file tools (`FileToolsExtension`) and
+each MCP server (`McpExtension`) are extensions the core does not know about: the core provides the contract and the registry, and the
+application references the assemblies it wants and adds them.
 
-## El contrato
+The framework never loads assemblies or NuGet packages by itself. An extension is ordinary code compiled against `AITaskAgent.Abstractions` (for the
+contract) and, if it needs the engine, against `AITaskAgent.Core`. Loading extensions at run time from NuGet packages or folders is optional and
+lives in `AITaskAgent.NugetLoader`; see [Plugins](plugins.md).
+
+## The contract
 
 ```csharp
-// namespace AITaskAgent.Core.Abstractions (ensamblado AITaskAgent.Abstractions)
+// namespace AITaskAgent.Core.Abstractions (assembly AITaskAgent.Abstractions)
 public interface IExtension
 {
-    string Name { get; }                              // único; una segunda extensión con el mismo nombre se ignora
+    string Name { get; }                                   // unique; a second extension with the same name is ignored
     void Register(IExtensionBuilder builder);
-    // Desde el 2026-10-22, con implementación por defecto:
-    // ExtensionInfo Info();   // lo que la extensión va a registrar (vacío por defecto); por descubrimiento (ExtensionDiscovery, AssemblyDiscovery) o a mano
-    // IReadOnlyDictionary<string, string?> ConfigurationDefaults(PluginContext context);   // vacío por defecto
-    // IReadOnlyList<string> RootSections { get; }   // vacío por defecto
-    Type? ConfigurationType => null;                  // clase cuyas propiedades son su configuración, si tiene
-    JsonSchema? ConfigurationModel();                 // por defecto, el esquema que se extrae de ConfigurationType
+
+    Type? ConfigurationType => null;                       // the class whose properties are its configuration, if any
+    JsonSchema? ConfigurationModel() => /* schema of ConfigurationType, or null */;
+    ExtensionInfo Info() => ExtensionInfo.Empty;           // declaration of what Register registers (used by plugin hosts)
+    IReadOnlyDictionary<string, string?> ConfigurationDefaults(PluginContext context) => /* empty */;
+    IReadOnlyList<string> RootSections => [];
 }
 
 public interface IExtensionBuilder
 {
     IServiceCollection Services { get; }
-    IStepRegistry Steps { get; }                      // el mismo singleton que DI entrega después
+    IStepRegistry Steps { get; }                           // the same singleton DI hands out later
     IExtensionBuilder AddStep(Type stepType, string? tag = null);
     IExtensionBuilder AddStep<TStep>(string? tag = null) where TStep : IStep;
     IExtensionBuilder AddStepsFromAssembly(Assembly assembly);
-    // Desde el 2026-10-22 también (con cuerpo por defecto que lanza NotSupportedException, salvo Plugin => null):
-    // PluginContext? Plugin { get; }
-    // AddHook(name, kind, method, description?), AddHooksFromAssembly(assembly), AddResponseType(name, type), AddResponseTypesFromAssembly(assembly),
-    // AddToolType(type), AddToolInstance(tool), AddToolSourceInstance(source), AddTemplateSourceInstance(source)
-    // y, tipadas, en AITaskAgent.Extensions.Llm: AddTool<T>(), AddTool(ITool), AddToolSource(IToolSource), AddTemplates(ITemplateSource), AddToolsFromAssembly, AddAllFromAssembly.
+
+    // Members with a default body (a builder that cannot do them throws NotSupportedException; Plugin returns null):
+    PluginContext? Plugin { get; }
+    IExtensionBuilder AddHook(string name, HookKind kind, MethodInfo method, string? description = null);
+    IExtensionBuilder AddHooksFromAssembly(Assembly assembly);
+    IExtensionBuilder AddResponseType(string name, Type type);
+    IExtensionBuilder AddResponseTypesFromAssembly(Assembly assembly);
+    IExtensionBuilder AddToolType(Type toolType);
+    IExtensionBuilder AddToolInstance(object tool);
+    IExtensionBuilder AddToolSourceInstance(object toolSource);
+    IExtensionBuilder AddTemplateSourceInstance(object templateSource);
+    IExtensionBuilder AddScriptObject(string name, Type type, Func<IServiceProvider, object>? factory = null, string? description = null);
 }
 ```
 
-`Register` se ejecuta una vez, cuando la aplicación llama a `services.AddExtension(...)`, y recibe la colección de servicios y el registro de pasos de esa colección. Los pasos entran por tag: `AddStep<T>()` usa el `[StepTag]` de la clase (o su nombre de clase si no lo lleva) y `AddStep<T>("Otro")` fija uno explícito; registrar dos tipos distintos bajo el mismo nombre lanza `InvalidOperationException`. `ConfigurationType` apunta a la clase de configuración de la extensión (las opciones o la forma de su sección) y `ConfigurationModel()` extrae su esquema por reflexión de las propiedades públicas con `set` o `init`, sin las marcadas `[JsonIgnore]`: incluye clases anidadas, listas y diccionarios con clave `string`, y marca como obligatorias solo las `[Required]` o `required`. LLM, FileTools y MCP lo declaran; Script no tiene configuración y devuelve `null`. Nada del framework valida con él todavía: sirve para describir la configuración, por ejemplo a un editor.
+Typed helpers live in the assemblies that own the types: `AddTool<T>()`, `AddTool(ITool)`, `AddToolSource(IToolSource)`, `AddTemplates(ITemplateSource)`,
+`AddToolsFromAssembly`, `AddTemplatesFromAssembly` and `AddAllFromAssembly` in `AITaskAgent.Extensions.Llm`; `AddScriptObject<T>(name)` in
+`AITaskAgent.Extensions.Script`.
 
-## Una extensión con un paso y un servicio
+`Register` runs once, when the application calls `services.AddExtension(...)`, and receives the service collection and that collection's step
+registry. `ConfigurationType` points to the extension's configuration class (its options, or the shape of its section), and `ConfigurationModel()`
+extracts its schema by reflection over the public properties with `set` or `init`, skipping `[JsonIgnore]`: it includes nested classes, lists and
+string-keyed dictionaries, and marks as required only `[Required]` or C# `required` members. LLM, FileTools and MCP declare one; Script has no
+configuration and returns `null`. Nothing in the framework validates configuration against it: it describes the configuration, for example to an
+editor or a plugin host.
 
-El ejemplo registra un paso declarable en YAML (`type: Uppercase`) y el servicio del que depende. El paso es el de [Custom steps](custom-steps.md#declaring-a-step-in-yaml).
+## An extension with a step and a service
+
+The example registers a step declarable in YAML (`type: Uppercase`) and the service it depends on. The step is the one from
+[Custom steps](custom-steps.md#declaring-a-step-in-yaml).
 
 ```csharp
+using AITaskAgent.Configuration;
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Attributes;
 using AITaskAgent.Core.Models;
@@ -47,11 +72,14 @@ using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
 using Microsoft.Extensions.DependencyInjection;
 
+public interface IGreetingSource { string Default { get; } }
+public sealed class DefaultGreetingSource : IGreetingSource { public string Default => "hello"; }
+
 [StepTag("Uppercase")]
 public sealed class UppercaseStep(IGreetingSource? source = null)
     : StepBase("Uppercase", typeof(IStepResult), typeof(StepResult<string>))
 {
-    public string? Suffix { get; set; }            // configuración YAML: "suffix"
+    public string? Suffix { get; set; }            // YAML configuration: "suffix"
 
     protected override Task<IStepResult> ExecuteAsync(
         IStepResult input, PipelineContext context, int attempt,
@@ -75,13 +103,15 @@ public sealed class TextExtension : IExtension
 
 public static class TextServiceCollectionExtensions
 {
-    // El azúcar habitual: que el usuario escriba AddTextExtension() y no conozca la clase.
+    // The usual sugar: callers write AddTextExtension() and never see the class.
     public static IServiceCollection AddTextExtension(this IServiceCollection services)
-        => services.AddExtension(new TextExtension());   // using AITaskAgent.Configuration;
+        => services.AddExtension(new TextExtension());
 }
 ```
 
-El registro crea el paso a través de DI, de modo que los parámetros del constructor se resuelven del `IServiceProvider` (los que tienen valor por defecto pueden quedar sin resolver), y después puebla sus propiedades públicas con setter desde el mapa YAML. Si el paso, como `UppercaseStep` aquí, se construye con DI, sus dependencias deben estar registradas en `Register`. Una vez añadida la extensión, el paso se declara así:
+The registry creates the step through DI, so constructor parameters are resolved from the `IServiceProvider` (parameters with a default value may stay
+unresolved), and then populates its public settable properties from the YAML mapping. If the step takes dependencies, register them in `Register`.
+Once the extension is added, the step is declared like this:
 
 ```yaml
 name: demo
@@ -91,24 +121,92 @@ steps:
     suffix: "!"
 ```
 
-## Añadirla a la aplicación
+## Hooks, validators and response types from an extension
 
-`AddExtension` está en `AITaskAgent.Configuration` y se ofrece en dos formas, con instancia (`services.AddExtension(new TextExtension())`) y genérica (`services.AddExtension<TextExtension>()`, para extensiones con constructor sin parámetros). Es idempotente por `Name`: añadir dos veces la misma extensión, o llamar dos veces a `AddFileTools()` o `AddAITaskAgentLlm()`, registra sus servicios y pasos una sola vez (antes de v2 duplicaba los registros). Para extensiones parametrizadas, el nombre debe distinguir las instancias, como hace `McpExtension` con `AITaskAgent.Mcp:{servidor}`; ese caso concreto, además, usa `TryAdd`, y solo el primer servidor MCP de una colección tiene efecto.
+```csharp
+using AITaskAgent.Core.Hooks;
 
-El orden importa en un solo caso: `AddExtension` necesita el registro de pasos, que crea `AddAITaskAgentCore()` (o `GetOrAddStepRegistry()`, que `AddExtension` invoca por su cuenta). Si la aplicación registró `IStepRegistry` por tipo o con una fábrica, `GetOrAddStepRegistry` lanza una excepción, porque el registro debe ser una instancia para poder llenarse antes de que exista el proveedor de servicios.
+public static class OrderHooks
+{
+    [Hook(Description = "Stamps the result.")]                 // registered as "OrderHooks.Stamp"
+    public static void Stamp(PostProcessArgs args) { /* ... */ }
 
-## Reglas para un paso registrable
+    [Validator(Description = "Rejects empty results.")]        // registered as "OrderHooks.NotEmpty"
+    public static Task<(bool IsValid, string? Error)> NotEmpty(ValidateArgs args)
+        => Task.FromResult(args.Result.Value is null ? (false, "empty") : (true, (string?)null));
+}
 
-El registro rechaza con `ArgumentException` los tipos que no implementan `IStep`, los abstractos, las interfaces, los genéricos abiertos y los que no tienen tag, y con `InvalidOperationException` (citando los dos tipos) un tag ya ocupado por otro tipo; registrar el mismo tipo con el mismo tag dos veces no hace nada. Un tag desconocido en `Create` lanza `KeyNotFoundException` con la lista ordenada de tags. De ahí una consecuencia de diseño: `TemplateLlmStep<,>` e `IntentionAnalyzerStep<>` son genéricos abiertos y `RouterStep` exige sus rutas por constructor, así que no son registrables, y `LlmExtension` solo registra el `YamlLlmStep` (tag `LlmStep`). Si un paso necesita variantes tipadas, la forma es un paso concreto no genérico que las configure por propiedades.
+[ResponseType("Order")]
+public sealed class Order { public decimal Total { get; set; } }
 
-Un paso que necesita un contexto concreto (por ejemplo un `PipelineContext` derivado propio) lo declara con `RequiredContext` y el pipeline falla antes de ejecutar nada si no lo recibe; la fábrica de contexto por defecto se sustituye derivando de `PipelineContextFactory` y registrando la derivada, como hace `LlmExtension` con `LlmPipelineContextFactory` (solo reemplaza la del core, no una que la aplicación haya registrado ella misma). Véanse [Custom steps](custom-steps.md#steps-that-need-a-specific-context) y [ARCHITECTURE-v2](../ARCHITECTURE-v2.md).
+public sealed class OrdersExtension : IExtension
+{
+    public string Name => "MyCompany.Orders";
 
-## Qué no hace una extensión
+    public void Register(IExtensionBuilder builder)
+    {
+        builder.AddHooksFromAssembly(typeof(OrdersExtension).Assembly);         // HookRegistry, source "di"
+        builder.AddResponseTypesFromAssembly(typeof(OrdersExtension).Assembly); // see the note below
+    }
+}
+```
 
-No tiene `Unregister` ni se descubre sola: la referencia al proyecto y la llamada `AddExtension` son explícitas. No lee `IConfiguration` a través del contrato (`IExtensionBuilder` no la expone); una extensión que necesite configuración la lee de `builder.Services` con opciones, como el resto de servicios (`FileToolsExtension` recibe sus raíces por constructor). Y no recibe notificación de que otra extensión se haya añadido: si depende de servicios de otra, debe documentarlo o comprobarlo en el momento de uso.
+With `services.AddExtension(...)`, `AddHook`/`AddHooksFromAssembly` put the methods in the collection's `HookRegistry` (created by
+`services.GetOrAddHookRegistry()`), where YAML `hooks:`, `validators:` and `resultValidators:` find them by name. The signatures each slot accepts are
+in [Hooks and validators](../guides/hooks-and-validators.md); the YAML side is in
+[YAML pipelines](../guides/yaml-pipelines.md#hooks-and-validators-on-any-step).
 
-## Véase también
+> **Note: `[ResponseType]` is not wired in a plain host.** `AddResponseType` only adds a `RegisteredResponseType(Name, Type)` service; no framework code
+> reads it, so `outputSchema: Order` does not resolve until the host registers the schema itself:
+>
+> ```csharp
+> SchemaRegistry schemas = app.Services.GetRequiredService<SchemaRegistry>();
+> foreach (RegisteredResponseType r in app.Services.GetServices<RegisteredResponseType>())
+>     if (ResponseSchemaBuilder.Build(r.Type) is { } schema)
+>         schemas.Add(r.Name, schema);
+> ```
 
-- [Custom steps](custom-steps.md): cómo escribir el paso y declararlo en YAML.
-- [YAML pipelines](../guides/yaml-pipelines.md): gramática y configuración de los pasos.
-- [Extensions](../api-reference/extensions.md): las llamadas de registro, una por una.
+## Adding it to the application
+
+`AddExtension` is in `AITaskAgent.Configuration` and comes in two forms: with an instance (`services.AddExtension(new TextExtension())`) and generic
+(`services.AddExtension<TextExtension>()`, for extensions with a parameterless constructor). It is idempotent by `Name`: adding the same extension
+twice, or calling `AddFileTools()` or `AddAITaskAgentLlm()` twice, registers its services and steps once. Parameterized extensions must put the
+parameter in the name, as `McpExtension` does with `AITaskAgent.Mcp:{server}`; that one also uses `TryAdd`, so only the first MCP server of a
+collection takes effect.
+
+Order matters in one case: `AddExtension` needs the step registry, which `AddAITaskAgentCore()` creates (or `GetOrAddStepRegistry()`, which
+`AddExtension` calls itself). If the application registered `IStepRegistry` by type or with a factory, `GetOrAddStepRegistry` throws, because the
+registry must be an instance to be filled before the service provider exists.
+
+## Rules for a registrable step
+
+`IStepRegistry.Add` rejects with `ArgumentException` types that do not implement `IStep`, abstract types, interfaces and open generics, and with
+`InvalidOperationException` (naming both types) a tag already taken by another type; registering the same type with the same tag twice does nothing.
+The tag is the explicit one, else the class's `[StepTag]`, else the **class name**: a step without `[StepTag]` can be registered with
+`AddStep<T>()`. Only `AddStepsFromAssembly` (and `IStepRegistry.AddFromAssembly`) skips classes without `[StepTag]`. An unknown tag in `Create`
+throws `KeyNotFoundException` listing the registered tags in order.
+
+A design consequence: `TemplateLlmStep<,>` and `IntentionAnalyzerStep<>` are open generics and `RouterStep` requires its routes in the constructor, so
+they are not registrable, and `LlmExtension` only registers `YamlLlmStep` (tag `LlmStep`). If a step needs typed variants, write a concrete
+non-generic step configured through properties.
+
+A step that needs a specific context (for example a derived `PipelineContext` of your own) declares it with `RequiredContext`, and the pipeline fails
+before running anything if it does not get one. The default context factory is replaced by deriving from `PipelineContextFactory` and registering
+the derived class, as `LlmExtension` does with `LlmPipelineContextFactory` (it only replaces the core's factory, not one the application registered
+itself). See [Custom steps](custom-steps.md#steps-that-need-a-specific-context) and [ARCHITECTURE-v2](../ARCHITECTURE-v2.md).
+
+## What an extension does not do
+
+It has no `Unregister` and is not discovered by itself: the project reference and the `AddExtension` call are explicit (run-time discovery is what
+[Plugins](plugins.md) add). It does not read `IConfiguration` through the contract (`IExtensionBuilder` does not expose it); an extension that needs
+configuration reads it from `builder.Services` with options, like any other service (`FileToolsExtension` gets its roots through its constructor).
+And it is not notified when another extension is added: if it depends on another extension's services, it must document that or check at the point
+of use.
+
+## See also
+
+- [Custom steps](custom-steps.md): writing the step and declaring it in YAML.
+- [Plugins](plugins.md): loading extensions from NuGet packages or folders at run time, trust and the describable-step contract.
+- [Hooks and validators](../guides/hooks-and-validators.md): slots, signatures and registration by name.
+- [YAML pipelines](../guides/yaml-pipelines.md): grammar and step configuration.
+- [Extensions](../api-reference/extensions.md): the registration calls one by one.

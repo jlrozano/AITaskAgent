@@ -208,7 +208,7 @@ Any step can inject additional steps via `IStepResult.NextSteps`:
 ```csharp
 protected override Task<MyResult> ExecuteAsync(...)
 {
-    var result = new MyResult(value);
+    MyResult result = CreateResult(value);         // or new MyResult(this, value): results take the producing step
     result.NextSteps.Add(new AdditionalStep());  // Will execute next
     return Task.FromResult(result);
 }
@@ -366,6 +366,8 @@ public interface IProgressEvent { ... }
 - [Core Concepts](../guides/core-concepts.md) - Terminology and lifecycle
 - [YAML pipelines](../guides/yaml-pipelines.md) - Declarative pipelines
 - [Custom extensions](../extensibility/custom-extensions.md) - Adding services and steps
+- [Plugins](../extensibility/plugins.md) - Loading extensions from NuGet packages or folders at run time
+- [Hooks and validators](../guides/hooks-and-validators.md) - Attaching code to a step's slots
 - [Middlewares](../guides/middlewares.md) - Deep dive into middleware
 - [Event System](../guides/event-system.md) - Observability events
 - [ARCHITECTURE-v2](../ARCHITECTURE-v2.md) - Assemblies, packages and v1 → v2 migration

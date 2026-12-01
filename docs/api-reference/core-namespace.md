@@ -35,7 +35,8 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
     public Pipeline(
         TimeSpan? defaultPipelineTimeout = null,
         TimeSpan? defaultStepTimeout = null,
-        ILoggerFactory? loggerFactory = null);
+        ILoggerFactory? loggerFactory = null,
+        PipelineContextFactory? contextFactory = null);   // builds the context of a run started without one
 }
 ```
 
@@ -237,9 +238,16 @@ is what the JavaScript and YAML hooks use, bound through `HookForms.After`.
 | `HookAttribute` | On a `public static` method of a public class: registers it as a hook a YAML step can name (`Name` or `Class.Method`, optional `Description`) |
 | `ValidatorAttribute` | On `Task<(bool IsValid, string? Error)> M(ValidateArgs)`: a step validator (YAML `validators:`) |
 | `ResultValidatorAttribute` | On `Task<(bool IsValid, string? Error)> M(ResultValidateArgs)`: a result validator (YAML `resultValidators:`) |
-| `ResponseTypeAttribute` | On a public class: registers its JSON schema under `Name` (or the class name) so `outputSchema` / `schema:Name` can use it |
+| `ResponseTypeAttribute` | On a public class: names its JSON schema `Name` (or the class name) for `outputSchema` / `schema:Name`. Read by plugin loaders and C# units; in a plain host `AddResponseTypesFromAssembly` only registers a `RegisteredResponseType` service, and the host must add the schema to `SchemaRegistry` itself (see [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension)) |
 | `IResultValidator` | `string Id` + `ValidateAsync(IStepResult, PipelineContext, CancellationToken)`: validates the response itself; attached with `AddResultValidator` |
-| `IHookRegistry` / `HookRegistry` | Named delegates by `HookKind` (`Hook`, `StepValidator`, `ResultValidator`): `TryGet(name, kind, delegateType, out hook)`, `List()`; `HookRegistry.Add(name, kind, hook, description?, source)` rejects a duplicate name |
+| `IHookRegistry` / `HookRegistry` | Named delegates by `HookKind` (`Hook`, `StepValidator`, `ResultValidator`): `TryGet(name, kind, delegateType, out hook)`, `List()`; `HookRegistry.Add(name, kind, hook, description?, source)` rejects a duplicate name; `services.GetOrAddHookRegistry()` returns the collection's instance |
+| `PostProcessArgs`, `FinalizeArgs`, `EnrichActivityArgs`, `EnrichStartedArgs`, `EnrichCompletedArgs`, `ValidateArgs`, `ResultValidateArgs` | Argument records of the `StepHooks` slots and of validator methods |
+| `HookForms` | `HookForms.After` adapts a hook of the "after" form (no `next`) to a `HookAround` slot |
+| `HookSlots` | `HookSlots.For(stepType)`: the slots a step type exposes (its `[HooksType]`) |
+| `StepHookException` | Wraps an exception thrown by a hook or a validator bound by name: a fatal error of the step, never retried |
+| `DelegateValidator`, `DelegateResultValidator`, `SchemaResultValidator` | `IStepValidator` / `IResultValidator` adapters over a delegate, and the result validator behind `schema:<name>` |
+
+The complete guide (slots, order, exceptions, registration) is [Hooks and validators](../guides/hooks-and-validators.md).
 
 **Source:** [StepHooks.cs](../../AITaskAgent.Core/Hooks/StepHooks.cs), [HookAttributes.cs](../../AITaskAgent.Abstractions/Hooks/HookAttributes.cs),
 [HookRegistry.cs](../../AITaskAgent.Abstractions/Hooks/HookRegistry.cs), [LlmStepHooks.cs](../../AITaskAgent.Extensions.Llm/Steps/LlmStepHooks.cs)
@@ -291,16 +299,22 @@ Signatures worth knowing:
 ```csharp
 public sealed class ActionStep<TIn>(
     string name,
-    Func<TIn, PipelineContext, int, ActionResult?, Task> action,
+    Func<TIn, PipelineContext, int, ActionResult?, CancellationToken, Task> action,   // the step's token: cut by the step timeout
     bool fireAndForget = false) : TypedStep<TIn, ActionResult>(name)
-    where TIn : IStepResult;
+    where TIn : IStepResult
+{
+    public ActionStep(string name, Func<TIn, PipelineContext, int, ActionResult?, Task> action, bool fireAndForget = false);   // no token
+}
 
 // The first delegate argument is the step itself — use it to build the result.
 public class DelegatedStep<TIn, TOut>(
     string name,
-    Func<DelegatedStep<TIn, TOut>, TIn, PipelineContext, int, TOut?, Task<TOut>> action)
+    Func<DelegatedStep<TIn, TOut>, TIn, PipelineContext, int, TOut?, CancellationToken, Task<TOut>> action)
     : TypedStep<TIn, TOut>(name)
-    where TIn : IStepResult where TOut : IStepResult;
+    where TIn : IStepResult where TOut : IStepResult
+{
+    public DelegatedStep(string name, Func<DelegatedStep<TIn, TOut>, TIn, PipelineContext, int, TOut?, Task<TOut>> action);   // no token
+}
 
 public class ParallelStep : StepBase
 {
@@ -380,9 +394,12 @@ Beyond `IStep`/`IStepResult`, `AITaskAgent.Core.Abstractions` (assembly `AITaskA
 | `IResume` | `SaveStateAsync` / `RestoreStateAsync` for suspended steps |
 | `IFactory<T>` / `Factory<T>` | Resolve a service by a string key (defaults to its `Name` property) |
 | `IPipeline` | The executor contract |
-| `IStepRegistry` | Single, injectable registry of step types by `[StepTag]`: `Add`, `AddFromAssembly`, `TryGetType`, `Create(tag, JObject?, IServiceProvider?)` (without a provider only constructors callable with default values are tried; if none, `InvalidOperationException`), `Describe(tag)`, `Describe(Type)`, `GetRegisteredTypes()` |
-| `IExtension` / `IExtensionBuilder` | A unit that registers services and steps; see [Extensions](extensions.md) and [Custom extensions](../extensibility/custom-extensions.md) |
+| `IStepRegistry` | Single, injectable registry of step types by tag (explicit, else `[StepTag]`, else the class name; only `AddFromAssembly` requires `[StepTag]`): `Add`, `AddFromAssembly`, `TryGetType`, `Create(tag, JObject?, IServiceProvider?)` (without a provider only constructors callable with default values are tried; if none, `InvalidOperationException`), `Describe(tag)`, `Describe(Type)`, `GetRegisteredTypes()` |
+| `IExtension` / `IExtensionBuilder` | A unit that registers services and steps; see [Extensions](extensions.md), [Custom extensions](../extensibility/custom-extensions.md) and [Plugins](../extensibility/plugins.md) |
+| `IPipelineRunHook` / `IPipelineRunHookProvider` | Once-per-run preparation named by steps, validators or hook targets; see [Custom steps](../extensibility/custom-steps.md#once-per-run-preparation) |
+| `IPluginConfiguration` / `PluginContext` | Plugin-level settings and identity; see [Plugins](../extensibility/plugins.md) |
 | `IJsonSchemaStep` | A step whose input and output are described with a `JsonSchema` loaded at run time (the YAML `inputSchema` / `outputSchema` keys) |
+| `IPersistableContextState` | (`AITaskAgent.Core.Execution`, assembly Core) A derived context's own state for `PipelineContextSerializer`; see [Human in the loop](../guides/human-in-the-loop.md#persisting-a-context-of-your-own) |
 | `IPipelineContextStorage` | Persist/restore a suspended `PipelineContext` by correlation id; `Pipeline` saves a suspended run into it and deletes the entry when a resumed run completes without error (see [IPipeline](#ipipeline--pipeline)) |
 
 See [Human in the loop](../guides/human-in-the-loop.md) for how `IResume`, `SuspendInfo` and

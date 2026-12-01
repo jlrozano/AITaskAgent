@@ -267,7 +267,7 @@ progress for the tool loop's repetition guard; a handler whose tag can repeat wi
 `ITagProgressAware` so the repeat is still caught. FileTools ships `WriteFileTagHandler` (`<write_file path=...>`), bound to the
 same allowed directories as the file tools; register it yourself.
 
-→ details: [LLM steps, streaming](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/llm-steps.md#streaming), [Event system](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/event-system.md)
+→ details: [Tag handlers](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/tag-handlers.md), [LLM steps, streaming](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/llm-steps.md#streaming), [Event system](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/event-system.md)
 
 ### Declarative pipelines (YAML)
 
@@ -421,7 +421,7 @@ await foreach (IProgressEvent evt in stream.Reader.ReadAllAsync(ct))
 - **SSE and WebSockets are not built in.** The framework gives the reader; the endpoint is application code.
 
 → details: [Event system, subscribing](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/event-system.md#subscribing),
-[Event channel README](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.Core/Observability/README_EventChannel.md)
+[Custom events](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/custom-events.md)
 
 ![One singleton channel filters events by correlation id into per-subscriber bounded buffers](docs/assets/images/event-correlation-routing.png)
 
@@ -526,6 +526,10 @@ Defined in `AITaskAgent.Core/Base/Metrics.cs`; readable with any `MeterListener`
 Steps override `EnrichActivityBefore/After`, `EnrichStartedEvent` and `EnrichCompletedEvent`, or attach an `IEnrichable`
 through `step.Enrichable`; custom fields go into the completed event's `AdditionalData`. `LlmTool` exposes the same four hooks
 as `virtual` methods. Its `AdditionalData` already holds `parameters` and `result`; add to it rather than replacing it.
+The same slots exist as hooks (`StepHooks`), so enrichment can be attached from outside the class, from YAML or from JavaScript.
+Only the first attempt of a step is enriched, and a throwing hook is ignored while a throwing override fails the step.
+
+→ details: [Event system, enriching events](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/event-system.md#enriching-events), [OpenTelemetry](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/opentelemetry.md), [Hooks and validators](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/hooks-and-validators.md)
 
 ### Token and cost tracking
 
@@ -590,7 +594,7 @@ section as `PluginContext`. A step tag, hook or response type name another owner
 (`collision`). `LocalNupkgRepository` checks and stores `.nupkg` files added from disk, to be used as an offline source. Adding
 is live; removing or updating needs a restart.
 
-→ details: [NugetLoader README](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md), [Trust](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md#trust),
+→ details: [Plugins](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/plugins.md) (including how a step stays configurable by a designer that does not know it), [NugetLoader README](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md), [Trust](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md#trust),
 [Local repository](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md#local-repository-of-nupkg-files), [Limits](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md#limits), [ExamplePlugin](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/ExamplePlugin/README.md)
 
 ### Custom tools
@@ -629,7 +633,8 @@ provider.RegisterPipelineMiddleware<MetricsMiddleware>();   // or PipelineMiddle
 ### Custom events
 
 Derive from `ProgressEventBase`, override `EventType`, and override `WriteLog` for a richer log line. Send with
-`context.SendEventAsync(...)`, which never throws and is a no-op without a channel.
+`context.SendEventAsync(...)`, which never throws and is a no-op without a channel. Set `CorrelationId = context.CorrelationId`
+on the event: `SendEventAsync` does not fill it in, and without it a subscriber of one run never receives the event.
 
 → details: [Custom events](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/custom-events.md)
 
@@ -688,7 +693,7 @@ In YAML:
 
 A wrong name, kind or signature is a build error that lists what is available.
 
-→ details: [Steps, hooks](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md#hooks), [LLM steps, hooks](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/llm-steps.md#hooks),
+→ details: [Hooks and validators](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/hooks-and-validators.md) (every slot, order, errors, registration), [Steps, hooks](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md#hooks), [LLM steps, hooks](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/llm-steps.md#hooks),
 [YAML, hooks and validators](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/yaml-pipelines.md#hooks-and-validators-on-any-step),
 [Custom steps, validators](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/custom-steps.md#attachable-validators)
 
@@ -743,7 +748,8 @@ Code's own tool calls; an `IClaudeCodeActivityObserver` sees each of those calls
 it wrote); `service.Meter.Snapshot()` returns calls, turns, tokens, list cost and quota utilization; `ClaudeCodeSessions.Forget`
 deletes a finished conversation's session; `ToolMcpServer` serves framework `ITool`s to Claude Code as a stdio MCP server.
 
-→ details: [GeminiLlmService README](https://github.com/jlrozano/AITaskAgent/blob/master/GeminiLlmService/README.md), [ClaudeCodeLlmService README](https://github.com/jlrozano/AITaskAgent/blob/master/ClaudeCodeLlmService/README.md) (in Spanish),
+→ details: [GeminiLlmService README](https://github.com/jlrozano/AITaskAgent/blob/master/GeminiLlmService/README.md), [ClaudeCodeLlmService README](https://github.com/jlrozano/AITaskAgent/blob/master/ClaudeCodeLlmService/README.md),
+[OpenAILLmService README](https://github.com/jlrozano/AITaskAgent/blob/master/OpenAILLmService/README.md), [OllamaLlmService README](https://github.com/jlrozano/AITaskAgent/blob/master/OllamaLlmService/README.md), [Attachments](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/attachments.md),
 [Configuration, service declarations](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/configuration.md#what-each-service-declares)
 
 ---
@@ -756,10 +762,10 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
   Roots come from `AddFileTools(root, extraDirs...)`, a `FileToolsOptions` delegate or the `AITaskAgent:FileTools` section
   (`RootDirectory`, `AdditionalAllowedDirectories`). Each file is decoded by its BOM, else as UTF-8 when valid, else with
   `FileToolsConfiguration.DefaultEncoding` (Latin-1), and edits write it back in the same encoding (`TextFileEncoding`).
-  → details: [FileTools source](https://github.com/jlrozano/AITaskAgent/tree/master/FileTools), [FileToolsTestApp](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/FileToolsTestApp/README.md) (no dedicated guide yet).
+  → details: [FileTools guide](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/file-tools.md), [FileToolsTestApp](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/FileToolsTestApp/README.md)
 - **McpIntegration** (`AddMcpToolProvider(...)`): connects to Model Context Protocol servers over stdio, HTTP or SSE and wraps
   each remote tool in `McpToolWrapper` (an `ITool`). `McpServerConfig.TimeoutSeconds` (30 by default) bounds each call.
-  → details: [MCP walkthrough](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/McpIntegrationDemo/README_MCP_Walkthrough.md), [McpIntegration source](https://github.com/jlrozano/AITaskAgent/tree/master/McpIntegration)
+  → details: [MCP guide](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/mcp.md), [MCP walkthrough](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/McpIntegrationDemo/README_MCP_Walkthrough.md), [McpIntegration source](https://github.com/jlrozano/AITaskAgent/tree/master/McpIntegration)
 - **NuGet loader** (`AITaskAgent.NugetLoader`): see [Plugins loaded from NuGet](#plugins-loaded-from-nuget).
 - **Web/chat** (`Web/chat`): a reusable React 19 chat that consumes `chat-protocol/1` over SSE (contract:
   `Web/chat/schema/chat-protocol.schema.json`). It provides `ChatClient` (send, cancel, resume with `Last-Event-ID`), a
@@ -874,12 +880,12 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | Folder | Contents |
 |--------|----------|
 | [`docs/getting-started/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/getting-started) | Installation, new project, quick start, architecture overview |
-| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, LLM, YAML, human-in-the-loop, open-weight models, tools, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
-| [`docs/extensibility/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/extensibility) | Custom steps, extensions, tools, middlewares, events, LLM providers |
+| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, hooks and validators, LLM, tag handlers, attachments, YAML, human-in-the-loop, open-weight models, tools, FileTools, MCP, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
+| [`docs/extensibility/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/extensibility) | Custom steps, extensions, plugins, tools, middlewares, events, LLM providers |
 | [`docs/api-reference/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/api-reference) | Namespace reference: interfaces, core, LLM, observability, extensions |
 | [`docs/examples/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/examples) | Basic pipelines, LLM with tools, custom middleware |
 | [`docs/ARCHITECTURE-v2.md`](https://github.com/jlrozano/AITaskAgent/blob/master/docs/ARCHITECTURE-v2.md) | Projects, dependency direction, v1-to-v2 migration |
-| [`docs/designer/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/designer) | The workflow designer |
+| [`docs/designer/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/designer) | Design contract of the workflow designer sample (cited by code comments as «architecture §N») |
 
 ---
 

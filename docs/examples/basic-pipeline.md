@@ -154,8 +154,21 @@ Parallel results:
   FetchSettings: dark-mode
 ```
 
-If any branch fails, `ParallelResult.Error` collects every branch error message; the branches
-themselves still all run to completion.
+A failing branch never cancels the others: every branch runs to completion. What the step reports
+depends on `ParallelStep.FailFast`:
+
+- `true` (the default): if any branch fails, `ParallelResult.Error` joins every branch error message,
+  the step has an error and the pipeline stops there.
+- `false`: the step reports **no** error, even if every branch failed; each failed branch keeps its own
+  error in its entry of `ParallelResult.Value` (`HasError`, `Error`), and the caller decides.
+
+```csharp
+var parallel = new ParallelStep<StepResult<string>>("FetchAll", fetchUsers, fetchOrders, fetchSettings)
+{
+    FailFast = false,
+    MaxDegreeOfParallelism = 2   // default: Environment.ProcessorCount branches at a time
+};
+```
 
 ---
 

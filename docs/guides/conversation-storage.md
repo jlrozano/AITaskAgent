@@ -114,7 +114,12 @@ Same contract as `FileConversationStorage`, serializing to YAML instead of JSON,
 transcripts readable and diffable. It reads and writes a session format: one `session-{id}.yaml`
 file per conversation with `id`, `title`, `agents`, `startedAt`, `completedAt`, `messages` and
 `events`. Only the `title` and `agents` metadata entries survive a round trip; other metadata,
-`MaxTokens` and bookmarks are not stored.
+`MaxTokens` and bookmarks are not stored. Message attachments (images, PDFs) are stored with their
+kind, media type, name and base64 content, and an attachment whose kind or content is missing or
+invalid is dropped on load.
+
+Both file storages keep attachments inside the conversation file, so a conversation with images can
+produce large files; see [Attachments](attachments.md).
 
 ```csharp
 services.AddSingleton<IConversationStorage>(
@@ -218,3 +223,9 @@ exception propagates. Details in [Human-in-the-Loop](human-in-the-loop.md#persis
 
 `MessageHistory.CopyFrom(other)` is available when you need to merge into an existing history
 instead of replacing the context.
+
+## See also
+
+- [Conversation](conversation.md), including `LlmPipelineContextFactory.CreateForConversationAsync`
+- [Attachments](attachments.md)
+- [Human-in-the-loop](human-in-the-loop.md)

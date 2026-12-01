@@ -13,7 +13,7 @@ AITaskAgent includes built-in resilience patterns to handle transient failures a
 | `TimeoutMiddleware` | Timeout | Step execution time limits |
 | `CircuitBreaker` | Circuit Breaker | Prevent cascading failures |
 | `RateLimiter` | Token Bucket | Rate limit API calls |
-| `RetryPolicy` | Retry with backoff | Attempt count and delays for the transport-level retry inside `OpenAILlmService` / `GeminiLlmService` (constructor argument) |
+| `RetryPolicy` | Retry with backoff | Attempt count and delays of the transport-level retry inside the LLM providers (constructor argument); also usable on its own |
 
 > [!NOTE]
 > LLM steps already go through one `CircuitBreaker` per configured provider (see
@@ -166,6 +166,58 @@ public class MyStep : StepBase
 
 // or from the outside
 var step = new MyStep { MaxRetries = 1 };
+```
+
+### Hooks and validators that throw
+
+The retry loop only re-runs a step for a recoverable error or a failed validation. A hook or a validator bound by name that throws ends the step
+at once, whatever `MaxRetries` says; an `enrich*` hook that throws is logged and ignored. See
+[Hooks and validators](hooks-and-validators.md).
+
+---
+
+## RetryPolicy
+
+`RetryPolicy` (`AITaskAgent.Resilience`, assembly `AITaskAgent.Core`) is an exponential-backoff retry for **calls**, independent of the step retry
+loop above. Its options are init-only:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `MaxAttempts` | `3` | Total attempts; 0 or less counts as 1. |
+| `InitialDelay` | 1 s | Wait before the second attempt. |
+| `MaxDelay` | 30 s | Ceiling of the wait. |
+| `BackoffMultiplier` | `2.0` | Factor applied to the wait after each failure. |
+| `UseJitter` | `true` | Multiplies each wait by a random 85-115 %. |
+| `ShouldRetry` | `null` | Predicate over the exception; `null` retries `HttpRequestException`, `TimeoutException` and `TaskCanceledException`. |
+
+Presets: `RetryPolicy.Default` (the defaults above), `RetryPolicy.Aggressive` (5 attempts, 500 ms, ×1.5) and `RetryPolicy.Conservative`
+(2 attempts, 2 s, ×3).
+
+```csharp
+using AITaskAgent.Resilience;
+
+RetryPolicy policy = new() { MaxAttempts = 4, InitialDelay = TimeSpan.FromMilliseconds(500), ShouldRetry = ex => ex is HttpRequestException };
+string body = await policy.ExecuteAsync(attempt => http.GetStringAsync(url, ct), logger, ct);
+```
+
+`ExecuteAsync(Func<int, Task<T>> action, ILogger? logger = null, CancellationToken ct = default)` passes the attempt number (from 1) to the action,
+retries while `attempt < MaxAttempts` and the predicate accepts the exception, and rethrows the last exception.
+
+**Where it applies.** The framework does not call `RetryPolicy.ExecuteAsync` itself. The LLM providers take a `RetryPolicy?` as an optional
+constructor argument (`OpenAILlmService`, `OpenAIResponsesLlmService`, `AzureOpenAILlmService`, `AzureOpenAIResponsesLlmService`,
+`OpenRouterLlmService`, `OllamaLlmService`, `GeminiLlmService`) and read only some of its values for their own HTTP retry loop:
+
+| Provider | Values read | Defaults without a policy |
+|---|---|---|
+| OpenAI family (OpenAI, Responses, Azure, OpenRouter) | `MaxAttempts`, `InitialDelay`, `MaxDelay` | 7 attempts, 5 s, 60 s |
+| `OllamaLlmService` | `MaxAttempts`, `InitialDelay`, `MaxDelay` | 3 attempts, 2 s, 60 s |
+| `GeminiLlmService` | `MaxAttempts`, `InitialDelay`, `MaxDelay`, `BackoffMultiplier` | 7 attempts, 5 s, 60 s, ×2 |
+
+`UseJitter` and `ShouldRetry` have no effect on the providers. Because the parameter is optional, registering a `RetryPolicy` singleton in DI changes
+it for every provider that DI constructs:
+
+```csharp
+services.AddSingleton(new RetryPolicy { MaxAttempts = 3, InitialDelay = TimeSpan.FromSeconds(2), MaxDelay = TimeSpan.FromSeconds(30) });
 ```
 
 ---

@@ -4,7 +4,7 @@
 
 The static `LlmPromptTemplates` class holds the templates that present a JSON schema to an LLM when the provider cannot enforce it natively. The defaults are **read-only** (`static readonly` fields and get-only aliases): you cannot reassign them globally. To use a different text, pass it as `customTemplate` to `FormatSystemPrompt` / `FormatUserMessage`.
 
-The framework itself (`BaseLlmStep` → `LlmHelpers.InjectSchemaInSystemPrompt`) always calls `FormatSystemPrompt(schemaJson)` without a custom template, so a custom template only applies where you call the format helpers yourself.
+The framework itself (`BaseLlmStep` → `LlmHelpers.InjectSchemaInSystemPrompt`) always calls `FormatSystemPrompt(schemaJson)` without a custom template, so a custom template only applies where you call the format helpers yourself. An LLM step has no setting for the template. To avoid the default text in a step, either enable native structured output (`Inference.JsonSupport: true`), which sends the schema as the request's response format and uses no template, or derive from the step and override the `protected virtual` `BuildLlmRequestAsync` to rebuild the system prompt with your own call to `FormatSystemPrompt(schemaJson, customTemplate)`.
 
 ## Default Templates
 
@@ -103,22 +103,23 @@ string message = LlmPromptTemplates.FormatUserMessage(userText, schemaJson, cust
     """);
 ```
 
-### Example 3: Localized Templates (Spanish)
+### Example 3: Localized Templates
+Write the template in the language of your prompts; only the `{schema}` placeholder must stay as is.
 ```csharp
 string prompt = LlmPromptTemplates.FormatSystemPrompt(schemaJson, customTemplate: """
     
-    IMPORTANTE: Debes responder con JSON válido que coincida con este esquema:
+    IMPORTANT: answer with valid JSON that matches this schema:
     ```json
     {schema}
     ```
     
-    Presta atención a:
-    - Las descripciones de propiedades explican qué debe contener cada campo
-    - Los campos requeridos deben estar presentes
-    - Los valores de enum y sus descripciones muestran las opciones válidas
-    - Las restricciones de validación (min/max, patrones, longitudes) deben respetarse
+    Pay attention to:
+    - Property descriptions explain what each field must contain
+    - Required fields must be present
+    - Enum values and their descriptions show the valid options
+    - Validation constraints (min/max, patterns, lengths) must be respected
     
-    No incluyas ningún texto fuera del objeto JSON.
+    Do not include any text outside the JSON object.
     """);
 ```
 
@@ -164,7 +165,7 @@ string prompt = LlmPromptTemplates.FormatSystemPrompt(schemaJson, SelectTemplate
 ## How It Works
 
 1. **Schema Generation**: `StepResultFactory` generates `JsonSchema` from your result types, including all `[Description]` attributes
-2. **Template Application**: when the provider has `JsonSupport = false`, `BaseLlmStep` calls `LlmHelpers.InjectSchemaInSystemPrompt`, which formats the schema with `LlmPromptTemplates.FormatSystemPrompt` (default template) and appends it to the system prompt
+2. **Template Application**: when `JsonSupport` is false (the role's or active fallback's setting, else the provider's), `BaseLlmStep` calls `LlmHelpers.InjectSchemaInSystemPrompt`, which formats the schema with `LlmPromptTemplates.FormatSystemPrompt` (default template) and appends it to the system prompt
 3. **LLM Receives**: The formatted prompt with embedded schema (including descriptions, validations, etc.)
 
 ## Schema Content

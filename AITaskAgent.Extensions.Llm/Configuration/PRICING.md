@@ -21,15 +21,15 @@ Each entry in `Models` (`LlmModelSettings`) accepts:
     "LlmProviders": {
       "Providers": {
         "Google": {
-          "ServiceType": "Gemini",
-          "BaseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+          "ServiceType": "gemini",
+          "BaseUrl": "https://generativelanguage.googleapis.com/",
           "ApiKey": "YOUR_API_KEY",
           "Models": [
             { "Name": "gemini-2.5-flash", "InputPricePerMillion": 0.075, "OutputPricePerMillion": 0.30 }
           ]
         },
         "NVidia": {
-          "ServiceType": "OpenAI",
+          "ServiceType": "openai",
           "BaseUrl": "https://integrate.api.nvidia.com/v1",
           "ApiKey": "YOUR_API_KEY",
           "Models": [
@@ -55,7 +55,7 @@ Each entry in `Models` (`LlmModelSettings`) accepts:
 }
 ```
 
-`ServiceType` selects the `ILlmService` registered under that name (if omitted, the provider key is used); the values in this example are illustrative and must match the `Name` of the services you register.
+`ServiceType` selects the `ILlmService` whose `Name` matches it (if omitted, the provider key is used): `gemini` is `GeminiLlmService` and `openai` is `OpenAILlmService`, so both services must be registered.
 
 ## How It Works
 
@@ -91,7 +91,7 @@ There are no predefined prices in the code. If the model is not in `Models`, or 
 
 ### 4. Where a price can come from
 
-The prices of `Models` are always written by the user (or by a host that copies them). The framework keeps no table of prices. Since 2026-11-17 a service can list the models of its provider (`ILlmService.ListModelsAsync`, `Models/LlmModelList.cs`): `LlmModelInfo` carries `InputPricePerMillion`, `OutputPricePerMillion` and `CachedInputPricePerMillion` only when the provider's own API returns them, and among the bundled services only OpenRouter does (`OpenAILLmService/OpenRouterLlmService.cs`, from the `pricing` of its `GET /models`, converted from USD per token). Nothing in the framework writes a listed price into `Models`; a host that offers the list (the workflow designer) copies it.
+The prices of `Models` are always written by the user (or by a host that copies them). The framework keeps no table of prices. A service can list the models of its provider (`ILlmService.ListModelsAsync`, `Models/LlmModelList.cs`): `LlmModelInfo` carries `InputPricePerMillion`, `OutputPricePerMillion` and `CachedInputPricePerMillion` only when the provider's own API returns them, and among the bundled services only OpenRouter does (`OpenAILLmService/OpenRouterLlmService.cs`, from the `pricing` of its `GET /models`, converted from USD per token). Nothing in the framework writes a listed price into `Models`; a host that offers the list (for example the workflow designer sample) copies it.
 
 ## Reference Prices (January 2026)
 
@@ -124,22 +124,25 @@ For guidance only: the code does not use them and they have not been checked aga
 The calculated cost is available in:
 
 ```csharp
-// En LlmResult (lo rellena BaseLlmStep tras la llamada; un ILlmService invocado directamente no lo calcula)
-LlmResult result = await llmService.InvokeAsync(request);
-decimal? cost = result.CostUsd; // Coste en USD
-
-// En el resultado de un paso LLM (ILlmStepResult / LlmStepResult)
-IStepResult result = await step.ExecuteAsync(input, context, 1, null, CancellationToken.None);
+// The result of an LLM step (ILlmStepResult / LlmStepResult), as the pipeline returns it
+IStepResult result = await pipeline.ExecuteAsync("Analyze", [llmStep], "Text to analyze", context);
 if (result is ILlmStepResult llmResult)
 {
-    decimal? cost = llmResult.CostUsd;
-    Console.WriteLine($"Coste de la llamada: ${cost:F6}");
+    Console.WriteLine($"Cost of the step: ${llmResult.CostUsd:F6}");   // null when the model has no price
 }
+
+// LlmResult: BaseLlmStep fills CostUsd in after each call. An ILlmService invoked directly
+// leaves it null unless the service reports a cost itself.
+LlmResult direct = await llmService.InvokeAsync(request);
+decimal? cost = direct.CostUsd;
 ```
+
+`BaseLlmStep.ExecuteAsync` is `protected`: run the step through a pipeline (or from a subclass) to get its
+result.
 
 ## Logging
 
-The cost travels in `LlmResponseEvent.CostUsd`; `BaseLlmStep` stores it in `context.Metadata["CostUsd"]` and adds it to the `Metrics.LlmCost` metric.
+The cost travels in `LlmResponseEvent.CostUsd`, and `BaseLlmStep` adds it to the `aitaskagent.llm.cost` metric (USD, tagged with model and provider; see [OpenTelemetry](../../docs/guides/opentelemetry.md)). It also writes it to `context.Metadata["CostUsd"]`, but that entry is **overwritten** by every call that has a cost: it holds the cost of the last call, not a running total. To total the cost of a run, sum `LlmResponseEvent.CostUsd` from the event channel or read the metric.
 
 ## Important Notes
 

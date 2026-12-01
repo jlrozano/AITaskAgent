@@ -1,12 +1,12 @@
 # AITaskAgent.NugetLoader
 
 The one NuGet resolver of the applications built on AITaskAgent (`NugetResolver`: declarations → `nuget.lock.json` → assemblies from a
-private cache, architecture §16 of `docs/designer/architecture.md`), its load context (`IsolatedLoadContext`, the host wins for
+private cache), its load context (`IsolatedLoadContext`, the host wins for
 `SharedAssemblySet`), **`PluginLoader`** (installing plugins while the process runs: NuGet packages or folders of DLLs that bring steps,
 tools, hooks, templates and configuration) and **`LocalNupkgRepository`** (a folder of `.nupkg` files added from the computer). It
 references `AITaskAgent.Abstractions` only (no `AITaskAgent.Core`, no `AITaskAgent.Extensions.Llm`, no ASP.NET, nothing of the designer):
-the contracts of Core and Llm (`ITemplateSource`, `ITool`, `IToolSource`) are recognised by name in metadata. The contract is
-`docs/designer/architecture.md`, section «Plugins: unified loading (contract)».
+the contracts of Core and Llm (`ITemplateSource`, `ITool`, `IToolSource`) are recognised by name in metadata. The plugin contract (`IExtension`,
+`plugin.json`, trust, what the host wires, describable steps) is explained in [Plugins](../docs/extensibility/plugins.md).
 
 ## Using it from any application
 
@@ -22,12 +22,12 @@ PluginLoader plugins = new(new PluginLoaderOptions
     LegacyStepPackagesDirectory = Path.Combine(dataDir, "step-packages"),  // migrated once from steps-packages.json
     SourcesOptionName = "MyApp:NuGetSources",                              // quoted when no source is configured
     Accept = plugin => ToolNameClashes(plugin)                             // the host's veto (all or nothing)
-}, registry, new MyTrustDialog(), logger);
+}, registry, new MyTrustDialog(), logger);                                // MyTrustDialog : ITrustPolicy (see below)
 plugins.PluginsChanged += (_, report) => RefreshCatalog(report);
 
 await plugins.LoadInstalledAsync();                                        // at start: from the cache, never from a source
 LoadReport nuget = await plugins.InstallAsync("Acme.Steps", "1.2.0");      // version or range, never floating
-LoadReport folder = await plugins.InstallFolderAsync(@"C:\plugins\Acme");  // plugin.json optional
+LoadReport folder = await plugins.InstallFolderAsync(pluginFolder);         // a local folder; plugin.json optional
 foreach (LoadedPlugin p in plugins.Loaded)
 {
     PluginRegistration.AddHooks(hookRegistry, p);                          // source "plugin:<id>"
@@ -36,7 +36,7 @@ foreach (LoadedPlugin p in plugins.Loaded)
 ```
 
 The install methods and `LoadInstalledAsync` report problems in the `LoadReport` (`Problems`, `Skipped`) instead of throwing; only
-cancellation and I/O failures of the install folder are thrown. `PluginLoader.InspectFolder(folder)` reads a folder (manifest, tree hash,
+cancellation is thrown (an I/O failure of the install folder is reported as `store-failed`). `PluginLoader.InspectFolder(folder)` reads a folder (manifest, tree hash,
 contributions) without loading or recording anything.
 
 ## What a plugin contributes
@@ -45,7 +45,7 @@ Read from the **metadata** of the plugin's own assemblies (`PluginScanner`, `Sys
 approval, and the result (`PluginContributions`) is part of the trust request. Own assemblies: the direct package's `lib/<tfm>` DLLs of a
 NuGet plugin (never its dependencies), the `assemblies` of `plugin.json` of a folder (or `<folder>.dll`, or its only DLL). A NuGet package
 with `plugin/plugin.json` is a folder inside the package: `plugin/` is extracted with its relative paths, read with the folder rules and is the
-plugin's `PluginContext.Folder`, while its nuspec dependencies are resolved from the sources as usual (architecture §25.2). Base types and
+plugin's `PluginContext.Folder`, while its nuspec dependencies are resolved from the sources as usual. Base types and
 interfaces are followed into the plugin's dependency files (metadata) and into the host's shared assemblies.
 
 - `IStep`: public, concrete, non-generic; tag = `[StepTag]`, else `Type.FullName` (never dropped).
@@ -53,14 +53,14 @@ interfaces are followed into the plugin's dependency files (metadata) and into t
 - `public static` methods with `[Hook(Name = …)]` (name `Class.Method` without `Name`), `[Validator]`, `[ResultValidator]`.
 - Classes with `[ResponseType]` / `[ResponseType("Name")]`.
 - `ITemplateSource`; at most one `IPluginConfiguration` (two is `multiple-configurations`).
-- `IExtension` (entry point, 2026-10-22): the one public concrete class that implements it (public parameterless constructor), or the one `plugin.json`
+- `IExtension` (entry point): the one public concrete class that implements it (public parameterless constructor), or the one `plugin.json`
   names with `"extension": "Full.Type.Name"`, is reported as `PluginContributions.Extension`; several without a name are `multiple-extensions`, a name that
   is not there `extension-not-found`, an `IExtension` that cannot be created `invalid-extension` (all stop the plugin, from metadata, before trust).
 
 A plugin with an `IExtension` is **driven by it**: after approval (never before) the loader creates it inside the plugin's load context, calls `Info()` and
 runs `Register` against an `ExtensionCapture`; what it really registered is what `LoadedPlugin` carries (steps go to the loader's registry), and a
 difference with `Info()` is the warning `info-mismatch`. `PluginExtensionRunner.Run` does the same for a host that references the plugin directly. A
-plugin without an `IExtension` loads by the type discovery above (architecture §25.3a).
+plugin without an `IExtension` loads by the type discovery above.
 
 ## Trust
 
@@ -69,11 +69,19 @@ Nothing of a plugin is loaded until `ITrustPolicy.ApproveAsync` says yes. The re
 (`NativeLibraries`); for a folder the SHA-512 of its whole tree (every file: `relative/path\t<hex sha512>\n` lines sorted, hashed) and its
 DLLs; for both `Origin`, `Folder` and `Contributions`. The approved hash is remembered in `plugins.json`: a reload with the same content
 asks nothing, a changed one asks again (`TrustRequestKind.Changed`). `AlwaysTrust` is for tests and for automation that decided trust
-elsewhere; `NeverTrust` loads only what was already approved. Before loading, every cached `.nupkg` is checked against the lock and every
+elsewhere; `NeverTrust` loads only what was already approved. A policy is one method:
+
+```csharp
+public sealed class AllowListTrust(IReadOnlySet<string> allowedIds) : ITrustPolicy
+{
+    public ValueTask<bool> ApproveAsync(TrustRequest request, CancellationToken cancellationToken)
+        => ValueTask.FromResult(allowedIds.Contains(request.Id) && request.NativeLibraries.Count == 0);
+}
+``` Before loading, every cached `.nupkg` is checked against the lock and every
 extracted file against its `.nupkg`; a folder plugin's own assemblies are loaded from bytes checked against the tree, and its load context
 loads a private dependency only when it is a file of the approved tree with the approved hash.
 
-A host that approves in two steps over HTTP (the designer's `ApprovalTrustPolicy`) protects against installs nobody meant and against
+A host that approves in two steps over HTTP (as the sample workflow designer does) protects against installs nobody meant and against
 cross-site requests, not against another process of the same user: without authentication, any local process can ask and then approve.
 
 ## All or nothing
@@ -105,3 +113,9 @@ Adding loads nothing: register the folder as a source of the loader (`Sources`) 
 - NuGet dependencies are read again when the load context first resolves them and native libraries are loaded from their path: a file
   swapped in the cache between the check and that moment is not detected (whoever can write the cache can already run code as the user).
 - A folder plugin ships its dependencies in the folder: the `nuget` section of a legacy `extension.json` is ignored (with a warning).
+
+## See also
+
+- [Plugins](../docs/extensibility/plugins.md): writing a plugin, `IPluginConfiguration` and `PluginContext`, wiring hooks and response types, and the
+  describable-step contract.
+- [Custom extensions](../docs/extensibility/custom-extensions.md): the `IExtension` contract.

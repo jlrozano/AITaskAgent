@@ -1,8 +1,14 @@
 # AITaskAgent.Extensions.CSharp
 
-Optional extension: `type: CSharpStep` runs C# written in the pipeline, **in the host process**, with the full API (`PipelineContext`,
-previous result, `NextSteps`). Roslyn and `NJsonSchema.CodeGeneration.CSharp` live only here; the framework and the YAML engine do not
-reference them. Contract: `docs/designer/architecture.md` §15.
+Optional extension: `type: CSharpStep` runs C# written in a declarative pipeline, **in the host process**, with the full API (`PipelineContext`,
+previous result, `NextSteps`). It is meant for YAML packages and visual workflow designers, where the code lives in the package rather than in a
+C# project; in a C# application, write a [custom step](../docs/extensibility/custom-steps.md) instead. Roslyn and
+`NJsonSchema.CodeGeneration.CSharp` live only here; the framework and the YAML engine do not reference them.
+
+```csharp
+services.AddAITaskAgentCore().AddAITaskAgentYaml();
+services.AddCSharpExtension();          // registers the CSharpStep tag (idempotent)
+```
 
 ```yaml
 - id: Normalize
@@ -13,13 +19,20 @@ reference them. Contract: `docs/designer/architecture.md` §15.
 ```
 
 - The host compiles all `CSharpStep` bodies of a package, plus the shared declarations (`csharp/shared.cs`) and one class per package
-  schema, into **one assembly** (`CSharpUnitCompiler.CompileAsync`), registers it (`services.AddCSharpUnit(unit, packageName)`) and the
-  steps call their generated static method (`Steps.<Id>(StepCall call)`).
+  schema, into **one assembly**: `new CSharpUnitCompiler(options).CompileAsync(sources)` with `CSharpUnitSources` (one `CSharpStepSource(StepId, Code,
+  FirstLine)` per step, the shared text and the schemas) returns a `UnitCompilation` (`Success`, `Unit`, `Diagnostics`). The host registers the unit
+  with `services.AddCSharpUnit(compilation.Unit, packageName)`; each `CSharpStep` looks up the method compiled for its `Name` (the YAML `id`). Without a
+  registered unit, or with a unit compiled from another version of the package, the step returns an error result.
+- **One unit per service collection.** `AddCSharpUnit` removes any unit registered before (`RemoveAll<ICSharpUnit>`): a second call replaces the first.
+  The service provider disposes the unit with itself.
 - `[Hook]`, `[Validator]`, `[ResultValidator]` on public static methods of `shared.cs` are registered in `IHookRegistry` as
-  `Class.Method` (`[Hook(Name = "…")]` sets another name), source `unit:<package>`. `[ResponseType("Name")]` on a class registers its schema.
-  The four attributes live in `AITaskAgent.Abstractions` (namespace `AITaskAgent.Core.Hooks`, a global using of the unit); the designer's plugins
-  use the same attributes (architecture §25.1).
-- What a body tells the outside while it runs (2026-11-17): `call.Log(message, level = Information)` writes to the `ILogger` of category
+  `Class.Method` (`[Hook(Name = "…")]` sets another name), source `unit:<package>`. The registry is decorated, not replaced; a name that
+  another source also registers is an error when the binder looks it up. `[ResponseType("Name")]` on a class makes the unit compute its schema
+  (`CSharpUnit.ResponseTypes`), but `AddCSharpUnit` does **not** add it to `SchemaRegistry`: the host adds the schemas it wants
+  (`schemas.Add(t.Name, t.Schema)` for each entry with a schema).
+  The four attributes live in `AITaskAgent.Abstractions` (namespace `AITaskAgent.Core.Hooks`, a global using of the unit); plugins use the same
+  attributes (see [Plugins](../docs/extensibility/plugins.md)).
+- What a body tells the outside while it runs: `call.Log(message, level = Information)` writes to the `ILogger` of category
   `CSharpStep.<step id>` of the run's `ILoggerFactory` (`StepCall.LogCategoryPrefix`, `StepCall.LogCategory(stepName)`: a host routes the
   log of each step by that category); `call.Progress(message, current = null, total = null)` and
   `Task call.ProgressAsync(message, current = null, total = null, eventType = "progress")` send a `StepProgressEvent` named after the step
@@ -29,10 +42,10 @@ reference them. Contract: `docs/designer/architecture.md` §15.
 - Diagnostics are mapped through `#line` to the YAML line and to the line inside the body (`CSharpDiagnostic`).
 - Cache: SHA-256 of the sources, emitted DLL/PDB in memory and, with `CSharpCompileOptions.CacheDirectory`, on disk. Each call returns a
   new `CSharpUnit` over its own collectible `AssemblyLoadContext`; dispose it (a service provider does) to unload.
-- Measured on the development machine (xunit host, small unit): first compile in a process about 0.9 s, same sources again in the
-  process about 20 ms (load only), new process with the disk cache about 100 ms.
+- Cost, measured on one development machine with a small unit: first compile in a process about 0.9 s, the same sources again in the
+  process about 20 ms (load only), a new process with the disk cache about 100 ms.
 
-**Not isolated.** The code runs with the host's permissions; cancellation is cooperative (`call.CancellationToken`). A designer package
+**Not isolated.** The code runs with the host's permissions; cancellation is cooperative (`call.CancellationToken`). A package
 that carries C# must be trusted before it runs (`ICSharpExecutionPolicy`, `string? Deny(CSharpExecution request)`; the request carries
 `Kind` (`Step`, `Hook`, `Validator`, `ResultValidator`), `Name` (step id, or `Class.Method`) and `Package`). Every kind of unit code asks it:
 `CSharpStep` when it executes (a denial is the step's error), and the unit's `[Hook]`, `[Validator]` and `[ResultValidator]` methods when the
@@ -41,3 +54,23 @@ from the provider when asked, so it may be registered before or after `AddCSharp
 none of the author's code: a `[ModuleInitializer]` is a compile error (`WFCS009`) and an assembly that has one is refused before it is
 loaded (`WFCS007`). The reference set is an allowlist (no `System.Diagnostics.Process`,
 `System.Net.*`): it stops mistakes, not malice.
+
+## The `StepCall` API
+
+| Member | What it does |
+|---|---|
+| `Input`, `InputAs<T>()` | The previous result, and its value converted to `T`. |
+| `Context`, `Get<T>(key)`, `Set(key, value)` | The `PipelineContext` and its `Metadata` (values stored as JSON). |
+| `Attempt`, `LastResult`, `Services`, `CancellationToken` | Attempt number, previous attempt's result, run services, cooperative cancellation. |
+| `Ok(value)`, `Ok(value, nextSteps)`, `Fail(message, exception?)` | Results (`JsonStepResult` or an error result). |
+| `CreateStep(tag, id, config?)` | Builds a registered step, for `NextSteps`. |
+| `Log`, `Progress`, `ProgressAsync` | Logging and progress events, described above. |
+
+`CSharpStep` sets `MaxRetries = 1`: a failing body is deterministic, so it is not retried. An exception thrown by the body becomes an error result
+whose message names the YAML line (`workflow.yaml, line N`) thanks to the `#line` mapping.
+
+## See also
+
+- [Plugins](../docs/extensibility/plugins.md): the attributes shared with plugins and the code-carrying steps.
+- [Hooks and validators](../docs/guides/hooks-and-validators.md): what `[Hook]`, `[Validator]` and `[ResultValidator]` methods may look like.
+- [YAML pipelines](../docs/guides/yaml-pipelines.md).

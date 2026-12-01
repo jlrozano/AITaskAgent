@@ -225,9 +225,17 @@ step detects a model repeating the same calls with identical arguments and stops
 read-only call is cut when it appears in 3 of the last 10 iterations, a set containing any
 non-read-only call when it comes 3 iterations in a row. It does not fail the step and does not call
 the model again: the tool calls are dropped and that turn's text (or a message explaining the cut)
-becomes the answer, with `ToolLoopStopMessage` set on the result.
+becomes the answer, with `ToolLoopStopMessage` set on the result. To change what happens at either
+bound (fail, or ask the model once more for an answer without tools), set the step's `OnToolLimit`
+hook; see [LLM Steps](../guides/llm-steps.md#hooks).
 
 **Fallbacks.** If the role declares `Fallbacks` (or the environment declares
 `FallbackProviders`), an attempt that failed with a provider error (`LlmProviderException`)
 switches to the next model and rewinds the conversation to the bookmark taken before the step ran;
 other failures (tool loop, parsing) do not switch.
+
+## See also
+
+- [Tools](../guides/tools.md) and [Tools Advanced](../guides/tools-advanced.md)
+- [LLM Steps](../guides/llm-steps.md)
+- [Tag Handlers](../guides/tag-handlers.md)

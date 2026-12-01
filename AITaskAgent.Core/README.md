@@ -13,6 +13,7 @@ Extensible framework for creating AI agents that execute complex tasks through p
 - [General Architecture](#general-architecture)
 - [Class Hierarchy](#class-hierarchy)
 - [API Reference](#api-reference)
+- [Hooks and Enrichment](#hooks-and-enrichment)
 - [Creating a Custom Step](#creating-a-custom-step)
 - [Creating an LLM Step](#creating-an-llm-step)
 - [Creating a Tool for LLM](#creating-a-tool-for-llm)
@@ -45,9 +46,12 @@ This framework is built on fundamental architectural decisions that guarantee ro
 
 **Usage:**
 ```csharp
-using Activity? activity = Telemetry.Source.StartActivity("Operation");
+// Honours AITaskAgent:Observability:EnableTracing (null while tracing is off); the current span becomes the parent.
+using Activity? activity = Telemetry.StartActivity("Operation");
 activity?.SetTag(AITaskAgentConstants.TelemetryTags.StepName, "MyStep");
 ```
+
+`Telemetry.Source.StartActivity(...)` also works but ignores that switch. See [OpenTelemetry](../docs/guides/opentelemetry.md#adding-your-own-spans).
 
 ### JSON: Newtonsoft.Json + NJsonSchema
 
@@ -128,13 +132,13 @@ Both are executed by `RetryMiddleware`; if one fails, it emits a `StepValidation
 **Structure:**
 ```
 AITaskAgent.Abstractions/Constants/
-├── AITaskAgentConstants.EventTypes.cs      ← Tipos de eventos
-├── AITaskAgentConstants.TelemetryTags.cs   ← Tags de OpenTelemetry, ActivitySource y Meter
-└── AITaskAgentConstants.ValidationTypes.cs ← Tipos de validación
+├── AITaskAgentConstants.EventTypes.cs      ← Event types
+├── AITaskAgentConstants.TelemetryTags.cs   ← OpenTelemetry tags, ActivitySource and Meter
+└── AITaskAgentConstants.ValidationTypes.cs ← Validation types
 
 AITaskAgent.Extensions.Llm/Constants/
-├── LlmConstants.cs                         ← Roles de mensajes
-└── FinishReason.cs                         ← Enum de finish reasons
+├── LlmConstants.cs                         ← Message roles
+└── FinishReason.cs                         ← Finish reason enum
 ```
 
 **Advantages:**
@@ -182,62 +186,62 @@ The framework follows a **Pipeline** architecture where each task is decomposed 
 ```
 IStep (interface)
 ├── StepBase (abstract class)
-│   │   ├── ExecuteAsync()                   [protected abstract] - IMPLEMENTAR: lógica del paso
+│   │   ├── ExecuteAsync()                   [protected abstract] - IMPLEMENT: the step's logic
 │   │   │       (input, context, attempt, lastStepResult, cancellationToken)
 │   │   │
-│   │   │   Reintentos, timeout y observabilidad NO están en StepBase: los aplica la
-│   │   │   cadena de middlewares del Pipeline (ObservabilityMiddleware → TimeoutMiddleware
-│   │   │   → RetryMiddleware), que llama a los hooks a través de IEnrichable.
+│   │   │   Retries, timeout and observability are NOT in StepBase: the Pipeline's
+│   │   │   middleware chain applies them (ObservabilityMiddleware → TimeoutMiddleware
+│   │   │   → RetryMiddleware), and calls the enrichment methods through IEnrichable.
 │   │   │
 │   │   │   ══════════════════════════════════════════════════════════════
-│   │   │   HOOKS DE OBSERVABILIDAD (Patrón uniforme)
+│   │   │   OBSERVABILITY HOOKS (uniform pattern)
 │   │   │   Pre-exec: (input, context) | Post-exec: (result, context)
 │   │   │   ══════════════════════════════════════════════════════════════
-│   │   ├── EnrichActivityBefore()           [protected internal virtual] - Tags pre-ejecución
-│   │   ├── EnrichStartedEvent()             [protected virtual] - Evento inicio
-│   │   ├── EnrichActivityAfter()            [protected internal virtual] - Tags post-ejecución
-│   │   ├── EnrichCompletedEvent()           [protected virtual] - Evento fin
-│   │   ├── Validate()                       [protected virtual] - Validación semántica (IStepValidator)
-│   │   ├── FinalizeAsync()                  [protected virtual] - Hook tras el último intento
-│   │   ├── SaveStateAsync() / RestoreStateAsync() [protected virtual] - Suspensión y reanudación
+│   │   ├── EnrichActivityBefore()           [protected internal virtual] - Tags before execution
+│   │   ├── EnrichStartedEvent()             [protected virtual] - Start event
+│   │   ├── EnrichActivityAfter()            [protected internal virtual] - Tags after execution
+│   │   ├── EnrichCompletedEvent()           [protected virtual] - End event
+│   │   ├── Validate()                       [protected virtual] - Semantic validation (IStepValidator)
+│   │   ├── FinalizeAsync()                  [protected virtual] - Hook after the last attempt
+│   │   ├── SaveStateAsync() / RestoreStateAsync() [protected virtual] - Suspension and resumption
 │   │   ├── SwitchToNextFallback()           [protected virtual] - Fallback (IFallbackable)
-│   │   ├── CreateResult()                   [protected] - Factory de resultado
-│   │   └── CreateErrorResult()              [protected] - Factory de error
+│   │   ├── CreateResult()                   [protected] - Result factory
+│   │   └── CreateErrorResult()              [protected] - Error factory
 │   │
 │   ├── TypedStep<TIn, TOut> (generic abstract class)
-│   │   │   ├── ExecuteAsync(TIn, ...)       [protected abstract] - IMPLEMENTAR: lógica tipada
-│   │   │   ├── CreateResult()               [protected new] - Factory tipada
-│   │   │   └── CreateErrorResult()          [protected new] - Factory error tipada
+│   │   │   ├── ExecuteAsync(TIn, ...)       [protected abstract] - IMPLEMENT: typed logic
+│   │   │   ├── CreateResult()               [protected new] - Typed factory
+│   │   │   └── CreateErrorResult()          [protected new] - Typed error factory
 │   │   │
 │   │   ├── DelegatedStep<TIn, TOut>
-│   │   │   └── Step simple basado en función lambda
+│   │   │   └── Simple step based on a lambda
 │   │   └── ActionStep<TIn>
-│   │       └── Acción que devuelve ActionResult (opcionalmente fire-and-forget)
+│   │       └── Action that returns ActionResult (optionally fire-and-forget)
 │   │
 │   ├── GroupStep / LoopStep / ParallelStep / BreakStep / DeclarativeSwitchStep
-│   │   └── Control de flujo (declarables en YAML por su [StepTag]); ParallelStep.FailFast (true por defecto)
+│   │   └── Flow control (declarable in YAML through their [StepTag]); ParallelStep.FailFast (true by default)
 │   │
 │   ├── ExecStep
-│   │   └── Ejecuta un .exe/.bat/.cmd sin shell y devuelve su stdout; IExecStepPolicy opcional por DI
+│   │   └── Runs an .exe/.bat/.cmd without a shell and returns its stdout; optional IExecStepPolicy from DI
 │   │
-│   └── BaseLlmStep (abstract, no genérico)
-│       │   ├── BuildUserMessageAsync()      [protected virtual] - Mensaje del usuario
-│       │   ├── BuildSystemMessageAsync()    [protected virtual] - Prompt del sistema
-│       │   ├── BuildLlmRequestAsync()       [protected virtual] - Personalizar request
-│       │   ├── ConfigureLlmRequest()        [protected virtual] - Ajustes menores del request
-│       │   └── ParseLlmResponseAsync()      [protected virtual] - Parsear respuesta
+│   └── BaseLlmStep (abstract, non-generic)
+│       │   ├── BuildUserMessageAsync()      [protected virtual] - User message
+│       │   ├── BuildSystemMessageAsync()    [protected virtual] - System prompt
+│       │   ├── BuildLlmRequestAsync()       [protected virtual] - Customize the request
+│       │   ├── ConfigureLlmRequest()        [protected virtual] - Minor request adjustments
+│       │   └── ParseLlmResponseAsync()      [protected virtual] - Parse the response
 │       │
 │       ├── YamlLlmStep
-│       │   └── Paso LLM declarado en YAML (tag LlmStep, JSON Schema opcional)
+│       │   └── LLM step declared in YAML (tag LlmStep, optional JSON Schema)
 │       └── BaseLlmStep<TIn, TOut>
 │           └── TemplateLlmStep<TIn, TOut>
 │               ├── StatelessTemplateLlmStep<TIn, TOut>
 │               └── IntentionAnalyzerStep<TIn>
-│                   └── Análisis de intención sobre una lista de IntentionOption
+│                   └── Intention analysis over a list of IntentionOption
 │
-└── SwitchStep<TIn> (implementa IStep directamente)
+└── SwitchStep<TIn> (implements IStep directly)
     └── RouterStep
-        └── Enrutado por la opción elegida (IRouterResult)
+        └── Routing by the chosen option (IRouterResult)
 ```
 
 ### Results (Step Results)
@@ -250,27 +254,27 @@ IStep (interface)
 ```
 IStepResult (interface)
 └── StepResult (abstract class)
-    │   ├── Value                    [public, set internal protected] - CONTENIDO PRINCIPAL del resultado
-    │   ├── HasError                 [public] - Indica si hay error
-    │   ├── Error                    [public] - Información del error
-    │   ├── StepName / StepType      [public] - Paso que produjo el resultado
-    │   ├── NextSteps                [public virtual] - Steps a ejecutar a continuación (control de flujo)
-    │   ├── ValidateAsync(context)   [public virtual] - Validación estructural
-    │   └── GetParameters()          [public virtual] - Parámetros para templates
+    │   ├── Value                    [public, set internal protected] - MAIN CONTENT of the result
+    │   ├── HasError                 [public] - Whether there is an error
+    │   ├── Error                    [public] - Error information
+    │   ├── StepName / StepType      [public] - Step that produced the result
+    │   ├── NextSteps                [public virtual] - Steps to run next (flow control)
+    │   ├── ValidateAsync(context)   [public virtual] - Structural validation
+    │   └── GetParameters()          [public virtual] - Parameters for templates
     │
-    ├── StepResult<T>                [Resultado tipado genérico]
-    │   └── Value                    [public T?] - Contenido tipado
+    ├── StepResult<T>                [Generic typed result]
+    │   └── Value                    [public T?] - Typed content
     │
-    └── LlmStepResult (class)        [Metadatos LLM adicionales]
-        │   ├── TokensUsed           [public] - Tokens consumidos (metadata)
-        │   ├── CostUsd              [public] - Costo estimado (metadata)
-        │   ├── Model                [public] - Modelo usado (metadata)
-        │   ├── FinishReason         [public] - Razón de finalización (metadata)
-        │   ├── Reasoning            [public] - Razonamiento del modelo, si lo hay (metadata)
-        │   └── AssistantMessage     [public] - Mensaje raw del asistente
+    └── LlmStepResult (class)        [Additional LLM metadata]
+        │   ├── TokensUsed           [public] - Tokens consumed (metadata)
+        │   ├── CostUsd              [public] - Estimated cost (metadata)
+        │   ├── Model                [public] - Model used (metadata)
+        │   ├── FinishReason         [public] - Finish reason (metadata)
+        │   ├── Reasoning            [public] - Model reasoning, if any (metadata)
+        │   └── AssistantMessage     [public] - Raw assistant message
         │
-        └── LlmStepResult<T>         [USAR ESTE para respuestas JSON estructuradas]
-            └── Value                [public T?] - Contenido deserializado del LLM
+        └── LlmStepResult<T>         [USE THIS for structured JSON responses]
+            └── Value                [public T?] - Content deserialized from the LLM
 ```
 
 ### Tools (Tools for LLM)
@@ -279,29 +283,29 @@ IStepResult (interface)
 ITool (interface)
 └── LlmTool (abstract class)
     │   ══════════════════════════════════════════════════════════════
-    │   PROPIEDADES
+    │   PROPERTIES
     │   ══════════════════════════════════════════════════════════════
-    ├── Name                     [public abstract] - IMPLEMENTAR: nombre del tool
-    ├── Description              [public abstract] - IMPLEMENTAR: descripción
-    ├── UsageGuidelines          [public virtual] - Pautas para el system prompt (si es null, Description)
-    ├── IsReadOnly               [public virtual] - Solo lectura: el detector de bucles tolera más repeticiones
-    ├── ParametersSchema         [protected abstract] - IMPLEMENTAR: JSON Schema
-    ├── GetDefinition()          [public virtual] - Genera ToolDefinition
+    ├── Name                     [public abstract] - IMPLEMENT: tool name
+    ├── Description              [public abstract] - IMPLEMENT: description
+    ├── UsageGuidelines          [public virtual] - Guidelines for the system prompt (Description when null)
+    ├── IsReadOnly               [public virtual] - Read-only: the loop detector tolerates more repeats
+    ├── ParametersSchema         [protected abstract] - IMPLEMENT: JSON Schema
+    ├── GetDefinition()          [public virtual] - Builds the ToolDefinition
     │
     │   ══════════════════════════════════════════════════════════════
-    │   EJECUCIÓN (Template Method)
+    │   EXECUTION (Template Method)
     │   ══════════════════════════════════════════════════════════════
-    ├── ExecuteAsync()           [public] - Orquestador: controla observabilidad
-    ├── InternalExecuteAsync()   [protected abstract] - IMPLEMENTAR: tu lógica
+    ├── ExecuteAsync()           [public] - Orchestrator: handles observability
+    ├── InternalExecuteAsync()   [protected abstract] - IMPLEMENT: your logic
     │
     │   ══════════════════════════════════════════════════════════════
-    │   HOOKS DE OBSERVABILIDAD (Patrón uniforme con StepBase)
+    │   OBSERVABILITY HOOKS (same pattern as StepBase)
     │   Pre-exec: (argumentsJson, context) | Post-exec: (result, context)
     │   ══════════════════════════════════════════════════════════════
-    ├── EnrichActivityBefore()     [protected virtual] - Tags pre-ejecución
-    ├── EnrichStartedEvent()       [protected virtual] - Evento inicio
-    ├── EnrichActivityAfter()      [protected virtual] - Tags post-ejecución
-    └── EnrichCompletedEvent()     [protected virtual] - Evento fin
+    ├── EnrichActivityBefore()     [protected virtual] - Tags before execution
+    ├── EnrichStartedEvent()       [protected virtual] - Start event
+    ├── EnrichActivityAfter()      [protected virtual] - Tags after execution
+    └── EnrichCompletedEvent()     [protected virtual] - End event
 ```
 
 ---
@@ -363,6 +367,44 @@ retries are decided by `RetryMiddleware`.
 
 ---
 
+## Hooks and Enrichment
+
+Every `StepBase` has a `Hooks` property (`StepHooks`; `LlmStepHooks` for LLM steps) whose delegates run at fixed points
+of the step's lifecycle, so you can adjust a step **without subclassing it**:
+
+| Slots | Delegate record | When |
+|-------|-----------------|------|
+| `PostProcess`, `OnFinalize` | `StepHooks` | After each successful attempt (before validation); once with the final result |
+| `EnrichActivityBefore/After`, `EnrichStarted`, `EnrichCompleted` | `StepHooks` | Around the first attempt, to add span tags and event data |
+| `BuildUserMessage`, `BuildSystemMessage`, `ConfigureRequest`, `ParseResponse`, `SelectConversation`, `OnConversationCreated`, `OnToolLimit` | `LlmStepHooks` | Inside an LLM invocation |
+
+```csharp
+using AITaskAgent.Core.Hooks;
+using AITaskAgent.Observability.Events;
+
+step.Hooks = new StepHooks
+{
+    EnrichCompleted = args => args.BaseEvent is StepCompletedEvent completed
+        ? completed with { AdditionalData = new(completed.AdditionalData) { ["tenant"] = "acme" } }
+        : args.BaseEvent,
+    OnFinalize = args => Task.CompletedTask,
+};
+step.AddValidator(new DelegateValidator("HasValue", step, args =>
+    Task.FromResult<(bool IsValid, string? Error)>(args.Result.Value is null ? (false, "No value.") : (true, null))));
+```
+
+The same slots, validators (`validators:`) and result validators (`resultValidators:`) can be named from YAML, in C# or
+JavaScript. For the enrichment points the order is: the step's override, then `Enrichable` (an `IEnrichable` attached to the
+step), then the hook. A hook that throws in an enrichment slot is logged and ignored; any other hook that throws ends
+the step with a `StepHookException` and no retry.
+
+The full reference (every slot, its signature, when it runs, what it may change, how errors and retries behave, how to
+register hooks from code, YAML, JavaScript and extensions, and how to write your own) is
+[Hooks and Validators](../docs/guides/hooks-and-validators.md). Enrichment of events and spans is in
+[Event System](../docs/guides/event-system.md#enriching-events) and [OpenTelemetry](../docs/guides/opentelemetry.md).
+
+---
+
 ## Creating a Custom Step
 
 ### Step 1: Define the Result
@@ -370,16 +412,16 @@ retries are decided by `RetryMiddleware`.
 Each Step needs a result type that extends `StepResult` (normally `StepResult<T>`, with the content in `Value`):
 
 ```csharp
-namespace MiProyecto.Results;
+namespace MyProject.Results;
 
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.StepResults;
 
-/// <summary>Contenido del resultado de validación.</summary>
+/// <summary>Content of the validation result.</summary>
 public sealed record DataValidation(bool IsValid, IReadOnlyList<string> ValidationErrors);
 
 /// <summary>
-/// Resultado del paso de validación de datos. Value contiene DataValidation.
+/// Result of the data validation step. Value holds DataValidation.
 /// </summary>
 public class DataValidationResult(IStep step) : StepResult<DataValidation>(step)
 {
@@ -389,42 +431,42 @@ public class DataValidationResult(IStep step) : StepResult<DataValidation>(step)
 ### Step 2: Create the Step
 
 ```csharp
-namespace MiProyecto.Steps;
+namespace MyProject.Steps;
 
 using AITaskAgent.Core.Models;
 using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
 using Microsoft.Extensions.Logging;
-using MiProyecto.Results;
+using MyProject.Results;
 
 /// <summary>
-/// Step que valida datos de entrada.
-/// Los reintentos los aplica RetryMiddleware: MaxRetries es el número total de intentos (3 por defecto; 1 = sin reintentos).
+/// Step that validates its input data.
+/// Retries are applied by RetryMiddleware: MaxRetries is the total number of attempts (3 by default; 1 = no retries).
 /// </summary>
 public class DataValidationStep(string name = "DataValidation")
     : TypedStep<StepResult<object>, DataValidationResult>(name)
 {
     /// <summary>
-    /// Lógica principal del paso (protected abstract - DEBE implementarse).
+    /// Main logic of the step (protected abstract - MUST be implemented).
     /// </summary>
     protected override Task<DataValidationResult> ExecuteAsync(
-        StepResult<object> input,                 // Resultado del paso anterior
-        PipelineContext context,                  // Contexto del pipeline
-        int attempt,                              // Número de intento actual (1-based)
-        DataValidationResult? lastStepResult,     // Resultado fallido del intento anterior
+        StepResult<object> input,                 // Result of the previous step
+        PipelineContext context,                  // Pipeline context
+        int attempt,                              // Current attempt number (1-based)
+        DataValidationResult? lastStepResult,     // Failed result of the previous attempt
         CancellationToken cancellationToken)
     {
-        Logger.LogDebug("Validando datos, intento {Attempt}", attempt);
+        Logger.LogDebug("Validating data, attempt {Attempt}", attempt);
 
-        // Lógica de validación...
+        // Validation logic...
         List<string> errors = [];
 
         if (input.Value == null)
         {
-            errors.Add("Los datos de entrada son nulos");
+            errors.Add("The input data is null");
         }
 
-        // Crear resultado usando el factory protegido (Value tiene setter internal protected)
+        // Create the result with the protected factory (Value has an internal protected setter)
         return Task.FromResult(CreateResult(new DataValidation(errors.Count == 0, errors)));
     }
 }
@@ -432,69 +474,54 @@ public class DataValidationStep(string name = "DataValidation")
 
 ### Step 3: Enrich Observability (Optional)
 
-If your Step has specific data, override the hooks:
+If your Step has specific data, add it to its span and events. You can do it without subclassing, with the
+`Hooks` of the step (see [Hooks and Enrichment](#hooks-and-enrichment)), or by overriding the enrichment methods in the
+step itself. An override must call `base`: the base implementation is what runs the attached `Enrichable` and the
+hooks. Compute the data from the result, not from fields: one step instance serves concurrent runs.
 
 ```csharp
-public class DataValidationStep : TypedStep<StepResult<object>, DataValidationResult>
-{
-    private int _recordsProcessed;
-    private int _recordsFailed;
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Observability.Events;
+using System.Diagnostics;
 
-    /// <summary>
-    /// HOOK: Añade tags OpenTelemetry ANTES de la ejecución.
-    /// Llamado por ObservabilityMiddleware automáticamente.
-    /// </summary>
-    protected override void EnrichActivityBefore(
-        Activity? activity,
-        IStepResult input,
-        PipelineContext context)
+public class DataValidationStep(string name = "DataValidation")
+    : TypedStep<StepResult<object>, DataValidationResult>(name)
+{
+    /// <summary>Adds OpenTelemetry tags before execution (called by ObservabilityMiddleware).</summary>
+    protected override void EnrichActivityBefore(Activity? activity, IStepResult input, PipelineContext context)
     {
         activity?.SetTag("validation.input_type", input.Value?.GetType().Name);
+        base.EnrichActivityBefore(activity, input, context);
     }
 
-    /// <summary>
-    /// HOOK: Añade tags OpenTelemetry DESPUÉS de la ejecución.
-    /// Llamado por ObservabilityMiddleware automáticamente.
-    /// </summary>
-    protected override void EnrichActivityAfter(
-        Activity? activity,
-        IStepResult result,
-        PipelineContext context)
+    /// <summary>Adds OpenTelemetry tags after execution.</summary>
+    protected override void EnrichActivityAfter(Activity? activity, IStepResult result, PipelineContext context)
     {
-        activity?.SetTag("validation.records_processed", _recordsProcessed);
-        activity?.SetTag("validation.records_failed", _recordsFailed);
+        if (result.Value is DataValidation validation)
+        {
+            activity?.SetTag("validation.errors", validation.ValidationErrors.Count);
+        }
+
+        base.EnrichActivityAfter(activity, result, context);
     }
 
-    /// <summary>
-    /// HOOK: Enriquece el evento de completado.
-    /// Llamado por ObservabilityMiddleware antes de enviarlo al EventChannel.
-    /// </summary>
-    protected override IStepCompletedEvent EnrichCompletedEvent(
-        IStepCompletedEvent baseEvent,
-        IStepResult result,
-        PipelineContext context)
+    /// <summary>Adds data to the step.completed event before it is sent.</summary>
+    protected override IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context)
     {
-        return baseEvent is StepCompletedEvent completed
-            ? completed with
-            {
-                AdditionalData = new Dictionary<string, object?>
-                {
-                    ["recordsProcessed"] = _recordsProcessed,
-                    ["recordsFailed"] = _recordsFailed
-                }
-            }
+        IStepCompletedEvent enriched = baseEvent is StepCompletedEvent completed && result.Value is DataValidation validation
+            ? completed with { AdditionalData = new(completed.AdditionalData) { ["errorCount"] = validation.ValidationErrors.Count } }
             : baseEvent;
+        return base.EnrichCompletedEvent(enriched, result, context);
     }
 
-    protected override async Task<DataValidationResult> ExecuteAsync(...)
-    {
-        // Tu lógica aquí...
-        _recordsProcessed = 100;
-        _recordsFailed = 5;
-        // ...
-    }
+    // ExecuteAsync: as in Step 2.
 }
 ```
+
+`EnrichActivityBefore` and `EnrichActivityAfter` are declared `protected internal` in `StepBase`; from your own assembly
+you override them as `protected override`. Only the first attempt is enriched, and an exception thrown by an override
+fails the step (a hook that throws is only logged); see [Event System](../docs/guides/event-system.md#enriching-events).
 
 There is no metrics hook: metrics are native `System.Diagnostics.Metrics` instruments that the framework records (see [Metrics](#metrics)).
 
@@ -517,32 +544,32 @@ using AITaskAgent.LLM.Results;
 using Newtonsoft.Json;
 
 /// <summary>
-/// DTO con los datos JSON que devuelve el LLM.
-/// Este será Value en el resultado.
+/// DTO with the JSON data the LLM returns.
+/// It becomes Value in the result.
 /// </summary>
 public sealed record SentimentData
 {
-    /// <summary>Sentimiento detectado.</summary>
+    /// <summary>Detected sentiment.</summary>
     [JsonProperty("sentiment")]
     public string Sentiment { get; init; } = "neutral";
 
-    /// <summary>Confianza del análisis (0-1).</summary>
+    /// <summary>Confidence of the analysis (0-1).</summary>
     [JsonProperty("confidence")]
     public double Confidence { get; init; }
 
-    /// <summary>Explicación del análisis.</summary>
+    /// <summary>Explanation of the analysis.</summary>
     [JsonProperty("reasoning")]
     public string Reasoning { get; init; } = string.Empty;
 }
 
 /// <summary>
-/// Resultado del análisis de sentimiento.
-/// Value contiene SentimentData (el contenido del LLM).
-/// Las propiedades heredadas (TokensUsed, CostUsd, etc.) son metadatos.
+/// Result of the sentiment analysis.
+/// Value holds SentimentData (the LLM content).
+/// The inherited properties (TokensUsed, CostUsd, etc.) are metadata.
 /// </summary>
 public sealed class SentimentAnalysisResult(IStep step) : LlmStepResult<SentimentData>(step)
 {
-    /// <summary>Validación estructural del resultado.</summary>
+    /// <summary>Structural validation of the result.</summary>
     public override Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
     {
         if (Value == null)
@@ -558,11 +585,11 @@ public sealed class SentimentAnalysisResult(IStep step) : LlmStepResult<Sentimen
 
 **Accessing the data:**
 ```csharp
-// CORRECTO: Acceder a través de Value
+// CORRECT: access through Value
 string sentiment = result.Value?.Sentiment ?? "unknown";
 double confidence = result.Value?.Confidence ?? 0;
 
-// CORRECTO: Metadatos del paso
+// CORRECT: step metadata
 int? tokens = result.TokensUsed;
 decimal? cost = result.CostUsd;
 ```
@@ -582,25 +609,25 @@ using AITaskAgent.LLM.Steps;
 using MiProyecto.Results;
 
 /// <summary>
-/// Step que analiza el sentimiento de un texto usando LLM.
+/// Step that analyses the sentiment of a text with an LLM.
 /// </summary>
 public class SentimentAnalysisStep(LlmRole role, string name = "SentimentAnalysis")
     : BaseLlmStep<StepResult<string>, SentimentAnalysisResult>(
         name,
         role,
         prompt: string.Empty,
-        // Prompt del sistema; si es null se usa role.SystemPrompt
+        // System prompt; when null, role.SystemPrompt is used
         systemPrompt: """
-            Eres un experto analizador de sentimientos.
-            Siempre respondes en formato JSON con las propiedades:
-            - sentiment: "positive", "negative", o "neutral"
-            - confidence: número entre 0 y 1
-            - reasoning: explicación breve
+            You are an expert sentiment analyser.
+            You always answer in JSON with the properties:
+            - sentiment: "positive", "negative" or "neutral"
+            - confidence: a number between 0 and 1
+            - reasoning: a short explanation
             """)
 {
     /// <summary>
-    /// HOOK: Construye el mensaje para el LLM (protected virtual; por defecto, Prompt).
-    /// BaseLlmStep<TIn, TOut> ya ha convertido el input a TIn.
+    /// Builds the message for the LLM (protected virtual; Prompt by default).
+    /// BaseLlmStep<TIn, TOut> has already converted the input to TIn.
     /// </summary>
     protected override Task<string?> BuildUserMessageAsync(
         IStepResult input,
@@ -609,12 +636,12 @@ public class SentimentAnalysisStep(LlmRole role, string name = "SentimentAnalysi
         string? text = ((StepResult<string>)input).Value;
 
         return Task.FromResult<string?>($"""
-            Analiza el sentimiento del siguiente texto y responde en JSON:
+            Analyse the sentiment of the following text and answer in JSON:
 
-            TEXTO:
+            TEXT:
             {text}
 
-            Responde SOLO con JSON válido.
+            Answer ONLY with valid JSON.
             """);
     }
 }
@@ -627,7 +654,7 @@ public class SentimentAnalysisStep(LlmRole role, string name = "SentimentAnalysi
 Tools are functions that the LLM can invoke during its execution:
 
 ```csharp
-namespace MiProyecto.Tools;
+namespace MyProject.Tools;
 
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
@@ -635,19 +662,19 @@ using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 
 /// <summary>
-/// Tool que busca información del clima.
+/// Tool that looks up the weather.
 /// </summary>
 public class WeatherTool : LlmTool
 {
-    /// <summary>Nombre único del tool (public abstract - IMPLEMENTAR).</summary>
+    /// <summary>Unique tool name (public abstract - IMPLEMENT).</summary>
     public override string Name => "get_weather";
 
-    /// <summary>Descripción para el LLM (public abstract - IMPLEMENTAR).</summary>
+    /// <summary>Description for the LLM (public abstract - IMPLEMENT).</summary>
     public override string Description =>
-        "Obtiene el clima actual para una ciudad específica.";
+        "Gets the current weather for a given city.";
 
     /// <summary>
-    /// JSON Schema de los parámetros (protected abstract - IMPLEMENTAR).
+    /// JSON Schema of the parameters (protected abstract - IMPLEMENT).
     /// </summary>
     protected override BinaryData ParametersSchema => BinaryData.FromString("""
         {
@@ -655,12 +682,12 @@ public class WeatherTool : LlmTool
             "properties": {
                 "city": {
                     "type": "string",
-                    "description": "Nombre de la ciudad"
+                    "description": "City name"
                 },
                 "units": {
                     "type": "string",
                     "enum": ["celsius", "fahrenheit"],
-                    "description": "Unidades de temperatura"
+                    "description": "Temperature units"
                 }
             },
             "required": ["city"]
@@ -668,8 +695,8 @@ public class WeatherTool : LlmTool
         """);
 
     /// <summary>
-    /// Lógica interna del tool (protected abstract - IMPLEMENTAR).
-    /// ExecuteAsync (público) maneja la observabilidad automáticamente.
+    /// Internal logic of the tool (protected abstract - IMPLEMENT).
+    /// The public ExecuteAsync handles observability automatically.
     /// </summary>
     protected override async Task<string> InternalExecuteAsync(
         string argumentsJson,
@@ -677,12 +704,12 @@ public class WeatherTool : LlmTool
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        // Deserializar argumentos
+        // Deserialize the arguments
         var args = JsonConvert.DeserializeAnonymousType(
             argumentsJson,
             new { city = "", units = "celsius" });
 
-        // Lógica del tool...
+        // Tool logic...
         await Task.Delay(100, cancellationToken);
 
         return JsonConvert.SerializeObject(new
@@ -735,39 +762,40 @@ ObservabilityMiddleware.InvokeAsync()
 │   └─ SetTag("correlation.id", context.CorrelationId)
 │
 ├─2. TRACES HOOK: EnrichActivityBefore(activity, input, context)
-│   └─ [Tu código] - Añade tags personalizados pre-ejecución
+│   └─ [Your code] - Adds custom tags before execution
 │
 ├─3. EVENTS: StepStartedEvent (AttemptNumber = 1)
 │   ├─ HOOK: EnrichStartedEvent(baseEvent, input, context)
 │   └─ context.SendEventAsync() → context.EventChannel
 │
-├─4. TimeoutMiddleware (step.Timeout o DefaultStepTimeout)
-│   └─ RetryMiddleware [RETRY LOOP: MaxRetries intentos en total]
-│       ├─ Intento > 1: EVENTS: StepStartedEvent { AttemptNumber }
+├─4. TimeoutMiddleware (step.Timeout or DefaultStepTimeout)
+│   └─ RetryMiddleware [RETRY LOOP: MaxRetries attempts in total]
+│       ├─ Attempt > 1: EVENTS: StepStartedEvent { AttemptNumber } (not enriched)
 │       │
-│       ├─ step.ExecuteAsync(input, context, attempt, lastStepResult) ← TU LÓGICA
+│       ├─ step.ExecuteAsync(input, context, attempt, lastStepResult) ← YOUR LOGIC
+│       │   └─ StepBase: postProcess hook on a result without error
 │       │
-│       ├─ Excepción o error con OriginalException: no se reintenta
-│       │   (salvo SwitchToNextFallback); FinalizeAsync y fin
-│       ├─ Error sin excepción: reintento con feedback
+│       ├─ Exception or error with OriginalException: no retry
+│       │   (unless SwitchToNextFallback); FinalizeAsync and end
+│       ├─ Error without exception: retry with feedback
 │       │
 │       ├─ VALIDATION - Structural:
 │       │   ├─ result.ValidateAsync(context)
-│       │   └─ Si falla: EVENTS: StepValidationEvent { ValidationType: "structural" } y reintento
+│       │   └─ On failure: EVENTS: StepValidationEvent { ValidationType: "structural" } and retry
 │       │
 │       ├─ VALIDATION - Semantic (IStep.ValidateAsync → IStepValidator):
-│       │   └─ Si falla: EVENTS: StepValidationEvent { ValidationType: "semantic" } y reintento
+│       │   └─ On failure: EVENTS: StepValidationEvent { ValidationType: "semantic" } and retry
 │       │
-│       ├─ METRICS: aitaskagent.step.retries en cada reintento
-│       └─ Éxito: FinalizeAsync(result)
+│       ├─ METRICS: aitaskagent.step.retries on every retry
+│       └─ Success: FinalizeAsync(result), then the onFinalize hook
 │
 ├─5. TRACES: SetTag("step.duration_ms"), SetTag("step.success"), SetStatus(OK/Error)
 │
 ├─6. TRACES HOOK: EnrichActivityAfter(activity, result, context)
-│   └─ [Tu código] - Añade tags personalizados post-ejecución
+│   └─ [Your code] - Adds custom tags after execution
 │
 ├─7. METRICS: aitaskagent.step.executions, aitaskagent.step.duration
-│   └─ aitaskagent.step.errors si hay error
+│   └─ aitaskagent.step.errors on error
 │
 └─8. EVENTS: StepCompletedEvent (incluye StepResult)
     ├─ HOOK: EnrichCompletedEvent(baseEvent, result, context)
@@ -781,24 +809,24 @@ ObservabilityMiddleware.InvokeAsync()
 ```
 BaseLlmStep.ExecuteAsync()
 │
-├─ [Por cada iteración LLM, hasta MaxToolIterations]
+├─ [For each LLM iteration, up to MaxToolIterations]
 │   ├─ TRACES: StartActivity("LLM.Invoke", ActivityKind.Client)
 │   │   └─ SetTag("llm.model", model)
-│   │   └─ SetTag("llm.provider", servicio LLM)
+│   │   └─ SetTag("llm.provider", LLM service)
 │   │   └─ SetTag("llm.iteration", n) / SetTag("llm.has_tools", ...)
 │   │
 │   ├─ LOGS: LogDebug("LLM invoke starting (iteration ...)")
 │   │
-│   ├─ [Llamada al LLM] → EVENTS: LlmResponseEvent (por chunk en streaming y respuesta final)
+│   ├─ [LLM call] → EVENTS: LlmResponseEvent (per streaming chunk and final response)
 │   │
 │   ├─ TRACES: SetTag("llm.tokens_used"), SetTag("llm.finish_reason")
 │   ├─ METRICS: aitaskagent.llm.duration, aitaskagent.llm.requests,
 │   │           aitaskagent.llm.tokens, aitaskagent.llm.cost
 │   │
-│   └─ Si hay tool calls:
-│       └─ [Ver flujo de Tools abajo]
+│   └─ If there are tool calls:
+│       └─ [See the Tools flow below]
 │
-└─ Tokens y coste en el resultado (TokensUsed, CostUsd) y en context.Metadata
+└─ Tokens and cost in the result (TokensUsed, CostUsd) and in context.Metadata
 ```
 
 ### Observability Flow in Tools
@@ -820,9 +848,9 @@ LlmTool.ExecuteAsync(argumentsJson, context, stepName, logger, cancellationToken
 │
 ├─ LOGS: LogDebug("Tool {ToolName} executing ...")
 │
-├─ InternalExecuteAsync(argumentsJson, context, logger, ct) ← TU LÓGICA
+├─ InternalExecuteAsync(argumentsJson, context, logger, ct) ← YOUR LOGIC
 │
-├─ LOGS: LogDebug("Tool {ToolName} completed ...") o LogError + rethrow
+├─ LOGS: LogDebug("Tool {ToolName} completed ...") or LogError + rethrow
 │
 ├─ TRACES: Activity.SetStatus(OK/Error), HOOK: EnrichActivityAfter,
 │          SetTag("tool.duration_ms"), SetTag("tool.success")
@@ -849,8 +877,8 @@ Pipeline.ExecuteAsync(name, steps, input, context, ...)
 ├─ EVENTS: SendEventAsync(PipelineStartedEvent)
 ├─ METRICS: aitaskagent.pipeline.executions
 │
-├─ [Por cada Step]
-│   └─ cadena de middlewares ← [Ver flujo del Step arriba]
+├─ [For each Step]
+│   └─ middleware chain ← [See the Step flow above]
 │
 ├─ TRACES: Activity.SetStatus(OK/Error)
 ├─ METRICS: aitaskagent.pipeline.duration
@@ -888,6 +916,11 @@ default implementation with the common fields (`EventType`, `StepName`, `Correla
 `ProgressEventBase` declares it `virtual` and `LlmResponseEvent` overrides it to include `IsThinking`,
 `FinishReason`, `Content` and `TokensUsed`. A custom event can override `WriteLog` to log its own fields.
 
+To create an event of your own, derive a record from `ProgressEventBase` with a unique `EventType` and send it with
+`context.SendEventAsync(...)`, copying `context.CorrelationId` into it: subscribers filtered by execution skip events
+without it. To add data to the framework's own `step.started` / `step.completed` events instead, use the
+`EnrichStarted` / `EnrichCompleted` hooks or the overrides above. See [Custom Events](../docs/extensibility/custom-events.md).
+
 The default level depends on how the channel is created: `EventChannelOptions.EventLogLevel` is `None`, DI registration
 (`AddAITaskAgent`) uses `ObservabilityOptions.EventLogLevel` (`Debug` by default) and the
 `new EventChannel()` constructor uses `Information`.
@@ -897,42 +930,42 @@ The default level depends on how the channel is created: `EventChannelOptions.Ev
 `EventChannel` uses `System.Threading.Channels` for asynchronous event delivery:
 
 ```csharp
-// Obtener el canal (registrado en DI como IEventChannel, o context.EventChannel)
+// Get the channel (registered in DI as IEventChannel, or context.EventChannel)
 IEventChannel eventChannel = serviceProvider.GetRequiredService<IEventChannel>();
 
-// Opción 1: Suscripción con handler (se procesa en segundo plano; Dispose para desuscribirse)
+// Option 1: handler subscription (processed in the background; Dispose to unsubscribe)
 using IDisposable handlerSubscription = eventChannel.Subscribe((evt, ct) =>
 {
     switch (evt)
     {
         case StepStartedEvent started:
-            Console.WriteLine($"Step {started.StepName} iniciado");
+            Console.WriteLine($"Step {started.StepName} started");
             break;
 
         case StepValidationEvent validation:
             if (!validation.IsValid)
-                Console.WriteLine($"Validación fallida: {validation.ValidationError}");
+                Console.WriteLine($"Validation failed: {validation.ValidationError}");
             break;
 
         case StepCompletedEvent completed:
-            Console.WriteLine($"Step {completed.StepName} completado en {completed.Duration.TotalMilliseconds}ms");
+            Console.WriteLine($"Step {completed.StepName} completed in {completed.Duration.TotalMilliseconds}ms");
             break;
 
         case ToolCompletedEvent tool:
-            Console.WriteLine($"Tool {tool.ToolName} ejecutado");
+            Console.WriteLine($"Tool {tool.ToolName} executed");
             break;
     }
     return Task.CompletedTask;
 });
 
-// Opción 2: Suscripción con IEventSubscription (auto-unsubscribe)
+// Option 2: IEventSubscription (unsubscribes when disposed)
 await using IEventSubscription subscription = eventChannel.CreateSubscription(capacity: 100);
 
 await foreach (IProgressEvent evt in subscription.Reader.ReadAllAsync(cancellationToken))
 {
-    // Procesar eventos...
+    // Process events...
 }
-// Al salir del using, se desuscribe automáticamente
+// Leaving the using unsubscribes
 ```
 
 Both accept an optional `correlationId` to receive only the events of one run.
@@ -940,7 +973,7 @@ Both accept an optional `correlationId` to receive only the events of one run.
 ### SSE (Server-Sent Events) Integration
 
 ```csharp
-// En un controller ASP.NET Core
+// In an ASP.NET Core controller
 [HttpGet("events")]
 public async Task StreamEvents(CancellationToken ct)
 {
@@ -965,12 +998,15 @@ public async Task StreamEvents(CancellationToken ct)
 
 The framework does not expose a collector of its own: it registers native `System.Diagnostics.Metrics` instruments in the
 Meter `AITaskAgent.Pipeline` (version `1.0.0`) and the traces in the `ActivitySource` `AITaskAgent`. They are collected with
-any `MeterListener` or with OpenTelemetry (`AddMeter("AITaskAgent.Pipeline")`, `AddSource("AITaskAgent")`).
+any `MeterListener` or with OpenTelemetry (`AddMeter("AITaskAgent.Pipeline")`, `AddSource("AITaskAgent")`). The
+instruments are `internal`: to record metrics of your own, create your own `Meter`
+([OpenTelemetry - Adding your own metrics](../docs/guides/opentelemetry.md#adding-your-own-metrics)). MCP tools
+(`McpToolWrapper`) record no tool metrics.
 
 | Instrument | Type | Recorded from | Tags |
 |------------|------|---------------|------|
 | `aitaskagent.pipeline.executions` | Counter | `Pipeline` | `pipeline.name` |
-| `aitaskagent.pipeline.duration` | Histogram (ms) | `Pipeline` | `pipeline.name` |
+| `aitaskagent.pipeline.duration` | Histogram (ms) | `Pipeline` | `pipeline.name`, `step.success` |
 | `aitaskagent.step.executions` | Counter | `ObservabilityMiddleware` | `step.name`, `step.success` |
 | `aitaskagent.step.duration` | Histogram (ms) | `ObservabilityMiddleware` | `step.name` |
 | `aitaskagent.step.errors` | Counter | `ObservabilityMiddleware` | `step.name` |
@@ -994,26 +1030,26 @@ using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Conversation.Context;
 
-// Crear steps (SaveResultsStep: un step tuyo)
+// Create the steps (SaveResultsStep: a step of your own)
 IReadOnlyList<IStep> steps = [
     new DataValidationStep(),
     new SentimentAnalysisStep(role),
     new SaveResultsStep()
 ];
 
-// Crear pipeline (con DI, resolver IPipeline)
+// Create the pipeline (with DI, resolve IPipeline)
 var pipeline = new Pipeline(
     defaultPipelineTimeout: TimeSpan.FromMinutes(5),
     defaultStepTimeout: TimeSpan.FromSeconds(30),
     loggerFactory: loggerFactory);
 
-// Configurar contexto (CorrelationId se genera solo). El ejemplo tiene un step LLM,
-// que exige un LlmPipelineContext; sin pasos LLM bastaría new PipelineContext(...).
-var context = new LlmPipelineContext(myEventChannel);   // EventChannel opcional
+// Configure the context (CorrelationId is generated). The example has an LLM step,
+// which requires an LlmPipelineContext; without LLM steps new PipelineContext(...) is enough.
+var context = new LlmPipelineContext(myEventChannel);   // optional EventChannel
 
-// Ejecutar: el input se envuelve en el tipo de entrada del primer step
+// Run: the input is wrapped in the input type of the first step
 IStepResult result = await pipeline.ExecuteAsync(
-    "MiPipeline",
+    "MyPipeline",
     steps,
     "...",
     context);
@@ -1041,56 +1077,56 @@ The pipeline must maintain **type safety** across the whole flow. Each step:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  UserInput (p. ej. StepResult<string>)                               │
+│  UserInput (e.g. StepResult<string>)                                │
 └─────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  IntentionAnalyzerStep<TIn>                                          │
-│  ─────────────────────────────                                       │
-│  Opciones: IList<IntentionOption> (Id + Description)                 │
-│  Input:  TIn (texto del usuario)                                     │
+│  IntentionAnalyzerStep<TIn>                                         │
+│  ─────────────────────────────                                      │
+│  Options: IList<IntentionOption> (Id + Description)                 │
+│  Input:  TIn (the user text)                                        │
 │  Output: LlmIntentionResult (LlmStepResult<Intention>, IRouterResult)│
-│                                                                      │
-│  Intention contiene:                                                 │
-│   ├── SelectedOption - Id de la opción elegida                       │
-│   ├── SelectionReason - Explicación de la decisión                   │
-│   ├── DetailedPrompt - Prompt reformulado para el siguiente step     │
-│   ├── UserFeedback - Mensaje y preguntas de aclaración para la UI    │
-│   └── ExtraInformation - Datos extraídos del mensaje                 │
-│                                                                      │
-│  El catálogo de opciones (Id: Description) se añade al system prompt │
-│  y la validación estructural rechaza un SelectedOption fuera de él.  │
+│                                                                     │
+│  Intention contains:                                                │
+│   ├── SelectedOption - Id of the chosen option                      │
+│   ├── SelectionReason - Why it was chosen                           │
+│   ├── DetailedPrompt - Reworded prompt for the next step            │
+│   ├── UserFeedback - Message and clarifying questions for the UI    │
+│   └── ExtraInformation - Data extracted from the message            │
+│                                                                     │
+│  The option catalog (Id: Description) is added to the system prompt │
+│  and structural validation rejects a SelectedOption outside it.     │
 └─────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  RouterStep (SwitchStep<IRouterResult>)                              │
-│  ────────────────────────────                                        │
-│  Rutas: Dictionary<string, IStep> + defaultRoute opcional            │
-│  Input:  IRouterResult (LlmIntentionResult)                          │
-│  Output: el MISMO resultado de entrada                               │
-│                                                                      │
-│    PRINCIPIO CLAVE: El Router es TRANSPARENTE al flujo de datos      │
-│      - Solo decide qué ruta tomar basándose en SelectedOption        │
-│        (sin distinguir mayúsculas)                                   │
-│      - NO transforma el dato, lo pasa tal cual al siguiente step     │
-│      - Es un "switch" que enruta, no un transformador                │
+│  RouterStep (SwitchStep<IRouterResult>)                             │
+│  ────────────────────────────                                       │
+│  Routes: Dictionary<string, IStep> + optional defaultRoute          │
+│  Input:  IRouterResult (LlmIntentionResult)                         │
+│  Output: the SAME input result                                      │
+│                                                                     │
+│    KEY PRINCIPLE: the Router is TRANSPARENT to the data flow        │
+│      - It only decides which route to take from SelectedOption      │
+│        (case-insensitive)                                           │
+│      - It does NOT transform the data, it passes it as is           │
+│      - It is a "switch" that routes, not a transformer              │
 └─────────────────────────────────────────────────────────────────────┘
                               │
               ┌───────────────┼───────────────┐
               ▼               ▼               ▼
 ┌────────────────┐  ┌────────────────┐  ┌────────────────┐
-│  Ruta: LLM     │  │  Ruta: RAG     │  │  Ruta: Chat    │
+│  Route: LLM    │  │  Route: RAG    │  │  Route: Chat   │
 ├────────────────┤  ├────────────────┤  ├────────────────┤
 │ Input: LlmInt- │  │ Input: LlmInt- │  │ Input: LlmInt- │
 │ entionResult   │  │ entionResult   │  │ entionResult   │
 │                │  │                │  │                │
-│ Usa:           │  │ Usa:           │  │ Usa:           │
+│ Uses:          │  │ Uses:          │  │ Uses:          │
 │ .Value         │  │ .Value         │  │ .Value         │
 │ .Detailed      │  │ .ExtraInfor-   │  │ .UserFeedback  │
-│ Prompt         │  │ mation →       │  │ → Formatear    │
-│                │  │ Buscar en DB   │  │ respuesta      │
+│ Prompt         │  │ mation →       │  │ → Format the   │
+│                │  │ Search the DB  │  │ response       │
 │                │  │ → LLM          │  │                │
 └────────────────┘  └────────────────┘  └────────────────┘
 ```
@@ -1119,7 +1155,7 @@ The pipeline must maintain **type safety** across the whole flow. Each step:
 ### Example of a Correctly Typed Step
 
 ```csharp
-// CORRECTO: El step declara el tipo exacto que espera
+// CORRECT: the step declares the exact type it expects
 public class StoryWriterStep(LlmRole role)
     : BaseLlmStep<LlmIntentionResult, LlmStringStepResult>("StoryWriter", role, prompt: string.Empty)
 {
@@ -1127,7 +1163,7 @@ public class StoryWriterStep(LlmRole role)
         IStepResult input,
         PipelineContext context)
     {
-        // Acceso tipado y seguro al valor (BaseLlmStep<TIn, TOut> ya ha convertido el input a TIn)
+        // Typed, safe access to the value (BaseLlmStep<TIn, TOut> has already converted the input to TIn)
         Intention? intention = ((LlmIntentionResult)input).Value;
 
         return Task.FromResult<string?>($"""
@@ -1141,16 +1177,16 @@ public class StoryWriterStep(LlmRole role)
 ```
 
 ```csharp
-// INCORRECTO: Usar un resultado genérico pierde el tipo
+// WRONG: a generic result loses the type
 public class BadStep(LlmRole role)
     : BaseLlmStep<StepResult<object>, LlmStringStepResult>("Bad", role, prompt: string.Empty)
 {
     protected override Task<string?> BuildUserMessageAsync(
-        IStepResult input,  // ← Perdemos el tipo
+        IStepResult input,  // ← the type is lost
         PipelineContext context)
     {
-        // input.Value es object?, perdemos type safety
-        // $"{input.Value}" llama ToString() → nombre del tipo C#
+        // input.Value is object?, type safety is lost
+        // $"{input.Value}" calls ToString() → the C# type name
         return Task.FromResult<string?>($"{input.Value}"); // ← BUG!
     }
 }

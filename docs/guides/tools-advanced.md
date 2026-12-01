@@ -121,6 +121,7 @@ record WeatherArgs(string Location, string? Unit = "celsius");
 | `IsReadOnly` | `false` | Set `true` for observation-only tools; the loop is then cut only when the same call appears in 3 of the last 10 iterations, instead of on the 2nd consecutive repeat of a mutating batch |
 | `UsageGuidelines` | `null` | Behavioural guidance injected into the **system prompt** (falls back to `Description` there when `null`) |
 | `GetDefinition()` | built from `Name`/`Description`/`ParametersSchema` | Full control over the emitted `ToolDefinition` |
+| `ExecutionTimeout` | `null` (`AITaskAgent:Timeouts:DefaultToolTimeout`, no limit by default) | Limit of one call; when it fires the call fails with `TimeoutException` and the model gets the error. Zero, negative or `Timeout.InfiniteTimeSpan`: no limit. See [Tools](tools.md#execution-timeout) |
 
 ---
 
@@ -202,19 +203,20 @@ protected override ToolStartedEvent EnrichStartedEvent(
     string argumentsJson,
     PipelineContext context)
 {
-    return baseEvent with
-    {
-        AdditionalData = new Dictionary<string, object>
-        {
-            ["arguments"] = argumentsJson
-        }
-    };
+    // Copy what LlmTool already put there ("parameters") and add to it.
+    var data = baseEvent.AdditionalData is { } existing
+        ? new Dictionary<string, object>(existing)
+        : new Dictionary<string, object>();
+    data["argument_length"] = argumentsJson.Length;
+
+    return baseEvent with { AdditionalData = data };
 }
 ```
 
 > `LlmTool` already fills `AdditionalData` with `"parameters"` (and, on success in the completed
-> event, `"result"`). Replacing the dictionary with `with { AdditionalData = ... }` drops those keys;
-> add to `baseEvent.AdditionalData` instead if a UI relies on them.
+> event, `"result"`). Assigning a new dictionary that does not include them drops those keys, and a
+> UI that shows what a call received and returned relies on them: copy the existing entries first, as
+> above.
 
 ### EnrichCompletedEvent()
 
@@ -226,14 +228,12 @@ protected override ToolCompletedEvent EnrichCompletedEvent(
     string result,
     PipelineContext context)
 {
-    return baseEvent with
-    {
-        AdditionalData = new Dictionary<string, object>
-        {
-            ["result_length"] = result.Length,
-            ["result_preview"] = result[..Math.Min(100, result.Length)]
-        }
-    };
+    var data = baseEvent.AdditionalData is { } existing
+        ? new Dictionary<string, object>(existing)        // keeps "parameters" and "result"
+        : new Dictionary<string, object>();
+    data["result_length"] = result.Length;              // result is empty when the call failed
+
+    return baseEvent with { AdditionalData = data };
 }
 ```
 
@@ -535,6 +535,11 @@ protected override async Task<string> InternalExecuteAsync(
    `Error executing tool: <message>` to the model as the tool result; the step does not fail
    (except `ToolLoopStopRequestedException`, which ends the tool loop)
 
+When the call outlives its `ExecutionTimeout`, the cancellation is turned into a `TimeoutException`
+("Tool '<name>' did not finish within its limit of N s and was cancelled.") and follows the same path:
+the model receives it as the call's error. A cancellation of the step itself is not converted and
+propagates.
+
 ---
 
 ## Best Practices
@@ -710,6 +715,10 @@ var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", ro
 };
 ```
 
+To end with an answer instead of an exception, set the step's `OnToolLimit` hook and return
+`ToolLimitDecision.FinalAnswer(prompt)`: the step asks the model once more, without tools. See
+[LLM Steps](llm-steps.md#hooks).
+
 ### Tool Called Multiple Times with Same Arguments
 
 **Symptoms**: Logs show "Deduplicated X duplicate tool calls"
@@ -730,3 +739,5 @@ message, so each unique call runs once and gets one result.
 - [Custom Tools](../extensibility/custom-tools.md) - Creating custom tools
 - [Event System](event-system.md) - Observability events
 - [OpenTelemetry](opentelemetry.md) - Metrics and traces
+- [LLM Steps](llm-steps.md#hooks) - `OnToolLimit` and the other step hooks
+- [Tag Handlers](tag-handlers.md) - In-text actions and how they count as progress for the repeat detector

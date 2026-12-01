@@ -48,7 +48,8 @@ public sealed class ContextBroadcastMiddleware(
         
         try
         {
-            // Build serializable snapshot
+            // Build serializable snapshot. CorrelationId is what routes the event to the
+            // subscribers of this execution: SendEventAsync does not fill it in.
             var snapshot = new ContextSnapshotEvent
             {
                 StepName = step.Name,
@@ -167,23 +168,24 @@ catch (Exception ex)
 }
 ```
 
-**Output** (the pipeline stores a step's result in `context.StepResults` only after the whole
-middleware chain returns, so a snapshot taken inside the chain does not yet include the current step):
+**Output** for three top-level steps (the pipeline stores a step's result in `context.StepResults` only after the whole
+middleware chain returns, so a snapshot taken inside the chain does not yet include the current step; the `Metadata`
+line lists whatever keys the steps wrote to `context.Metadata`, shown here as `...`):
 ```
 [Snapshot] Step: Step1
   Path: 
   Results: 
-  Metadata: startTime
+  Metadata: ...
 
 [Snapshot] Step: Step2
   Path: 
   Results: Step1
-  Metadata: startTime
+  Metadata: ...
 
 [Snapshot] Step: Step3
   Path: 
   Results: Step1, Step2
-  Metadata: startTime, endTime
+  Metadata: ...
 ```
 
 ## Seeing every attempt, not just every step
@@ -230,3 +232,10 @@ public class DashboardHub(IEventChannel eventChannel) : Hub
     }
 }
 ```
+
+## See Also
+
+- [Custom Events](../extensibility/custom-events.md) - defining and sending events of your own
+- [Custom Middlewares](../extensibility/custom-middlewares.md) and [Middlewares](../guides/middlewares.md)
+- [Event System](../guides/event-system.md) - subscribers, correlation routing and enrichment
+- [Hooks and Validators](../guides/hooks-and-validators.md) - changing one step instead of every step

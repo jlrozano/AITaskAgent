@@ -36,7 +36,7 @@ The engine internals that the other assemblies need (the context path, `StepResu
 
 | Project | Own packages |
 |---|---|
-| Abstractions | `Microsoft.Extensions.{Logging,DependencyInjection}.Abstractions`, `Options`, `Newtonsoft.Json`, `NJsonSchema` |
+| Abstractions | `Microsoft.Extensions.{Logging,DependencyInjection,Configuration}.Abstractions`, `Options`, `Newtonsoft.Json`, `NJsonSchema` |
 | Core | the above, `Microsoft.Extensions.Http`, `Caching.Memory`, `YamlDotNet` (used by the template engine) |
 | Extensions.Llm | as Core plus `System.Memory.Data` |
 | Yaml | base plus `YamlDotNet` |
@@ -52,11 +52,15 @@ The engine (Core and the YAML engine) loses `Microsoft.CodeAnalysis.CSharp` and 
 
 `PipelineContext` no longer carries the conversation: the base class lives in Abstractions, is not `sealed`, and its `CloneForBranch()` is virtual, so a parallel branch keeps the derived type. `LlmPipelineContext : PipelineContext` (in `AITaskAgent.Extensions.Llm`) adds `Conversation` and clones it in each branch. Steps that need a specific context declare it with `IStep.RequiredContext` (the LLM steps return `typeof(LlmPipelineContext)`), and `Pipeline.ExecuteAsync` checks it for the whole step tree before running anything, with a message that names the step. Cases and the `default` of the declarative switch take part in that up-front check, and what is only known at execution time (the `NextSteps` of a step, the target chosen by the selector of a `SwitchStep<TIn>`) is checked just before it runs and ends with an error result if it does not match. `AddAITaskAgent()` registers `LlmPipelineContextFactory`, so the default context is already the LLM one and typical code does not change; whoever builds contexts by hand uses `LlmPipelineContextFactory.Create(conversation)` or `new LlmPipelineContext(...)`.
 
-The engine signatures (`IStep.ExecuteAsync`, `IPipelineMiddleware`, `IPipeline`) receive the base class `PipelineContext`. There is no context interface: it was evaluated and deleted (decision of 2026-10-17) because no signature consumed it, and switching to it would have forced changes to every sample and test step, with casts to the base class inside the engine. Extensions inherit from the record and override `CloneForBranch`.
+The engine signatures (`IStep.ExecuteAsync`, `IPipelineMiddleware`, `IPipeline`) receive the base class `PipelineContext`. There is no context interface: it was evaluated and deleted because no signature consumed it, and switching to it would have forced changes to every sample and test step, with casts to the base class inside the engine. Extensions inherit from the record and override `CloneForBranch`.
 
 ## Step Registry and Extensions
 
-There is a single `IStepRegistry` per service collection, registered as an instance by `AddAITaskAgentCore()`, and a single `[StepTag]` attribute. Each extension implements `IExtension.Register(IExtensionBuilder)` to add services and steps, and `services.AddExtension(...)` runs it idempotently by name, and the framework itself loads no assemblies: the application references the extensions and adds them (the workflow designer's Core can load them from folders, see `docs/designer/architecture.md` §17). The guide for writing one is in [Custom extensions](extensibility/custom-extensions.md).
+There is a single `IStepRegistry` per service collection, registered as an instance by `AddAITaskAgentCore()`, and a single `[StepTag]` attribute. Each extension implements `IExtension.Register(IExtensionBuilder)` to add services and steps, and `services.AddExtension(...)` runs it idempotently by name, and the framework itself loads no assemblies: the application references the extensions and adds them. Loading extensions at run time from NuGet packages or folders is the optional `AITaskAgent.NugetLoader` (`PluginLoader`, with a trust policy). The guides are [Custom extensions](extensibility/custom-extensions.md) and [Plugins](extensibility/plugins.md).
+
+## Run Hooks: Once-per-Run Preparation
+
+`IPipelineRunHook` and `IPipelineRunHookProvider` (Abstractions) are a public extension point: a step, a validator or result validator of a `StepBase`, or the target of one of its hooks that implements `IPipelineRunHookProvider` names a hook, and `IPipeline.ExecuteAsync` calls each distinct hook's `RunStartingAsync(steps, context, ct)` once before any step runs, passing the steps (with their paths) that named it. The `IAsyncDisposable` it returns is disposed when the run ends, whatever the outcome; an exception fails the run before the first step. Only steps whose place is known in advance are passed (top level, children of Group, Parallel, Loop and declarative Switch); steps added through `NextSteps` must work without the preparation. `ScriptStep` is the framework's user of this contract; how to write one is in [Custom steps](extensibility/custom-steps.md#once-per-run-preparation).
 
 ## ScriptStep: One Process per Run
 

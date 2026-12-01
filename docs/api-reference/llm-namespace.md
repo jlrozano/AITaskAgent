@@ -28,6 +28,12 @@ public sealed class LlmEnvironment
     public Dictionary<string, LlmRole> Roles { get; init; }          // case-insensitive keys
     public string DefaultRole { get; set; } = "default";
     public List<FallbackProviderSettings> FallbackProviders { get; init; } = [];
+    public LlmRoleDefaults? RoleDefaults { get; set; }                // AITaskAgent:LlmProviders:RoleDefaults
+}
+
+public sealed class LlmRoleDefaults
+{
+    public LlmInferenceSettings? Inference { get; init; }
 }
 
 public class FallbackProviderSettings
@@ -38,6 +44,13 @@ public class FallbackProviderSettings
 }
 ```
 
+`RoleDefaults` is informative: when the configuration is bound its `Inference` is already merged into
+every role and fallback built from configuration. Precedence, lowest first: the provider's
+`Inference`, `RoleDefaults`, the role's (or active fallback's) `Inference`, and what a step's
+`ConfigureRequest` hook writes. Levels merge key by key. A default applies only when the service of
+the role's provider declares that key in its schema (`ILlmService.Describe()`); roles built in code do
+not get the defaults.
+
 **Source:** [LlmEnvironment.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmEnvironment.cs)
 
 ### LlmProvider
@@ -45,12 +58,14 @@ public class FallbackProviderSettings
 ```csharp
 public class LlmProvider
 {
+    public string? Name { get; init; }                         // the provider's key in configuration
     public string? BaseUrl { get; init; }
     public string? ApiKey { get; init; }
     public string? ApiVersion { get; init; }
     public LlmInferenceSettings? Inference { get; init; }
     public List<LlmModelSettings> Models { get; init; } = [];
     public required ILlmService Service { get; init; }
+    public LlmCircuitBreakerSettings? CircuitBreaker { get; init; }   // per-provider circuit breaker overrides
 
     public decimal? CalculateCost(string? model, int? promptTokens, int? completionTokens, int? cachedPromptTokens = null);
 }
@@ -70,7 +85,10 @@ case-insensitively, first by the model the service reports and then by the reque
 prompt tokens are clamped to the prompt tokens and billed at `CachedInputPricePerMillion`.
 
 `Service` is resolved at binding time by matching the JSON `ServiceType` (defaulting to the
-provider key) against the `Name` of each registered `ILlmService`.
+provider key) against the `Name` of each registered `ILlmService`: an exact match first; otherwise a
+partial match is accepted only when it names a single service (with a warning), and several partial
+matches or none are a startup error. `CircuitBreaker` overrides the global circuit breaker settings
+for this provider; see [Resilience](../guides/resilience.md).
 
 **Source:** [LlmProvider.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmProvider.cs)
 
@@ -188,6 +206,8 @@ public abstract partial class BaseLlmStep(
     protected virtual LlmRequest ConfigureLlmRequest(LlmRequest request, PipelineContext context);
     protected virtual Task<(IStepResult? Result, string? Error)> ParseLlmResponseAsync(...);
     protected internal void SetRole(LlmRole newRole);
+
+    // Hooks (inherited from StepBase) take an LlmStepHooks: see the Hooks section below
 }
 
 public class BaseLlmStep<TIn, TOut>(
@@ -199,8 +219,10 @@ public class BaseLlmStep<TIn, TOut>(
     where TOut : ILlmStepResult;
 ```
 
-`ParseLlmResponseAsync` receives the `LlmResult`, not a bare response. `SetRole` exists for steps
-built before their role is known (`YamlLlmStep` calls it once its configuration has been populated) and rewinds the fallback chain.
+`ParseLlmResponseAsync` receives the `LlmResult`, not a bare response. `SetRole` (`protected internal`)
+exists for steps built before their role is known (`YamlLlmStep` calls it once its configuration has
+been populated). It replaces the role and fills `Tools` and `SystemPrompt` from the new role only when
+they are still unset; it does not touch the fallback position of an execution in progress.
 
 `BaseLlmStep` declares `RequiredContext => typeof(LlmPipelineContext)`: running it with a base `PipelineContext` fails
 before the first step runs. `GetConversationContext` reads the conversation through `context.AsLlmContext(Name)`.
@@ -364,6 +386,68 @@ public enum FinishReason { Streaming, Stop, Length, ToolCalls, ContentFilter, Ot
 `FinishReasonExtensions.Parse(string?)` returns `(FinishReason, string? Raw)`; `Raw` is non-null
 only for `Other`, preserving the provider's original string.
 
+### ILlmService
+
+```csharp
+// namespace AITaskAgent.LLM.Abstractions
+public interface ILlmService
+{
+    string Name { get; }    // matched against the provider's ServiceType
+    Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken cancellationToken = default);
+    IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(LlmRequest request, CancellationToken cancellationToken = default);
+    int EstimateTokenCount(string text);
+    int GetMaxContextTokens(string? model = null);
+
+    // Default implementations
+    LlmProviderDescription Describe() => LlmProviderDescription.Generic;
+    Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken cancellationToken = default);   // fails: NotSupported
+}
+
+public sealed record LlmProviderDescription(JsonSchema Schema, bool CanListModels = false, bool AllowsCustomModel = true);
+```
+
+`Describe()` publishes the JSON Schema of a provider entry that uses the service; the framework validates
+the configuration against it when it binds `AITaskAgent:LlmProviders`. See
+[Custom LLM Providers](../extensibility/custom-llm-providers.md).
+
+### Model listing
+
+```csharp
+public sealed record LlmModelInfo(
+    string Name,
+    string? DisplayName = null,
+    int? ContextWindow = null,
+    decimal? InputPricePerMillion = null,
+    decimal? OutputPricePerMillion = null,
+    decimal? CachedInputPricePerMillion = null);
+
+public sealed record LlmModelList(IReadOnlyList<LlmModelInfo> Models, string Source);   // Source: "api" or "builtin"
+```
+
+`ListModelsAsync` receives an `LlmModelListRequest` (provider name, `BaseUrl`, `ApiKey`, `ApiVersion`,
+`Options`, optional `Handler` and `Timeout`) and fails with `LlmModelListException`, whose `Code` is one of
+`models_not_supported`, `models_no_key`, `models_bad_config`, `models_unauthorized`, `models_unreachable`
+or `models_failed`. Fields other than `Name` are filled only when the provider's API returns them.
+
+### Message and attachments
+
+```csharp
+public sealed record Message
+{
+    public required string Role { get; init; }            // "system", "user", "assistant", "tool"
+    public string? Content { get; init; }
+    public string? Name { get; init; }
+    public string? ToolCallId { get; init; }
+    public List<ToolCall>? ToolCalls { get; init; }
+    public IReadOnlyList<MessageAttachment>? Attachments { get; init; }   // images / PDFs of a user message
+    public Dictionary<string, object?> Metadata { get; init; } = [];
+    public NativeObject? Native { get; init; }
+}
+```
+
+`MessageAttachment` (`Kind`: `Image` or `Pdf`, `MediaType`, `DataBase64`, `Name`) is described in
+[Attachments](../guides/attachments.md).
+
 ---
 
 ## Step Results
@@ -404,6 +488,7 @@ public abstract class LlmTool : ITool, IDisplayable
     public abstract string Description { get; }
     public virtual string? UsageGuidelines => null;
     public virtual bool IsReadOnly => false;
+    public virtual TimeSpan? ExecutionTimeout { get; set; }   // null: AITaskAgent:Timeouts:DefaultToolTimeout
 
     // IDisplayable: templates of the text shown in ToolStartedEvent.Display / ToolCompletedEvent.Display
     public virtual string? DisplayStart { get; set; }
@@ -428,6 +513,10 @@ public abstract class LlmTool : ITool, IDisplayable
     protected virtual ToolCompletedEvent EnrichCompletedEvent(ToolCompletedEvent baseEvent, string result, PipelineContext context);
 }
 ```
+
+`ExecutionTimeout` limits one call to the tool; when it fires the call fails with a `TimeoutException` that
+the tool loop returns to the model as the call's error (the step is not cancelled). Zero, a negative value or
+`Timeout.InfiniteTimeSpan` means no limit; a tool that ignores its cancellation token is not cut.
 
 `LlmTool` implements `ITool` and `IDisplayable` — it is not an `IEnrichable`/`IEnrichableStep`. `DisplayStart` / `DisplayEnd` are the templates of
 `ToolStartedEvent.Display` / `ToolCompletedEvent.Display`; see [Display text](observability-namespace.md#display-text).
@@ -483,6 +572,13 @@ public class LlmPipelineContextFactory : PipelineContextFactory
     public static LlmPipelineContext Create(
         ConversationContext? conversation = null,
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null);
+
+    // The stored conversation with that id (IConversationStorage), or a new empty one with it
+    public static Task<LlmPipelineContext> CreateForConversationAsync(
+        IServiceProvider services,
+        string conversationId,
+        IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null,
+        CancellationToken cancellationToken = default);
 }
 ```
 
@@ -562,6 +658,33 @@ public sealed class RouterStep(
     IStep? defaultRoute = null)
     : SwitchStep<IRouterResult>(name), IRouterOptions;
 ```
+
+## Hooks
+
+`BaseLlmStep` is `[HooksType(typeof(LlmStepHooks))]`: its `Hooks` property takes an `LlmStepHooks`, the generic
+`StepHooks` plus these slots (namespace `AITaskAgent.LLM.Steps`):
+
+```csharp
+public record LlmStepHooks : StepHooks
+{
+    public HookAround<BuildMessageArgs, string?>? BuildUserMessage { get; init; }
+    public HookAround<BuildMessageArgs, string?>? BuildSystemMessage { get; init; }
+    public Func<ConfigureRequestArgs, LlmRequest>? ConfigureRequest { get; init; }
+    public HookAround<ParseResponseArgs, (IStepResult? Result, string? Error)>? ParseResponse { get; init; }
+    public Func<SelectConversationArgs, Task>? SelectConversation { get; init; }
+    public Func<ConversationCreatedArgs, Task>? OnConversationCreated { get; init; }
+    public Func<ToolLimitArgs, Task<ToolLimitDecision>>? OnToolLimit { get; init; }
+}
+```
+
+When each slot runs, and an example, are in [LLM Steps](../guides/llm-steps.md#hooks); the hook model as a
+whole is in [Hooks and Validators](../guides/hooks-and-validators.md).
+
+## Streaming tags
+
+`AITaskAgent.LLM.Streaming` holds the in-text action tags: `ITagHandler`, `TagHandlerBase`,
+`ITagProgressAware`, `StreamingTagParser` and the built-in `RequestUserInputTagHandler`. Handlers are
+registered per step in `BaseLlmStep.TagHandlers`. See [Tag Handlers](../guides/tag-handlers.md).
 
 ---
 

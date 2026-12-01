@@ -47,6 +47,33 @@ conversation.AddToolMessage(toolCallId: "call_123", content: "25°C");
 conversation.AddAssistantMessageWithToolCalls(new[] {
     new ToolCall { Id = "call_123", Name = "weather", Arguments = "{}" }
 });
+
+// User message with images or PDFs (a null or empty list is the same as the plain overload)
+conversation.AddUserMessage("What does this chart show?",
+    [MessageAttachment.FromBytes(AttachmentKind.Image, "image/png", File.ReadAllBytes("chart.png"), "chart.png")]);
+
+// Any message, with full control over its fields
+conversation.AddMessage(new Message { Role = "user", Content = "Hello" });
+
+// Replace one message in place (e.g. swap a consumed tool result for a summary)
+conversation.ReplaceMessage(index: 3, new Message { Role = "tool", ToolCallId = "call_123", Content = "(summarized)" });
+```
+
+`ReplaceMessage` keeps the message count and the bookmarks unchanged and throws
+`ArgumentOutOfRangeException` for an index outside the history. Which providers accept attachments,
+and how they weigh in the token budget, is covered in [Attachments](attachments.md).
+
+## Metadata
+
+`ConversationContext.Metadata` (`Dictionary<string, object?>`) travels with the conversation in every
+request, so providers read per-conversation switches from it. The Gemini service reads
+`Gemini.CachedContentName`, `Gemini.EnableGoogleSearch`, `Gemini.IncludeThoughts` and
+`Gemini.ThinkingBudget` (see the [Gemini README](../../GeminiLlmService/README.md)); the claude-code
+service keeps its session state there. `Clone()` copies the dictionary (a shallow copy: the values are
+shared).
+
+```csharp
+conversation.Metadata["Gemini.EnableGoogleSearch"] = true;
 ```
 
 ## Bookmarks
@@ -138,6 +165,17 @@ var branchContext = context.CloneForBranch();
 // Each branch gets isolated conversation copy
 ```
 
+To continue a stored conversation, build the context from the registered `IConversationStorage`:
+
+```csharp
+var context = await LlmPipelineContextFactory.CreateForConversationAsync(serviceProvider, conversationId);
+// ... run the pipeline with context ...
+```
+
+When the storage does not know the id, the context starts with a new, empty conversation with that
+id. Saving `context.Conversation` back when the run ends is up to you; see
+[Conversation storage](conversation-storage.md).
+
 ## Token Counting
 
 ```csharp
@@ -150,3 +188,9 @@ var conversation = new ConversationContext(
 // Check token usage
 var totalTokens = conversation.History.GetTotalTokenCount();
 ```
+
+## See also
+
+- [Conversation storage](conversation-storage.md)
+- [Attachments](attachments.md)
+- [LLM Steps](llm-steps.md): how a step bookmarks, retries and rewrites its turn

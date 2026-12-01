@@ -1,4 +1,4 @@
-# FileToolsTestApp - Documentation
+# FileToolsTestApp
 
 This project is a C# console application (.NET 10, `net10.0`) designed to work with file and directory manipulation tools, and to integrate with artificial intelligence (AI) services to provide automated assistance.
 
@@ -15,19 +15,20 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
 
 ### 2. Services and Tools
 - **Dependency Injection (DI)**:
-  - Registers the framework services (`AddAITaskAgent`), the file tools (`AddFileTools(projectDir)`) and four LLM services: `OpenAILlmService`, `AzureOpenAILlmService`, `OpenRouterLlmService` and `GeminiLlmService`.
+  - Registers the framework services (`AddAITaskAgent`), the file tools (`AddFileTools(projectDir)`, which makes the project folder the root of the sandbox) and four LLM services: `OpenAILlmService`, `AzureOpenAILlmService`, `OpenRouterLlmService` and `GeminiLlmService`.
 - **Available Tools**:
   - `FileTools`: For file and directory operations (all of them except `write_to_file`).
   - File writing through the `<write_file>` tag in the model's response (`WriteFileTagHandler`), not as a tool.
 
 ### 3. AI Agent
 - **Agent Prompt**:
-  - The agent is configured to operate exclusively inside the authorized directory.
-  - It answers in Spanish and uses the available tools to help the user.
+  - The system prompt (in Spanish) gives the model the main directory and the other allowed directories, refreshed after every `/setMainPath` or `/addFolder`; relative paths resolve against the main directory only.
+  - It answers in Spanish and uses the available tools to help the user. `MaxToolIterations` is 500.
 - **User Interaction**:
   - The user types commands in the console, and the agent answers with the LLM role chosen at startup: the one passed as an argument, or the one picked from a menu if there are several roles (Enter = `DefaultRole`).
-  - Examples of commands: searching for files, creating directories, reading/writing files, etc.
-  - Console commands: `/setMainPath <path>`, `/addFolder <path>`, `/folders`, `salir` / `exit`.
+  - Examples of requests: listing or searching files, reading them, editing them, writing new files.
+  - Console commands: `/setMainPath <path>` (`FileToolsConfiguration.SetRootDirectory`; the previous root stays allowed), `/addFolder <path>` (`FileToolsConfiguration.AddAllowedDirectory`), `/folders` (lists the allowed directories), `salir` / `exit`.
+  - The step is called directly (`IStep.ExecuteAsync` followed by `FinalizeAsync`), not through `IPipeline`, so `RetryMiddleware` does not run.
 
 ### 4. Events and Logs
 - **Event Recording**: The events from `IEventChannel` (tags, streaming of the response, tools and progress) are shown in the console; they are not saved to a separate file.
@@ -59,18 +60,20 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
    dotnet run
    ```
 2. **Interaction**:
+   ```text
+   [Usuario]: List the files in the current directory.
+   [Agente]: Program.cs, appsettings.json, ...
    ```
-   [Usuario]: Lista los archivos en el directorio actual.
-   [Agente]: Los archivos en el directorio son: Program.cs, appsettings.json, ...
-   ```
+   (`[Usuario]`/`[Agente]` are the console's own labels; the agent answers in Spanish.)
 3. **Output**:
    - Logs are saved to `logs/trace_<yyyyMMdd_HHmmss>.log`.
 
-## Conclusion
+## Notes
 
-The project is an **automation and assistance tool** that combines:
-- File and directory manipulation.
-- Integration with AI models to interpret commands.
-- Detailed event recording and logs.
+- The comment in `Program.cs` that says the tools would otherwise "fall back to the executable's directory" is out of date: without a root, `FileToolsConfiguration.RootDirectory` is `<current working directory>/workspace`.
+- When neither the requested role nor `DefaultRole` exists, the sample falls back to the first provider with a hard-coded `gpt-4o` model. Do not copy that fallback.
 
-For more details, see the project files or run the application to interact with the agent.
+## See also
+
+- [File tools](../../docs/guides/file-tools.md) — the tools, the sandbox and the path rules
+- [Tag handlers](../../docs/guides/tag-handlers.md) — the `write_file` tag

@@ -1,6 +1,7 @@
 # AITaskAgent.Extensions.Script
 
-`ScriptStep`: JavaScript declarable in YAML (`type: ScriptStep`), without an LLM. **One worker process per pipeline run**:
+`ScriptStep`: JavaScript declarable in YAML (`type: ScriptStep`), without an LLM. It is a declarative step for YAML packages and visual workflow
+designers, where the script lives in the package; in a C# application, write a [custom step](../docs/extensibility/custom-steps.md) instead. **One worker process per pipeline run**:
 when the run starts, the scripts of all its ScriptSteps are compiled once (BRMS style) and each step is a call of its own
 function, in a fresh V8 context, with time and memory limits per call. Grammar and example in the
 [YAML guide](../docs/guides/yaml-pipelines.md#scriptstep-javascript-declarable); architecture in
@@ -24,7 +25,7 @@ The text of `script` is the body of `function (input, context)`; the value of th
 read and write the pipeline variables (JSON only), and `log`/`console.*` write to the step's `ILogger`
 (`console.warn` → Warning, `console.error` → Error, `console.debug` → Debug, the rest Information; a line is cut at 8192 characters).
 
-`progress(message, current?, total?)` (2026-11-17, protocol 6) reports progress: the host sends a `StepProgressEvent` named after the step
+`progress(message, current?, total?)` reports progress: the host sends a `StepProgressEvent` named after the step
 through the context's event channel (`PipelineContext.SendEventAsync`; `EventType` = `ScriptStep.ProgressEventType`, `"progress"`), with the
 message (a value that is not text goes as JSON; cut at 8192 characters) and the two optional figures as `CurrentProgress`/`TotalProgress`
 (numbers, truncated to 32-bit integers; anything else is a `TypeError: progress: current must be a number.`). It is one way (the script
@@ -45,10 +46,9 @@ Everything is closed by default; the step declares what it uses and the host dec
 Without a registration the script also has a small native library (`hash`, `base64`, `uuid`, `date`, `path`) and `nextStep({ type, id, ... })`, which
 queues steps the host builds with the step registry and returns as `NextSteps`. `ScriptChecks.Check` (names against the catalog and the grant, hints for
 `host.x.y(` and `require('x')` not declared) and `ScriptSyntax.CheckAsync` (compiles scripts and libraries in one worker, runs nothing, joined in the same
-bundle a run compiles, so validation and run agree; each issue carries the `Line` and, since 2026-11-17, the `Column` of the item's own text) are the
+bundle a run compiles, so validation and run agree; each issue carries the `Line` and the `Column` of the item's own text) are the
 static checks. The worker and the host check the protocol version (`ready.proto`, `load.proto`,
-`run.proto`, version 6 since the `progress` message of 2026-11-17): a mismatch fails with a message. Contract: `docs/designer/architecture.md` §18 (§18.6 for the run bundle, §18.7 for the
-JavaScript validators and the script objects).
+`run.proto`, currently version 6): a mismatch fails with a message.
 
 ## JavaScript validators
 
@@ -81,7 +81,7 @@ A malformed name or an unknown library is a build error; a function the library 
 
 ## JavaScript hooks
 
-A slot of `hooks:` can name a JavaScript function the same way (`js:<library>.<function>`, protocol 5; architecture §18.8):
+A slot of `hooks:` can name a JavaScript function the same way (`js:<library>.<function>`):
 
 ```yaml
 - id: order
@@ -105,10 +105,10 @@ plus `args.vars`. The writable members (`args.result`, `args.message`, `args.err
 changes come back as a patch the host applies to the real arguments (`args.result` keeps its result object, type and metrics); a read-only member throws a
 `TypeError` naming it. The function must not return anything (a returned value, a `Promise` included, is an error). It runs where a C# hook of the slot runs
 (at the end of the step's method, with the step's own value already in `args`), in the run's worker with the validators' limits; a run whose only JavaScript
-is a hook starts the worker. Since 2026-10-24 every slot takes JavaScript except `onConversationCreated` (its argument is the `ConversationContext`
+is a hook starts the worker. Every slot takes JavaScript except `onConversationCreated` (its argument is the `ConversationContext`
 itself, an object with methods; `JsHookSlots.Unsupported(slot)` says so); `selectConversation` is the JavaScript way to decide the conversation.
 
-**Synchronous slots** (`enrichActivityBefore/After`, `enrichStarted/Completed`, `configureRequest`, 2026-10-24). Their delegates are synchronous
+**Synchronous slots** (`enrichActivityBefore/After`, `enrichStarted/Completed`, `configureRequest`). Their delegates are synchronous
 (`Action<TArgs>`, `Func<TArgs, T>`), so the host waits for the worker with a bounded blocking wait: the call runs on the thread pool (`Task.Run`, no
 synchronization context captured) and the caller thread blocks at most `TimeoutMs` + 2 s kill grace + 10 s (queueing behind another call of the run and a
 respawn); when that expires the call is cancelled (the worker is killed and the next call starts another) and the hook fails. The arguments are read and the
@@ -125,7 +125,7 @@ An extension offers a .NET object to scripts with `builder.AddScriptObject<Inven
 instance method becomes `host.inventory.<method>(args)` in camelCase (one JSON argument at most, plus an optional `CancellationToken`/`ScriptCallContext`;
 no properties, no delegates, no overloads; `Task` results are awaited). Registering the object is its grant: a ScriptStep lists the methods it uses in
 `allow`, a JavaScript validator may call them all. A plugin's JavaScript libraries are the `js/*.js` files of its folder (`ScriptLibraryFolder.Load`; a
-`.nupkg` ships them as `plugin/js/`).
+`.nupkg` ships them as `plugin/js/`; see [Plugins](../docs/extensibility/plugins.md#code-carrying-steps-scriptstep-and-csharpstep)).
 
 ## How it is assembled
 
@@ -134,7 +134,7 @@ no properties, no delegates, no overloads; `Task` results are awaited). Register
 | `AITaskAgent.Extensions.Script` (this one) | `ScriptStep`, its run hook, the extension and the worker client. It does not call ClearScript. |
 | `AITaskAgent.Extensions.Script.Worker` | Executable that carries ClearScript V8: it compiles a run's scripts once and runs the calls it is sent. |
 
-**One compile per run.** `ScriptStep` names a run hook (`IPipelineRunHookProvider`, framework contract added 2026-10-23): when
+**One compile per run.** `ScriptStep` names a run hook (`IPipelineRunHookProvider`, see [Custom steps](../docs/extensibility/custom-steps.md#once-per-run-preparation)): when
 `IPipeline.ExecuteAsync` starts a run, `ScriptRunHook` joins the scripts of every ScriptStep whose place is known before the run
 (top level and the children of Group, Parallel, Loop and declarative Switch) and the libraries they `use` into one bundle
 (`Protocol/ScriptBundle.cs`, compiled into both projects: each script becomes the function `__bundle.steps["<step path>"]`,
@@ -169,7 +169,7 @@ run at most its own `timeoutMs` plus the 2 s grace.
 
 ## Cost and deployment
 
-One process per run: .NET and V8 start up once, when the run starts. Measured on the development machine (2026-10-23, trivial
+One process per run: .NET and V8 start up once, when the run starts. Measured on one development machine (trivial
 script, Release): a run of 20 ScriptSteps went from 6.8 s (≈ 335 ms per step, one process each) to 0.40 s, a run of 100 from
 33.3 s to 0.51 s; a loop of 100 iterations from 33.5 s to 0.51 s. The fixed cost of a run with scripts is ≈ 0.4 s (start-up +
 compile); each further call costs ≈ 1-1.5 ms (fresh context, GC, the call). A step executed on its own still pays the whole
@@ -182,3 +182,9 @@ it is looked up, the environment variable `AITASKAGENT_SCRIPT_WORKER` points to 
 The Linux path (memory watchdog instead of a *job object*) is written but has not been run. There is no per-process CPU limit
 beyond `timeoutMs`. Script calls of one run are serialized, so parallel branches do not run JavaScript in parallel. One hook slot stays C#-only,
 `onConversationCreated` (see «JavaScript hooks»); the synchronous slots block a thread-pool thread while they wait for the worker (bounded).
+
+## See also
+
+- [YAML pipelines](../docs/guides/yaml-pipelines.md#scriptstep-javascript-declarable): grammar and example.
+- [Hooks and validators](../docs/guides/hooks-and-validators.md): the slots a JavaScript hook can fill.
+- [Plugins](../docs/extensibility/plugins.md): JavaScript libraries and script objects contributed by plugins.

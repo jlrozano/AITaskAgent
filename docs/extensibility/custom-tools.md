@@ -146,6 +146,7 @@ public class WeatherTool : LlmTool
         string result,
         PipelineContext context)
     {
+        if (string.IsNullOrEmpty(result)) return;   // the call failed: result is empty
         var weather = JsonSerializer.Deserialize<WeatherResult>(result);
         activity?.SetTag("weather.temperature", weather.Temp);
         activity?.SetTag("weather.condition", weather.Condition);
@@ -157,16 +158,26 @@ public class WeatherTool : LlmTool
         string argumentsJson,
         PipelineContext context)
     {
-        return baseEvent with
-        {
-            AdditionalData = new Dictionary<string, object>
-            {
-                ["location"] = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson).Location
-            }
-        };
+        // Keep "parameters", which LlmTool already put there, and add to it.
+        var data = baseEvent.AdditionalData is { } existing
+            ? new Dictionary<string, object>(existing)
+            : new Dictionary<string, object>();
+        data["location"] = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson).Location;
+        return baseEvent with { AdditionalData = data };
     }
 }
 ```
+
+`EnrichActivityAfter` and `EnrichCompletedEvent` also run when the call failed, with an empty `result`:
+an enrichment that parses the result must check for that, or its own exception replaces the tool's.
+
+### Time limit
+
+Each call of an `LlmTool` is limited by `ExecutionTimeout` (or, when it is `null`, by
+`AITaskAgent:Timeouts:DefaultToolTimeout`, which defaults to no limit). When the limit fires, the token
+passed to `InternalExecuteAsync` is cancelled and the call fails with a `TimeoutException` that the model
+receives as the call's error. Pass the token to every I/O call, or the limit cannot cut the tool. See
+[Tools](../guides/tools.md#execution-timeout).
 
 ---
 
@@ -340,11 +351,11 @@ such as `FileTools` or `McpIntegration` are selected as a group.
 Steps that take tool **names** resolve them in two different ways:
 
 - `TemplateLlmStep` (and `IntentionAnalyzerStep`, which derives from it) reads the static
-  `AvailableTools.Instance` in its constructor (`TemplateLlmStep.cs:39`), so those tools must be registered before the
-  step is constructed.
+  `AvailableTools.Instance` in its constructor, so those tools must be registered before the step is constructed. A
+  name the registry does not have is left out, with a warning logged on the step's first run.
 - `YamlLlmStep` (`type: LlmStep` with `tools:`) does not read the static registry. `ResolveTools()` looks each name up,
   ignoring case, in the provider the step was created with: first the `ITool` services, then the `ITools` registry, then the
-  `ToolAlias` services (`YamlLlmStep.cs:198-236`). The first match wins, so a bare tool name beats an alias of the same name.
+  `ToolAlias` services. The first match wins, so a bare tool name beats an alias of the same name.
   A name nobody provides fails with an error that lists the available ones.
 
 `ToolAlias(string Name, ITool Tool)` is a record that makes an existing tool reachable under another name. The framework only
@@ -383,3 +394,13 @@ public async Task WeatherTool_ReturnsWeather()
     Assert.Contains("temperature", result);
 }
 ```
+
+`ExecuteAsync` sends `ToolStartedEvent` / `ToolCompletedEvent` through the context and reads the default
+tool timeout from `context.ServiceProvider`. A bare `PipelineContext` like the one above has an empty
+service provider, so only the tool's own `ExecutionTimeout` applies.
+
+## See also
+
+- [Tools](../guides/tools.md) and [Tools Advanced](../guides/tools-advanced.md)
+- [Tag Handlers](../guides/tag-handlers.md): in-text actions as an alternative to tools
+- [Human-in-the-loop](../guides/human-in-the-loop.md): `SuspendTool` and `RequestUserInputTool`

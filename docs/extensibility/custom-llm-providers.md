@@ -6,7 +6,7 @@ A provider is an implementation of `ILlmService`. It is a **protocol adapter**: 
 `LlmRequest` into an HTTP call and the answer back into an `LlmResult`. It holds no configuration
 of its own — connection details arrive on every request — and it does not price the call.
 
-Three projects ship with the repository, with these `ILlmService.Name` values (the `ServiceType` of a provider):
+Four projects ship with the repository, with these `ILlmService.Name` values (the `ServiceType` of a provider):
 
 - [`OpenAILlmService`](../../OpenAILLmService/OpenAILlmService.cs) (`openai`) — raw HTTP against any
   OpenAI-compatible chat-completions endpoint (OpenAI, OpenRouter, Groq, NVIDIA, LM Studio). The same project has the variants
@@ -16,6 +16,12 @@ Three projects ship with the repository, with these `ILlmService.Name` values (t
 - [`OllamaLlmService`](../../OllamaLlmService/OllamaLlmService.cs) (`ollama`) — Ollama's own API.
 - [`GeminiLlmService`](../../GeminiLlmService/GeminiLlmService.cs) (`gemini`) — the Google GenAI SDK, with
   rate limiting, retry policy, file and cache managers.
+- `ClaudeCodeLlmService` (`claude-code`) — runs the Claude Code CLI as a program instead of calling an
+  HTTP API, so it declares no `BaseUrl`.
+
+Each has a README with its configuration: [OpenAI-compatible](../../OpenAILLmService/README.md),
+[Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md),
+[claude-code](../../ClaudeCodeLlmService/README.md).
 
 They are the best reference material.
 
@@ -38,7 +44,7 @@ public interface ILlmService
 
     int GetMaxContextTokens(string? model = null);
 
-    // Default interface members (2026-11-17): an implementation that does not override them still compiles.
+    // Default interface members: an implementation that does not override them still compiles.
     LlmProviderDescription Describe() => LlmProviderDescription.Generic;
 
     Task<LlmModelList> ListModelsAsync(
@@ -49,7 +55,7 @@ public interface ILlmService
 
 ### `Describe` and `ListModelsAsync`: the provider describes itself
 
-Both are default interface members (`ILlmService.cs:52`, `:64`), so they must be called **through the interface**. `Describe()` returns the JSON Schema of the properties a
+Both are default interface members, so they must be called **through the interface**. `Describe()` returns the JSON Schema of the properties a
 provider of your service takes (`LlmProviderSchema`: a flat schema whose property names are the configuration keys, with `x-path`, `x-scope`, `x-secret`, `required`, `default`
 and `additionalProperties: false` when you ignore options you do not list), plus `CanListModels` and `AllowsCustomModel`. The default is the generic description (`BaseUrl`
 required, `ApiKey` an optional secret, no listing). The binder (`LlmProviderSchemaBinder`) checks the required properties against your schema and fills the provider-level
@@ -62,9 +68,12 @@ Only fill the prices of `LlmModelInfo` when the provider's API returns them. The
 ### `Name` is load-bearing
 
 `Name` is how configuration finds the service. When binding `AITaskAgent:LlmProviders`, each
-provider's `ServiceType` (defaulting to the provider key when absent) is matched — case-insensitively,
-exact match first, then substring — against the `Name` of every registered `ILlmService`. No match
-means the binder throws at startup rather than silently sending the prompt to another vendor.
+provider's `ServiceType` (defaulting to the provider key when absent) is matched case-insensitively
+against the `Name` of every registered `ILlmService`. An exact match wins. Otherwise a substring match
+is accepted only when it names exactly one service, and a warning asks you to use the exact name; a
+substring that matches several services (`azure` with `azure-openai` and `azure-openai-responses`
+registered) is a startup error. No match means the binder throws at startup rather than silently
+sending the prompt to another vendor.
 
 ```csharp
 public class OpenAILlmService : ILlmService, IDisposable
@@ -76,7 +85,7 @@ public class OpenAILlmService : ILlmService, IDisposable
 
 ```json
 "Providers": {
-  "OpenRouter": { "ServiceType": "openai", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
+  "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
   "Gemini":     { "ServiceType": "gemini", "BaseUrl": "https://generativelanguage.googleapis.com/", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" }
 }
 ```
@@ -137,11 +146,14 @@ var budget         = request.GetOption<int?>("ThinkingBudget");
 ```
 
 `OpenAILlmService` takes the simpler route for an OpenAI-compatible body: it copies every property
-of `Options` straight into the JSON payload.
+of `Options` straight into the JSON payload, except the framework's own keys. `Options` also holds the
+typed facade properties (`Temperature`, `MaxTokens`, `UseStreaming`, `JsonSupport`, ...), which the
+service has already translated, and its own settings (`MaxConcurrentRequests`, the retry keys); some
+endpoints reject unknown fields with a 400, so those must not be forwarded raw.
 
 ```csharp
-if (request.Options != null)
-    foreach (var prop in request.Options.Properties())
+foreach (var prop in request.Options.Properties())
+    if (!FrameworkFacadeOptionKeys.Contains(prop.Name))   // your own set of keys you translate yourself
         body[prop.Name] = prop.Value.DeepClone();
 ```
 
@@ -152,7 +164,12 @@ using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Constants;
 using AITaskAgent.LLM.Models;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
+
+// Sketch: GetOrCreateClient, ApiResponse, ReadServerSentEventsAsync and the streamed token counters
+// stand for your own HTTP client cache, response DTOs and SSE reader.
 
 public sealed class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmService
 {
@@ -262,7 +279,7 @@ public sealed class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmSer
 }
 ```
 
-Both shipped services estimate tokens as `ceil(length / 4)`. `GeminiLlmService` additionally exposes
+The shipped HTTP services estimate tokens as `ceil(length / 4)`. `GeminiLlmService` additionally exposes
 `CountTokensExactAsync` for when an exact number matters.
 
 ## Streaming
@@ -297,6 +314,24 @@ Translate them into the vendor's shape, and translate the model's answer back in
 calls as text rather than structured fields; `OpenAILlmService` handles that with a normalization
 plugin chain rather than in the transport code — see
 [Open-weight models](../guides/open-weight-models.md).
+
+## Attachments
+
+User messages can carry images and PDFs in `Message.Attachments` (`MessageAttachment`: `Kind`,
+`MediaType`, `DataBase64`, `Name`). A service converts the attachments it supports into the vendor's
+format (`DataUrl` and `Data` give the content as a data URL or as bytes) and, for one it cannot send,
+returns `LlmResult.Failure(new NotSupportedException(...), isRetriable: false)`: retrying an unsupported
+request changes nothing. Keep the base64 out of your logs (`MessageAttachment.ToString()` already omits
+it; a logged request body does not). See [Attachments](../guides/attachments.md) for what the shipped
+services do.
+
+## What the step does for you
+
+Tag handling, the tool loop, JSON schema injection and cost are the step's job, not the service's;
+the step also sets the sliding-window values on the request, which the service applies with
+`Conversation.GetMessagesForRequest`. A service receives tools as definitions and returns tool calls; it never runs
+them. It returns the raw text, and the step scans it for action tags (see
+[Tag Handlers](../guides/tag-handlers.md)).
 
 ## Registration
 
@@ -359,3 +394,10 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
 Binding fails at startup — deliberately, and loudly — when `ServiceType` matches no registered
 service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a role names an unknown provider, when a role omits
 `Model`, or when `DefaultRole` is not among the configured roles (checked only when at least one role is configured).
+
+## See also
+
+- [LLM Steps](../guides/llm-steps.md)
+- [Attachments](../guides/attachments.md)
+- [Open Weight Models](../guides/open-weight-models.md)
+- Provider READMEs: [OpenAI-compatible](../../OpenAILLmService/README.md), [Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md), [claude-code](../../ClaudeCodeLlmService/README.md)

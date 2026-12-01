@@ -48,10 +48,22 @@ public class PerformanceMiddleware(ILogger<PerformanceMiddleware> logger) : IPip
 
 ## Example: Metrics Middleware
 
+The framework already records step metrics on the `AITaskAgent.Pipeline` meter. For metrics of your own, record them on a
+`Meter` you create (and add it to OpenTelemetry with `AddMeter`; see
+[OpenTelemetry - Adding your own metrics](../guides/opentelemetry.md#adding-your-own-metrics)):
+
 ```csharp
-public class PrometheusMiddleware(Counter stepCounter, Histogram stepDuration) 
-    : IPipelineMiddleware
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
+public sealed class StepOutcomeMiddleware : IPipelineMiddleware
 {
+    private static readonly Meter Meter = new("MyApp.Pipelines", "1.0.0");
+    private static readonly Counter<long> Outcomes = Meter.CreateCounter<long>("myapp.step.outcomes");
+    private static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("myapp.step.duration", unit: "ms");
+
     public async Task<IStepResult> InvokeAsync(
         IStep step,
         IStepResult input,
@@ -60,32 +72,32 @@ public class PrometheusMiddleware(Counter stepCounter, Histogram stepDuration)
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
-        
+        string outcome = "exception";
         try
         {
-            var result = await next(cancellationToken);
-            
-            sw.Stop();
-            stepCounter.Inc(new[] { step.Name, result.HasError ? "error" : "success" });
-            stepDuration.Observe(sw.Elapsed.TotalSeconds, new[] { step.Name });
-            
+            IStepResult result = await next(cancellationToken);
+            outcome = result.HasError ? "error" : "success";
             return result;
         }
-        catch
+        finally
         {
-            sw.Stop();
-            stepCounter.Inc(new[] { step.Name, "exception" });
-            stepDuration.Observe(sw.Elapsed.TotalSeconds, new[] { step.Name });
-            throw;
+            Outcomes.Add(1,
+                new KeyValuePair<string, object?>("step.name", step.Name),
+                new KeyValuePair<string, object?>("outcome", outcome));
+            Duration.Record(sw.Elapsed.TotalMilliseconds, new KeyValuePair<string, object?>("step.name", step.Name));
         }
     }
 }
 ```
 
+The meter and its instruments are static: a middleware instance is shared by every pipeline execution.
+
 ## Example: Context Snapshot Middleware
 
 From [PipelineVisualizer](../../Samples/PipelineVisualizer/Middleware/ContextBroadcastMiddleware.cs)
-— emits context state after each step:
+— emits context state after each step. `ContextSnapshotEvent` is a custom event (its definition is in
+[Custom Middleware Example](../examples/custom-middleware.md)); always copy `context.CorrelationId` into it, or
+per-execution subscribers never see it (see [Custom Events](custom-events.md)):
 
 ```csharp
 public sealed class ContextBroadcastMiddleware(
@@ -138,10 +150,10 @@ var provider = services.BuildServiceProvider();
 provider.UseAITaskAgent();
 
 provider.RegisterPipelineMiddleware<PerformanceMiddleware>();
-provider.RegisterPipelineMiddleware<PrometheusMiddleware>();
+provider.RegisterPipelineMiddleware<StepOutcomeMiddleware>();
 
 // or, by type:
-provider.RegisterPipelineMiddlewares(typeof(PerformanceMiddleware), typeof(PrometheusMiddleware));
+provider.RegisterPipelineMiddlewares(typeof(PerformanceMiddleware), typeof(StepOutcomeMiddleware));
 ```
 
 The middleware is resolved from DI when registered there, and otherwise constructed with
@@ -171,6 +183,10 @@ runs structural and semantic validation between attempts. Two consequences:
 2. Its whole retry loop happens **inside** the single `next()` call made by the middlewares above
    it. A middleware wrapping `next` sees one invocation covering all attempts, not one per attempt.
 
+A middleware also cannot see inside the step: to change what one step does at a fixed point (post-process its result,
+adjust an LLM request, validate an attempt) use a hook or a validator on that step instead; see
+[Hooks and Validators](../guides/hooks-and-validators.md).
+
 If your middleware needs per-attempt visibility, subscribe to the `step.started` events instead:
 `RetryMiddleware` emits one for every attempt after the first, with `AttemptNumber` set, precisely
 because `ObservabilityMiddleware` cannot see them.
@@ -193,3 +209,11 @@ eventChannel.Subscribe(async (evt, ct) =>
 4. **Don't swallow exceptions** - Unless intentional
 5. **Handle cancellation** - `next` takes a `CancellationToken`; pass yours through so downstream
    middlewares can replace it (this is how `TimeoutMiddleware` imposes the step timeout)
+
+## See Also
+
+- [Middlewares](../guides/middlewares.md) - the built-in chain
+- [Custom Events](custom-events.md)
+- [Custom Middleware Example](../examples/custom-middleware.md)
+- [Hooks and Validators](../guides/hooks-and-validators.md)
+- [OpenTelemetry](../guides/opentelemetry.md)

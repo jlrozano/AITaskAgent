@@ -315,6 +315,74 @@ them); the exception behind a result's error (only its message); properties of t
 results; conversation bookmarks and the LLM steps' per-invocation `StepState`. JSON dates come back
 as ISO strings. The documents name .NET types, so only load what your application wrote.
 
+### Persisting a context of your own
+
+A derived `PipelineContext` that carries data in its own properties (not in `Metadata`) loses that data on save unless it implements
+`IPersistableContextState` (namespace `AITaskAgent.Core.Execution`). The serializer writes what `SaveExtensionState()` returns under the document's
+`extension` key, and on load calls `RestoreExtensionState(state)` on the fresh context and uses the context it returns. This is how
+`LlmPipelineContext` keeps its conversation.
+
+```csharp
+using AITaskAgent.Core.Execution;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Observability;
+using Newtonsoft.Json.Linq;
+
+public record TicketContext : PipelineContext, IPersistableContextState
+{
+    public TicketContext(IEventChannel? eventChannel, IServiceProvider serviceProvider) : base(eventChannel, serviceProvider) { }
+
+    public string? TicketId { get; init; }
+
+    public JToken? SaveExtensionState()
+        => TicketId is null ? null : new JObject { ["ticketId"] = TicketId };
+
+    public PipelineContext RestoreExtensionState(JToken state)
+        => this with { TicketId = state.Value<string>("ticketId") };   // records: return a copy
+}
+
+// The factory both the running and the resuming process register (services.AddSingleton<PipelineContextFactory, TicketContextFactory>()).
+public sealed class TicketContextFactory(IEventChannel? eventChannel, IServiceProvider services, IPipelineContextStorage storage)
+    : PipelineContextFactory(eventChannel, services, storage)
+{
+    protected override PipelineContext CreateContext(IEventChannel? eventChannel) => new TicketContext(eventChannel, ServiceProvider);
+}
+```
+
+Rules that follow from the implementation:
+
+- **The resuming process must build the same context type.** Loading starts from a fresh context made by the process's `PipelineContextFactory`
+  (with `file` storage) or from the `target` you pass to `Deserialize`; a document saved from `TicketContext` restored into a plain
+  `PipelineContext` throws `InvalidOperationException`. Register a derived `PipelineContextFactory` that creates your type in both processes.
+- **Return `null`** from `SaveExtensionState` when there is nothing worth keeping; no `extension` key is written.
+- **A document with extension state cannot be loaded into a context that does not implement the interface**: `FromJson` throws.
+- Keep the state to plain JSON; live objects (services, channels) come from the fresh context, as `LlmPipelineContext` does with its token counter
+  and logger.
+- `LlmPipelineContext` implements the interface explicitly. A record derived from it that implements `IPersistableContextState` again replaces
+  that implementation, so it must save and restore the conversation as well, or keep its own data in `Metadata` instead.
+
+### A storage of your own
+
+`IPipelineContextStorage` has four methods: `SaveAsync(correlationId, context, ct)`, `LoadAsync(correlationId, ct)` (null when not found),
+`DeleteAsync` and `ClearAsync`. A durable implementation reuses the serializer. It uses the static `PipelineContextFactory.Create()` (the factory
+registered in the process) instead of injecting the factory, because the factory itself depends on `IPipelineContextStorage`:
+
+```csharp
+public sealed class KeyValueContextStorage(IMyKeyValueStore store) : IPipelineContextStorage
+{
+    public Task SaveAsync(string correlationId, PipelineContext context, CancellationToken ct)
+        => store.PutAsync(correlationId, PipelineContextSerializer.Serialize(context), ct);
+
+    public async Task<PipelineContext?> LoadAsync(string correlationId, CancellationToken ct)
+        => await store.GetAsync(correlationId, ct) is { } json
+            ? PipelineContextSerializer.Deserialize(json, PipelineContextFactory.Create())   // fresh context: this process's channel and services
+            : null;
+
+    public Task DeleteAsync(string correlationId, CancellationToken ct) => store.DeleteAsync(correlationId, ct);
+    public Task ClearAsync(CancellationToken ct) => store.ClearAsync(ct);
+}
+```
+
 ## Starting from an existing conversation
 
 A run can start on a context built beforehand, with metadata and the conversation of a previous

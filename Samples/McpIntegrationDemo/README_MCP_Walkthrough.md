@@ -1,86 +1,82 @@
-# Walkthrough: MCP Integration for AITaskAgent Framework
+# McpIntegrationDemo
 
-This document outlines the successful integration of the **Model Context Protocol (MCP)** into the **AITaskAgent Framework**, enabling the framework to consume tools from any MCP-compliant server (Stdio, HTTP, SSE).
+Console sample that connects to an MCP server, registers its tools in the framework's tool registry and has two LLM
+providers call one of them. The library itself is documented in [MCP integration](../../docs/guides/mcp.md); this
+page only describes the sample.
 
-## 1. Work Accomplished
+## What it does
 
-### **New Library Project: `McpIntegration`**
-A standalone library providing the core logic for MCP integration.
-- **Provider Pattern**: Implemented `McpToolProvider` ([Source](../../McpIntegration/Providers/McpToolProvider.cs)) to manage server connections and lifecycles.
-- **Tool Wrapper**: Created `McpToolWrapper` ([Source](../../McpIntegration/Tools/McpToolWrapper.cs)) to adapt MCP tools to the framework's `ITool` interface.
-- **Configuration**: robust `McpServerConfig` with validation and fluent builder.
-- **Transports**: Support for `Stdio`, `StreamableHttp`, and `Sse` transports using the official `ModelContextProtocol` SDK.
+`Program.cs`:
 
-### **Demo Application: `Samples.McpIntegrationDemo`**
-A console application demonstrating the integration in action.
-- **Scenario**: Connects to the public Kukapay MCP test server (`https://test.kukapay.com/api/mcp`), configured in the `McpServer` section of `appsettings.json`.
-- **Functionality**:
-    1. Connects with the transport set in `McpServer:TransportType` (`StreamableHttp` in the shipped config; there is no automatic fallback to SSE).
-    2. Registers the server's tools into the framework's tool registry (`AvailableTools.Instance`, `ITools`).
-    3. For each LLM role (`openrouter-role`, then `gemini-role`), asks the model to add `[10, 20, 30, 40, 50]` with `calculate_sum`, executes the tool call it returns against the MCP server and sends a follow-up request with the result.
+1. Loads `appsettings.json`, expanding `${VARIABLE}` placeholders with its own regular expression before building the
+   configuration (the framework would expand them under `AITaskAgent:LlmProviders` by itself; the sample predates
+   that).
+2. Registers `OpenAILlmService` and `GeminiLlmService` as `ILlmService`, calls `AddAITaskAgent()`, and maps the
+   `McpServer` section by hand onto `AddMcpToolProvider` (name, transport, URL, timeout and headers). The library does
+   not bind that section itself.
+3. Resolves the unkeyed `IMcpToolProvider` (with a single server it is that server), connects it, and calls
+   `ITools.RegisterMcpToolsAsync(provider)`, which puts the server's tools into `AvailableTools.Instance`.
+4. For each role, `openrouter-role` and then `gemini-role`, sends one request asking the model to add
+   `[10, 20, 30, 40, 50]` with `calculate_sum`, runs the tool call the model returns against the MCP server, adds the
+   result to the conversation and sends a follow-up request. It calls `ILlmService.InvokeAsync` directly; it does not
+   use an LLM step or a pipeline.
 
-## 2. Validation Results
+The shipped configuration points at a public test server, `https://test.kukapay.com/api/mcp`, with
+`TransportType: StreamableHttp` (which, in the library, tries Streamable HTTP and falls back to SSE).
 
-The integration was validated using the Demo application connecting to `https://test.kukapay.com/api/mcp`.
+## Configuration
 
-### **Execution Log Summary**
-Log of an earlier version of the demo, which listed the tools and called `calculate_sum` directly; the current `Program.cs` drives the tool through the LLM roles instead.
-```
-[INFO] Connecting to MCP server KukapayTestServer using StreamableHttp transport
-[INFO] Successfully connected to MCP server: KukapayTestServer
-[INFO] Found 1 tools from MCP server KukapayTestServer: calculate_sum
+`appsettings.json`:
 
-STEP 1: Listing Available Tools
-  🔧 calculate_sum
-     Description: Calculate the sum of the given numbers.
-
-STEP 2: Executing calculate_sum Tool
-  Input: 1 + 2 + 3 + 4 + 5
-  ✅ Result: Sum: 15
-  Expected: 15
-
-STEP 3: Registering Tools in IToolRegistry
-  ✅ Registered 1 tool(s) in ToolRegistry
-```
-
-## 3. How to Use
-
-### **1. Add Reference**
-Add a reference to `McpIntegration` in your project.
-
-### **2. Configure Service**
-```csharp
-// In your Program.cs or Startup - local server over stdio:
-services.AddMcpToolProvider("MyMcpServer", builder => builder
-    .WithStdioTransport("npx", "-y", "@modelcontextprotocol/server-everything"));
-
-// OR a remote server (StreamableHttp is the default transport; WithTransportType(McpTransportType.Sse) for SSE):
-services.AddMcpToolProvider("MyMcpServer", builder => builder
-    .WithUrl("https://my-mcp-server.com/mcp")
-    // For Authentication (API Key/Bearer):
-    .WithHeader("Authorization", "Bearer my-token"));
-```
-
-`AddMcpToolProvider` adds `McpExtension` (an `IExtension`, see `docs/extensibility/custom-extensions.md`) with `AddExtension`, which registers a single `IMcpToolProvider` (`TryAddTransient`: a second call is ignored, and every resolution creates a new, unconnected provider).
-
-### **3. Configuration via appsettings.json**
-The demo reads its server settings, headers included, from an `McpServer` section that `Program.cs` maps by hand into the `AddMcpToolProvider` builder (the library does not bind this section itself):
 ```json
 "McpServer": {
+  "Name": "KukapayTestServer",
+  "TransportType": "StreamableHttp",
+  "Url": "https://test.kukapay.com/api/mcp",
+  "TimeoutSeconds": 30,
   "Headers": {
-    "Authorization": "Bearer your-api-key",
-    "X-Api-Key": "your-key"
+    "Authorization": "Bearer sample-token",
+    "X-Custom-Header": "custom-value"
   }
 }
 ```
 
-### **4. Register Tools**
-```csharp
-await using var provider = serviceProvider.GetRequiredService<IMcpToolProvider>();
-await provider.ConnectAsync(); // RegisterMcpToolsAsync throws if the provider is not connected
-int count = await AvailableTools.Instance.RegisterMcpToolsAsync(provider); // extension on ITools
+The `AITaskAgent:LlmProviders` section defines the `OpenRouter` provider (`ServiceType: openai`) and the `Gemini`
+provider, and the two roles. Set `OPENROUTER_API_KEY` and `GEMINI_API_KEY` before running.
+
+## Run
+
+```bash
+dotnet run --project Samples/McpIntegrationDemo
 ```
 
-## 4. Technical Notes
-- **SDK Version**: Integrated with `ModelContextProtocol` v0.5.0-preview.1.
-- **JSON Compatibility**: Uses `System.Text.Json` internally for MCP compliance, while adapting to the framework's use of JSON strings.
+## How registration works
+
+`AddMcpToolProvider(name, configure)` adds an `McpExtension`. For each server it registers a **keyed** transient
+`IMcpToolProvider` under the server's name, plus an **unkeyed** one with `TryAddTransient`, which therefore stays the
+**first** server registered. With several servers, resolve them by name:
+
+```csharp
+services.AddMcpToolProvider("local", b => b.WithStdioTransport("npx", "-y", "@modelcontextprotocol/server-everything"));
+services.AddMcpToolProvider("remote", b => b.WithUrl("https://mcp.example.com/mcp").WithHeader("Authorization", "Bearer <token>"));
+
+await using var remote = sp.GetRequiredKeyedService<IMcpToolProvider>("remote");
+await remote.ConnectAsync();                       // RegisterMcpToolsAsync throws if the provider is not connected
+int count = await sp.GetRequiredService<ITools>().RegisterMcpToolsAsync(remote);
+```
+
+Every resolution creates a new, unconnected provider, and the registered tools stop working once their provider is
+disconnected or disposed: keep the instance you connected for as long as you use its tools.
+
+## Notes
+
+- MCP tool names carry no server prefix: a tool with the same name as another registered tool replaces it in
+  `AvailableTools`.
+- MCP tool calls emit `ToolStartedEvent`/`ToolCompletedEvent` but no tool span or tool metrics (`McpToolWrapper` does
+  not derive from `LlmTool`).
+- SDK: `ModelContextProtocol` `0.5.0-preview.1`.
+
+## See also
+
+- [MCP integration](../../docs/guides/mcp.md)
+- [Tools](../../docs/guides/tools.md)

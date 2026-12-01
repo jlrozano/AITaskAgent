@@ -4,15 +4,16 @@ GeminiLlmService is an LLM provider implementation for the AITaskAgent framework
 
 ## Features
 
-- Google Search Grounding: Retrieval of real-time information with citations (enabled with the conversation metadata key `Gemini.EnableGoogleSearch = true`, or through `GeminiToolsConfig`).
+- Google Search Grounding: Retrieval of real-time information with citations, enabled per conversation with the metadata key `Gemini.EnableGoogleSearch` set to the boolean `true` (any other value, such as the string `"true"`, is ignored).
 - Context Caching: Significant cost reduction for requests using large, repetitive contexts.
-- Files API: Management of large documents (PDFs, Videos, Images) outside the standard token window.
+- Files API: upload, list, inspect and delete large files (PDFs, videos, images) through `FileManager`.
+- Attachments: images and PDFs on user messages are sent as inline data. See [Attachments](../docs/guides/attachments.md).
 - Streaming Support: Real-time response delivery.
 - Resilience: Integrated retry of transient errors (408, 429, 5xx, network), both for a call and for the start of a stream: 7 attempts by default, exponential backoff from 5 s capped at 60 s. A 429 or 503 waits the larger of the server's `RetryInfo.retryDelay` and `5 s * 2^(attempt-1)`, capped at 60 s; a 429 whose message says `limit: 0` (a quota the account does not have) fails at once. The same `Inference.Options` keys as `OpenAILlmService` override it per role (`RetryMaxAttempts`, `RetryInitialDelaySeconds`, `RetryMaxDelaySeconds`); the `RetryPolicy` passed to the constructor sets the service default. Other 4xx are not retried. Optional rate limiting (`RateLimiter` passed to the constructor).
 
 ## Configuration
 
-Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>()`) and declare the provider and a role in your application configuration. The provider is matched to the service by `ServiceType` (or by its key when `ServiceType` is omitted) against `Name = "gemini"`; `BaseUrl` is optional (the service declares the default `https://generativelanguage.googleapis.com` in `Describe()`, `GeminiLlmService.cs:172`, `:188`). The same `Describe()` publishes the provider's schema with `additionalProperties: false` (an `Inference.Options` key it does not list is ignored with a warning), and `ListModelsAsync` lists the models with their context window (`inputTokenLimit`); it needs an `ApiKey` and the Gemini API returns no prices. `${GEMINI_API_KEY}` is expanded from the environment variable when the configuration is bound.
+Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>()`) and declare the provider and a role in your application configuration. The provider is matched to the service by `ServiceType` (or by its key when `ServiceType` is omitted) against `Name = "gemini"`; `BaseUrl` is optional (the service declares the default `https://generativelanguage.googleapis.com` in `Describe()`). The same `Describe()` publishes the provider's schema with `additionalProperties: false` (an `Inference.Options` key it does not list is ignored with a warning), and `ListModelsAsync` lists the models with their context window (`inputTokenLimit`); it needs an `ApiKey` and the Gemini API returns no prices. `${GEMINI_API_KEY}` is expanded from the environment variable when the configuration is bound.
 
 ```json
 {
@@ -90,14 +91,36 @@ If you prefer not to use extension methods, you can set the metadata key directl
 conversation.Metadata["Gemini.CachedContentName"] = "cachedContents/xyz...";
 ```
 
+## Files API
+
+`svc.FileManager` wraps the Gemini Files API: `UploadAsync` (from a path, a byte array or a stream),
+`UploadManyAsync`, `GetAsync`, `ListAsync`, `DeleteAsync` and `WaitForProcessingAsync` (for files such as
+videos that need processing after upload). Each returns the SDK's file information, including the URI.
+
+The framework's `Message` has no way to reference an uploaded file: the service sends text, inline
+attachments and tool calls only. An uploaded file is used through SDK contents you build yourself, for
+example the `contents` of a cache created with `CacheManager.CreateAsync`.
+
+## Not available through the service
+
+The Gemini SDK's code-execution tool is not enabled by `GeminiLlmService`: the service adds only the
+framework's function declarations and, with `Gemini.EnableGoogleSearch`, the Google Search tool.
+
 ## Project Structure
 
 - GeminiLlmService.cs: Core service implementation of ILlmService.
 - GeminiCacheManager.cs: API for creating and managing cached content.
 - GeminiFileManager.cs: API for the Gemini Files management.
-- GeminiToolsConfig.cs: Configuration for native tools and conversation extensions.
+- GeminiToolsConfig.cs: Holds the `UseGeminiCache` conversation extension used above.
 - GeminiTypeConverters.cs: Logic for mapping between framework and SDK models.
 
 ## Limitations
 
 Context Caching is currently a paid feature. Using it on a Free Tier API key will result in a "Quota exceeded (limit=0)" error. The library includes pre-validation to ensure content meets the minimum 1024 token requirement before attempting to create a cache.
+
+## See also
+
+- [LLM Steps](../docs/guides/llm-steps.md)
+- [Conversation](../docs/guides/conversation.md) (conversation metadata)
+- [Attachments](../docs/guides/attachments.md)
+- [OpenAILLmService](../OpenAILLmService/README.md), [OllamaLlmService](../OllamaLlmService/README.md)

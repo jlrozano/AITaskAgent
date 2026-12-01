@@ -27,8 +27,8 @@ without LLM steps can reference `AITaskAgent.Core` alone and use `AddAITaskAgent
 `AITaskAgent.Yaml` for declarative pipelines, `AITaskAgent.Extensions.Script` for JavaScript steps (it brings
 `AITaskAgent.Extensions.Script.Worker`, the process that runs them) and `AITaskAgent.Extensions.CSharp` for `CSharpStep`
 (references Core). `AITaskAgent.NugetLoader` (NuGet resolver and plugin loader) references `AITaskAgent.Abstractions` only. The tools
-(`FileTools`, `McpIntegration`) and the providers (`OpenAILLmService`, `GeminiLlmService`, `OllamaLlmService`) are separate projects
-that reference the LLM extension.
+(`FileTools`, `McpIntegration`) and the providers (`OpenAILLmService`, `GeminiLlmService`, `OllamaLlmService`, `ClaudeCodeLlmService`) are separate projects
+that reference the LLM extension; see [File tools](../guides/file-tools.md) and [MCP integration](../guides/mcp.md) for the two tool projects.
 
 For the full walkthrough from an empty folder, see
 [Starting a New Project](new-project.md).
@@ -79,7 +79,6 @@ await host.RunAsync();
 | `IPipelineContextStorage` → `InMemoryPipelineContextStorage` | Singleton | |
 | `ITemplateRendered` → `TinyTemplateRendered` | Singleton | |
 | `ITools` → `AvailableTools.Instance` | Singleton | |
-| `ICacheService` → `MemoryCacheService` | Singleton | |
 | `IConversationStorage` → `InMemoryConversationStorage` | Singleton | |
 | `ConversationContext` | Transient | Pre-configured with `Conversation.MaxTokens` |
 

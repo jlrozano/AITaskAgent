@@ -179,7 +179,7 @@ The first execution returns an `AwaitingInputResult` (`SuspendInfo`, `Message`, 
     type: ExecStep
     executable: dotnet                 # literal: templates are refused here
     args: ["build", "-c", "{{ input.config }}", "--nologo"]   # each item rendered on its own, and it is ONE argument
-    workingDirectory: C:\work\proj     # template allowed; default: the host process's
+    workingDirectory: work/proj        # template allowed; default: the host process's
     env:                               # values accept templates
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     inheritEnvironment: minimal        # minimal (default) | all
@@ -203,6 +203,22 @@ Arguments are passed with `ProcessStartInfo.ArgumentList`: a rendered value with
 **Killing the tree.** On Windows the process runs in its own job object (`KILL_ON_JOB_CLOSE`), so grandchildren, orphans included, die with it on timeout, cancellation and output limit, and also when the step ends normally: a child left running in the background does not outlive the step. Only a process spawned between the start and the assignment to the job can escape. On Linux and macOS only `Process.Kill(entireProcessTree: true)` is used: it kills the descendants that exist at that moment, so a grandchild whose parent already exited survives, and background children survive a normal end. This limitation is not covered by the tests (they run on Windows).
 
 **Policy.** A host can register an `IExecStepPolicy` in DI. Before starting the process the step calls `EvaluateAsync(ExecRequest, ct)` with the rendered command (executable, arguments, working directory, names of the environment variables, whether the whole environment is inherited, whether it is a batch file) and the policy returns `Allow()`, `AllowIn(directory)` (the command runs in that directory, to confine it) or `Deny(reason)`. A policy that throws denies. Without a registered policy everything is allowed.
+
+```csharp
+using AITaskAgent.Core.Steps;
+
+public sealed class ToolsFolderPolicy(string toolsDir, string workDir) : IExecStepPolicy
+{
+    public Task<ExecStepPolicyDecision> EvaluateAsync(ExecRequest request, CancellationToken cancellationToken)
+        => Task.FromResult(
+            request.InheritsFullEnvironment ? ExecStepPolicyDecision.Deny("the full environment is not allowed")
+            : Path.GetDirectoryName(Path.GetFullPath(request.Executable)) != Path.GetFullPath(toolsDir)
+                ? ExecStepPolicyDecision.Deny($"only executables in {toolsDir} may run")
+                : ExecStepPolicyDecision.AllowIn(workDir));
+}
+
+services.AddSingleton<IExecStepPolicy>(new ToolsFolderPolicy(toolsDir, workDir));
+```
 
 ## The `LlmStep` Step
 
@@ -249,7 +265,7 @@ Four more things exist and are all closed by default (nothing a script can name 
 
 - **`require(name)` and `uses: [name, ...]`:** a CommonJS `require` over the libraries the step lists in `uses` (the libraries are registered in the host's `IScriptCatalog`; the designer takes them from the package's `scripts/<name>.js`). `require` of anything else throws `module 'x' is not declared in 'uses'`.
 - **A native library, with no I/O:** `hash.sha256/sha1/md5(text)`, `base64.encode/decode(text)`, `uuid.v4()`, `date.format(value, format, tz?)` / `date.parse(text, format, tz?)` (invariant culture; `tz` is `UTC`, an offset such as `+02:00` or a system time zone id), and `path.join/basename/dirname/extname/normalize` (pure string logic).
-- **`host.<ns>.<fn>(args)` and `allow: [ns.fn, ...]`:** host functions run in the host process through the pipe. The methods of the **script objects** an extension registers (`builder.AddScriptObject<T>("name")`, architecture §18.7) are host functions too, `host.name.method(args)`, granted by their registration (they still go in `allow`). **Default deny:** a function exists in the script only if the step lists it in `allow` **and** the host grants it (`ScriptHostOptions.GrantedFunctions`, empty by default); asking for one that is not granted fails the step before the script starts. The built-ins are `config.get(name)`, `file.readText(path)` and `file.exists(path)` (the file ones only under `ScriptHostOptions.FileRoots`, UTF-8 text, at most 1 MiB; no roots, no files). `maxCalls` (100, at most 10 000) and `maxCallKb` (1024, at most 8192) bound the calls per run; a host error is a catchable JavaScript `Error`.
+- **`host.<ns>.<fn>(args)` and `allow: [ns.fn, ...]`:** host functions run in the host process through the pipe. The methods of the **script objects** an extension registers (`builder.AddScriptObject<T>("name")`) are host functions too, `host.name.method(args)`, granted by their registration (they still go in `allow`). **Default deny:** a function exists in the script only if the step lists it in `allow` **and** the host grants it (`ScriptHostOptions.GrantedFunctions`, empty by default); asking for one that is not granted fails the step before the script starts. The built-ins are `config.get(name)`, `file.readText(path)` and `file.exists(path)` (the file ones only under `ScriptHostOptions.FileRoots`, UTF-8 text, at most 1 MiB; no roots, no files). `maxCalls` (100, at most 10 000) and `maxCallKb` (1024, at most 8192) bound the calls per run; a host error is a catchable JavaScript `Error`.
 - **`nextStep({ type, id, ...properties })`:** queues a step (the shape of YAML v2); when the script succeeds the host builds each one with the step registry and returns them as `NextSteps` (at most 50; a missing or repeated `id` or an unknown `type` fails the step). Steps with children (`GroupStep`, `LoopStep`, ...) are not supported this way.
 
 **One compile per run (BRMS style).** When a pipeline run starts, the scripts of all its ScriptSteps whose place is known in advance (top level, and the children of `GroupStep`, `ParallelStep`, `LoopStep` and `SwitchStep`, every case and the default) and the libraries they use are joined in one bundle, each script as a function named after the step's path, and compiled **once** in one worker process for the run (`AITaskAgent.Extensions.Script.Worker`). A syntax error fails the run **before any step runs**, with an `InvalidOperationException` that names each failing step and the line of its own script (`ScriptStep 'second': script error: SyntaxError: ... at second:2:9`); a script that closes its function early and declares code of its own is refused the same way. Each execution of a step is then a call of its function. The bundle is built again on every run and never cached between runs (the workflow may change); the worker is killed when the run ends, also on error, cancellation or suspension (a resumed run compiles again). A step the run could not know in advance (a `nextStep` child) gets a worker of its own for that call. The designer's syntax check compiles the same bundle, so validation and run report the same errors.
@@ -262,7 +278,7 @@ The limits are these, from softest to hardest. They apply **per call**: a call t
 - **V8 heap (`maxHeapMb`, 64 by default, from 8 to 128) and stack (`maxStackKb`, 512 by default, from 64 to 2048):** the heap is checked during execution and again when it finishes, measured from the runtime's baseline after a full GC (what earlier calls committed is not charged to this one); there is also an `ArrayBuffer` cap, the largest `maxHeapMb` of the run (exceeding it is a catchable `RangeError` inside the script). The **ceilings** (128 MB and 2048 KB) are hard: an out-of-range value is rejected at pipeline build time, it is not clamped, and no YAML can raise them.
 - **Whole-process memory:** `maxHeapMb × 4 + maxHeapMb + 192 MB` with the largest `maxHeapMb` of the run (512 MB with the default value, 832 MB at most). On Windows the operating system enforces it with a *job object*, which also prevents the worker from creating processes and kills it if the host dies. On other platforms the host checks the worker's private memory every 25 ms and kills it if it exceeds the limit, so a single native reservation can overshoot the cap by whatever it reserves between two checks. A worker killed for memory is an error result with the step id (`the script ran out of memory...`); it cannot bring down the host.
 
-The step does not retry (`MaxRetries = 1`) because a script that fails will fail the same way the second time. What this isolation does not cover: a script can spend CPU up to its `timeoutMs` and write up to 8 KB per log line; there is no per-process CPU limit. **Cost:** one process per run: the startup of .NET and V8 and the compile are paid once, when the run starts (about 0.4 s on the development machine), and each call then costs about 1-1.5 ms plus the script itself (measured 2026-10-23, trivial script: 20 steps in a run 0.40 s, 100 steps 0.51 s, a loop of 100 iterations 0.51 s; before, one process per execution, 6.8 s, 33.3 s and 33.5 s). A step executed on its own, outside a pipeline, still pays the whole startup (about 0.35 s). **Deployment:** the application that runs the step must carry `AITaskAgent.Extensions.Script.Worker.dll` (with its `.runtimeconfig.json` and dependencies) next to its binaries, which the reference to `AITaskAgent.Extensions.Script` takes care of; the environment variable `AITASKAGENT_SCRIPT_WORKER` changes where it is looked for, and if it is missing the error says so. The limits depend on the platform's native V8 (`win-x64` and `linux-x64` are referenced; on any other platform there is no engine); the Linux path, with the memory watchdog instead of the *job object*, has not been run. The complete example, with a nested `GroupStep` and no LLM, is in `Samples/YamlPipelineDemo/examples/script-invoice.yaml` and runs as a test in `AITaskAgent.Extensions.Script.Tests/ScriptYamlPipelineTests.cs`. It is not in `pipelines/` because `CreateFromFolderAsync` would merge everything in that folder into the main pipeline.
+The step does not retry (`MaxRetries = 1`) because a script that fails will fail the same way the second time. What this isolation does not cover: a script can spend CPU up to its `timeoutMs` and write up to 8 KB per log line; there is no per-process CPU limit. **Cost:** one process per run: the startup of .NET and V8 and the compile are paid once, when the run starts (about 0.4 s on the development machine), and each call then costs about 1-1.5 ms plus the script itself (measured on one development machine, trivial script: 20 steps in a run 0.40 s, 100 steps 0.51 s, a loop of 100 iterations 0.51 s; before, one process per execution, 6.8 s, 33.3 s and 33.5 s). A step executed on its own, outside a pipeline, still pays the whole startup (about 0.35 s). **Deployment:** the application that runs the step must carry `AITaskAgent.Extensions.Script.Worker.dll` (with its `.runtimeconfig.json` and dependencies) next to its binaries, which the reference to `AITaskAgent.Extensions.Script` takes care of; the environment variable `AITASKAGENT_SCRIPT_WORKER` changes where it is looked for, and if it is missing the error says so. The limits depend on the platform's native V8 (`win-x64` and `linux-x64` are referenced; on any other platform there is no engine); the Linux path, with the memory watchdog instead of the *job object*, has not been run. The complete example, with a nested `GroupStep` and no LLM, is in `Samples/YamlPipelineDemo/examples/script-invoice.yaml` and runs as a test in `AITaskAgent.Extensions.Script.Tests/ScriptYamlPipelineTests.cs`. It is not in `pipelines/` because `CreateFromFolderAsync` would merge everything in that folder into the main pipeline.
 
 ## Display Text on Any Step
 
@@ -285,7 +301,7 @@ registered in DI, so give them templates through their `DisplayStart` / `Display
 
 ## Hooks and Validators on Any Step
 
-Every step that derives from `StepBase` accepts three structural keys that name code registered in the host (an `IHookRegistry`, registered by `AddAITaskAgentYaml()`; DI services for validators):
+Every step that derives from `StepBase` accepts three structural keys that name code registered in the host: hooks, validators and result validators by name in the `IHookRegistry` (registered by `AddAITaskAgentYaml()`), and validators also as DI services (see below):
 
 ```yaml
 - id: Auditor
@@ -299,9 +315,19 @@ Every step that derives from `StepBase` accepts three structural keys that name 
     onToolLimit: Auditor.FinalAnswer               # LlmStep only: what to do when the tool loop ends without an answer
 ```
 
-A hook is the default implementation of the step's virtual method, so an override that does not call `base` replaces it (a warning is logged when the binder sees such an override outside the framework). Slots and delegate signatures: `docs/designer/architecture.md` §14.
+A hook is the default implementation of the step's virtual method, so an override that does not call `base` replaces it (a warning is logged when the binder sees such an override outside the framework). Binding `hooks:` replaces the whole `Hooks` object of the step, and each slot holds one delegate. Slots, delegate signatures, order and error rules: [Hooks and validators](hooks-and-validators.md).
 
-**Hooks run at the end of the step's method (since 2026-10-23).** For the slots that compute a value (`postProcess`, `buildUserMessage`, `buildSystemMessage`, `parseResponse`) a hook is written as `Task Name(TArgs args)`: the step computes its own value first, puts it in the writable member of `args` (`args.Result`, `args.Message`, `args.Result`/`args.Error`) and the hook changes it or leaves it. There is no `next` to call. (This is the form the YAML binder and JavaScript use; in C# the `StepHooks` slot properties are still typed `HookAround<TArgs, T>`, with `next`, and the no-`next` form is adapted to them by `HookForms.After`.) The older form `HookAround<TArgs, T>` (`(args, next) => …`) is still bound by its signature, so existing hooks keep working (architecture §14.6).
+**Where the names come from in a plain host.** There are three ways to put a name in the registry:
+
+- From an extension: `builder.AddHooksFromAssembly(assembly)` registers the `public static` methods marked `[Hook]`, `[Validator]` or `[ResultValidator]` (name `[Hook(Name = …)]` or `Class.Method`), and `builder.AddHook(name, kind, method)` one method; both go to the collection's `HookRegistry` (`services.GetOrAddHookRegistry()`) with source `di`. See [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension).
+- Directly: `services.GetOrAddHookRegistry().Add(name, kind, delegate)` with any delegate.
+- From a plugin (`PluginRegistration.AddHooks`) or a C# unit (`AddCSharpUnit`); see [Plugins](../extensibility/plugins.md).
+
+**Validators from DI.** A name in `validators:` or `resultValidators:` also matches an `IStepValidator` / `IResultValidator` registered in DI whose `Id` is that name. The same name in DI and in the registry is a build error, not a silent choice.
+
+**Response types.** `schema:<name>` and `outputSchema` resolve names in the `SchemaRegistry`. A class marked `[ResponseType]` in an extension does not get there by itself in a plain host: `AddResponseType` only registers a `RegisteredResponseType` service, and the host must add the schema (see the note in [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension)).
+
+**Hooks run at the end of the step's method.** For the slots that compute a value (`postProcess`, `buildUserMessage`, `buildSystemMessage`, `parseResponse`) a hook is written as `Task Name(TArgs args)`: the step computes its own value first, puts it in the writable member of `args` (`args.Result`, `args.Message`, `args.Result`/`args.Error`) and the hook changes it or leaves it. There is no `next` to call. (This is the form the YAML binder and JavaScript use; in C# the `StepHooks` slot properties are still typed `HookAround<TArgs, T>`, with `next`, and the no-`next` form is adapted to them by `HookForms.After`.) The older form `HookAround<TArgs, T>` (`(args, next) => …`) is still bound by its signature, so existing hooks keep working.
 
 ```csharp
 [Hook(Description = "Adds the total")]
@@ -318,7 +344,7 @@ public static Task Order_PostProcess(PostProcessArgs args)
 
 A failing validator or result validator retries the step like any invalid answer (for `ExecStep`/`ScriptStep` that re-runs the work: set `maxRetries: 1`); an exception thrown by a hook ends the step with an error that names the hook. A wrong name, kind or signature is a build error that lists what is available.
 
-**Validators in JavaScript** (`AITaskAgent.Extensions.Script`, architecture §18.7). A validator or result validator can be a function a JavaScript library exports, named `js:<library>.<function>` (the library is what comes before the last dot):
+**Validators in JavaScript** (`AITaskAgent.Extensions.Script`). A validator or result validator can be a function a JavaScript library exports, named `js:<library>.<function>` (the library is what comes before the last dot):
 
 ```yaml
 - id: order
@@ -329,7 +355,7 @@ A failing validator or result validator retries the step like any invalid answer
 
 The function (`exports.checkTotal = function (args) { ... }`) runs in the run's script worker, never in the host process, with the ScriptStep's isolation and per-call limits (`JsValidatorOptions`: 2000 ms, 64 MB by default). It receives `args.result` (the result's value, read-only), `args.vars` (the pipeline variables, read/write: the writes are applied to the context after the call) and, in `validators` only, `args.step` (`{ name }`). It returns `true`, `false`, an error text (empty = valid) or `{ isValid, error }`, like a C# validator; an exception or a broken limit ends the step without retry. The library must be known to the host (a build error otherwise) and must export the function (checked when the run starts, before any step runs). A run with JavaScript validators and no ScriptStep starts the worker all the same.
 
-**Hooks in JavaScript** (architecture §18.8). A slot can name a JavaScript function too, with the same `js:<library>.<function>` form:
+**Hooks in JavaScript**. A slot can name a JavaScript function too, with the same `js:<library>.<function>` form:
 
 ```yaml
 - id: order
@@ -346,9 +372,9 @@ exports.stamp = function (args) {
 };
 ```
 
-The function receives the data of the slot's arguments (`args.step.name`, `args.input`, `args.result`, `args.attempt`…, plus `args.vars`) and returns nothing: what it changes in the writable members (`args.result`, `args.message`, `args.error`, `args.finalAnswerPrompt`) is applied to the real arguments after the call; a read-only member throws a `TypeError` naming it. Since 2026-10-24 every slot takes JavaScript except `onConversationCreated`, whose argument is the conversation object itself (naming a `js:` function there is a build error). The synchronous slots (`enrichActivityBefore`, `enrichActivityAfter`, `enrichStarted`, `enrichCompleted`, `configureRequest`) wait for the worker with a bounded wait; they see the activity's ids and tags (`args.tags`, `args.displayName` writable), the event (`args.additionalData`, `args.suppressFromUser` writable) or the request (`args.options`, `args.model`, `args.systemPrompt`, `args.temperature`, `args.topP`, `args.maxTokens` writable; `args.messages`, `args.tools` read-only). Same worker, limits and errors as the JavaScript validators; an `enrich*` failure is logged and ignored, as for a C# hook.
+The function receives the data of the slot's arguments (`args.step.name`, `args.input`, `args.result`, `args.attempt`…, plus `args.vars`) and returns nothing: what it changes in the writable members (`args.result`, `args.message`, `args.error`, `args.finalAnswerPrompt`) is applied to the real arguments after the call; a read-only member throws a `TypeError` naming it. Every slot takes JavaScript except `onConversationCreated`, whose argument is the conversation object itself (naming a `js:` function there is a build error). The synchronous slots (`enrichActivityBefore`, `enrichActivityAfter`, `enrichStarted`, `enrichCompleted`, `configureRequest`) wait for the worker with a bounded wait; they see the activity's ids and tags (`args.tags`, `args.displayName` writable), the event (`args.additionalData`, `args.suppressFromUser` writable) or the request (`args.options`, `args.model`, `args.systemPrompt`, `args.temperature`, `args.topP`, `args.maxTokens` writable; `args.messages`, `args.tools` read-only). Same worker, limits and errors as the JavaScript validators; an `enrich*` failure is logged and ignored, as for a C# hook.
 
-**`selectConversation`** (LLM steps, 2026-10-24) decides whether the round uses the shared conversation or a fresh empty one: `args.useHistory` (C# `args.UseHistory`) starts with the step's own choice (`useConversationHistory`, default true) and the hook changes it; `args.history` is the shared history as data (read-only), with `args.input` and `args.vars`. It runs on the first attempt of every round, also after a provider fallback, so it must be idempotent; an exception ends the step without retry:
+**`selectConversation`** (LLM steps) decides whether the round uses the shared conversation or a fresh empty one: `args.useHistory` (C# `args.UseHistory`) starts with the step's own choice (`useConversationHistory`, default true) and the hook changes it; `args.history` is the shared history as data (read-only), with `args.input` and `args.vars`. It runs on the first attempt of every round, also after a provider fallback, so it must be idempotent; an exception ends the step without retry:
 
 ```yaml
 hooks:
@@ -395,4 +421,6 @@ A step names a role, never a key or an endpoint. Credentials live in the configu
 - [Configuration](configuration.md): providers, roles and fallbacks.
 - [LLM Steps](llm-steps.md): the equivalent in code.
 - [Custom extensions](../extensibility/custom-extensions.md): how to make a custom step declarable.
+- [Hooks and validators](hooks-and-validators.md): slots, signatures and registration.
+- [Plugins](../extensibility/plugins.md): steps, hooks and schemas loaded at run time.
 - `Samples/YamlPipelineDemo`: three-step pipeline in v2 format.

@@ -31,6 +31,7 @@ public static IServiceCollection AddCSharpUnit(this IServiceCollection services,
 public static IServiceCollection AddExtension(this IServiceCollection services, IExtension extension);
 public static IServiceCollection AddExtension<TExtension>(this IServiceCollection services) where TExtension : IExtension, new();
 public static IStepRegistry      GetOrAddStepRegistry(this IServiceCollection services);
+public static HookRegistry       GetOrAddHookRegistry(this IServiceCollection services);
 ```
 
 `AddAITaskAgent()` is `AddAITaskAgentCore()` plus `AddAITaskAgentLlm()`; an application without LLM steps (for instance one
@@ -47,12 +48,15 @@ registers every `ITool` resolvable from DI into `AvailableTools.Instance`. Skipp
 `IExtension.Name`: a second extension with the same name is ignored, so calling `AddFileTools()` twice no longer
 registers its tools twice. `GetOrAddStepRegistry` creates the `IStepRegistry` singleton as an *instance* (with the
 core steps) the first time, so registration code can fill it before the provider exists; it throws if someone
-registered `IStepRegistry` by type or factory.
+registered `IStepRegistry` by type or factory. `GetOrAddHookRegistry` does the same for hooks: it returns the collection's `HookRegistry`
+instance, registering it as `HookRegistry` and `IHookRegistry` the first time, so a host can call `.Add(name, kind, delegate)` before the
+provider is built; `AddHook` / `AddHooksFromAssembly` of an extension go there with source `di`.
 
 The extensions shipped in this repository are `LlmExtension` (`AddAITaskAgentLlm`), `ScriptExtension`
 (`AddScriptExtension`), `CSharpExtension` (`AddCSharpExtension`), `FileToolsExtension` (`AddFileTools`) and
 `McpExtension` (`AddMcpToolProvider`). Writing your own is covered in
-[Custom extensions](../extensibility/custom-extensions.md).
+[Custom extensions](../extensibility/custom-extensions.md); loading them at run time from NuGet packages or folders is covered in
+[Plugins](../extensibility/plugins.md).
 
 ### IExtension and IExtensionBuilder
 
@@ -93,7 +97,9 @@ public interface IExtensionBuilder
 }
 ```
 
-The builder that `services.AddExtension(...)` hands to `Register` implements every method above. The default bodies that throw
+The builder that `services.AddExtension(...)` hands to `Register` implements every method above. Note that its `AddResponseType` only
+registers a `RegisteredResponseType(Name, Type)` service that no framework code reads: the host has to add the schema to `SchemaRegistry`
+itself (see [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension)). The default bodies that throw
 `NotSupportedException` (`AddHook`, `AddResponseType`, `AddToolType`, `AddToolInstance`, `AddToolSourceInstance`,
 `AddTemplateSourceInstance`) only apply to a builder of your own that does not override them. `AddHooksFromAssembly` and
 `AddResponseTypesFromAssembly` have default bodies that discover the attributed members (`ExtensionDiscovery`) and call
@@ -124,7 +130,7 @@ Core (`AddAITaskAgentCore`) registers the options, `IPipeline`, `ITemplateRender
 | `IEventChannel` | `EventChannel` | Singleton (`TryAdd`) |
 | `IPipelineContextStorage` | Chosen by `AITaskAgent:Storage:Context`: `memory` (default, `InMemoryPipelineContextStorage`) or `file` (`FilePipelineContextStorage`, needs `Directory`) | Singleton (`TryAdd`) |
 | `PipelineContextFactory` | - | Singleton (`TryAdd`) |
-| `ICacheService` | `MemoryCacheService` | Singleton (`TryAdd`) |
+| `ICacheService` | `MemoryCacheService` (registered, but no framework code consumes it) | Singleton (`TryAdd`) |
 | `IConversationStorage` | Chosen by `AITaskAgent:Storage:Conversation`: `memory` (default, `InMemoryConversationStorage`), `file` (JSON) or `yaml` (needs `Directory`) | Singleton (`TryAdd`) |
 | `ITools` | `AvailableTools.Instance` | Singleton |
 | `ConversationContext` | - | Transient |

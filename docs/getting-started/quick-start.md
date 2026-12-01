@@ -56,7 +56,28 @@ else
 
 LLM behaviour comes from a **role** (`LlmRole`), resolved out of the bound
 `LlmEnvironment`. There is no provider resolver service: roles are a dictionary on
-`IOptions<LlmEnvironment>`.
+`IOptions<LlmEnvironment>`, filled from the `AITaskAgent:LlmProviders` section of `appsettings.json`.
+Without that section `env.Roles` is empty and `env.Roles[env.DefaultRole]` fails, so add one first
+(the file must be copied to the output folder; see [Starting a New Project §1](new-project.md#1-create-the-project)):
+
+```json
+{
+  "AITaskAgent": {
+    "LlmProviders": {
+      "Providers": {
+        "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" }
+      },
+      "Roles": {
+        "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" }
+      },
+      "DefaultRole": "default"
+    }
+  }
+}
+```
+
+`ServiceType` must match the `Name` of a registered `ILlmService` (`openai` for `OpenAILlmService`); the
+startup checks are described in [Starting a New Project §3](new-project.md#3-add-an-llm-provider).
 
 ```csharp
 using AITaskAgent.Configuration;
@@ -106,9 +127,17 @@ if (result is LlmStringStepResult llmResult)
 }
 ```
 
+`BaseLlmStep` sends its `prompt` as the user message, literally: it does not render templates and does not
+look at the pipeline input. `input` is still required by `ExecuteAsync`; here it is wrapped into the step's input
+type (`LlmStringStepResult`) and only reaches code that reads it, such as hooks or a subclass. To build the
+message from the input, use `TemplateLlmStep` with a template such as `"{{input}}"` (see
+[LLM Steps](../guides/llm-steps.md)).
+
 ## Expected Output
 
-```
+Illustrative (token count and cost depend on the model and its prices):
+
+```text
 AI says: 4
 Tokens used: 25
 Cost (USD): 0.0000125
@@ -120,3 +149,4 @@ Cost (USD): 0.0000125
 - [Configuration](../guides/configuration.md) - Providers, roles and inference settings
 - [Core Concepts](../guides/core-concepts.md) - Learn key terminology
 - [Steps](../guides/steps.md) - Explore step types
+- [Tools](../guides/tools.md) - Give a step tools, including [file tools](../guides/file-tools.md) and [MCP servers](../guides/mcp.md)

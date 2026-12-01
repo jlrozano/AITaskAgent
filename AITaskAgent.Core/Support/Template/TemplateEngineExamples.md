@@ -90,7 +90,7 @@ Bob,35,Chicago
 */
 ```
 
-**Token savings**: CSV format uses ~40% fewer tokens than JSON for tabular data.
+**Token savings**: for tabular data CSV repeats no property names, so it usually needs noticeably fewer tokens than JSON.
 
 ### `| json` - Compact JSON
 **Use case**: Structured data that needs to preserve hierarchy
@@ -125,6 +125,8 @@ Review this config:
 
 ### Other filters
 `yaml`, `upcase`, `downcase`, `capitalize`, `strip`, `size` (items of an array/object or length of a string) and `default "value"`. An unknown filter leaves the raw value.
+
+`default "value"` applies both when the value is empty and when the placeholder does not resolve at all (a missing property): `{{ Missing | default "N/A" }}` renders `N/A`, and no warning is logged for it.
 
 ---
 
@@ -181,7 +183,7 @@ Draft 2:
 {{Input.Writer2.Value ?? No draft 2}}");
 ```
 
-Without a template provider the prompt string is rendered directly; with one, it is taken as a template name (see `TemplateProviderGuide.md`).
+Without a template provider the prompt string is rendered directly; with one, it is looked up as a template name first and rendered inline when no template has that name (see [TemplateProviderGuide.md](TemplateProviderGuide.md)).
 
 ### With Database Results (CSV for Token Efficiency)
 ```csharp
@@ -212,7 +214,7 @@ tool.DisplayEnd   = "{{ tool }}: {{ result.rows }} rows";
 
 It never throws (a failure gives no text and a warning), cuts the text at 500 characters, refuses file includes
 (`{{ include }}`, `@[path]`) and renders only the parts of the model the template names. Full description:
-`docs/guides/event-system.md`, section "Display text".
+[Event System](../../../docs/guides/event-system.md), section "Display text".
 
 ---
 
@@ -220,16 +222,16 @@ It never throws (a failure gives no text and a warning), cuts the text at 500 ch
 
 | Formatter | Use Case | Token Efficiency | Readability |
 |-----------|----------|------------------|-------------|
-| `{{Prop}}` | Simple values | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| `{{ Array \| csv }}` | Tabular data | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
-| `{{ Obj \| json }}` | Structured data | ⭐⭐⭐ | ⭐⭐⭐ |
-| `{{ Obj \| json "indent" }}` | Complex structures | ⭐⭐ | ⭐⭐⭐⭐⭐ |
+| `{{Prop}}` | Simple values | High | High |
+| `{{ Array \| csv }}` | Tabular data | High | Good |
+| `{{ Obj \| json }}` | Structured data | Medium | Medium |
+| `{{ Obj \| json "indent" }}` | Complex structures | Low | High |
 
 ---
 
 ## Best Practices
 
-1. **Use CSV for tabular data** - Saves ~40% tokens vs JSON
+1. **Use CSV for tabular data** - fewer tokens than JSON
 2. **Use compact JSON** for nested structures that need hierarchy
 3. **Use indented JSON** only when LLM needs to understand complex structure
 4. **Provide defaults** for optional fields: `{{Field ?? N/A}}`

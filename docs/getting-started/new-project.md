@@ -1,8 +1,8 @@
 # Starting a New Project
 
 How to create a new application on top of AITaskAgent, from an empty folder to a
-running pipeline. Every command and snippet on this page was executed against
-this repository (.NET SDK 10.0.303) before being written down.
+running pipeline. The commands assume a .NET 10 SDK and a checkout of this repository next to
+your project folder (`../AITaskAgent`); adjust the relative paths to your layout.
 
 > [!IMPORTANT]
 > The framework is **not published to NuGet**. No project in this repository sets
@@ -97,8 +97,10 @@ Three things have to line up, and the framework enforces all three at startup:
 Current `ILlmService.Name` values: `openai` (`OpenAILLmService.OpenAILlmService`),
 `openai-responses` (`OpenAILLmService.OpenAIResponsesLlmService`), `openrouter` (`OpenAILLmService.OpenRouterLlmService`),
 `azure-openai` (`OpenAILLmService.AzureOpenAILlmService`), `azure-openai-responses`
-(`OpenAILLmService.AzureOpenAIResponsesLlmService`), `gemini` (`GeminiLlmService.GeminiLlmService`) and `ollama`
-(`AITaskAgent.Ollama.OllamaLlmService`, project `OllamaLlmService`).
+(`OpenAILLmService.AzureOpenAIResponsesLlmService`), `gemini` (`GeminiLlmService.GeminiLlmService`), `ollama`
+(`AITaskAgent.Ollama.OllamaLlmService`, project `OllamaLlmService`; see its [README](../../OllamaLlmService/README.md)) and `claude-code`
+(`AITaskAgent.ClaudeCode.ClaudeCodeLlmService`, project `ClaudeCodeLlmService`). The OpenAI family is described in
+[`OpenAILLmService/README.md`](../../OpenAILLmService/README.md).
 
 `appsettings.json`:
 
@@ -124,9 +126,11 @@ Current `ILlmService.Name` values: `openai` (`OpenAILLmService.OpenAILlmService`
 
 `ServiceType` is what decouples the provider *key* from the service that serves
 it. `"OpenRouter"` is a free-form label; without `ServiceType` the framework
-uses the key itself: it looks for an `ILlmService` whose `Name` equals the key
-(case-insensitive) or, failing that, contains it, and throws if none does. With only
-`OpenAILlmService` registered, `OpenRouter` matches nothing.
+uses the key itself. Either way the value is matched against the `Name` of the registered
+`ILlmService`s: an exact match (case-insensitive) first; failing that, a service whose `Name`
+contains the value is accepted only when exactly one does (with a warning in the log), and
+several partial matches throw. No match throws. With only `OpenAILlmService` registered,
+`OpenRouter` matches nothing.
 
 `${VAR}` placeholders are expanded from environment variables by the framework
 itself (`GetEx`/`BindEx`), for every string value under `LlmProviders`. You do
@@ -167,7 +171,7 @@ var role = env.Roles[env.DefaultRole];
 ## 4. Two calls you cannot skip
 
 - **`services.AddAITaskAgent()`** — the core (`AddAITaskAgentCore()`: `IPipeline`,
-  `PipelineContextFactory`, `IEventChannel`, the context storage, the template renderer, cache and
+  `PipelineContextFactory`, `IEventChannel`, the context storage, the template renderer and
   the `IStepRegistry`) plus the LLM extension (`AddAITaskAgentLlm()`: `ConfigureLlmEnvironmentOptions`,
   conversation storage, tools and the `LlmPipelineContextFactory`). Full table in
   [Installation](installation.md#basic-setup).
@@ -193,11 +197,11 @@ after; `SimpleChatDemo` before. Both work.
 ## 5. Do not hand-roll the configuration
 
 Every sample now reads `IOptions<LlmEnvironment>` built by `AddAITaskAgent()`,
-but two keep leftovers you should not copy: `AdvancedLlmPipeline` still expands
-`${VAR}` with its own regex before the framework sees the file, and
+but some keep leftovers you should not copy: `AdvancedLlmPipeline` and `McpIntegrationDemo`
+still expand `${VAR}` with their own regex before the framework sees the file, and
 `FileToolsTestApp` falls back to the first provider in the dictionary with a
 hard-coded `gpt-4o` role when the requested and default roles are missing.
-Follow `SimpleChatDemo`, `McpIntegrationDemo` or `PipelineVisualizer` instead.
+Follow `SimpleChatDemo` or `PipelineVisualizer` instead.
 
 What hand-rolling costs you: startup validation (a typo in a role's `Provider`
 silently points at the wrong backend instead of throwing), automatic `${VAR}`
@@ -223,3 +227,4 @@ The first three are thrown by `ConfigureLlmEnvironmentOptions` when
 - [Architecture](architecture.md) — how the pieces fit together
 - [Configuration](../guides/configuration.md) — full schema and validation rules
 - [Core Concepts](../guides/core-concepts.md) — terminology
+- [File tools](../guides/file-tools.md) and [MCP integration](../guides/mcp.md) — tools for your LLM steps

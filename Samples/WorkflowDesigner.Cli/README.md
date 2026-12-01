@@ -7,7 +7,7 @@ Validates and runs workflow packages (`.zip`) and loose YAML v2 files from the c
 dotnet run --no-restore --project Samples/WorkflowDesigner.Cli -- <command> ...
 ```
 
-A **package** is a single `.zip` (specification `Samples/WorkflowDesignerWeb/PACKAGES-AND-TEMPLATES-SPEC.md` §4):
+A **package** is a single `.zip`:
 `manifest.json`, `workflow.yaml`, `config.json` (providers, roles, `Storage`, `FileTools`, `Mcp`), `schemas/*.json`,
 `prompts/*.md`. A zip that breaks the container rules (disallowed entries, zip-slip, size limits, no
 manifest…) is **rejected as a whole** with exit code 2 and the name of the entry; nothing is run or written.
@@ -18,73 +18,73 @@ manifest…) is **rejected as a whole** with exit code 2 and the name of the ent
 # Validates without running anything (accepts a .zip, a folder unpacked with `package unpack` or a loose YAML).
 # Errors as package.zip!workflow.yaml:line:column: error: message [step 'id']; warnings (dependsOn, orphan schemas or prompts,
 # MCP Stdio processes, ExecStep commands) on stderr, without changing the exit code
-workflow-designer validate pedido.zip
-workflow-designer validate carpeta-volcada
+workflow-designer validate order.zip
+workflow-designer validate unpacked-folder
 
 # Registered tags, with description and containers (text or JSON)
 workflow-designer list-steps [--json]           # also shows each step's hook slots
-workflow-designer list-hooks [--json]           # hooks and validators the engine offers (architecture §14)
+workflow-designer list-hooks [--json]           # hooks and validators the engine offers (see docs/guides/hooks-and-validators.md)
 
 # Plugins (NuGet packages and folders that bring steps, tools, hooks...): see the Plugins section below
 workflow-designer plugin list | info | install | remove | rescan | verify | trust | repo add|list|remove
 
 # Runs a package: any zip, or one from the workspace by name or by id (workflows/<name>.zip)
-workflow-designer run pedido.zip --data C:\datos --input-json '{"n": 21}'
-workflow-designer run pedido --workspace C:\mi-workspace --input datos.json --timeout 120
-workflow-designer run pedido.zip --events jsonl > eventos.jsonl
-workflow-designer run --source-dir carpeta-volcada          # a folder as is, without packing it
+workflow-designer run order.zip --data ./data --input-json '{"n": 21}'
+workflow-designer run order --workspace ./my-workspace --input input.json --timeout 120
+workflow-designer run order.zip --events jsonl > events.jsonl
+workflow-designer run --source-dir unpacked-folder          # a folder as is, without packing it
 
 # Compatibility: a loose YAML with its configuration (replaces the old --env)
-workflow-designer run pedido.yaml --config config.json [--schemas schemas\] [--prompts prompts\]
+workflow-designer run order.yaml --config config.json [--schemas schemas\] [--prompts prompts\]
 
 # Initial context and conversation (Storage.Conversation of the package)
-workflow-designer run pedido.zip --data C:\datos --context contexto.json --conversation sesion-1
+workflow-designer run order.zip --data ./data --context context.json --conversation session-1
 
 # Suspended runs (a SuspendStep waits for a response): list, resume, discard
-workflow-designer suspended --data C:\datos [--json]
-workflow-designer resume <runId> --data C:\datos --answer-json '{ "approved": true }' [--package pedido.zip]
-workflow-designer suspended --data C:\datos --discard <runId>
+workflow-designer suspended --data ./data [--json]
+workflow-designer resume <runId> --data ./data --answer-json '{ "approved": true }' [--package order.zip]
+workflow-designer suspended --data ./data --discard <runId>
 
-# Multi-turn sessions (<datos>/sessions/<id>.json): each turn is a new run with the conversation and the memory
+# Multi-turn sessions (<data>/sessions/<id>.json): each turn is a new run with the conversation and the memory
 # (context.set) of the session
-workflow-designer session new pedido.zip --data C:\datos [--title "Cuentos"] [--json]
-workflow-designer session list --data C:\datos [--workflow pedido] [--json]
-workflow-designer session show <id> --data C:\datos [--json]
-workflow-designer session turn <id> --data C:\datos --input-json '{ "message": "Hazlo más corto" }' [--package pedido.zip]
-workflow-designer session delete <id> --data C:\datos [--conversation]
+workflow-designer session new order.zip --data ./data [--title "Stories"] [--json]
+workflow-designer session list --data ./data [--workflow order] [--json]
+workflow-designer session show <id> --data ./data [--json]
+workflow-designer session turn <id> --data ./data --input-json '{ "message": "Make it shorter" }' [--package order.zip]
+workflow-designer session delete <id> --data ./data [--conversation]
 
 # Inspects and manipulates the zip without running anything
-workflow-designer package info pedido.zip [--json]            # manifest, entries, providers, roles, Storage,
+workflow-designer package info order.zip [--json]            # manifest, entries, providers, roles, Storage,
                                                               # FileTools folders, MCP servers (Stdio = local process) and ExecStep commands
-workflow-designer package unpack pedido.zip -o carpeta        # leaves the zip's structure; the folder must be empty
-workflow-designer package pack carpeta -o pedido.zip          # deterministic: the same folder gives the same bytes
-workflow-designer package export-yaml pedido.zip [-o wf.yaml] # workflow.yaml to stdout or to a file
-workflow-designer package new-id pedido.zip [-o copia.zip]    # new id (for a copy made by hand); prints the id
-workflow-designer package strip-secrets pedido.zip -o limpio.zip [--empty]   # copy without keys; stdout = variables to define
-workflow-designer package rekey pedido.zip --from-v1 --key-file clave.txt    # enc:v1 and plain-text keys -> enc:v2
-workflow-designer package rekey pedido.zip --old-key-file vieja.txt --new-key-file nueva.txt [-o copia.zip]  # change the password
+workflow-designer package unpack order.zip -o folder        # leaves the zip's structure; the folder must be empty
+workflow-designer package pack folder -o order.zip          # deterministic: the same folder gives the same bytes
+workflow-designer package export-yaml order.zip [-o wf.yaml] # workflow.yaml to stdout or to a file
+workflow-designer package new-id order.zip [-o copy.zip]    # new id (for a copy made by hand); prints the id
+workflow-designer package strip-secrets order.zip -o clean.zip [--empty]   # copy without keys; stdout = variables to define
+workflow-designer package rekey order.zip --from-v1 --key-file key.txt    # enc:v1 and plain-text keys -> enc:v2
+workflow-designer package rekey order.zip --old-key-file old-key.txt --new-key-file new-key.txt [-o copy.zip]  # change the password
 
 # Migrates an old workspace (workflows/*.yaml + environment.json) into packages
-workflow-designer migrate --workspace C:\mi-workspace --dry-run
-workflow-designer migrate --workspace C:\mi-workspace
+workflow-designer migrate --workspace ./my-workspace --dry-run
+workflow-designer migrate --workspace ./my-workspace
 ```
 
 ```powershell
 # Workspace library (library/configs/<n>.zip and library/templates/<n>.zip): always by copy, always with --workspace
-workflow-designer library list [configs|templates] --workspace C:\mi-workspace [--json]
-workflow-designer library import templates ConCuentoActual.zip --workspace C:\mi-workspace [--name Otro]
-workflow-designer library export templates ConCuentoActual -o copia.zip --workspace C:\mi-workspace
-workflow-designer library export configs default -o sin-claves.zip --strip --workspace C:\mi-workspace   # variables via stdout
-workflow-designer library template show ConCuentoActual --workspace C:\mi-workspace [--json]    # parameters and requirements
+workflow-designer library list [configs|templates] --workspace ./my-workspace [--json]
+workflow-designer library import templates MyTemplate.zip --workspace ./my-workspace [--name Other]
+workflow-designer library export templates MyTemplate -o copy.zip --workspace ./my-workspace
+workflow-designer library export configs default -o no-keys.zip --strip --workspace ./my-workspace   # variables via stdout
+workflow-designer library template show MyTemplate --workspace ./my-workspace [--json]    # parameters and requirements
 
 # Inserts a template into the workflow of a zip and saves the package (rewritten in place, atomically)
-workflow-designer library template instantiate ConCuentoActual --package pedido.zip --workspace C:\mi-workspace `
-    --param rol=Writers --param promptSistema=Eres-un-revisor --prefix revisar [--after paso | --into switch/cases/si]
+workflow-designer library template instantiate MyTemplate --package order.zip --workspace ./my-workspace `
+    --param role=Writers --param systemPrompt=You-are-a-reviewer --prefix review [--after step | --into switch/cases/yes]
 
 # Configurations: save a package's configuration to the library and apply a library one to a package
-workflow-designer library config save [nombre] --from pedido.zip [--strip [--empty]] [--description "..."] [--overwrite] --workspace C:\mi-workspace
-workflow-designer library config apply nombre --package pedido.zip [--mode replace|merge] --workspace C:\mi-workspace
-workflow-designer library config import --source otro.zip --package pedido.zip [--mode merge|replace] --workspace C:\mi-workspace
+workflow-designer library config save [name] --from order.zip [--strip [--empty]] [--description "..."] [--overwrite] --workspace ./my-workspace
+workflow-designer library config apply name --package order.zip [--mode replace|merge] --workspace ./my-workspace
+workflow-designer library config import --source other.zip --package order.zip [--mode merge|replace] --workspace ./my-workspace
 ```
 
 ### Master password and encrypted keys (`enc:v2`)
@@ -93,11 +93,11 @@ workflow-designer library config import --source otro.zip --package pedido.zip [
 that order: `--key` first) are accepted by `run`, `validate`, `resume`, `session turn`, `package rekey --from-v1` and `library *`, and
 reach the Core as `WorkflowDesignerOptions.MasterKey`. They are never printed; `--key` warns on stderr that it stays in the history
 and in the process list. The keys in `config.json` are encrypted with AES-256-GCM and a key derived from that password
-(`enc:v2:`, specification §5): the zip can be moved to another machine and opened with the password.
+(`enc:v2:`): the zip can be moved to another machine and opened with the password.
 
 - **Without a password** (or with a wrong one) a workflow with LLM steps can neither be validated nor run: exit code **2** and
-  «falta la contraseña maestra (WORKFLOW_DESIGNER_KEY, --key-file o --key)» or «contraseña maestra incorrecta para este
-  paquete» (`secrets_locked`, `wrong_master_key`). A **tampered** value (the password opens the package and that value does not) is
+  a message saying the master password is missing or wrong (`secrets_locked`, `wrong_master_key`; the CLI prints these two
+  messages in Spanish: «falta la contraseña maestra …» and «contraseña maestra incorrecta para este paquete»). A **tampered** value (the password opens the package and that value does not) is
   exit code **1**, with the provider's name and without the value. A workflow without LLM steps (or tools) reads no key and runs
   without a password.
 - **`package rekey <zip> --from-v1`** encrypts, with the given password, this user's `enc:v1` keys and the plain-text keys.
@@ -120,7 +120,7 @@ and never write one in plain text) and replace the original zip atomically; they
 
 - **`template instantiate`** inserts the template's steps into the zip's `workflow.yaml`: **at the end of the root** unless
   `--after <stepId>` (right after that step, wherever it is in the list) or `--into <stepId>[/<container>[/<case>]]` (at the end
-  of that container: `group`, `switch/cases/si`, `switch/default`; without a container the id is enough if the step has only one and it is a
+  of that container: `group`, `switch/cases/yes`, `switch/default`; without a container the id is enough if the step has only one and it is a
   list). Parameters: `--param name=value` (repeatable) and/or `--params-json '{...}'`; the value is typed with the template's schema (a
   `string` parameter receives the text as is; an `integer`, `boolean`, list or object is read as
   JSON). `--prefix` prepends an instance prefix to the ids; colliding ids get `_2`, `_3`… The template's schemas and prompts are
@@ -135,7 +135,7 @@ and never write one in plain text) and replace the original zip atomically; they
 - **`config save [name] --from <zip>`** saves the package's `config.json` as `library/configs/<name>.zip` (by default, the
   file's name); `--strip` removes the keys (variables via stdout), `--overwrite` replaces an existing one.
   **`config apply <name> --package <zip>`**: `replace` (the default) leaves the package's configuration equal to the library's; `merge` adds the providers, roles and MCP servers that are missing and keeps the package's own in a conflict (it reports the count via stdout). The `enc:v2` keys are copied as they are (they open with the same password), and those that do not decrypt here are warned about on stderr.
-  **`config import --source <other.zip> --package <zip>`**: the same as `config apply` but the source is the `config.json` of another package zip (providers, roles, Timeouts, Storage...), without going through the library; `merge` is the default. Keys are copied as stored (never in plaintext); the `enc:v2` ones open with the same master password. `--sections providers,roles,mcp,timeouts,storage,filetools,plugins:<Name>` imports only those sections (also on `config apply`; with `replace`, the rest of the package stays as it is; an unknown section is exit code 2) and `--list-sections` prints what the source has (`id<TAB>count<TAB>names`) and needs no `--package` (architecture §20.1).
+  **`config import --source <other.zip> --package <zip>`**: the same as `config apply` but the source is the `config.json` of another package zip (providers, roles, Timeouts, Storage...), without going through the library; `merge` is the default. Keys are copied as stored (never in plaintext); the `enc:v2` ones open with the same master password. `--sections providers,roles,mcp,timeouts,storage,filetools,plugins:<Name>` imports only those sections (also on `config apply`; with `replace`, the rest of the package stays as it is; an unknown section is exit code 2) and `--list-sections` prints what the source has (`id<TAB>count<TAB>names`) and needs no `--package`.
 
 ### Data, workspace and temporary folders
 
@@ -222,13 +222,15 @@ cancellation (the `CancellationToken` that Ctrl+C activates in `Program`) and ti
 the CLI's temporary folders. What is **not** tested: a real Ctrl+C against the process (the tests call
 `CliApp.RunAsync` in the process itself with a cancelled token).
 
-- **C# (`CSharpStep`, `csharp/shared.cs`, architecture §15)**: `package info` lists one `csharp:` line per step and one for the shared file (line count and the start of the SHA-256, never the code), `validate` compiles the unit (errors located on the workflow line, or on `csharp/shared.cs`) and `run`/`validate` print one stderr line per piece of C# (`warning: this package runs C# code in this process (step 'x': N line(s), sha256 …)`). `run` never asks. The emitted assembly is cached in `<data>/csharp-cache`.
+- **C# (`CSharpStep`, `csharp/shared.cs`)**: `package info` lists one `csharp:` line per step and one for the shared file (line count and the start of the SHA-256, never the code), `validate` compiles the unit (errors located on the workflow line, or on `csharp/shared.cs`) and `run`/`validate` print one stderr line per piece of C# (`warning: this package runs C# code in this process (step 'x': N line(s), sha256 …)`). `run` never asks. The emitted assembly is cached in `<data>/csharp-cache`.
 
-## NuGet packages of a package (architecture §16)
+## NuGet packages of a package
 
-A package declares NuGet packages in `manifest.requires.nuget` and pins them in `nuget.lock.json`. `package restore <package.zip | folder> [-o <package.zip>] [--nuget-source <folder|url>]... [--nuget-cache <dir>] [--force]` is the only command that resolves ranges: it writes the lock into the zip (or `-o`), or the lock file into the folder; with a lock that already matches it only fetches what the cache lacks, by the pinned hash (`--force` resolves again). `package info` lists the requirements and the lock (`nuget:` lines; `--json` has `nuget { status, requires, packages }`). `validate` reads the cache and never fetches, so an unrestored package does not validate («never restored»). `run` announces each package on stderr (`warning: this package loads NuGet package 'X' 1.0.0 into this process (sha512 …)`) and, being trusted by whoever launches it, fetches a missing locked package by its hash when a source is configured. Sources: `--nuget-source` (repeatable) and `WORKFLOW_DESIGNER_NUGET_SOURCES` (`;`-separated); the cache is `--nuget-cache` or `<data>/nuget` (`%LOCALAPPDATA%\WorkflowDesigner\data\nuget` for a throwaway host such as `validate`). The CLI reads the same user settings file as the web backend (`WORKFLOW_DESIGNER_SETTINGS` or `%LOCALAPPDATA%\WorkflowDesigner\settings.json`; it never writes it): the enabled sources of `nuget.sources` are added after `--nuget-source` and the environment variable, and `nuget.cacheDirectory` is the cache unless `--nuget-cache` is given (architecture §20.2). It never reads `nuget.config`; feeds with authentication are not supported.
+A package declares NuGet packages in `manifest.requires.nuget` and pins them in `nuget.lock.json`. `package restore <package.zip | folder> [-o <package.zip>] [--nuget-source <folder|url>]... [--nuget-cache <dir>] [--force]` is the only command that resolves ranges: it writes the lock into the zip (or `-o`), or the lock file into the folder; with a lock that already matches it only fetches what the cache lacks, by the pinned hash (`--force` resolves again). `package info` lists the requirements and the lock (`nuget:` lines; `--json` has `nuget { status, requires, packages }`). `validate` reads the cache and never fetches, so an unrestored package does not validate ("never restored"). `run` announces each package on stderr (`warning: this package loads NuGet package 'X' 1.0.0 into this process (sha512 …)`) and, being trusted by whoever launches it, fetches a missing locked package by its hash when a source is configured. Sources: `--nuget-source` (repeatable) and `WORKFLOW_DESIGNER_NUGET_SOURCES` (`;`-separated); the cache is `--nuget-cache` or `<data>/nuget` (`%LOCALAPPDATA%\WorkflowDesigner\data\nuget` for a throwaway host such as `validate`). The CLI reads the same user settings file as the web backend (`WORKFLOW_DESIGNER_SETTINGS` or `%LOCALAPPDATA%\WorkflowDesigner\settings.json`; it never writes it): the enabled sources of `nuget.sources` are added after `--nuget-source` and the environment variable, and `nuget.cacheDirectory` is the cache unless `--nuget-cache` is given. It never reads `nuget.config`; feeds with authentication are not supported.
 
-## Plugins (architecture §25)
+## Plugins
+
+Framework side (manifest, `IExtension`, trust by hash): [Plugins](../../docs/extensibility/plugins.md).
 
 A plugin is what brings steps (and, optionally, tools, hooks and validators, response types, templates and settings) to the designer: a **NuGet package** or a **folder** (a
 `dotnet publish` output with an optional `plugin.json`). One group, `plugin`, replaces the former `extension` and `steps` groups, and `--plugins` replaces `--extensions` (there
@@ -254,7 +256,7 @@ workflow-designer plugin repo remove <id> --version <v> [--data <dir>] [--worksp
   (`;`-separated), `<workspace>/plugins` (with `--workspace`), `<workspace>/extensions` (the legacy root: its `extension.json` is read as `plugin.json`, warning `legacy-manifest`)
   and `<install dir>/plugins`. **Nothing found there is loaded before it is approved**: `plugin list` shows it as `PENDING-TRUST` with the exact command that approves it.
   NuGet plugins are resolved from the local repository `<data>/nuget-repo` (always a source, and only of the plugins), `--nuget-source` (repeatable),
-  `WORKFLOW_DESIGNER_NUGET_SOURCES` and the user's settings file (§20.2); a source that is a UNC or `\\?\` path is refused. Without `--workspace` and `--data`, the repository
+  `WORKFLOW_DESIGNER_NUGET_SOURCES` and the user's settings file (`nuget.sources`, see above); a source that is a UNC or `\\?\` path is refused. Without `--workspace` and `--data`, the repository
   is `%LOCALAPPDATA%\WorkflowDesigner\data\nuget-repo` and the recorded plugins are in that `data` folder (`~/.local/share/WorkflowDesigner/data` elsewhere).
 - **Installing and trust.** `plugin install <id>` resolves the package and, without `--trust`, only **shows** what would be loaded (id, version, sha512, dependencies with hashes,
   assemblies, native libraries, what it contributes), loads and records nothing and exits **7**; with `--trust` it installs and prints the registered steps. `--version` is a version or a
@@ -280,7 +282,7 @@ workflow-designer plugin repo remove <id> --version <v> [--data <dir>] [--worksp
 - **Exit codes of the group**: 0 ok; 1 `install` that failed (collision, hash, resolution…), problems in `list`, something refused by `repo add <folder>`, an id not installed; 2 usage, a file that is
   not a package or conflicts with the repository, a folder that does not exist; **7** `install` without `--trust` (nothing loaded or recorded; repeat with `--trust`).
 
-## JavaScript of a package (architecture §18)
+## JavaScript of a package
 
 `package info` lists the libraries (`scripts/<name>.js`, with line count and hash, never the code) and the host functions the package asks for, with
 whether this host grants them (`--json`: `scripts { libraries, hostFunctions }`); `validate` checks `uses`/`allow` and the syntax of every script and

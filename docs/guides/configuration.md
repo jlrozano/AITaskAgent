@@ -419,7 +419,7 @@ is what `AddAITaskAgent()` registered before the section existed.
 
 ### PipelineOptions
 
-`PipelineOptions` (section name `"Pipeline"`) carries the two timeouts the `Pipeline` singleton is
+`PipelineOptions` (section name `"Pipeline"`, also available as the constant `PipelineOptions.SectionName`) carries the two timeouts the `Pipeline` singleton is
 built with. `AddAITaskAgent()` seeds it from `AITaskAgent:Timeouts`:
 
 | Property | Type | Default |
@@ -441,3 +441,23 @@ The framework binds configuration through `BindEx` / `GetEx`, which rebuild the 
   `ApiVersion: "2024-10-21"` gets the value untouched.
 - Only values that end up as strings get `${VAR}` expansion.
 - `JObject`-typed members such as `LlmInferenceSettings.Options` accept arbitrary nested JSON.
+- A numeric string is only parsed as a number when it round-trips unchanged: `"007"`, `"+5"` or `"1,2,3"` stay strings.
+
+### Using the binder for your own options
+
+The same binder is public (`AITaskAgent.Configuration`), so an application or extension can get the same behaviour for its own sections:
+
+| Method | What it does |
+|---|---|
+| `services.ConfigureEx<T>(string sectionName)` / `services.ConfigureEx<T>(IConfigurationSection section)` | Registers `IOptions<T>` bound with `BindEx` (plus a change-token source, so `IOptionsMonitor<T>` sees reloads). `T` needs a parameterless constructor. |
+| `section.BindEx(instance, sp?)` | Populates an existing object from the section. |
+| `configuration.GetEx<T>(key?, sp?)` | Builds a new `T` from the section at `key` (or the whole configuration); `null` when the section does not exist. With `T` = `JToken`/`JObject`/`JArray` it returns the reconstructed JSON. |
+
+When a service provider is passed, nested objects are created with `ActivatorUtilities.CreateInstance` (`DiContractResolver`), so classes with
+constructor dependencies can be bound.
+
+```csharp
+services.ConfigureEx<MyFeatureOptions>("MyFeature");
+
+MyFeatureOptions? direct = configuration.GetEx<MyFeatureOptions>("MyFeature");
+```

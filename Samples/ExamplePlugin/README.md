@@ -1,6 +1,6 @@
 # ExamplePlugin
 
-The smallest folder plugin of the workflow designer (architecture §25): one step, `ExampleUppercase`, and the `ExampleExtension : IExtension` that drives it.
+The smallest folder plugin of the workflow designer: one step, `ExampleUppercase`, and the `ExampleExtension : IExtension` that drives it. How plugins work in the framework (manifest, `IExtension`, `Info()`, trust by hash) is described in [Plugins](../../docs/extensibility/plugins.md).
 
 - `ExamplePlugin.cs`: `UppercaseStep` (`[StepTag("ExampleUppercase")]`, a public `StepBase` over `IStepResult` → `JsonStepResult`), which the loader
   registers through `ExampleExtension` (`Register` = `AddStepsFromAssembly`; `ConfigurationType` = `ExampleOptions`, so the designer shows `Suffix` as the
@@ -23,7 +23,7 @@ dotnet run --project Samples/WorkflowDesigner.Cli -- list-steps --data <workspac
 
 `plugin trust` records the folder in `<workspace>/data/plugins/plugins.json`; `list-steps` loads what is recorded there (the `--data` of a workspace
 is `<workspace>/data`). The designer finds the same folder under `<workspace>/plugins` and lists it as pending until it is approved in
-«Plugins instalados».
+its installed-plugins panel («Plugins instalados»; the designer's UI is in Spanish).
 
 The folder must hold `plugin.json` and `ExamplePlugin.dll`; publishing also leaves `ExamplePlugin.deps.json`. The framework DLLs (`AITaskAgent.*`,
 Newtonsoft.Json, …) are never loaded from the folder, the host supplies them (the project references the core with `Private=false` for that reason).
@@ -34,3 +34,8 @@ A plugin runs in the host's process with its permissions. Only approve what you 
 The test projects of the designer (`WorkflowDesigner.Core.Tests`, `WorkflowDesigner.Cli.Tests`, `WorkflowDesignerWeb.Tests`) reference this project so
 its DLL sits beside the test assembly; the tests copy it into temporary folders with a manifest of their own and compile variants with Roslyn
 (`Samples/TestShared/PluginTestFixture.cs`).
+
+## See also
+
+- [Plugins](../../docs/extensibility/plugins.md)
+- [`Samples/WorkflowDesigner.Cli`](../WorkflowDesigner.Cli/README.md) — the `plugin` commands

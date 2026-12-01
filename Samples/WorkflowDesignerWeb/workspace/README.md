@@ -1,18 +1,17 @@
 # Sample workspace: story-writing machine
 
-Designer workspace in package format (`../PACKAGES-AND-TEMPLATES-SPEC.md` §4 and §11) with the sample
-`Samples/AdvancedLlmPipeline` converted to YAML v2. **The backend no longer opens it by default** (since 2026-10-19 the default workspace lives outside the repository, architecture §13.5): open it from the
+Designer workspace in package format with the sample `Samples/AdvancedLlmPipeline` converted to YAML v2 (the package
+layout is described in [`Samples/WorkflowDesigner.Cli/README.md`](../../WorkflowDesigner.Cli/README.md)). **The backend
+does not open it by default** (the default workspace lives outside the repository): open it from the
 Workspace control of the application, with `--WorkflowDesigner:Workspace`, or copy it. These zips are examples **without keys**: do not save keys of your own in
 them (they would travel with the repository); use `${VARIABLE}` or your own workspace. The CLI receives it with `--workspace`.
 
-The zips are **generated**: the editable source is in `../workspace-src/<name>/` (structure of §4.1, with a `manifest.json`
-with a fixed `id`), and it is packed with the CLI, which always writes the same bytes (RN-06):
+The zips are **generated**: the editable source is in `../workspace-src/<name>/` (the unpacked package, with a
+`manifest.json` with a fixed `id`), and it is packed with the CLI, which always writes the same bytes:
 
 ```powershell
 workflow-designer package pack Samples/WorkflowDesignerWeb/workspace-src/advanced-story -o Samples/WorkflowDesignerWeb/workspace/workflows/advanced-story.zip
 workflow-designer package pack Samples/WorkflowDesignerWeb/workspace-src/ask-and-continue -o Samples/WorkflowDesignerWeb/workspace/workflows/ask-and-continue.zip
-workflow-designer package pack Samples/WorkflowDesignerWeb/workspace-src/codebase-analysis -o Samples/WorkflowDesignerWeb/workspace/workflows/codebase-analysis.zip
-workflow-designer package pack Samples/WorkflowDesignerWeb/workspace-src/codebase-analysis-llm-wiki -o Samples/WorkflowDesignerWeb/workspace/workflows/codebase-analysis-llm-wiki.zip
 workflow-designer package pack Samples/WorkflowDesignerWeb/workspace-src/default -o Samples/WorkflowDesignerWeb/workspace/library/configs/default.zip
 ```
 
@@ -24,7 +23,6 @@ If you edit a zip from the designer, unpack it again with `package unpack` into 
 |---|---|
 | `workflows/advanced-story.zip` | `workflow.yaml`, `layout.json`, `config.json`, `schemas/{StoryRequest,UserIntention,CriticData}.json` and `prompts/*.md` (the sample's templates, using the `{{input.x}}` / `{{context.x}}` syntax) |
 | `workflows/ask-and-continue.zip` | Suspension without an LLM: `prepare` (ScriptStep) → `approve` (`SuspendStep` with `message` and `outputSchema: Approval`) → `apply` (ScriptStep with the response). Input `{ "order": "A-1", "qty": 2 }`; response `{ "approved": true, "comment": "..." }`. Minimal configuration (no providers) and `schemas/Approval.json` |
-| `workflows/codebase-analysis.zip` | CodebaseAnalysis as a package (architecture §19): `Init` → `DetectAndIndexGraphStep` → `LanguageEnricherStep` → `DotNetEnricherStep` → `SqlFacetExtractorStep` → `ParallelReportsExecution` (nine `Auditor_*` YAML `LlmStep`s with the plugin's hooks) → `ExecutiveSynthesizerStep`. **Needs the `CodebaseAnalysis` plugin**: one file, `pwsh Samples/CodebaseAnalysis.Designer/pack-plugin.ps1` → `bin/nupkg/CodebaseAnalysis.1.0.0.nupkg`, added with «Plugins instalados» → «Añadir plugin…» → «Archivo(s) .nupkg…» (its third-party libraries are downloaded from the configured NuGet sources), or as a folder (`dotnet publish Samples/CodebaseAnalysis.Designer -c Release -o <workspace>/plugins/CodebaseAnalysis`, then approve it in «Plugins instalados»; a folder published earlier under `<workspace>/extensions/` is still found and also waits for approval; see `Samples/CodebaseAnalysis.Designer/README.md`) and `OPENAI_API_KEY`. Input `{ "repositoryPath": "C:/path/to/repo" }` (optional `reports`, `forceReindex`). The package asks for trust: it runs the plugin's code (it declares `requires.plugins: [{ "id": "CodebaseAnalysis" }]`, and its configuration is the `Plugins.CodebaseAnalysis` section) |
 | `library/configs/default.zip` | The configuration of `advanced-story` as a library entry (`kind: config`): providers, fallbacks and roles from the sample's `appsettings.json`. Keys such as `${GOOGLE_API_KEY}`, `${OPENROUTER_API_KEY}` and `${GROQ_API_KEY}` (no encrypted secrets) |
 
 The `config.json` of `advanced-story` also contains `Storage` (contexts and conversations in `contexts` and `conversations`, relative
@@ -34,7 +32,8 @@ package asks for trust confirmation before it runs) and an empty `Mcp`. The reco
 `runs/suspended/` and the session history to `sessions/` (both ignored). `hello-script` and `greet-llm` are not here:
 the backend seeds them from code into an empty workspace.
 
-Example input: `{ "message": "Escribe un cuento de un dragón que tiene miedo al fuego" }`.
+Example input: `{ "message": "Escribe un cuento de un dragón que tiene miedo al fuego" }` ("Write a story about a dragon
+that is afraid of fire"; the prompts and roles of this sample are in Spanish).
 
 Flow: `classify` (intent with `outputSchema: UserIntention`) → `route` (`SwitchStep` over
 `input.selectedOption`) → `NewStory` (outliner → two writers in parallel → critic with
@@ -65,10 +64,10 @@ The designer does not keep the YAML comments when saving; this list is the refer
    two fields with `minLength: 1`, so a text made only of spaces passes.
 6. **Memory between turns is per session, not per conversation**. The C# keeps the last story with a callback
    (`lastStory`), persists the conversation (`FileConversationStorage`, bookmarks, `/clear`) and seeds it with "Este es
-   el cuento actual". Here `saveStory` and `saveRevisedStory` store the text with `context.set("lastStory", …)` and a
-   designer session (`docs/designer/architecture.md` §11) passes it to the next turn as initial metadata:
-   `reviewContext` and `questionsContext` prepend it to the request ("## Cuento actual" + "## Petición"/"## Pregunta"), and
-   the classifier sees it in its system prompt (`{{context.lastStory ?? (none)}}`), so "hazlo más corto" revises the
+   el cuento actual" ("This is the current story"). Here `saveStory` and `saveRevisedStory` store the text with `context.set("lastStory", …)` and a
+   designer session passes it to the next turn as initial metadata:
+   `reviewContext` and `questionsContext` prepend it to the request ("## Cuento actual" + "## Petición"/"## Pregunta": current story, request, question), and
+   the classifier sees it in its system prompt (`{{context.lastStory ?? (none)}}`), so "hazlo más corto" ("make it shorter") revises the
    previous story without pasting it again. Without a session (a standalone run) there is no previous story: the request goes as is
    and, to revise a story, the message must include it. `saveStory` removes `draft1`/`draft2` from memory
    (`context.set(k, null)`). There are no bookmarks or `/clear`.
@@ -90,4 +89,4 @@ converted.
 
 ## Reusing providers and roles from another package
 
-Without typing them again: open the destination package, **Configuración → «Aplicar configuración…» → «Otro paquete»**, choose the source package and `Combinar` (adds what is missing, keeps the package's own on a name clash) or `Reemplazar`. The same from the CLI: `workflow-designer library config import --source otro.zip --package destino.zip --workspace <dir>`. Encrypted keys travel as stored (never in plaintext) and open with the same master password; `${VAR}` references are copied as text. Via the library: «Guardar como configuración…» in the source and «Aplicar configuración…» in the destination. **Only some parts:** the dialog has a «Qué importar» list of checkboxes (providers, roles, MCP servers, time limits, storage, file tools, and each extension's own section); mark only what you want (with `Reemplazar`, only the marked sections are replaced). CLI: `--sections providers,roles` (and `--list-sections` to see what the source has). Importing roles without their providers warns you which providers are missing (it does not block). NuGet sources and cache folder are not part of a package: they are set in «Ajustes» (header) and saved in your `settings.json`.
+Without typing them again: open the destination package, **Configuración → «Aplicar configuración…» → «Otro paquete»** (Configuration → Apply configuration → Another package; the designer's UI is in Spanish), choose the source package and `Combinar` (Merge: adds what is missing, keeps the package's own on a name clash) or `Reemplazar` (Replace). The same from the CLI: `workflow-designer library config import --source other.zip --package destination.zip --workspace <dir>`. Encrypted keys travel as stored (never in plaintext) and open with the same master password; `${VAR}` references are copied as text. Via the library: «Guardar como configuración…» (Save as configuration) in the source and «Aplicar configuración…» in the destination. **Only some parts:** the dialog has a «Qué importar» (What to import) list of checkboxes (providers, roles, MCP servers, time limits, storage, file tools, and each extension's own section); mark only what you want (with `Reemplazar`, only the marked sections are replaced). CLI: `--sections providers,roles` (and `--list-sections` to see what the source has). Importing roles without their providers warns you which providers are missing (it does not block). NuGet sources and cache folder are not part of a package: they are set in «Ajustes» (Settings, in the header) and saved in your `settings.json`.

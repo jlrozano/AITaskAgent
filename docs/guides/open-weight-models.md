@@ -85,7 +85,7 @@ and there is no way to unregister.
 
 ```jsonc
 "Providers": {
-  "OpenRouter": { "ServiceType": "openai", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
+  "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
   "Groq":       { "ServiceType": "openai", "BaseUrl": "https://api.groq.com/openai/v1", "ApiKey": "${GROQ_API_KEY}" },
   "Ollama":     { "ServiceType": "openai", "BaseUrl": "http://localhost:11434/v1",      "ApiKey": "ollama" }
 },
@@ -99,13 +99,31 @@ and there is no way to unregister.
 ```
 
 Anything a particular vendor understands goes in `Options` and is passed through to the request
-verbatim — no framework change needed per parameter.
+verbatim (except the framework's own keys, such as `Temperature` or `MaxConcurrentRequests`) — no
+framework change needed per parameter.
 
 Two details the OpenAI provider handles for these endpoints: it sends
 `stream_options: { include_usage: true }`, without which Ollama and several compatible servers never
-report token usage while streaming; and it warns when a response comes back empty with
-`completion_tokens <= 1` and a large prompt, which almost always means the prompt filled the context
-window and was truncated at the front.
+report token usage while streaming; and when a stream ends with no text and no tool calls,
+`completion_tokens <= 1` and a non-zero prompt, it logs a warning, because that almost always means
+the prompt filled the context window and was truncated at the front.
+
+### Ollama: native API or `/v1`
+
+Through `/v1` (the `Ollama` entry above, served by `OpenAILlmService`) the context window cannot be set
+per request: it is whatever the model's Modelfile or the server default says, and a longer prompt is
+truncated silently. The native service `OllamaLlmService` (`ServiceType: "ollama"`) calls `/api/chat`
+and sends `num_ctx` with every request, and fails with `OllamaContextTooSmallException` when an answer
+comes back empty because the prompt did not fit:
+
+```jsonc
+"Providers": {
+  "Ollama": { "ServiceType": "ollama", "BaseUrl": "http://localhost:11434", "Inference": { "Options": { "num_ctx": 32768 } } }
+}
+```
+
+The native service does not run the `OpenAiPluginRegistry` plug-ins described above; it reads Ollama's
+`thinking` field and native tool calls instead. See the [Ollama README](../../OllamaLlmService/README.md).
 
 ## Repetition
 
@@ -124,4 +142,5 @@ public override bool IsReadOnly => true;
 
 - [Configuration](configuration.md) — providers, roles and fallbacks
 - [Tools](tools.md) — defining tools
+- [OpenAILLmService README](../../OpenAILLmService/README.md) and [OllamaLlmService README](../../OllamaLlmService/README.md)
 - `Samples/SimpleChatDemo` — four providers, vendor options and a fallback chain
