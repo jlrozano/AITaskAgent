@@ -158,7 +158,8 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
             {
                 FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true,
-                SingleWriter = true
+                // Several writers by design: SendAsync runs on any thread (parallel branches share the channel).
+                SingleWriter = false
             });
 
         // 2. Background consumer: drains the channel calling the handler.
@@ -221,7 +222,8 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
             {
                 FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true,
-                SingleWriter = true
+                // Several writers by design: SendAsync runs on any thread (parallel branches share the channel).
+                SingleWriter = false
             });
 
         lock (_subscribersLock)

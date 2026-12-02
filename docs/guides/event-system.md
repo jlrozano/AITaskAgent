@@ -222,8 +222,9 @@ buffer drains to half its capacity). Handler-based `Subscribe` uses the same mod
 channel registered in DI).
 
 > [!NOTE]
-> The per-subscriber channels are created with `SingleWriter = true`, although several parallel branches can send
-> through the same channel at the same time. This is a known limitation of the current implementation.
+> Several writers at once are supported: the branches of a `ParallelStep` share the channel and send concurrently.
+> The only way a subscriber loses an event is `DropOldest`, when its consumer falls behind and its buffer is full
+> (logged as a warning).
 
 ### Per-execution subscribers
 
