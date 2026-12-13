@@ -143,6 +143,14 @@ public class CalculatorTool : ITool
 }
 ```
 
+## Summary of a result
+
+When a step keeps its tool traffic summarized between turns (`ToolResultRetention.Summarize`, see [Conversation](conversation.md#tool-result-retention)), each consumed result is replaced by `SummarizeResult(argumentsJson, result)`. The default gives the name, the bounded arguments, the size and the start of the result; override it to keep what matters in one line:
+
+```csharp
+public override string SummarizeResult(string argumentsJson, string result) => $"read_orders → {CountOf(result)} orders";
+```
+
 ## Read-only tools
 
 `ITool` declares:

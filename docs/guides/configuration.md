@@ -104,7 +104,8 @@ Everything lives under the single `AITaskAgent` root section. `LlmProviders` is 
       "UseSlidingWindow": true,
       "SlidingWindowMaxTokens": 8192,
       "KeepFirstNMessages": 2,
-      "UseBookmarks": true
+      "UseBookmarks": true,
+      "ToolResultRetention": "Discard"
     },
     "LlmProviders": {
       "Providers": {

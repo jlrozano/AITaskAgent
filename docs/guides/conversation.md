@@ -127,6 +127,28 @@ var messages = conversation.History.GetMessagesWithSlidingWindow(
 );
 ```
 
+## Tool result retention
+
+A stateful LLM step (one that writes to the shared conversation) rewrites its turn when it finishes: it rewinds to the bookmark it took at the start and writes the canonical pair, the user message and the final answer. What it keeps of the tool calls and results of that turn is `ConversationOptions.ToolResultRetention`, independent of `UseSlidingWindow` (which still decides which messages a request sends):
+
+| Value | After the turn |
+|---|---|
+| `Discard` (default) | Only [user / assistant]: the tool traffic is dropped, as before this option existed. |
+| `Summarize` | [user / assistant with its tool calls / tool result → summary / … / final answer]. Each result is replaced in place (`ConversationContext.ReplaceMessage`) by the summary of the tool that produced it. |
+| `Full` | The same shape with the complete results. |
+
+Inside the tool loop the model always sees the complete results; the retention applies only once the turn has its final answer, and only on success (an error rewinds as always, a suspended turn keeps its traffic for the resume). The kept traffic preserves the pairing providers require: every assistant message with tool calls is followed by the results of those calls with their `tool_call_id`; calls that got no result and the messages added inside the turn (retry feedback, the final-answer prompt) are left out. Bookmarks taken before the turn keep their position. A summarized message carries `Metadata["toolResultSummarized"] = true` and no `Native` object.
+
+The summary comes from the tool, without an LLM: `LlmTool.SummarizeResult(argumentsJson, result)`, whose default (`LlmTool.DefaultResultSummary`) is `[tool result summarized] name(arguments) → N chars: start…` with the arguments and the start bounded. A tool overrides it to say what matters of its result in one line (ids, counts, the state it read); a tool that implements `ITool` directly gets the default. A summary that throws is replaced by the default one with a warning.
+
+Set it for every step with `AITaskAgent:Conversation:ToolResultRetention` (`"Summarize"`) or for one step:
+
+```csharp
+var step = new TemplateLlmStep<In, Out>("Chat", role) { ToolResultRetention = ToolResultRetention.Summarize }; // per step; null takes the option
+```
+
+Summarized results are a record of what was read, not a fresh copy: a later turn that needs the data again should call the tool again.
+
 ## MessageHistory
 
 Low-level access to message management:

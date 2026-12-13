@@ -1,4 +1,7 @@
 using AITaskAgent.Configuration;
+using AITaskAgent.LLM.Constants;
+using AITaskAgent.LLM.Tools.Base;
+using RetentionMode = AITaskAgent.Configuration.ToolResultRetention;
 using AITaskAgent.Core;
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Base;
@@ -116,6 +119,13 @@ public abstract partial class BaseLlmStep(
     /// is scanned for their tags.
     /// </summary>
     public virtual List<ITagHandler> TagHandlers { get; init; } = [];
+
+    /// <summary>
+    /// What this step keeps of its turn's tool calls and results once the turn ends with the final answer; null (the default)
+    /// takes <see cref="ConversationOptions.ToolResultRetention"/> from <c>AITaskAgentOptions.Conversation</c>, and
+    /// <see cref="AITaskAgent.Configuration.ToolResultRetention.Discard"/> when none is registered. See docs/guides/conversation.md.
+    /// </summary>
+    public virtual RetentionMode? ToolResultRetention { get; set; }
 
     /// <summary>LLM steps run on an <see cref="LlmPipelineContext"/>: it holds the conversation.</summary>
     public override Type? RequiredContext => typeof(LlmPipelineContext);
@@ -305,6 +315,14 @@ public abstract partial class BaseLlmStep(
 
         if (state.InitialBookmark != null)
         {
+            // The tool traffic the turn consumed, read before the rewind, when the step keeps it (ToolResultRetention):
+            // only on success, and here - with the final answer - never inside the tool loop, where the model needs the
+            // complete results.
+            var retention = ResolveToolResultRetention(context);
+            var traffic = retention != RetentionMode.Discard && !result.HasError && state.Message != ""
+                ? TurnToolTraffic(state.Conversation, state.InitialBookmark)
+                : [];
+
             // Always restore the bookmark first to rewind to the clean pre-turn state, even when
             // the message ended up empty (BuildUserMessageAsync returned nothing) - skipping the
             // restore in that case used to leave every retry's tool traffic in the conversation
@@ -313,8 +331,9 @@ public abstract partial class BaseLlmStep(
 
             if (!result.HasError && state.Message != "")
             {
-                // Success: write the canonical [user / assistant] pair.
+                // Success: write the canonical [user / assistant] pair, with the kept tool traffic between them.
                 state.Conversation.AddUserMessage(state.Message);
+                WriteToolTraffic(state.Conversation, traffic, retention);
                 if (result is ILlmStepResult llmFinal)
                 {
                     state.Conversation.AddAssistantMessage(llmFinal.AssistantMessage);
@@ -335,6 +354,105 @@ public abstract partial class BaseLlmStep(
 
         await base.FinalizeAsync(result, context, cancellationToken);
     }
+
+    /// <summary>The retention in force for this step: its own, else the registered conversation options, else Discard.</summary>
+    private RetentionMode ResolveToolResultRetention(PipelineContext context) =>
+        ToolResultRetention
+        ?? (context.ServiceProvider?.GetService(typeof(IOptions<AITaskAgentOptions>)) as IOptions<AITaskAgentOptions>)?.Value.Conversation.ToolResultRetention
+        ?? RetentionMode.Discard;
+
+    /// <summary>
+    /// The tool calls of the turn that got a result, each assistant message followed by the results of its calls, in the
+    /// order they were made: calls without a result and results without a call are left out, so the pairing a provider
+    /// needs (every tool_call_id answered right after its call) holds. User messages added inside the turn (retry feedback,
+    /// the final-answer prompt) and the intermediate answers are not tool traffic and are not kept.
+    /// </summary>
+    private static List<Message> TurnToolTraffic(ConversationContext conversation, string bookmark)
+    {
+        var messages = conversation.History.GetMessagesFromBookmark(bookmark);
+        Dictionary<string, Message> results = new(StringComparer.Ordinal);
+        foreach (var m in messages)
+        {
+            if (m.Role == LlmConstants.MessageRoles.Tool && m.ToolCallId is { } id)
+            {
+                results[id] = m;
+            }
+        }
+
+        List<Message> traffic = [];
+        foreach (var m in messages)
+        {
+            if (m.Role != LlmConstants.MessageRoles.Assistant || m.ToolCalls is not { Count: > 0 } calls)
+            {
+                continue;
+            }
+
+            var answered = calls.Where(c => results.ContainsKey(c.Id)).ToList();
+            if (answered.Count == 0)
+            {
+                continue;
+            }
+
+            traffic.Add(m with { ToolCalls = answered });
+            foreach (var call in answered)
+            {
+                traffic.Add(results[call.Id]);
+                results.Remove(call.Id);
+            }
+        }
+
+        return traffic;
+    }
+
+    /// <summary>
+    /// Writes the kept tool traffic after the turn's user message; with <see cref="AITaskAgent.Configuration.ToolResultRetention.Summarize"/>
+    /// each result is then replaced in place (<see cref="ConversationContext.ReplaceMessage"/>) by the summary of the tool that
+    /// produced it: same position, same tool_call_id, bookmarks untouched.
+    /// </summary>
+    private void WriteToolTraffic(ConversationContext conversation, List<Message> traffic, RetentionMode retention)
+    {
+        if (traffic.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<string, ToolCall> calls = new(StringComparer.Ordinal);
+        foreach (var m in traffic)
+        {
+            conversation.AddMessage(m);
+            foreach (var call in m.ToolCalls ?? [])
+            {
+                calls[call.Id] = call;
+            }
+
+            if (retention != RetentionMode.Summarize || m.Role != LlmConstants.MessageRoles.Tool || m.ToolCallId is not { } id
+                || !calls.TryGetValue(id, out var made))
+            {
+                continue;
+            }
+
+            var tool = Tools?.FirstOrDefault(t => string.Equals(t.Name, made.Name, StringComparison.OrdinalIgnoreCase));
+            string summary;
+            try
+            {
+                summary = tool is LlmTool llmTool
+                    ? llmTool.SummarizeResult(made.Arguments, m.Content ?? string.Empty)
+                    : LlmTool.DefaultResultSummary(made.Name, made.Arguments, m.Content);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A summary that throws must not cost the turn its answer: the default one takes its place.
+                Logger.LogWarning(ex, "Step {StepName}: the summary of tool {Tool} failed; the default summary is used.", Name, made.Name);
+                summary = LlmTool.DefaultResultSummary(made.Name, made.Arguments, m.Content);
+            }
+
+            var metadata = new Dictionary<string, object?>(m.Metadata) { [SummarizedToolResultMetadataKey] = true };
+            conversation.ReplaceMessage(conversation.History.Messages.Count - 1, m with { Content = summary, Native = null, Metadata = metadata });
+        }
+    }
+
+    /// <summary>Metadata key set on a tool message whose content is the summary of its result (<see cref="AITaskAgent.Configuration.ToolResultRetention.Summarize"/>).</summary>
+    public const string SummarizedToolResultMetadataKey = "toolResultSummarized";
 
     protected override async Task<IStepResult> ExecuteAsync(
         IStepResult input,

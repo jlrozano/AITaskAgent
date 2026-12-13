@@ -66,6 +66,33 @@ public abstract class LlmTool : ITool, IDisplayable
     /// <summary>Gets the JSON schema for the tool parameters.</summary>
     protected abstract BinaryData ParametersSchema { get; }
 
+    /// <summary>
+    /// The text that replaces a result of this tool in the conversation once the turn that consumed it has ended, when the
+    /// step keeps the tool traffic summarized (<see cref="AITaskAgent.Configuration.ToolResultRetention.Summarize"/>). It runs
+    /// without an LLM; the model saw the complete result inside the turn. Override it to say what matters of a result
+    /// (ids, counts, the state read) in a line. The default, <see cref="DefaultResultSummary"/>, gives the tool's name,
+    /// the arguments (bounded), the size and the start of the result.
+    /// </summary>
+    /// <param name="argumentsJson">The arguments of the call, as the model sent them.</param>
+    /// <param name="result">The result the model received (an error text included).</param>
+    public virtual string SummarizeResult(string argumentsJson, string result) => DefaultResultSummary(Name, argumentsJson, result);
+
+    /// <summary>
+    /// The default summary of a tool result: <c>name(arguments) → N chars: start…</c>, with the arguments and the start bounded
+    /// and their whitespace collapsed. Also used for tools that implement <see cref="ITool"/> without deriving from this class.
+    /// </summary>
+    public static string DefaultResultSummary(string toolName, string? argumentsJson, string? result, int maxArguments = 200, int maxStart = 200)
+    {
+        string args = Collapse(argumentsJson ?? string.Empty);
+        string text = result ?? string.Empty;
+        string start = Collapse(text);
+        return "[tool result summarized] " + toolName + "(" + Bound(args, maxArguments) + ") → " + text.Length + " chars"
+            + (start.Length == 0 ? "" : ": " + Bound(start, maxStart));
+
+        static string Collapse(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        static string Bound(string s, int max) => max <= 0 ? string.Empty : s.Length <= max ? s : s[..max] + "…";
+    }
+
     /// <summary>The limit that applies to this call, or null for none.</summary>
     private TimeSpan? ResolveTimeout(PipelineContext context)
     {
