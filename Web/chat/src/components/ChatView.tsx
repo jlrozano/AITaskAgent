@@ -74,10 +74,23 @@ export function ChatView({ chat, header, messages, emptyState, composer, classNa
   }, [busy]);
   // Dependencias sueltas (no `chat`, que cambia a cada evento): el contexto solo cambia cuando cambia algo que pinta, y la
   // lista no vuelve a pintar todos los mensajes a cada token.
-  const { retry, canRetry: canRetryDefault, applyProposal, discardProposal, answer } = chat;
+  const { retry, canRetry: canRetryDefault, applyProposal, discardProposal, answerPart } = chat;
+  // Una pregunta se busca en el turno en vivo y, si no, en los mensajes que pinta el anfitrión (un formulario de un turno anterior).
+  const liveRef = useRef(chat.state.messages);
+  liveRef.current = chat.state.messages;
+  const shownRef = useRef(messages);
+  shownRef.current = messages;
+  const answerQuestion = useMemo(
+    () => (id: string, a: Parameters<RendererContext["answerQuestion"]>[1], s: string) => {
+      const find = (list: ChatMessage[] | undefined) => list?.flatMap((m) => m.parts).find((p) => p.id === id);
+      const part = find(liveRef.current) ?? find(shownRef.current);
+      if (part && part.type === "question") void answerPart(part, a, s);
+    },
+    [answerPart],
+  );
   const ctx = useMemo<RendererContext>(
-    () => ({ labels: l, busy, ...(toolInspector !== undefined ? { toolInspector } : {}), ...(showThinking !== undefined ? { showThinking } : {}), ...(showToolCalls !== undefined ? { showToolCalls } : {}), ...(feedbackLevel ? { feedbackLevel } : {}), ...(markdown ? { markdown } : {}), applyProposal: (id) => void applyProposal(id), discardProposal: (id) => void discardProposal(id), answerQuestion: (id, a, s) => void answer(id, a, s), retryTurn: retryTurn ?? ((id) => { focusStop.current = true; void retry(id); }), canRetry: canRetry ?? canRetryDefault }),
-    [l, busy, markdown, toolInspector, showThinking, showToolCalls, feedbackLevel, applyProposal, discardProposal, answer, retryTurn, canRetry, retry, canRetryDefault],
+    () => ({ labels: l, busy, ...(toolInspector !== undefined ? { toolInspector } : {}), ...(showThinking !== undefined ? { showThinking } : {}), ...(showToolCalls !== undefined ? { showToolCalls } : {}), ...(feedbackLevel ? { feedbackLevel } : {}), ...(markdown ? { markdown } : {}), applyProposal: (id) => void applyProposal(id), discardProposal: (id) => void discardProposal(id), answerQuestion, retryTurn: retryTurn ?? ((id) => { focusStop.current = true; void retry(id); }), canRetry: canRetry ?? canRetryDefault }),
+    [l, busy, markdown, toolInspector, showThinking, showToolCalls, feedbackLevel, applyProposal, discardProposal, answerQuestion, retryTurn, canRetry, retry, canRetryDefault],
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();

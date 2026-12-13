@@ -28,7 +28,12 @@ export interface UseChat {
    * Lo mismo vale para `answer` y `retry`.
    */
   send(text: string): Promise<void>;
-  answer(partId: string, answer: Pick<AnswerRequest, "approved" | "answers" | "text" | "comment">, summary: string): Promise<void>;
+  answer(partId: string, answer: Pick<AnswerRequest, "approved" | "answers" | "text" | "comment" | "items">, summary: string): Promise<void>;
+  /**
+   * Como `answer`, con la parte a mano: sirve para una pregunta que no está en el estado del hook (la conversación guardada que el anfitrión
+   * pasa en `ChatView.messages`, p. ej. un formulario `final` de un turno anterior). Un formulario `final` no se marca como respondido entero.
+   */
+  answerPart(part: QuestionPart, answer: Pick<AnswerRequest, "approved" | "answers" | "text" | "comment" | "items">, summary: string): Promise<void>;
   /**
    * Reenvía como TURNO NUEVO el texto que originó el turno `messageId` (que debe cumplir `canRetry`): el del mensaje de usuario
    * o, si el turno fallido era la respuesta a una pregunta, esa respuesta (el `summary` de `answer`) como mensaje normal.
@@ -196,17 +201,24 @@ export function useChat({ client, host, sessionId, task, options, transformEvent
     [run, message],
   );
 
-  const answer = useCallback<UseChat["answer"]>(
-    async (partId, a, summary) => {
-      const part = stateRef.current.messages.flatMap((m) => m.parts).find((p) => p.id === partId);
-      if (!part || part.type !== "question") return;
+  const answerPart = useCallback<UseChat["answerPart"]>(
+    async (part, a, summary) => {
       const token = claim();
       if (!token) return;
-      dispatch({ type: "question.answered", partId, answer: summary });
+      if (part.question.final !== true) dispatch({ type: "question.answered", partId: part.id, answer: summary });
       // La respuesta abre un turno nuevo: el servidor necesita el documento vivo igual que con un mensaje.
       await run(token, () => ({ type: "answer", callId: part.question.callId, ...(sessionId ? { sessionId } : {}), ...a, ...(options ? { options } : {}) }));
     },
     [run, sessionId, options],
+  );
+
+  const answer = useCallback<UseChat["answer"]>(
+    async (partId, a, summary) => {
+      const part = stateRef.current.messages.flatMap((m) => m.parts).find((p) => p.id === partId);
+      if (!part || part.type !== "question") return;
+      await answerPart(part, a, summary);
+    },
+    [answerPart],
   );
 
   const findProposal = (partId: string): ProposalPart | undefined => {
@@ -247,5 +259,5 @@ export function useChat({ client, host, sessionId, task, options, transformEvent
     dispatch({ type: "reset" });
   }, [client]);
 
-  return useMemo(() => ({ state, setTransformEvent, send, answer, retry, canRetry, cancel, applyProposal, discardProposal, reset }), [state, setTransformEvent, send, answer, retry, canRetry, cancel, applyProposal, discardProposal, reset]);
+  return useMemo(() => ({ state, setTransformEvent, send, answer, answerPart, retry, canRetry, cancel, applyProposal, discardProposal, reset }), [state, setTransformEvent, send, answer, answerPart, retry, canRetry, cancel, applyProposal, discardProposal, reset]);
 }

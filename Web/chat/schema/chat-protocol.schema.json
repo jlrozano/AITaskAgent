@@ -217,10 +217,18 @@
     "QuestionOption": {
       "type": "object",
       "required": ["label"],
-      "properties": { "label": { "type": "string" }, "description": { "type": "string" }, "recommended": { "type": "boolean" } }
+      "properties": {
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "recommended": { "type": "boolean" },
+        "value": { "type": "string", "description": "Valor opaco definido por el servidor; la respuesta lo devuelve en items[].values. Aditivo." },
+        "needsText": { "type": "boolean", "description": "Elegirla exige el texto libre del elemento. Aditivo." },
+        "confirm": { "type": "string", "description": "Texto de confirmación explícita (acción irreversible); la respuesta lleva items[].confirmed. Aditivo." },
+        "disabled": { "type": "string", "description": "Motivo por el que no se puede elegir. Aditivo." }
+      }
     },
     "Question": {
-      "description": "Antes: question. El turno termina tras ella (`done` con reason `question`); la respuesta entra con `answer`. `kind: approval` ofrece Aprobar/Rechazar; `choice`, opciones (una o varias, `multiSelect`, hasta 4 preguntas en `questions`); `clarification`, texto libre.",
+      "description": "Antes: question. Petición HITL: el turno termina tras ella (`done` con reason `question`); la respuesta entra con `answer`. Con `final: true` es un formulario dentro de una respuesta final: el turno termina con `completed` y el formulario se contesta después, por partes (`answer` con `items`). `kind: approval` ofrece Aprobar/Rechazar; `choice`, opciones (una o varias, `multiSelect`, hasta 4 preguntas en `questions`); `clarification`, texto libre.",
       "type": "object",
       "required": ["type", "turnId", "seq", "callId", "question", "kind"],
       "properties": {
@@ -236,7 +244,8 @@
         "multiSelect": { "type": "boolean" },
         "questions": {
           "type": "array",
-          "maxItems": 4,
+          "maxItems": 50,
+          "description": "Una o varias preguntas o elementos de un formulario (hasta 4 en una petición HITL corriente; un formulario con ids admite más).",
           "items": {
             "type": "object",
             "required": ["question"],
@@ -244,10 +253,18 @@
               "question": { "type": "string" },
               "header": { "type": "string" },
               "multiSelect": { "type": "boolean" },
-              "options": { "type": "array", "items": { "$ref": "#/$defs/QuestionOption" } }
+              "options": { "type": "array", "items": { "$ref": "#/$defs/QuestionOption" } },
+              "id": { "type": "string", "minLength": 1, "description": "Clave del elemento en AnswerRequest.items. Aditivo." },
+              "description": { "type": "string" },
+              "allowText": { "type": "boolean" },
+              "textLabel": { "type": "string" },
+              "answered": { "type": "string", "description": "Ya respondido: se pinta solo lectura con este resumen. Aditivo." }
             }
           }
-        }
+        },
+        "final": { "type": "boolean", "description": "Formulario dentro de una respuesta final; el turno no espera. Aditivo." },
+        "partial": { "type": "boolean", "description": "Se puede enviar con elementos sin contestar. Aditivo." },
+        "submitLabel": { "type": "string" }
       }
     },
     "ProposalOperation": {
@@ -344,7 +361,7 @@
       }
     },
     "AnswerRequest": {
-      "description": "Respuesta a una `question` (antes: MessageRequest.approval o texto). Abre un turno nuevo. `approval` usa `approved`; `choice` usa `answers` (etiquetas elegidas por pregunta); `clarification`, `text`.",
+      "description": "Respuesta a una `question` (antes: MessageRequest.approval o texto). Abre un turno nuevo. `approval` usa `approved`; `choice` usa `answers` (etiquetas elegidas por pregunta); `clarification`, `text`; un formulario con ids, además, `items` (valores opacos por elemento, envío por lotes).",
       "type": "object",
       "required": ["type", "callId"],
       "properties": {
@@ -353,13 +370,27 @@
         "sessionId": { "type": "string" },
         "approved": { "type": "boolean" },
         "answers": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+        "items": {
+          "type": "array",
+          "description": "Respuestas por elemento de un formulario, en un solo envío (aditivo).",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "values": { "type": "array", "items": { "type": "string" } },
+              "text": { "type": "string", "maxLength": 20000 },
+              "confirmed": { "type": "boolean" }
+            }
+          }
+        },
         "text": { "type": "string", "maxLength": 20000 },
         "comment": { "type": "string", "description": "Indicaciones libres del usuario, independientes de la respuesta (aditivo): acompañan a `approved`, `answers` o `text`." },
         "document": { "description": "Documento vivo del anfitrión, como en MessageRequest (la respuesta abre un turno nuevo). Aditivo." },
         "context": { "type": "object" },
         "options": { "type": "object" }
       },
-      "anyOf": [{ "required": ["approved"] }, { "required": ["answers"] }, { "required": ["text"] }]
+      "anyOf": [{ "required": ["approved"] }, { "required": ["answers"] }, { "required": ["text"] }, { "required": ["items"] }]
     },
     "CancelRequest": {
       "description": "Antes: POST …/cancel. Es la única forma de cancelar: cerrar la conexión SSE NO cancela el turno (el servidor lo conserva para reanudar con Last-Event-ID y decide él cuándo descartarlo si nadie vuelve a leerlo).",

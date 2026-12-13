@@ -6,6 +6,7 @@ import type { Labels } from "./labels.ts";
 import type { MarkdownOptions } from "./markdown.tsx";
 import type { NoticePart } from "./state.ts";
 import type { FeedbackLevel } from "./feedback.ts";
+import type { AnswerItem } from "./protocol.ts";
 
 export interface RendererContext {
   labels: Labels;
@@ -27,7 +28,8 @@ export interface RendererContext {
   feedbackLevel?: FeedbackLevel;
   /** Registro en uso: lo pone `MessageList` para que `toolGroup` pinte cada agente con el renderizador `agent` (también el sustituido por el anfitrión). */
   renderers?: RendererRegistry;
-  answerQuestion(partId: string, answer: { approved?: boolean; answers?: string[][]; text?: string; comment?: string }, summary: string): void;
+  /** Responde a la pregunta `partId`, esté en el turno en vivo o en los mensajes que pinta el anfitrión (conversación guardada). */
+  answerQuestion(partId: string, answer: { approved?: boolean; answers?: string[][]; text?: string; comment?: string; items?: AnswerItem[] }, summary: string): void;
 }
 
 export interface RendererProps<P extends Part | ToolGroupPart = Part> {

@@ -24,12 +24,12 @@ const tables: Record<string, Record<string, true>> = {
   StepCompleted: { ...env, stepId: true, ok: true, elapsedMs: true, errorCode: true, summary: true, model: true, inputTokens: true, outputTokens: true, costUsd: true, display: true } satisfies Keys<StepCompletedEvent>,
   Usage: { ...env, provider: true, model: true, inputTokens: true, cachedInputTokens: true, outputTokens: true, reasoningTokens: true, turn: true, estimatedCost: true, currency: true } satisfies Keys<UsageEvent>,
   Notice: { ...env, code: true, message: true } satisfies Keys<NoticeEvent>,
-  Question: { ...env, callId: true, question: true, kind: true, options: true, stage: true, header: true, multiSelect: true, questions: true } satisfies Keys<QuestionEvent>,
+  Question: { ...env, callId: true, question: true, kind: true, options: true, stage: true, header: true, multiSelect: true, questions: true, final: true, partial: true, submitLabel: true } satisfies Keys<QuestionEvent>,
   Proposal: { ...env, proposalId: true, baseVersion: true, revision: true, summary: true, operations: true, changes: true, document: true, validation: true } satisfies Keys<ProposalEvent>,
   Error: { ...env, code: true, message: true, retryable: true } satisfies Keys<ErrorEvent>,
   Done: { ...env, reason: true, usage: true, steps: true, toolCalls: true, elapsedMs: true } satisfies Keys<DoneEvent>,
   MessageRequest: { type: true, text: true, sessionId: true, task: true, document: true, context: true, options: true } satisfies Keys<MessageRequest>,
-  AnswerRequest: { type: true, callId: true, sessionId: true, approved: true, answers: true, text: true, comment: true, document: true, context: true, options: true } satisfies Keys<AnswerRequest>,
+  AnswerRequest: { type: true, callId: true, sessionId: true, approved: true, answers: true, items: true, text: true, comment: true, document: true, context: true, options: true } satisfies Keys<AnswerRequest>,
   CancelRequest: { type: true, sessionId: true, turnId: true } satisfies Keys<CancelRequest>,
 };
 

@@ -79,6 +79,24 @@ export const scripts: Record<string, Script> = {
     done("question"),
   ],
 
+  // Formulario dentro de una respuesta final (aditivo): elementos con id, opciones con valor opaco, texto libre y envío por lotes.
+  formulario: () => [
+    start(),
+    ...chunks("He encontrado dos huecos; decide cada uno."),
+    {
+      event: {
+        type: "question", callId: "form_1", question: "Huecos encontrados", kind: "choice", final: true, submitLabel: "Aplicar",
+        questions: [
+          { id: "gap-1", question: "Falta el caso de baja", description: "Nadie describe qué pasa al dar de baja.", allowText: true, textLabel: "Justificación",
+            options: [{ label: "Confirmar", value: "confirm" }, { label: "Descartar", value: "discard", needsText: true }] },
+          { id: "gap-2", question: "Sin copia de seguridad", allowText: true,
+            options: [{ label: "Confirmar", value: "confirm" }, { label: "Aprobar ya", value: "approve", confirm: "Confirmo que esta acción no se puede deshacer" }] },
+        ],
+      },
+    },
+    done(),
+  ],
+
   aprobacion: () => [
     start(),
     { event: { type: "question", callId: "ask_2", question: "¿Borro 8 controles?", kind: "approval", options: [], stage: "plan" } },

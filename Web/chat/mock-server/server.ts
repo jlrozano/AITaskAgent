@@ -111,7 +111,7 @@ export async function startChatMock(opts: MockOptions = {}): Promise<ChatMock> {
         const b = (await body(req)) as ClientRequest;
         requests.push(b);
         if (b.type !== "message" && b.type !== "answer") return json(res, 400, { code: "request.invalid", message: "Se esperaba message o answer." });
-        const text = b.type === "message" ? b.text : b.approved !== undefined ? `approved=${b.approved}` : b.answers ? `answers=${b.answers.map((a) => a.join("+")).join("|")}` : `text=${b.text ?? ""}`;
+        const text = b.type === "message" ? b.text : b.approved !== undefined ? `approved=${b.approved}` : b.items ? `items=${b.items.map((i) => i.id + ":" + (i.values ?? []).join("+") + (i.text ? "/" + i.text : "")).join("|")}` : b.answers ? `answers=${b.answers.map((a) => a.join("+")).join("|")}` : `text=${b.text ?? ""}`;
         const t: Turn = { id: `t${++counter}`, events: [], finished: false, cancelled: false, waiters: [] };
         turns.set(t.id, t);
         void produce(t, b.type === "answer" ? "respuesta" : pickScript(b.text), { text });

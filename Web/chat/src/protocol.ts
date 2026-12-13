@@ -134,12 +134,39 @@ export interface QuestionOption {
   label: string;
   description?: string;
   recommended?: boolean;
+  /** Valor opaco definido por el servidor (aditivo): si está, la respuesta lleva este valor en `items[].values`, no la etiqueta. El kit no lo interpreta. */
+  value?: string;
+  /** Elegir esta opción exige escribir el texto libre del elemento (p. ej. una justificación). Aditivo. */
+  needsText?: boolean;
+  /** Texto de confirmación explícita (acciones irreversibles): el kit pide marcarlo antes de enviar y manda `items[].confirmed`. Aditivo. */
+  confirm?: string;
+  /** Motivo por el que la opción no se puede elegir ahora (se pinta deshabilitada). Aditivo. */
+  disabled?: string;
 }
 export interface QuestionItem {
   question: string;
   header?: string;
   multiSelect?: boolean;
   options?: QuestionOption[];
+  /** Clave del elemento en las respuestas por lotes (`AnswerRequest.items[].id`). Con ids, el kit pinta el formulario por elementos. Aditivo. */
+  id?: string;
+  /** Detalle del elemento (texto plano, se respetan los saltos de línea). Aditivo. */
+  description?: string;
+  /** Caja de texto libre en el elemento, además de las opciones. Aditivo. */
+  allowText?: boolean;
+  /** Rótulo de esa caja de texto. Aditivo. */
+  textLabel?: string;
+  /** El elemento ya está respondido: se pinta solo lectura con este resumen. Aditivo. */
+  answered?: string;
+}
+/** Respuesta a un elemento de un formulario (envío por lotes). */
+export interface AnswerItem {
+  id: string;
+  /** Opciones elegidas: su `value` si lo tienen; si no, su etiqueta. */
+  values?: string[];
+  text?: string;
+  /** Confirmación explícita de una opción con `confirm`. */
+  confirmed?: boolean;
 }
 export interface QuestionEvent extends Envelope {
   type: "question";
@@ -151,6 +178,15 @@ export interface QuestionEvent extends Envelope {
   header?: string;
   multiSelect?: boolean;
   questions?: QuestionItem[];
+  /**
+   * Formulario dentro de una respuesta final (aditivo): el turno no espera (`done` con reason `completed`) y el formulario se puede contestar
+   * después, por partes. Sin él, la pregunta es una petición HITL que cierra el turno (`done` con reason `question`).
+   */
+  final?: boolean;
+  /** Se puede enviar con elementos sin contestar (aditivo; un formulario `final` lo permite siempre). */
+  partial?: boolean;
+  /** Rótulo del botón de envío (aditivo). */
+  submitLabel?: string;
 }
 export interface ProposalOperation {
   callId?: string;
@@ -228,6 +264,8 @@ export interface AnswerRequest {
   sessionId?: string;
   approved?: boolean;
   answers?: string[][];
+  /** Respuestas por elemento de un formulario, en un solo envío (aditivo). Va junto a `answers` para los servidores que no lo conocen. */
+  items?: AnswerItem[];
   text?: string;
   /** Indicaciones libres del usuario, independientes de la respuesta (aditivo): acompañan a `approved`, `answers` o `text`. */
   comment?: string;

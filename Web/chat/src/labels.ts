@@ -19,6 +19,14 @@ export interface Labels {
   comment: string;
   /** Caja libre al final de un bloque de varias preguntas. */
   instructions: string;
+  /** Botón de envío de un formulario por elementos (se le añade «(n de m)»). */
+  formSubmit: string;
+  /** Rótulo por defecto de la caja de texto de un elemento con `allowText`. */
+  formText: string;
+  /** Marca de un elemento ya enviado en este formulario. */
+  formSent: string;
+  /** Aviso de un elemento cuya opción elegida exige texto. */
+  formNeedsText: string;
   cancelled: string;
   retryable: string;
   tokensIn: string;
@@ -124,6 +132,10 @@ export const defaultLabels: Labels = {
   otherAnswer: "Otra respuesta…",
   comment: "Comentario adicional (opcional)",
   instructions: "Instrucciones adicionales (opcional)",
+  formSubmit: "Enviar respuestas",
+  formText: "Texto (opcional)",
+  formSent: "Enviado",
+  formNeedsText: "Esta opción necesita que escribas el texto.",
   cancelled: "Cancelado",
   retryable: "Se puede reintentar.",
   tokensIn: "entrada",
