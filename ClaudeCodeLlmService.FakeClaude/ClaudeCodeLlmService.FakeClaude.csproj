@@ -13,4 +13,30 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- Test-support package (scripts/pack-local.sh). It carries the whole framework-dependent output (claude-fake.dll, the claude-fake.exe
+       apphost, runtimeconfig.json and deps.json) under tools/claude-fake/, and build/ClaudeCodeLlmService.FakeClaude.targets copies those
+       files to the root of the consumer's output directory. No assembly goes to lib/: nothing compiles against the fake. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>ClaudeCodeLlmService.FakeClaude</PackageId>
+    <Description>Test support: a fake claude CLI (claude-fake.exe) that replays recorded Claude Code output without calling any model. Copied to the consumer's output directory.</Description>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NU5100/NU5128: the assemblies live in tools/ on purpose and there is no lib/ folder. -->
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);FakeClaudeOutputForPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="build\ClaudeCodeLlmService.FakeClaude.targets" Pack="true" PackagePath="build/ClaudeCodeLlmService.FakeClaude.targets" />
+  </ItemGroup>
+
+  <Target Name="FakeClaudeOutputForPackage">
+    <ItemGroup>
+      <_FakeClaudePackFile Include="$(OutDir)claude-fake.*" Exclude="$(OutDir)*.pdb;$(OutDir)*.xml" />
+      <TfmSpecificPackageFile Include="@(_FakeClaudePackFile)" PackagePath="tools/claude-fake/" />
+    </ItemGroup>
+  </Target>
+
 </Project>

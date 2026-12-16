@@ -10,4 +10,12 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
+
+  <!-- Package metadata for the projects that scripts/pack-local.sh packs (metadata only: no effect on the build). The version is
+       given by the script (-p:Version=0.1.0-dev.<timestamp>), and so are the embedded symbols and sources that let a consumer step
+       into framework code without the checkout. -->
+  <PropertyGroup>
+    <Authors>AITaskAgent contributors</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
 </Project>

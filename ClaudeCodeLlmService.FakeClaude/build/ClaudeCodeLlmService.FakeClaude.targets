@@ -1,0 +1,8 @@
+<Project>
+  <!-- ClaudeCodeLlmService.FakeClaude package: copies the fake claude CLI (claude-fake.exe and the files it needs to run) to the root of
+       the consumer's output directory. The files are also exposed as @(ClaudeFakeFiles) for consumers that want another layout. -->
+  <ItemGroup>
+    <ClaudeFakeFiles Include="$(MSBuildThisFileDirectory)..\tools\claude-fake\*" />
+    <None Include="@(ClaudeFakeFiles)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>
