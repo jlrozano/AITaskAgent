@@ -70,11 +70,19 @@ namespace AITaskAgent.Configuration
             }
         }
 
-        private static JToken ReconstructSectionJson(IConfiguration configuration)
+        /// <summary>
+        /// The section as the JSON that <see cref="GetEx{T}"/> deserializes, without deserializing it. With
+        /// <paramref name="expandEnvironmentVariables"/> false the <c>${NAME}</c> references stay literal (a validator
+        /// that must not read the process environment).
+        /// </summary>
+        internal static JToken ToJsonToken(this IConfiguration configuration, bool expandEnvironmentVariables = true)
+            => ReconstructSectionJson(configuration, expandEnvironmentVariables);
+
+        private static JToken ReconstructSectionJson(IConfiguration configuration, bool expand = true)
         {
             if (configuration is IConfigurationSection section && !string.IsNullOrEmpty(section.Value))
             {
-                return ParsePrimitiveOrString(section.Value);
+                return ParsePrimitiveOrString(section.Value, expand);
             }
 
             List<IConfigurationSection> children = configuration.GetChildren().ToList();
@@ -106,7 +114,7 @@ namespace AITaskAgent.Configuration
 
                 foreach ((IConfigurationSection Child, int? Index) item in parsedKeys)
                 {
-                    array.Add(ReconstructSectionJson(item.Child));
+                    array.Add(ReconstructSectionJson(item.Child, expand));
                 }
                 return array;
             }
@@ -115,13 +123,13 @@ namespace AITaskAgent.Configuration
                 JObject obj = [];
                 foreach ((IConfigurationSection Child, int? Index) item in parsedKeys)
                 {
-                    obj[item.Child.Key] = ReconstructSectionJson(item.Child);
+                    obj[item.Child.Key] = ReconstructSectionJson(item.Child, expand);
                 }
                 return obj;
             }
         }
 
-        private static JValue ParsePrimitiveOrString(string? value)
+        private static JValue ParsePrimitiveOrString(string? value, bool expand = true)
         {
             if (value == null)
             {
@@ -164,7 +172,7 @@ namespace AITaskAgent.Configuration
             // DateTimeOffset o TimeSpan, y una propiedad string (un ApiVersion "2024-10-21") recibe el valor intacto
             // en vez de la fecha reformateada con la cultura y la zona de la máquina.
             // Todo lo demás es string (con expansión de variables de entorno)
-            return new JValue(ExpandEnvVars(value));
+            return new JValue(expand ? ExpandEnvVars(value) : value);
         }
 
         private static string ExpandEnvVars(string value)

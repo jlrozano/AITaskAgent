@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A fake "copilot" for the CopilotCliLlmService tests: replays the non-interactive JSONL shape, the usage file keys and the
+       exit codes recorded from Copilot CLI 1.0.118 (see CopilotCliLlmService/README.md) without calling any model.
+       The scenario is chosen by a [[fake:scenario]] marker in the -p prompt. Standalone: no framework or package references. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>copilot-fake</AssemblyName>
+    <RootNamespace>AITaskAgent.CopilotCli.FakeCopilot</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

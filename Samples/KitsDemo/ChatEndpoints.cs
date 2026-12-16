@@ -1,0 +1,686 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Execution;
+using AITaskAgent.LLM.AspNetCore;
+using AITaskAgent.LLM.Configuration;
+using AITaskAgent.LLM.Conversation.Context;
+using AITaskAgent.LLM.Models;
+using AITaskAgent.LLM.Results;
+using AITaskAgent.LLM.Steps;
+using AITaskAgent.LLM.Tools.Abstractions;
+using AITaskAgent.LLM.Tools.Base;
+using AITaskAgent.Observability;
+using AITaskAgent.Observability.Events;
+using KitsDemo.Tools;
+using Microsoft.Extensions.Options;
+using Newtonsoft.Json.Linq;
+using NJsonSchema;
+
+namespace KitsDemo;
+
+/// <summary>In-memory history, pending attachments and the turn in flight of each chat session.</summary>
+public sealed class ChatSessions
+{
+    private readonly ConcurrentDictionary<string, Session> _sessions = new();
+
+    internal Session Get(string id) => _sessions.GetOrAdd(id, _ => new Session());
+
+    internal sealed class Session
+    {
+        private readonly object _gate = new();
+        private CancellationTokenSource? _turn;
+
+        public List<(bool IsUser, string Text)> History { get; } = [];
+
+        public AttachmentStore Attachments { get; } = new();
+
+        public bool TryBegin(CancellationToken requestAborted, out CancellationTokenSource turn)
+        {
+            lock (_gate)
+            {
+                if (_turn is not null)
+                {
+                    turn = null!;
+                    return false;
+                }
+
+                turn = _turn = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
+                return true;
+            }
+        }
+
+        public void End() { lock (_gate) { _turn = null; } }
+
+        public bool Cancel()
+        {
+            lock (_gate)
+            {
+                _turn?.Cancel();
+                return _turn is not null;
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Kit 2 (server side): <c>chat-protocol/1</c> for the chat kit. One turn per POST, answered as SSE
+/// (<c>turn.start</c>, <c>text.delta</c>*, <c>tool.started</c>/<c>tool.completed</c>*, <c>usage</c>?, <c>done</c>). The turn is one framework LLM step
+/// with its tool loop; what the chat panel switches on arrives in <c>MessageRequest.options</c> (see <see cref="TurnOptions"/>). No proposals,
+/// questions or resumption.
+/// </summary>
+public static class ChatEndpoints
+{
+    private static readonly Regex TemplateName = new("^[A-Za-z0-9._-]{1,80}$", RegexOptions.Compiled);
+
+    public static void MapChatEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/chat/models", GetModels);
+        app.MapGet("/api/chat/tools", (ToolCatalog tools) => Results.Json(tools.All.Select(t => new { name = t.Name, description = t.Description })));
+
+        RouteGroupBuilder chat = app.MapGroup("/api/chat/sessions/{id}");
+        chat.MapPost("/messages", PostMessageAsync);
+        chat.MapPost("/cancel", (string id, ChatSessions sessions) => Results.Json(new { cancelled = sessions.Get(id).Cancel() }, statusCode: StatusCodes.Status202Accepted));
+        chat.MapPost("/attachments", UploadAsync);
+        chat.MapDelete("/attachments/{attachmentId}", (string id, string attachmentId, ChatSessions sessions) => sessions.Get(id).Attachments.Remove(attachmentId) ? Results.NoContent() : Results.NotFound());
+    }
+
+    /// <summary>The roles, and the models each provider declares, so the chat can offer them.</summary>
+    private static IResult GetModels(IOptionsSnapshot<LlmEnvironment> environment)
+    {
+        try
+        {
+            LlmEnvironment env = environment.Value;
+            return Results.Json(new
+            {
+                defaultRole = env.DefaultRole,
+                roles = env.Roles.Select(r => new { name = r.Key, provider = r.Value.Provider.Name, model = r.Value.Model, reasoning = TurnReasoning.Describe(r.Value.Provider, r.Value.Inference) }),
+                providers = env.Providers.Select(p => new
+                {
+                    name = p.Key,
+                    models = p.Value.Models.Select(m => m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase),
+                    reasoning = TurnReasoning.Describe(p.Value, null),
+                }),
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            return Results.Json(new { code = "chat.configInvalid", message = Safe(e.Message) }, statusCode: StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    private static async Task<IResult> UploadAsync(string id, HttpContext http, ChatSessions sessions)
+    {
+        if (!http.Request.HasFormContentType)
+        {
+            return Results.Json(new { code = "request.invalid", message = "Se esperaba un formulario multipart con el campo 'file'." }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        IFormCollection form;
+        try
+        {
+            form = await http.Request.ReadFormAsync(http.RequestAborted);
+        }
+        catch (InvalidDataException)
+        {
+            return Results.Json(new { code = "attachment.tooLarge", message = "El fichero supera el tamaño permitido." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+
+        IFormFile? file = form.Files.FirstOrDefault();
+        if (file is null)
+        {
+            return Results.Json(new { code = "request.invalid", message = "Falta el campo 'file'." }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        string name = Path.GetFileName(file.FileName);
+        if (file.Length > AttachmentRules.MaxBytes)
+        {
+            return Results.Json(new { code = "attachment.tooLarge", message = $"El fichero supera {AttachmentRules.MaxBytes / (1024 * 1024)} MB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+
+        if (AttachmentRules.Classify(name) is not { } kind)
+        {
+            return Results.Json(new { code = "attachment.unsupported", message = "Tipo no admitido: imágenes (png, jpg, webp, gif), PDF y ficheros de texto." }, statusCode: StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        ChatSessions.Session session = sessions.Get(id);
+        if (session.Attachments.Count >= AttachmentRules.MaxPerSession)
+        {
+            return Results.Json(new { code = "attachment.limit", message = $"Como mucho {AttachmentRules.MaxPerSession} adjuntos pendientes." }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        using MemoryStream data = new();
+        await file.CopyToAsync(data, http.RequestAborted);
+        StoredAttachment stored = new("a" + Guid.NewGuid().ToString("N")[..10], name, kind.Kind, kind.MediaType, data.ToArray());
+        if (kind.Kind == "text" && AttachmentRules.AsInlineBlock(stored) is null)
+        {
+            return Results.Json(new { code = "attachment.unsupported", message = "El fichero de texto no es UTF-8 válido." }, statusCode: StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        session.Attachments.Add(stored);
+        return Results.Json(new { id = stored.Id, name = stored.Name, kind = stored.Kind, size = stored.Data.Length }, statusCode: StatusCodes.Status201Created);
+    }
+
+    private static async Task PostMessageAsync(string id, HttpContext http, ChatSessions sessions)
+    {
+        string? text = null;
+        string? type = null;
+        JsonObject? options = null;
+        try
+        {
+            JsonNode? body = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+            type = body?["type"]?.GetValue<string>();
+            text = body?["text"]?.GetValue<string>();
+            options = body?["options"] as JsonObject;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
+        {
+        }
+
+        if (type == "answer")
+        {
+            await Json(http, StatusCodes.Status409Conflict, "assistant.noPendingQuestion", "Este chat no hace preguntas: no hay nada que responder.");
+            return;
+        }
+
+        if (type != "message" || string.IsNullOrWhiteSpace(text))
+        {
+            await Json(http, StatusCodes.Status400BadRequest, "request.invalid", "Se esperaba un mensaje con texto.");
+            return;
+        }
+
+        ChatSessions.Session session = sessions.Get(id);
+        if (!session.TryBegin(http.RequestAborted, out CancellationTokenSource turn))
+        {
+            await Json(http, StatusCodes.Status409Conflict, "turn.busy", "Ya hay un turno en curso en esta sesión.");
+            return;
+        }
+
+        try
+        {
+            http.Response.ContentType = "text/event-stream; charset=utf-8";
+            http.Response.Headers.CacheControl = "no-cache";
+            http.Response.Headers["X-Accel-Buffering"] = "no";
+            await new ChatTurn(id, text, TurnOptions.From(options), session, http.RequestServices, new SseWriter(http.Response)).RunAsync(turn.Token);
+        }
+        finally
+        {
+            session.End();
+            turn.Dispose();
+        }
+    }
+
+    internal static string Safe(string message, string? secret = null)
+    {
+        string flat = message.ReplaceLineEndings(" ");
+        if (!string.IsNullOrEmpty(secret) && secret.Length >= 4)
+        {
+            flat = flat.Replace(secret, "***", StringComparison.Ordinal);
+        }
+
+        return flat.Length > 300 ? flat[..300] + "..." : flat;
+    }
+
+    internal static bool IsTemplateName(string s) => TemplateName.IsMatch(s);
+
+    private static async Task Json(HttpContext http, int status, string code, string message)
+    {
+        http.Response.StatusCode = status;
+        await http.Response.WriteAsJsonAsync(new { code, message }, http.RequestAborted);
+    }
+}
+
+/// <summary>
+/// What the chat panel asks of one turn, read from <c>MessageRequest.options</c>: <c>role</c> (a role name), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
+/// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files) and
+/// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>).
+/// </summary>
+internal sealed record TurnOptions(string? Role, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null)
+{
+    public static TurnOptions From(JsonObject? options)
+    {
+        static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+        static List<string> Strings(JsonNode? n) => n is JsonArray a ? [.. a.Select(Str).OfType<string>()] : [];
+        JsonNode? model = options?["modelRef"];
+        return new TurnOptions(Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]));
+    }
+}
+
+/// <summary>
+/// The reasoning option of a provider's service: the schema property marked with <see cref="LlmProviderSchema.ReasoningKeyword"/>.
+/// The chat offers its levels and a turn may override it; the configuration is never touched.
+/// </summary>
+internal static class TurnReasoning
+{
+    /// <summary>The marked key, its levels, whether they are closed and the value in effect (role &gt; provider &gt; schema default); null when the service marks nothing.</summary>
+    public static object? Describe(LlmProvider provider, LlmInferenceSettings? roleInference)
+    {
+        if (Marked(provider) is not { } marked)
+        {
+            return null;
+        }
+
+        JToken? value = roleInference?.Options?.GetValue(marked.Key, StringComparison.OrdinalIgnoreCase)
+            ?? provider.Inference?.Options?.GetValue(marked.Key, StringComparison.OrdinalIgnoreCase);
+        string? effective = value is not null && value.Type != JTokenType.Null ? Text(value)
+            : marked.Property.Default is null ? null
+            : Text(JToken.FromObject(marked.Property.Default));
+        return new
+        {
+            key = marked.Key,
+            levels = LlmProviderSchema.ReasoningLevelsOf(marked.Property),
+            closed = marked.Property.Enumeration.Count > 0 || marked.Property.Type == JsonObjectType.Boolean,
+            value = effective,
+        };
+    }
+
+    /// <summary>The marked key of the provider's service, or null.</summary>
+    public static (string Key, JsonSchemaProperty Property)? Marked(LlmProvider provider)
+    {
+        JsonSchema schema = provider.Service.Describe().Schema;
+        return LlmProviderSchema.ReasoningKeyOf(schema) is { } key ? (key, schema.Properties[key]) : null;
+    }
+
+    /// <summary>The chosen value with the JSON type of the property (a boolean, a number or a string).</summary>
+    public static JToken ToToken(JsonSchemaProperty property, string value)
+    {
+        string text = value.Trim();
+        return property.Type switch
+        {
+            JsonObjectType.Boolean when bool.TryParse(text, out bool b) => b,
+            JsonObjectType.Integer when long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long i) => i,
+            JsonObjectType.Number when double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double n) => n,
+            JsonObjectType.None when bool.TryParse(text, out bool b) => b,
+            _ => text,
+        };
+    }
+
+    private static string Text(JToken token) => token.Type switch
+    {
+        JTokenType.Boolean => token.Value<bool>() ? "true" : "false",
+        JTokenType.String => token.Value<string>()!,
+        JTokenType.Object or JTokenType.Array => token.ToString(Newtonsoft.Json.Formatting.None),
+        _ => Convert.ToString(((JValue)token).Value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+    };
+}
+
+/// <summary>Writes the events of a turn as SSE.</summary>
+internal sealed class SseWriter(HttpResponse response)
+{
+    private readonly string _turnId = "t" + Guid.NewGuid().ToString("N")[..8];
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _seq;
+
+    public async Task Emit(string type, params (string Key, JsonNode? Value)[] fields)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            JsonObject e = new() { ["type"] = type, ["turnId"] = _turnId, ["seq"] = _seq };
+            foreach ((string key, JsonNode? value) in fields)
+            {
+                e[key] = value;
+            }
+
+            await response.WriteAsync($"event: {type}\nid: {_turnId}:{_seq}\ndata: {e.ToJsonString()}\n\n", CancellationToken.None);
+            await response.Body.FlushAsync(CancellationToken.None);
+            _seq++;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public Task Fail(string code, string message) => Emit("error", ("code", code), ("message", message), ("retryable", false));
+}
+
+/// <summary>One turn: resolves the model, runs the framework step with its tool loop and turns its events into <c>chat-protocol/1</c>.</summary>
+internal sealed class ChatTurn(string sessionId, string text, TurnOptions options, ChatSessions.Session session, IServiceProvider services, SseWriter sse)
+{
+    private const int MaxToolIterations = 6;
+    private const int MaxToolOutputChars = 16384;
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        if (DemoReply.Matches(text))
+        {
+            await RunDemoAsync(ct);
+            return;
+        }
+
+        IOptionsSnapshot<LlmEnvironment> environment = services.GetRequiredService<IOptionsSnapshot<LlmEnvironment>>();
+        ILlmTemplateStore? templates = services.GetService<ILlmTemplateStore>();
+
+        // The role is resolved now, from the configuration saved at this moment (IOptionsSnapshot binds it again on every request).
+        LlmRole role;
+        try
+        {
+            LlmEnvironment env = environment.Value;
+            string roleName = options.Role ?? env.DefaultRole;
+            env.Roles.TryGetValue(roleName, out LlmRole? baseRole);
+            if (baseRole is null && options.Role is not null)
+            {
+                await Reject("chat.roleUnknown", $"El rol '{options.Role}' no existe en la configuración.");
+                return;
+            }
+
+            if (options.ProfileId is not null && options.ModelId is not null)
+            {
+                if (!env.Providers.TryGetValue(options.ProfileId, out LlmProvider? provider))
+                {
+                    await Reject("chat.modelUnknown", $"El proveedor '{options.ProfileId}' no existe en la configuración.");
+                    return;
+                }
+
+                role = new LlmRole { Provider = provider, Model = options.ModelId, SystemPrompt = baseRole?.SystemPrompt, Inference = baseRole?.Inference };
+            }
+            else if (baseRole is null)
+            {
+                await Reject("chat.notConfigured", "No hay rol por defecto configurado: abre la pestaña Configuración, crea un proveedor y un rol y márcalo como rol por defecto.");
+                return;
+            }
+            else
+            {
+                role = baseRole;
+            }
+        }
+        catch (InvalidOperationException e)
+        {
+            await Reject("chat.configInvalid", "La configuración guardada no es válida: " + ChatEndpoints.Safe(e.Message));
+            return;
+        }
+
+        LlmProvider prov = role.Provider;
+
+        // Attachments: images and PDF travel as framework attachments for this turn only; text files go in the message.
+        List<StoredAttachment> files = session.Attachments.Take(options.Attachments);
+        List<MessageAttachment> media = [.. files.Select(f => f.ToMessageAttachment()).OfType<MessageAttachment>()];
+        string userText = text;
+        foreach (StoredAttachment f in files.Where(f => f.Kind == "text"))
+        {
+            userText += "\n\n" + AttachmentRules.AsInlineBlock(f);
+        }
+
+        await sse.Emit("turn.start", ("sessionId", sessionId), ("provider", prov.Name), ("model", role.Model),
+            ("modelRef", new JsonObject { ["profileId"] = prov.Name, ["modelId"] = role.Model }), ("attachments", files.Count));
+        if (files.Count > 0)
+        {
+            await sse.Emit("notice", ("code", "attachments"), ("message", "Adjuntos enviados al modelo: " + string.Join(", ", files.Select(f => f.Name))));
+        }
+
+        // Tools: the ones the panel switched on and that exist here, if the model can really run them.
+        IList<ITool> tools = services.GetRequiredService<ToolCatalog>().Select(options.Tools);
+        if (tools.Count > 0 && !ToolsReachModel(role))
+        {
+            await sse.Emit("notice", ("code", "tools.unsupported"), ("message", "Este proveedor no ejecuta las herramientas del framework con esta configuración (claude-code necesita ToolMode InProcess o Tags; o el rol declara ToolSupport=false): el modelo no las verá."));
+            tools = [];
+        }
+
+        string? system = role.SystemPrompt;
+        ILlmTemplateStore? store = templates;
+        if (system is not null && store is not null && ChatEndpoints.IsTemplateName(system) && await store.ReadAsync(system, ct) is { } template)
+        {
+            system = template;
+        }
+
+        // The step streams unless the role or provider say otherwise, so the chat gets text.delta as the model writes.
+        // A copy: the reasoning of this turn must not reach the role's configuration.
+        LlmInferenceSettings inference = new() { Options = role.Inference?.Options?.DeepClone() as JObject ?? [] };
+        if (role.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null && prov.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null)
+        {
+            inference.Options[nameof(LlmInferenceSettings.UseStreaming)] = true;
+        }
+
+        // The reasoning chosen in the chat replaces, for this turn only, the key the service marks as its reasoning option.
+        if (options.Reasoning is not null)
+        {
+            if (TurnReasoning.Marked(prov) is { } marked)
+            {
+                foreach (JProperty same in inference.Options.Properties().Where(p => p.Name.Equals(marked.Key, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    same.Remove();
+                }
+
+                inference.Options[marked.Key] = TurnReasoning.ToToken(marked.Property, options.Reasoning);
+            }
+            else
+            {
+                await sse.Emit("notice", ("code", "reasoning.unsupported"), ("message", $"El servicio de '{prov.Name}' no declara una opción de razonamiento: se ignora '{options.Reasoning}'."));
+            }
+        }
+
+        LlmRole turnRole = new() { Provider = prov, Model = role.Model, SystemPrompt = system, Inference = inference };
+        BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnRole, userText, system)
+        {
+            Tools = tools,
+            MaxToolIterations = MaxToolIterations,
+            Hooks = new LlmStepHooks
+            {
+                OnToolLimit = _ => Task.FromResult(ToolLimitDecision.FinalAnswer("Has llegado al límite de consultas de este turno. Responde ya con lo que tienes, sin pedir más herramientas.")),
+                OnConversationCreated = media.Count == 0
+                    ? null
+                    : args =>
+                    {
+                        args.Conversation.AddUserMessage("Files attached to the next message.", media);
+                        return Task.CompletedTask;
+                    },
+            },
+        };
+
+        ConversationContext conversation = new(1_000_000, prov.Service.EstimateTokenCount);
+        foreach ((bool isUser, string past) in session.History)
+        {
+            _ = isUser ? conversation.AddUserMessage(past) : conversation.AddAssistantMessage(past);
+        }
+
+        LlmPipelineContext context = new(services.GetRequiredService<IEventChannel>(), services) { Conversation = conversation };
+        StringBuilder answer = new();
+        int prompt = 0, completion = 0;
+        string reason = "completed";
+        string? failure = null;
+
+        int calls = 0;
+        bool needBreak = false, streamed = false;
+        ConcurrentDictionary<string, ConcurrentQueue<string>> open = new(StringComparer.Ordinal);
+        await using IEventSubscription subscription = services.GetRequiredService<IEventChannel>().CreateSubscription(capacity: 4000, correlationId: context.CorrelationId);
+        Task reader = Task.Run(async () =>
+        {
+            async Task Text(string delta)
+            {
+                if (needBreak)
+                {
+                    needBreak = false;
+                    delta = "\n\n" + delta;
+                }
+
+                answer.Append(delta);
+                await sse.Emit("text.delta", ("text", delta));
+            }
+
+            await foreach (IProgressEvent e in subscription.Reader.ReadAllAsync(CancellationToken.None))
+            {
+                switch (e)
+                {
+                    case LlmResponseEvent r when r.FinishReason == AITaskAgent.LLM.Constants.FinishReason.Streaming:
+                        if (r.Content.Length > 0)
+                        {
+                            if (r.IsThinking)
+                            {
+                                await sse.Emit("thinking.delta", ("text", r.Content));
+                            }
+                            else
+                            {
+                                streamed = true;
+                                await Text(r.Content);
+                            }
+                        }
+
+                        break;
+                    case LlmResponseEvent r:
+                        if (!r.IsThinking)
+                        {
+                            // A provider that did not stream: the whole answer arrives here.
+                            if (!streamed && !string.IsNullOrEmpty(r.Content))
+                            {
+                                await Text(r.Content);
+                            }
+
+                            streamed = false;
+                            prompt += r.PromptTokens ?? 0;
+                            completion += r.CompletionTokens ?? 0;
+                        }
+
+                        break;
+                    case ToolStartedEvent s:
+                        string callId = "tc" + (++calls);
+                        open.GetOrAdd(s.ToolName, _ => new()).Enqueue(callId);
+                        await sse.Emit("tool.started", ("callId", callId), ("name", s.ToolName), ("where", "server"), ("input", ParseJson(Data(s.AdditionalData, LlmTool.ParametersDataKey))));
+                        break;
+                    case ToolCompletedEvent t:
+                        string id = open.TryGetValue(t.ToolName, out ConcurrentQueue<string>? q) && q.TryDequeue(out string? queued) ? queued : "tc" + (++calls);
+                        string output = t.Success ? Data(t.AdditionalData, LlmTool.ResultDataKey) : t.ErrorMessage ?? string.Empty;
+                        bool cut = output.Length > MaxToolOutputChars;
+                        List<(string, JsonNode?)> fields =
+                        [
+                            ("callId", id), ("name", t.ToolName), ("ok", t.Success), ("elapsedMs", (long)t.Duration.TotalMilliseconds),
+                            ("summary", Summary(output)), ("output", cut ? output[..MaxToolOutputChars] : output),
+                        ];
+                        if (cut) { fields.Add(("outputTruncated", true)); }
+                        if (!t.Success) { fields.Add(("errorCode", "tool.failed")); }
+                        await sse.Emit("tool.completed", [.. fields]);
+                        needBreak = answer.Length > 0;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            IStepResult result = await new Pipeline().ExecuteAsync("kitsdemo-chat", [step], new LlmStringStepResult(step) { Content = userText }, context, cancellationToken: ct);
+            if (result.HasError)
+            {
+                failure = result.Error?.Message ?? "El paso del modelo falló.";
+            }
+            else if (answer.Length == 0 && result.Value is string final && final.Length > 0)
+            {
+                streamed = false;
+                answer.Append(final);
+                await sse.Emit("text.delta", ("text", final));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            reason = "cancelled";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            failure = e.Message;
+        }
+        finally
+        {
+            await subscription.DisposeAsync();
+            await reader;
+        }
+
+        if (failure is not null)
+        {
+            await sse.Fail("llm.failed", ChatEndpoints.Safe(failure, prov.ApiKey));
+            reason = "error";
+        }
+        else if (prompt > 0 || completion > 0)
+        {
+            await sse.Emit("usage", ("provider", prov.Name), ("model", role.Model), ("inputTokens", prompt), ("outputTokens", completion));
+        }
+
+        // The history keeps what was said, also a cut answer, so the next turn has the context (attachments are not kept: one turn only).
+        session.History.Add((true, userText));
+        if (answer.Length > 0)
+        {
+            session.History.Add((false, answer.ToString()));
+        }
+
+        await sse.Emit("done", ("reason", reason), ("toolCalls", calls));
+    }
+
+    /// <summary><c>/demo</c>: a simulated tool call, a reasoning line and a fixed Markdown, with no model. Shows what the panel switches.</summary>
+    private async Task RunDemoAsync(CancellationToken ct)
+    {
+        await sse.Emit("turn.start", ("sessionId", sessionId), ("provider", "demo"), ("model", "none"));
+        await sse.Emit("thinking.delta", ("text", DemoReply.Reasoning));
+        await sse.Emit("tool.started", ("callId", "demo1"), ("name", "get_current_time"), ("where", "server"), ("input", new JsonObject()));
+        await sse.Emit("tool.completed", ("callId", "demo1"), ("name", "get_current_time"), ("ok", true), ("elapsedMs", 1), ("summary", "simulated: no tool was run"), ("output", "simulated by /demo"));
+        StringBuilder shown = new();
+        foreach (string chunk in Chunks(DemoReply.Markdown, 120))
+        {
+            ct.ThrowIfCancellationRequested();
+            shown.Append(chunk);
+            await sse.Emit("text.delta", ("text", chunk));
+            await Task.Delay(5, CancellationToken.None);
+        }
+
+        session.History.Add((true, text));
+        session.History.Add((false, shown.ToString()));
+        await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
+    }
+
+    private static IEnumerable<string> Chunks(string value, int size)
+    {
+        for (int i = 0; i < value.Length; i += size)
+        {
+            yield return value.Substring(i, Math.Min(size, value.Length - i));
+        }
+    }
+
+    private async Task Reject(string code, string message)
+    {
+        await sse.Emit("turn.start", ("sessionId", sessionId));
+        await sse.Fail(code, message);
+        await sse.Emit("done", ("reason", "error"));
+    }
+
+    /// <summary>
+    /// Whether the framework tools reach the model: not when the role or provider declares <c>ToolSupport=false</c>, and on claude-code only with
+    /// <c>ToolMode</c> InProcess or Tags (in Native it runs its own tools and ignores the request's).
+    /// </summary>
+    internal static bool ToolsReachModel(LlmRole role)
+    {
+        if ((role.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport)) ?? role.Provider.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport))) == false)
+        {
+            return false;
+        }
+
+        if (!string.Equals(role.Provider.Service.Name, AITaskAgent.ClaudeCode.ClaudeCodeLlmService.ServiceName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string? mode = role.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey) ?? role.Provider.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey);
+        return mode is not null && (mode.Equals("InProcess", StringComparison.OrdinalIgnoreCase) || mode.Equals("Tags", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string Data(Dictionary<string, object>? data, string key) => data is not null && data.TryGetValue(key, out object? v) ? v as string ?? v?.ToString() ?? string.Empty : string.Empty;
+
+    private static JsonNode? ParseJson(string json)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(json) ? new JsonObject() : JsonNode.Parse(json);
+        }
+        catch (JsonException)
+        {
+            return JsonValue.Create(json);
+        }
+    }
+
+    private static string Summary(string output)
+    {
+        string flat = output.ReplaceLineEndings(" ").Trim();
+        return flat.Length > 160 ? flat[..160] + "..." : flat;
+    }
+}

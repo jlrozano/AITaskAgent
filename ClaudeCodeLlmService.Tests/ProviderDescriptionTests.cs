@@ -23,6 +23,15 @@ public sealed class ProviderDescriptionTests
 
     private static ILlmService Service() => new ClaudeCodeLlmService(NullLogger<ClaudeCodeLlmService>.Instance);
 
+    [Fact]
+    public void Effort_is_the_reasoning_option_with_its_closed_levels()
+    {
+        JsonSchema schema = Service().Describe().Schema;
+        Assert.Equal("Effort", LlmProviderSchema.ReasoningKeyOf(schema));
+        Assert.Equal(["low", "medium", "high", "xhigh", "max"], LlmProviderSchema.ReasoningLevelsOf(schema.Properties["Effort"]));
+        Assert.Equal(["low", "medium", "high", "xhigh", "max"], schema.Properties["Effort"].Enumeration.Select(e => e!.ToString()));
+    }
+
     private static LlmEnvironment Environment(Dictionary<string, string?> values)
     {
         var services = new ServiceCollection();

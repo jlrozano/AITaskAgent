@@ -185,6 +185,7 @@ public sealed class GeminiLlmService : ILlmService
         JsonSchema schema = LlmProviderSchema.Create(
                 "Google Gemini API (Google GenAI SDK). Any Inference.Options key not listed here is ignored with a warning.",
                 additionalOptions: false)
+            .WithTitle("Google Gemini")
             .AddBaseUrl("Endpoint of the Gemini API, without the version segment.", required: false, defaultValue: DefaultBaseUrl)
             .AddApiKey("Gemini API key. Listing the models needs it.")
             .AddApiVersion("API version the SDK calls (for example v1beta). Empty: the SDK's own default.")
@@ -211,6 +212,9 @@ public sealed class GeminiLlmService : ILlmService
         };
         schema.AddOption(GeminiOptionKeys.EnableThinking, JsonObjectType.Boolean,
             "Flat alias of ThinkingConfig.IncludeThoughts. Absent: decided from the model name.", LlmProviderSchema.AllScopes);
+        // The reasoning option is the switch, not the budget: the budget only applies once thinking is on, and the service
+        // documents no levels for it.
+        schema.MarkReasoning(GeminiOptionKeys.EnableThinking);
         schema.AddOption(GeminiOptionKeys.ThinkingBudget, JsonObjectType.Integer,
             "Flat alias of ThinkingConfig.ThinkingBudget: thinking budget, in tokens.", LlmProviderSchema.AllScopes);
         schema.AddOption(GeminiOptionKeys.ChoiceCount, JsonObjectType.Integer, "Number of candidates asked (candidateCount).", LlmProviderSchema.AllScopes);

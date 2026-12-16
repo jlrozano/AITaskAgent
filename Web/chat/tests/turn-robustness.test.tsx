@@ -176,6 +176,8 @@ describe("ChatView/MessageList: repintado, desplazamiento, IME y textos", () => 
         Object.defineProperty(list, "scrollHeight", { value: 1000, configurable: true });
         Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
         Object.defineProperty(list, "scrollTop", { value: top, configurable: true, writable: true });
+        // El desplazamiento cuenta como del usuario si va precedido de un gesto (rueda, toque, tecla o puntero).
+        fireEvent.wheel(list);
         fireEvent.scroll(list);
       };
       scrollTo(100); // lejos del final

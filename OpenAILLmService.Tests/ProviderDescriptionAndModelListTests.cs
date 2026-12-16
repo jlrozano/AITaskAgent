@@ -34,6 +34,22 @@ public class ProviderDescriptionAndModelListTests
     private static ILlmService Azure() => new AzureOpenAILlmService(NullLogger<AzureOpenAILlmService>.Instance);
     private static ILlmService AzureResponses() => new AzureOpenAIResponsesLlmService(NullLogger<AzureOpenAIResponsesLlmService>.Instance);
 
+    [Fact]
+    public void Reasoning_effort_is_the_marked_reasoning_option_except_on_OpenRouter()
+    {
+        foreach (ILlmService service in new[] { OpenAI(), Azure(), Responses(), AzureResponses() })
+        {
+            JsonSchema schema = service.Describe().Schema;
+            Assert.Equal("reasoning_effort", LlmProviderSchema.ReasoningKeyOf(schema));
+            Assert.Equal(["none", "minimal", "low", "medium", "high", "xhigh"], LlmProviderSchema.ReasoningLevelsOf(schema.Properties["reasoning_effort"]));
+            // Suggested, not closed: each model takes a subset and the value is sent as it is.
+            Assert.Empty(schema.Properties["reasoning_effort"].Enumeration);
+            Assert.Contains(LlmProviderSchema.RoleScope, LlmProviderSchema.ScopesOf(schema.Properties["reasoning_effort"]));
+        }
+
+        Assert.Null(LlmProviderSchema.ReasoningKeyOf(OpenRouter().Describe().Schema));
+    }
+
     public static TheoryData<string> Services() => ["openai", "openai-responses", "openrouter", "azure-openai", "azure-openai-responses"];
 
     private static ILlmService Service(string name) => name switch
@@ -88,9 +104,10 @@ public class ProviderDescriptionAndModelListTests
     [Fact]
     public void Each_service_requires_what_its_code_demands()
     {
+        // A compatible provider without BaseUrl would send its key to OpenAI: chat completions requires it, with no default.
         JsonSchema openai = OpenAI().Describe().Schema;
-        Assert.Empty(openai.RequiredProperties);
-        Assert.Equal(OpenAILlmService.DefaultBaseUrl, openai.Properties["BaseUrl"].Default);
+        Assert.Equal(new[] { "BaseUrl" }, openai.RequiredProperties);
+        Assert.Null(openai.Properties["BaseUrl"].Default);
         Assert.DoesNotContain("ApiVersion", openai.Properties.Keys);
 
         JsonSchema responses = Responses().Describe().Schema;
@@ -125,7 +142,6 @@ public class ProviderDescriptionAndModelListTests
         {
             var keys = chat.Describe().Schema.Properties.Keys;
             Assert.All((string[])[.. transport, "Temperature", "TopP", "MaxTokens", "Stop", "UseMaxCompletionTokens"], key => Assert.Contains(key, keys));
-            Assert.DoesNotContain("reasoning_effort", keys);
         }
 
         foreach (ILlmService responses in new[] { Responses(), AzureResponses() })
@@ -157,8 +173,8 @@ public class ProviderDescriptionAndModelListTests
         Assert.True(OpenAI().Describe().CanListModels);
         Assert.True(Responses().Describe().CanListModels);
         Assert.True(OpenRouter().Describe().CanListModels);
-        Assert.False(Azure().Describe().CanListModels);
-        Assert.False(AzureResponses().Describe().CanListModels);
+        Assert.True(Azure().Describe().CanListModels);
+        Assert.True(AzureResponses().Describe().CanListModels);
 
         // None of them checks a model against its list: the API is what rejects an unknown one.
         Assert.All(new[] { OpenAI(), Responses(), OpenRouter(), Azure(), AzureResponses() }, s => Assert.True(s.Describe().AllowsCustomModel));
@@ -202,11 +218,23 @@ public class ProviderDescriptionAndModelListTests
     }
 
     [Fact]
-    public async Task Without_BaseUrl_and_key_OpenAI_asks_its_default_api_with_no_authorization()
+    public async Task Without_BaseUrl_chat_completions_lists_nothing_and_sends_nothing()
+    {
+        // No fallback to OpenAI: a compatible provider's key must not reach another vendor.
+        var handler = new FakeHandler(HttpStatusCode.OK, """{"data":[{"id":"local"}]}""");
+
+        var error = await Assert.ThrowsAsync<LlmModelListException>(() => OpenAI().ListModelsAsync(new LlmModelListRequest { ApiKey = Key, Handler = handler }));
+
+        Assert.Equal(LlmModelListException.BadConfig, error.Code);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Without_BaseUrl_and_key_the_responses_service_asks_its_default_api_with_no_authorization()
     {
         var handler = new FakeHandler(HttpStatusCode.OK, """{"data":[{"id":"local"}]}""");
 
-        LlmModelList list = await OpenAI().ListModelsAsync(new LlmModelListRequest { Handler = handler });
+        LlmModelList list = await Responses().ListModelsAsync(new LlmModelListRequest { Handler = handler });
 
         Assert.Equal("local", Assert.Single(list.Models).Name);
         var request = Assert.Single(handler.Requests);
@@ -282,16 +310,56 @@ public class ProviderDescriptionAndModelListTests
     [Theory]
     [InlineData("azure-openai")]
     [InlineData("azure-openai-responses")]
-    public async Task Azure_lists_no_models(string name)
+    public async Task Azure_lists_the_succeeded_deployments_with_the_api_key_header(string name)
     {
-        var handler = new FakeHandler(HttpStatusCode.OK, """{"data":[{"id":"x"}]}""");
+        var handler = new HeaderHandler(HttpStatusCode.OK, """
+            {"data":[
+              {"id":"gpt4o-prod","model":"gpt-4o","status":"succeeded"},
+              {"id":"broken","model":"gpt-4o","status":"failed"},
+              {"id":"same","model":"same","status":"succeeded"},
+              {"model":"no-id","status":"succeeded"}
+            ]}
+            """);
+
+        LlmModelList list = await Service(name).ListModelsAsync(new LlmModelListRequest { BaseUrl = "https://res.openai.azure.test/", ApiKey = Key, Handler = handler });
+
+        Assert.Equal(LlmModelList.SourceApi, list.Source);
+        Assert.Equal(new[] { "gpt4o-prod", "same" }, list.Models.Select(m => m.Name));
+        Assert.Equal("gpt-4o", list.Models[0].DisplayName);
+        Assert.Null(list.Models[1].DisplayName);
+        var (uri, apiKey, authorization) = Assert.Single(handler.Requests, r => r.Uri.Host == "res.openai.azure.test");
+        // The prices of the listing (AzureRetailPrices) go to the public prices API, without the key.
+        Assert.All(handler.Requests.Where(r => r.Uri.Host != "res.openai.azure.test"), r => Assert.Null(r.ApiKey));
+        Assert.Equal("https://res.openai.azure.test/openai/deployments?api-version=2022-12-01", uri.ToString());
+        Assert.Equal(Key, apiKey);
+        Assert.Null(authorization);
+    }
+
+    [Theory]
+    [InlineData("azure-openai", HttpStatusCode.NotFound)]
+    [InlineData("azure-openai-responses", HttpStatusCode.BadRequest)]
+    public async Task Azure_without_the_deployments_api_asks_to_add_them_by_hand(string name, HttpStatusCode status)
+    {
+        var handler = new HeaderHandler(status, "{\"error\":\"" + Key + "\"}");
 
         var ex = await Assert.ThrowsAsync<LlmModelListException>(
-            () => Service(name).ListModelsAsync(new LlmModelListRequest { BaseUrl = "https://res.openai.azure.test", ApiKey = Key, Handler = handler }));
+            () => Service(name).ListModelsAsync(new LlmModelListRequest { ProviderName = "Az", BaseUrl = "https://res.openai.azure.test", ApiKey = Key, Handler = handler }));
 
         Assert.Equal(LlmModelListException.NotSupported, ex.Code);
-        Assert.Contains(name, ex.Message);
-        Assert.Empty(handler.Requests);
+        Assert.Contains("'Az'", ex.Message);
+        Assert.Contains("by hand", ex.Message);
+        Assert.DoesNotContain(Key, ex.ToString());
+    }
+
+    private sealed class HeaderHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        public List<(Uri Uri, string? ApiKey, string? Authorization)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add((request.RequestUri!, request.Headers.TryGetValues("api-key", out var v) ? v.Single() : null, request.Headers.Authorization?.ToString()));
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
     }
 
     [Theory]

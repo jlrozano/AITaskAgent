@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AITaskAgent.LLM.AspNetCore</RootNamespace>
+    <Description>Server side of the llm-config protocol: endpoints that read, validate and save the AITaskAgent:LlmProviders section from what the registered ILlmService instances say about themselves.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AITaskAgent.Extensions.Llm.AspNetCore.Tests" />
+  </ItemGroup>
+
+</Project>

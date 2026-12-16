@@ -172,10 +172,6 @@ public sealed class ProviderModelCatalogTests
         FakeHandler handler = new(_ => Json("{}"));
         ProviderModelCatalog catalog = new(handler);
 
-        // Azure's schema requires an ApiVersion; its service says it lists no models.
-        UseProvider(ws, "azure-openai", "https://x.openai.azure.com", apiVersion: "2024-08-01-preview");
-        Assert.Equal("models_not_supported", (await Assert.ThrowsAsync<ProviderModelsException>(() => catalog.ListAsync(ws.Environment, "P"))).Code);
-
         UseProvider(ws, "something-else", "https://x.example");
         Assert.Equal("models_not_supported", (await Assert.ThrowsAsync<ProviderModelsException>(() => catalog.ListAsync(ws.Environment, "P"))).Code);
 
@@ -313,21 +309,18 @@ public sealed class ProviderModelCatalogTests
         {
             ["Providers"] = new JsonObject
             {
-                ["Open"] = new JsonObject { ["ServiceType"] = "openai", ["ApiKey"] = Key },
                 ["Google"] = new JsonObject { ["ServiceType"] = "gemini", ["ApiKey"] = Key }
             },
             ["Roles"] = new JsonObject()
         });
-        FakeHandler handler = new(request => request.RequestUri!.Host.Contains("google", StringComparison.Ordinal)
-            ? Json("""{ "models": [ { "name": "models/g", "inputTokenLimit": 1000000, "supportedGenerationMethods": [ "generateContent" ] } ] }""")
-            : Json("""{ "data": [ { "id": "o" } ] }"""));
+        FakeHandler handler = new(_ => Json("""{ "models": [ { "name": "models/g", "inputTokenLimit": 1000000, "supportedGenerationMethods": [ "generateContent" ] } ] }"""));
         ProviderModelCatalog catalog = new(handler);
 
-        Assert.Equal(["o"], (await catalog.ListAsync(ws.Environment, "Open")).Models.Select(m => m.Name));
+        // openai is not one of them: chat completions requires BaseUrl (see LlmServiceSchemaTests).
         ProviderModelDto gemini = Assert.Single((await catalog.ListAsync(ws.Environment, "Google")).Models);
         Assert.Equal(("g", 1000000), (gemini.Name, gemini.ContextWindow));
         Assert.Equal(
-            ["https://api.openai.com/v1/models", "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"],
+            ["https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"],
             handler.Requests.Select(r => r.Url.ToString()));
     }
 
@@ -338,7 +331,7 @@ public sealed class ProviderModelCatalogTests
         Assert.True(ProviderModelCatalog.Supports("OpenRouter"));
         Assert.True(ProviderModelCatalog.Supports("gemini"));
         Assert.True(ProviderModelCatalog.Supports("claude-code"));
-        Assert.False(ProviderModelCatalog.Supports("azure-openai"));
+        Assert.True(ProviderModelCatalog.Supports("azure-openai"));
         Assert.False(ProviderModelCatalog.Supports(""));
         Assert.False(ProviderModelCatalog.Supports("unknown"));
 
@@ -346,7 +339,7 @@ public sealed class ProviderModelCatalogTests
         Assert.Equal(
             EngineServices.KnownLlmServices.Keys.Where(k => LlmServiceDescriptions.Describe(k).CanListModels),
             ProviderModelCatalog.SupportedServiceTypes);
-        Assert.Equal(["openai", "openrouter", "gemini", "claude-code"], ProviderModelCatalog.SupportedServiceTypes);
+        Assert.Equal(["openai", "openrouter", "azure-openai", "gemini", "claude-code"], ProviderModelCatalog.SupportedServiceTypes);
     }
 
     private sealed class FakeTime : TimeProvider

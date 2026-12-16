@@ -27,6 +27,7 @@ public sealed class OpenRouterLlmService(ILogger<OpenRouterLlmService> logger, R
     /// </summary>
     public override LlmProviderDescription Describe() => new(
         OpenAIProviderSchemas.Create("OpenRouter (OpenAI-compatible chat completions API).")
+            .WithTitle("OpenRouter")
             .AddBaseUrl("Base URL of the OpenRouter API, up to the version segment (the service appends /chat/completions).")
             .AddApiKey("OpenRouter API key, sent as a bearer token.")
             .AddChatCompletions(),

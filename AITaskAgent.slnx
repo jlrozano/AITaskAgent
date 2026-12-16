@@ -4,6 +4,7 @@
     <Project Path="AITaskAgent.Core/AITaskAgent.Core.csproj" />
     <Project Path="AITaskAgent.Extensions.CSharp/AITaskAgent.Extensions.CSharp.csproj" />
     <Project Path="AITaskAgent.Extensions.Llm/AITaskAgent.Extensions.Llm.csproj" />
+    <Project Path="AITaskAgent.Extensions.Llm.AspNetCore/AITaskAgent.Extensions.Llm.AspNetCore.csproj" />
     <Project Path="AITaskAgent.NugetLoader/AITaskAgent.NugetLoader.csproj" />
     <Project Path="AITaskAgent.Yaml/AITaskAgent.Yaml.csproj" />
     <Project Path="AITaskAgent.Extensions.Script/AITaskAgent.Extensions.Script.csproj" />
@@ -16,20 +17,25 @@
     <Project Path="OllamaLlmService/OllamaLlmService.csproj" />
     <Project Path="GeminiLlmService/GeminiLlmService.csproj" />
     <Project Path="ClaudeCodeLlmService/ClaudeCodeLlmService.csproj" />
+    <Project Path="CopilotCliLlmService/CopilotCliLlmService.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/AITaskAgent.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.CSharp.Tests/AITaskAgent.Extensions.CSharp.Tests.csproj" />
     <Project Path="AITaskAgent.NugetLoader.Tests/AITaskAgent.NugetLoader.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.Script.Tests/AITaskAgent.Extensions.Script.Tests.csproj" />
+    <Project Path="AITaskAgent.Extensions.Llm.AspNetCore.Tests/AITaskAgent.Extensions.Llm.AspNetCore.Tests.csproj" />
     <Project Path="GeminiLlmService.Tests/GeminiLlmService.Tests.csproj" />
     <Project Path="OpenAILLmService.Tests/OpenAILLmService.Tests.csproj" />
     <Project Path="OllamaLlmService.Tests/OllamaLlmService.Tests.csproj" />
     <Project Path="ClaudeCodeLlmService.Tests/ClaudeCodeLlmService.Tests.csproj" />
     <Project Path="ClaudeCodeLlmService.FakeClaude/ClaudeCodeLlmService.FakeClaude.csproj" />
+    <Project Path="CopilotCliLlmService.Tests/CopilotCliLlmService.Tests.csproj" />
+    <Project Path="CopilotCliLlmService.FakeCopilot/CopilotCliLlmService.FakeCopilot.csproj" />
     <Project Path="FileTools.Tests/FileTools.Tests.csproj" />
     <Project Path="McpIntegration.Tests/McpIntegration.Tests.csproj" />
     <Project Path="Samples/OddAgent.Tests/OddAgent.Tests.csproj" />
+    <Project Path="Samples/KitsDemo.Tests/KitsDemo.Tests.csproj" />
     <Project Path="Samples/WorkflowDesigner.Core.Tests/WorkflowDesigner.Core.Tests.csproj" />
     <Project Path="Samples/WorkflowDesigner.Cli.Tests/WorkflowDesigner.Cli.Tests.csproj" />
     <Project Path="Samples/WorkflowDesignerWeb.Tests/WorkflowDesignerWeb.Tests.csproj" />
@@ -51,5 +57,6 @@
     <Project Path="Samples/OddAgent.Host/OddAgent.Host.csproj" />
     <Project Path="Samples/OddAgent.Cli/OddAgent.Cli.csproj" />
     <Project Path="Samples/OddAgent.Sim/OddAgent.Sim.csproj" />
+    <Project Path="Samples/KitsDemo/KitsDemo.csproj" />
   </Folder>
 </Solution>

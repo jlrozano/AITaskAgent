@@ -41,6 +41,7 @@ public class OpenAIResponsesLlmService : OpenAILlmService
     /// </summary>
     public override LlmProviderDescription Describe() => new(
         OpenAIProviderSchemas.Create("OpenAI Responses API.")
+            .WithTitle("OpenAI Responses")
             .AddBaseUrl("Base URL of the API, up to the version segment (the service appends /responses).", required: false, defaultValue: DefaultBaseUrl)
             .AddApiKey("API key, sent as a bearer token.")
             .AddResponses(),
@@ -51,6 +52,10 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         var baseUrl = request.BaseUrl?.TrimEnd('/') ?? DefaultBaseUrl;
         return $"{baseUrl}/responses";
     }
+
+    /// <summary>The base URL the listing asks: the provider's, else <see cref="OpenAILlmService.DefaultBaseUrl"/>, as its <see cref="Describe"/> declares.</summary>
+    protected internal override string? ModelListBaseUrl(LlmModelListRequest request) =>
+        string.IsNullOrWhiteSpace(request.BaseUrl) ? DefaultBaseUrl : request.BaseUrl;
 
     // Chat-completions-only keys that must not reach the Responses body (they are rejected with 400 there).
     private static readonly HashSet<string> ChatOnlyOptionKeys = new(StringComparer.OrdinalIgnoreCase)

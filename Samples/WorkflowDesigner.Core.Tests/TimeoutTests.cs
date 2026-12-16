@@ -188,7 +188,7 @@ public sealed class TimeoutTests
         Assert.Contains("GroupStep", catalog.Timeouts.ContainerTags);
         Assert.DoesNotContain("ScriptStep", catalog.Timeouts.ContainerTags);
         Assert.Equal(["openai", "openrouter", "azure-openai", "gemini", "claude-code"], catalog.Llm!.ServiceTypes.Select(t => t.Name));
-        Assert.Equal([true, true, false, true, true], catalog.Llm.ServiceTypes.Select(t => t.ListsModels));
+        Assert.Equal([true, true, true, true, true], catalog.Llm.ServiceTypes.Select(t => t.ListsModels));
     }
 
     // ── Real cuts ────────────────────────────────────────────────────────────

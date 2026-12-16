@@ -142,19 +142,25 @@ public class OpenAILlmService : ILlmService, IDisposable
     // Description and model listing
     // -------------------------------------------------------------------------
 
-    /// <summary>The API this service calls when the request carries no BaseUrl.</summary>
+    /// <summary>
+    /// OpenAI's own API. Chat completions does not fall back to it (a compatible provider without BaseUrl would send its
+    /// key to OpenAI); the Responses service still uses it as its default.
+    /// </summary>
     public const string DefaultBaseUrl = "https://api.openai.com/v1";
 
     /// <summary>
-    /// The properties of a provider that uses this service: <c>BaseUrl</c> optional (<see cref="DefaultBaseUrl"/>),
+    /// The properties of a provider that uses this service: <c>BaseUrl</c> required, with no default (the service speaks to
+    /// many vendors, so it cannot guess which one),
     /// <c>ApiKey</c> an optional secret (a local server needs none) and what <see cref="BuildRequestBody"/> and the
     /// transport read. Models are listed with <c>GET {BaseUrl}/models</c>.
     /// </summary>
     public virtual LlmProviderDescription Describe() => new(
         OpenAIProviderSchemas.Create("OpenAI-compatible chat completions API (OpenAI, Groq, NVIDIA, LM Studio...).")
-            .AddBaseUrl("Base URL of the API, up to the version segment (the service appends /chat/completions).", required: false, defaultValue: DefaultBaseUrl)
+            .WithTitle("OpenAI-compatible Chat Completions")
+            .AddBaseUrl("Base URL of the API, up to the version segment (the service appends /chat/completions), e.g. " + DefaultBaseUrl + " for OpenAI.", required: true)
             .AddApiKey("API key, sent as a bearer token. A local server may need none.")
-            .AddChatCompletions(),
+            .AddChatCompletions()
+            .AddReasoningEffort(),
         CanListModels: true);
 
     /// <summary>
@@ -187,9 +193,8 @@ public class OpenAILlmService : ILlmService, IDisposable
         return new LlmModelList(LlmModelListHttp.Sorted(models), LlmModelList.SourceApi);
     }
 
-    /// <summary>The base URL the listing asks: the provider's, else <see cref="DefaultBaseUrl"/>.</summary>
-    protected internal virtual string? ModelListBaseUrl(LlmModelListRequest request) =>
-        string.IsNullOrWhiteSpace(request.BaseUrl) ? DefaultBaseUrl : request.BaseUrl;
+    /// <summary>The base URL the listing asks: the provider's (none means no listing; see <see cref="Describe"/>).</summary>
+    protected internal virtual string? ModelListBaseUrl(LlmModelListRequest request) => request.BaseUrl;
 
     /// <summary>One entry of the listing's <c>data</c> array as a model, or null to leave it out (no <c>id</c>).</summary>
     protected internal virtual LlmModelInfo? ReadListedModel(JToken item)
@@ -337,7 +342,9 @@ public class OpenAILlmService : ILlmService, IDisposable
     {
         "Temperature", "TopP", "MaxTokens", "UseStreaming", "JsonSupport", "ToolSupport", "Stop",
         "UseMaxCompletionTokens", "RequestTimeoutSeconds", "StreamingInactivityTimeoutSeconds",
-        MaxConcurrentRequestsKey, RetryMaxAttemptsKey, RetryInitialDelaySecondsKey, RetryMaxDelaySecondsKey
+        MaxConcurrentRequestsKey, RetryMaxAttemptsKey, RetryInitialDelaySecondsKey, RetryMaxDelaySecondsKey,
+        // Read only by the Azure model listing (AzureRetailPrices), never part of a request.
+        AzureRetailPrices.RegionKey, AzureRetailPrices.DeploymentTypeKey
     };
 
     /// <summary>
@@ -347,8 +354,9 @@ public class OpenAILlmService : ILlmService, IDisposable
     /// </summary>
     protected internal virtual string GetEndpoint(LlmRequest request)
     {
-        var baseUrl = request.BaseUrl?.TrimEnd('/') ?? DefaultBaseUrl;
-        return $"{baseUrl}/chat/completions";
+        if (string.IsNullOrWhiteSpace(request.BaseUrl))
+            throw new InvalidOperationException($"The provider of service '{Name}' has no BaseUrl: chat completions needs it (see Describe).");
+        return $"{request.BaseUrl.TrimEnd('/')}/chat/completions";
     }
 
     internal static JObject BuildRequestBody(LlmRequest request, bool stream = false)

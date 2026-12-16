@@ -40,10 +40,71 @@ export interface Labels {
   retry: string;
   /** Encabezado del bloque de código que sustituye a un diagrama Mermaid inválido. */
   mermaidError: string;
+  /** Nombre accesible del visor de diagramas y título de su pantalla completa. */
+  mermaidDiagram: string;
+  /** Nombre accesible de la barra de herramientas del visor. */
+  mermaidToolbar: string;
+  /** Hueco del diagrama mientras llega o se dibuja. */
+  mermaidRendering: string;
+  /** Botones de zoom del visor (aria-label y title). */
+  mermaidZoomIn: string;
+  mermaidZoomOut: string;
+  /** Prefijo accesible del porcentaje («Zoom 85 %»). */
+  mermaidZoomLevel: string;
+  /** Ajustar el diagrama para verlo entero. */
+  mermaidFit: string;
+  /** Tamaño real. */
+  mermaidActualSize: string;
+  /** Abrir el diagrama a pantalla completa. */
+  mermaidFullscreen: string;
+  /** Selector de tema del diagrama. */
+  mermaidTheme: string;
+  /** Nombres de los temas del selector. */
+  mermaidThemeAuto: string;
+  mermaidThemeColorful: string;
+  mermaidThemeColorfulSketch: string;
+  mermaidPattern: string;
+  codeBlock: string;
+  mermaidPngOptions: string;
+  mermaidPngTransparent: string;
+  mermaidPngScale: string;
+  mermaidPngDarkHint: string;
+  codeCopy: string;
+  codeExpand: string;
+  mermaidPatternNone: string;
+  mermaidPatternDots: string;
+  mermaidPatternGrid: string;
+  mermaidThemeSketch: string;
+  mermaidThemeClean: string;
+  mermaidThemeDefault: string;
+  mermaidThemeNeutral: string;
+  mermaidThemeForest: string;
+  mermaidThemeDark: string;
+  mermaidThemeBase: string;
+  /** Ver/ocultar el código fuente del diagrama. */
+  mermaidShowSource: string;
+  mermaidHideSource: string;
+  /** Copiar el código fuente del diagrama. */
+  mermaidCopySource: string;
+  /** Descargas del diagrama. */
+  mermaidDownloadSvg: string;
+  mermaidDownloadPng: string;
+  /** Ayuda de teclado del visor (aria-describedby y title). */
+  mermaidKeyboardHelp: string;
+  /** Búsqueda dentro del diagrama: botón, caja y navegación entre coincidencias. */
+  mermaidSearch: string;
+  mermaidSearchNext: string;
+  mermaidSearchPrev: string;
   step: string;
   steps: string;
   stepsWithErrors: string;
   attachments: string;
+  /** Botón de clip del cuadro de mensaje (`attachments` de ChatView): aria-label y title. */
+  attach: string;
+  /** Lista de adjuntos pendientes del cuadro de mensaje. */
+  pendingAttachments: string;
+  /** Prefijo del botón que quita un adjunto pendiente («Quitar informe.pdf»). */
+  removeAttachment: string;
   agent: string;
   agents: string;
   /** Resumen del panel al terminar: «Completado · 3 acciones · 4,2 s» (sin ceros). */
@@ -147,10 +208,53 @@ export const defaultLabels: Labels = {
   empty: "Sin mensajes todavía.",
   retry: "Reintentar",
   mermaidError: "Diagrama no válido",
+  mermaidDiagram: "Diagrama",
+  mermaidToolbar: "Herramientas del diagrama",
+  mermaidRendering: "Dibujando diagrama…",
+  mermaidZoomIn: "Acercar",
+  mermaidZoomOut: "Alejar",
+  mermaidZoomLevel: "Zoom",
+  mermaidFit: "Ajustar",
+  mermaidActualSize: "Tamaño real (100 %)",
+  mermaidFullscreen: "Ampliar",
+  mermaidTheme: "Tema",
+  mermaidThemeAuto: "Automático",
+  mermaidThemeColorful: "Colorido",
+  mermaidThemeColorfulSketch: "Colorido + boceto",
+  mermaidPattern: "Fondo",
+  codeBlock: "Código",
+  mermaidPngOptions: "Opciones del PNG",
+  mermaidPngTransparent: "Fondo transparente",
+  mermaidPngScale: "Escala",
+  mermaidPngDarkHint: "En modo oscuro el texto es claro: sobre un fondo claro puede no leerse.",
+  codeCopy: "Copiar el código (tal como se ve)",
+  codeExpand: "Ampliar el código",
+  mermaidPatternNone: "Liso",
+  mermaidPatternDots: "Puntos",
+  mermaidPatternGrid: "Cuadrícula",
+  mermaidThemeSketch: "Boceto (Excalidraw)",
+  mermaidThemeClean: "Corporativo",
+  mermaidThemeDefault: "Clásico",
+  mermaidThemeNeutral: "Neutro",
+  mermaidThemeForest: "Bosque",
+  mermaidThemeDark: "Oscuro",
+  mermaidThemeBase: "Base",
+  mermaidShowSource: "Ver código",
+  mermaidHideSource: "Ocultar código",
+  mermaidCopySource: "Copiar código",
+  mermaidDownloadSvg: "Descargar SVG",
+  mermaidDownloadPng: "Descargar PNG",
+  mermaidKeyboardHelp: "Arrastra o usa las flechas para mover; Ctrl + rueda (a pantalla completa, la rueda sola), pellizco o +/− para el zoom; 0 ajusta, 1 es el 100 %; doble clic ajusta.",
+  mermaidSearch: "Buscar en el diagrama",
+  mermaidSearchNext: "Siguiente coincidencia",
+  mermaidSearchPrev: "Coincidencia anterior",
   step: "paso",
   steps: "pasos",
   stepsWithErrors: "con error",
   attachments: "Adjuntos del mensaje",
+  attach: "Adjuntar ficheros",
+  pendingAttachments: "Adjuntos pendientes",
+  removeAttachment: "Quitar",
   agent: "agente",
   agents: "agentes",
   attempt: "intento",

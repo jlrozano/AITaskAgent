@@ -277,6 +277,9 @@ public sealed class ClaudeCodeSettings
     };
 
     /// <summary>Permission modes accepted: <c>bypassPermissions</c> is not one of them.</summary>
+    /// <summary>The values of --effort, from least to most reasoning (the reasoning option of the schema).</summary>
+    internal static readonly string[] EffortLevels = ["low", "medium", "high", "xhigh", "max"];
+
     internal static readonly string[] AllowedPermissionModes = ["acceptEdits", "auto", "manual", "dontAsk", "plan"];
 
     /// <summary>Path of the <c>claude</c> executable (BaseUrl of the provider, or this option); a bare name is looked up in PATH.</summary>

@@ -28,6 +28,15 @@ public class OllamaProviderDescriptionTests
     private static ILlmService Service() => new OllamaLlmService(NullLogger<OllamaLlmService>.Instance);
 
     [Fact]
+    public void Think_is_the_reasoning_option_with_suggested_levels()
+    {
+        JsonSchema schema = Service().Describe().Schema;
+        Assert.Equal("think", LlmProviderSchema.ReasoningKeyOf(schema));
+        Assert.Equal(["false", "true", "low", "medium", "high"], LlmProviderSchema.ReasoningLevelsOf(schema.Properties["think"]));
+        Assert.Empty(schema.Properties["think"].Enumeration);
+    }
+
+    [Fact]
     public void Every_property_has_a_location_and_a_scope_and_nothing_is_required()
     {
         LlmProviderDescription description = Service().Describe();

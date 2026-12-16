@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Streamdown, type MermaidErrorComponentProps } from "streamdown";
 import { MermaidError, safeComponents, safeRehypePlugins, safeRemarkPlugins } from "../markdown.tsx";
 import type { RendererProps } from "../registry.ts";
 import type { TextPart as Part } from "../state.ts";
 import { useViewerGuards } from "../viewerGuards.ts";
+import { MermaidViewerContext, type MermaidViewerContextValue } from "../mermaidContext.ts";
+import { CodeBlockContext, KitCode, type CodeBlockContextValue } from "./CodeBlock.tsx";
 
 /** Luminancia aproximada de un `rgb()/rgba()` calculado; null si no se puede leer. */
 function isLightColor(css: string): boolean | null {
@@ -12,6 +14,8 @@ function isLightColor(css: string): boolean | null {
   return (0.2126 * +m[1]! + 0.7152 * +m[2]! + 0.0722 * +m[3]!) / 255 > 0.5;
 }
 
+// `codeBlockMaxHeight={0}`: Streamdown pone por defecto un max-height de 400px en línea en cada bloque; el alto lo decide la
+// variable CSS `--atc-code-max-height` (MarkdownOptions.codeMaxHeight), y en la modal «Ampliar» no hay límite.
 /** Constante: Streamdown compara sus props por referencia (memo); un objeto nuevo por render lo pintaría siempre de nuevo. */
 const LINK_SAFETY = { enabled: false } as const;
 
@@ -30,19 +34,33 @@ export function TextPart({ part, message, ctx }: RendererProps<Part>) {
   });
   const theme = md?.mermaidTheme && md.mermaidTheme !== "auto" ? md.mermaidTheme : autoTheme;
   const rehypePlugins = useMemo(() => safeRehypePlugins(md?.rehypePlugins, !!md?.imagePrefixes?.length), [md?.rehypePlugins, md?.imagePrefixes]);
-  const components = useMemo(() => safeComponents(md?.components, md?.imagePrefixes), [md?.components, md?.imagePrefixes]);
+  // Bloques de código del kit (alto máximo, formato, copiar, ampliar); un `code` del anfitrión gana.
+  const components = useMemo(() => safeComponents({ code: KitCode, ...md?.components } as never, md?.imagePrefixes), [md?.components, md?.imagePrefixes]);
   const remarkPlugins = useMemo(() => safeRemarkPlugins(), []);
   const label = ctx.labels.mermaidError;
   const mermaid = useMemo(
     () => ({ config: { securityLevel: "strict", theme }, errorComponent: (p: MermaidErrorComponentProps) => <MermaidError {...p} label={label} /> }),
     [theme, label],
   );
+  // Lo que necesita el visor Mermaid del kit (renderer de Streamdown, que no recibe las props del chat).
+  const viewerCtx = useMemo<MermaidViewerContextValue>(
+    () => ({ labels: ctx.labels, dark: autoTheme === "dark", ...(md?.mermaidTheme ? { mermaidTheme: md.mermaidTheme } : {}), ...(md?.mermaidViewer ? { options: md.mermaidViewer } : {}) }),
+    [ctx.labels, autoTheme, md?.mermaidTheme, md?.mermaidViewer],
+  );
+  const codeCtx = useMemo<CodeBlockContextValue>(() => {
+    const langs = (md?.plugins?.renderers ?? []).flatMap((r) => (Array.isArray(r.language) ? r.language : [r.language]));
+    return { labels: ctx.labels, rendererLanguages: langs, ...(md?.prettyJson !== undefined ? { prettyJson: md.prettyJson } : {}), ...(md?.prettyXml !== undefined ? { prettyXml: md.prettyXml } : {}) };
+  }, [ctx.labels, md?.plugins?.renderers, md?.prettyJson, md?.prettyXml]);
+  const maxH = md?.codeMaxHeight;
+  const style = maxH !== undefined ? ({ "--atc-code-max-height": typeof maxH === "number" ? `${maxH}px` : maxH } as CSSProperties) : undefined;
   if (!assistant) return <p className="atc-text atc-text-user">{part.text}</p>;
   // `isAnimating`: el turno sigue en curso y esta es la última parte del mensaje (la que está recibiendo texto).
   const last = message.parts[message.parts.length - 1];
   const isAnimating = message.status === "streaming" && last?.id === part.id;
   return (
-    <div className="atc-text atc-md" ref={ref} data-streaming={isAnimating ? "true" : undefined}>
+    <div className="atc-text atc-md" ref={ref} style={style} data-streaming={isAnimating ? "true" : undefined}>
+      <CodeBlockContext.Provider value={codeCtx}>
+      <MermaidViewerContext.Provider value={viewerCtx}>
       <Streamdown
         isAnimating={isAnimating}
         plugins={md?.plugins}
@@ -51,10 +69,13 @@ export function TextPart({ part, message, ctx }: RendererProps<Part>) {
         remarkPlugins={remarkPlugins}
         mermaid={mermaid}
         controls={false}
+        codeBlockMaxHeight={0}
         linkSafety={LINK_SAFETY}
       >
         {part.text}
       </Streamdown>
+      </MermaidViewerContext.Provider>
+      </CodeBlockContext.Provider>
     </div>
   );
 }

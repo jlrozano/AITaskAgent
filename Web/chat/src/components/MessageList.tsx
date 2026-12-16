@@ -137,6 +137,7 @@ export function MessageList({ messages, ctx, renderers = defaultRenderers, autoS
   // anfitrión), nunca llega un `scroll` aquí y se sigue el final como siempre.
   const atEnd = useRef(true);
   const lastId = useRef<string | undefined>(undefined);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const last = messages[messages.length - 1];
     // Un mensaje nuevo del usuario (acaba de enviar): se vuelve al final aunque estuviera leyendo más arriba.
@@ -145,9 +146,28 @@ export function MessageList({ messages, ctx, renderers = defaultRenderers, autoS
     if (sent) atEnd.current = true;
     if (autoScroll && atEnd.current) end.current?.scrollIntoView?.({ block: "end" });
   }, [messages, autoScroll]);
+  // El contenido también crece sin que cambien los mensajes (Mermaid, resaltado, imágenes que cargan): si el usuario seguía el
+  // final, se sigue. Sin ResizeObserver (jsdom, navegadores antiguos), solo se sigue al cambiar los mensajes.
+  useEffect(() => {
+    const el = list.current;
+    if (!autoScroll || !el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [messages, autoScroll]);
+  // Solo un gesto del usuario (rueda, toque, tecla, arrastrar la barra) suelta el final: el contenido que crece o encoge
+  // (diagramas que se vuelven a pintar, resaltado) mueve `scrollTop` sin que el usuario haya subido.
+  const userAt = useRef(0);
+  const touched = () => {
+    userAt.current = Date.now();
+  };
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX;
+    if (near) atEnd.current = true;
+    else if (Date.now() - userAt.current < 1000) atEnd.current = false;
   };
   const level = feedbackLevel ?? ctx.feedbackLevel;
   // Orden de precedencia: nivel < ctx explícito < props explícitas.
@@ -164,7 +184,7 @@ export function MessageList({ messages, ctx, renderers = defaultRenderers, autoS
   );
   if (messages.length === 0) return <p className="atc-empty">{(ctx.labels ?? defaultLabels).empty}</p>;
   return (
-    <div className="atc-messages" role="log" aria-live="polite" onScroll={onScroll}>
+    <div ref={list} className="atc-messages" role="log" aria-live="polite" onScroll={onScroll} onWheel={touched} onTouchMove={touched} onKeyDown={touched} onPointerDown={touched}>
       {messages.map((m, i) => (
         <MessageItem key={m.id} message={m} ctx={c} renderers={renderers} noticeRenderers={noticeRenderers} last={i === messages.length - 1} />
       ))}

@@ -28,6 +28,18 @@
 .atc-error, .atc-warn { color: var(--atc-error, #b3261e); }
 .atc-composer { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); }
 .atc-composer textarea { flex: 1; resize: none; min-height: 2.4em; font: inherit; }
+.atc-empty { flex: 1; }
+.atc-composer.atc-has-attachments { align-items: flex-end; }
+.atc-composer.is-dragging { outline: 2px dashed var(--atc-accent, rgba(30, 110, 220, 0.7)); outline-offset: -4px; }
+.atc-composer-field { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.atc-composer-field textarea { flex: none; width: 100%; box-sizing: border-box; }
+.atc-attach { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.atc-attach:disabled { opacity: 0.5; cursor: default; }
+.atc-attach-chips { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; font-size: 0.9em; }
+.atc-attach-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 12px; padding: 0 2px 0 8px; }
+.atc-attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atc-attach-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 1.1em; padding: 0 4px; }
+.atc-attach-error { margin: 0; color: var(--atc-error, #dc2626); font-size: 0.9em; }
 .atc-primary { font-weight: 600; }
 .atc-steps { border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; margin: 4px 0; font-size: 0.92em; }
 .atc-steps-toggle { display: flex; gap: 4px; width: 100%; border: none; background: none; padding: 2px 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -53,8 +65,29 @@
    la etiqueta del lenguaje sale como texto suelto, el SVG se sale de la burbuja y el scroll lateral es del chat entero. */
 .atc-md [data-streamdown="code-block"], .atc-md [data-streamdown="mermaid-block"] { position: relative; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; width: 100%; max-width: 100%; margin: 0.5em 0; padding: 6px; overflow: hidden; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 8px; background: var(--atc-bg-block, transparent); }
 .atc-md [data-streamdown="code-block-header"], .atc-md [data-streamdown="mermaid-block"] > :first-child { display: flex; align-items: center; min-height: 1.4em; padding: 0 2px; font: 0.8em var(--atc-font-mono, ui-monospace, Consolas, monospace); text-transform: lowercase; opacity: 0.7; }
-.atc-md [data-streamdown="code-block-body"] { overflow: auto; }
+.atc-md [data-streamdown="code-block-body"] { overflow: auto; max-height: var(--atc-code-max-height, 24rem); }
+/* Bloques de código del kit (renderers/CodeBlock.tsx): el cuerpo se desplaza (vertical y horizontal) y la cabecera con el lenguaje y los botones queda fija encima. */
+.atc-code { position: relative; }
+.atc-code-actions { position: absolute; top: calc(0.5em + 5px); right: 8px; z-index: 1; display: flex; gap: 4px; }
+.atc-code-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 4px; background: var(--atc-bg, transparent); color: inherit; font: 11px/1.5 var(--atc-font, system-ui, sans-serif); opacity: 0.75; cursor: pointer; }
+.atc-code-btn:hover, .atc-code-btn:focus-visible { opacity: 1; }
+.atc-mmd-png { position: relative; display: inline-flex; align-items: center; }
+.atc-mmd-caret { padding-left: 2px; padding-right: 2px; }
+.atc-mmd-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; min-width: 12rem; padding: 8px 10px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; background: var(--atc-modal-bg, var(--atc-bg, Canvas)); color: inherit; font-size: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+.atc-mmd-menu label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.atc-mmd-hint { max-width: 16rem; opacity: 0.8; font-size: 11px; white-space: normal; }
+.atc-modal.atc-code-modal { width: min(1200px, 100%); height: min(92vh, 100%); max-height: none; }
+.atc-code-expanded [data-streamdown="code-block"] { margin: 0; content-visibility: visible !important; overflow: visible; }
+.atc-code-modal .atc-code-expanded [data-streamdown="code-block-body"] { max-height: none; }
 .atc-md [data-streamdown="code-block-body"] pre { margin: 0; padding: 0; background: none; overflow: visible; }
+/* Shiki (via @streamdown/code) puts each line in a span with Tailwind's "block" class, which the kit does not ship: without this every line runs into the previous one. */
+.atc-md [data-streamdown="code-block-body"] pre > code > span { display: block; }
+/* Resaltado (@streamdown/code, `@aitaskagent/chat/rich`): Streamdown pone el color de Shiki como variable inline y lo aplica con clases Tailwind que el kit no trae. */
+.atc-md [data-streamdown="code-block-body"] span[style*="--sdm-c"] { color: var(--sdm-c, inherit); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .atc-md [data-streamdown="code-block-body"] span[style*="--sdm-c"] { color: var(--shiki-dark, var(--sdm-c, inherit)); }
+}
+:root[data-theme="dark"] .atc-md [data-streamdown="code-block-body"] span[style*="--sdm-c"] { color: var(--shiki-dark, var(--sdm-c, inherit)); }
 .atc-md [data-streamdown="mermaid-block"] { background: var(--atc-bg-mermaid, transparent); }
 .atc-md [data-streamdown="mermaid"] { width: 100%; max-height: min(70vh, 40rem); overflow: hidden; }
 /* Zoom y arrastre del dibujo (regla del kit, ver viewerGuards.ts): la rueda desplaza el hilo y el zoom es con Ctrl/Cmd; el gesto táctil vertical desplaza el hilo
@@ -64,6 +97,40 @@
 .atc-mermaid-error { border: 1px solid var(--atc-error, #b3261e); border-radius: 6px; padding: 6px 8px; margin: 0.5em 0; }
 .atc-mermaid-error-msg { margin: 0 0 4px; color: var(--atc-error, #b3261e); font-size: 0.92em; }
 .atc-mermaid-error pre { margin: 0; }
+/* Visor Mermaid del kit (MermaidViewer.tsx, sobre react-super-mermaid). Barra propia, marco con el alto justo para ver el diagrama
+   entero, y la raíz de la librería (.rsm-root) sin su borde: el borde y el fondo los pone el kit. */
+.atc-mmd { margin: 0.5em 0; }
+.atc-mmd-panel { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 10px; overflow: hidden; background: var(--atc-mermaid-surface, transparent); }
+.atc-mmd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 3px 6px; border-bottom: 1px solid var(--atc-border, rgba(127, 127, 127, 0.3)); background: var(--atc-mermaid-bar, rgba(127, 127, 127, 0.07)); font: 12px/1.2 var(--atc-font, system-ui, sans-serif); }
+.atc-mmd-group { display: inline-flex; align-items: center; gap: 2px; }
+.atc-mmd-spacer { flex: 1; }
+.atc-mmd-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; opacity: 0.85; }
+.atc-mmd-btn:hover { opacity: 1; background: rgba(127, 127, 127, 0.14); }
+.atc-mmd-btn:focus-visible, .atc-mmd-theme select:focus-visible, .atc-mmd-frame:focus-visible, .atc-mmd-search input:focus-visible { outline: 2px solid var(--atc-accent, #1e6edc); outline-offset: 1px; }
+.atc-mmd-btn[aria-pressed="true"] { opacity: 1; border-color: var(--atc-border, rgba(127, 127, 127, 0.4)); background: rgba(127, 127, 127, 0.12); }
+.atc-mmd-zoom { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.atc-mmd-theme { display: inline-flex; align-items: center; gap: 4px; margin: 0 2px; opacity: 0.9; }
+.atc-mmd-theme select { height: 26px; padding: 0 4px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.atc-mmd-theme option { color: #1f2328; background: #fff; }
+.atc-mmd-search { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--atc-border, rgba(127, 127, 127, 0.3)); font-size: 12px; }
+.atc-mmd-search input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.atc-mmd-count { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.atc-mmd-frame { position: relative; min-height: 120px; outline: none; }
+.atc-mmd-frame .rsm-root { border: 0; border-radius: 0; background: transparent; }
+/* Los avisos de la librería (cargando, error) van en chino: el error lo pinta el kit con MermaidError. */
+.atc-mmd-frame .rsm-overlay { display: none; }
+.atc-mmd-source { margin: 0; max-height: 18rem; overflow: auto; padding: 8px 10px; border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.3)); background: var(--atc-bg-code, rgba(127, 127, 127, 0.1)); font: 12px/1.45 var(--atc-font-mono, ui-monospace, Consolas, monospace); white-space: pre; }
+.atc-mmd-pending { display: flex; align-items: center; gap: 8px; min-height: 120px; padding: 0 12px; border: 1px dashed var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 10px; font-size: 0.9em; opacity: 0.7; }
+.atc-mmd-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: atc-mmd-spin 0.9s linear infinite; }
+@keyframes atc-mmd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .atc-mmd-spinner { animation: none; } }
+.atc-mmd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Pantalla completa: la modal del kit, más grande que la de los inspectores; el panel la llena. */
+.atc-modal.atc-mmd-modal { width: min(1600px, 100%); height: min(94vh, 100%); max-height: none; }
+.atc-mmd-modal .atc-modal-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.atc-mmd-panel.is-expanded { flex: 1; min-height: 0; border: 0; border-radius: 0; }
+.atc-mmd-panel.is-expanded .atc-mmd-frame { flex: 1; min-height: 0; }
+.atc-mmd-panel.is-expanded .rsm-canvas, .atc-mmd-panel.is-expanded svg { touch-action: none; }
 .atc-tool-args { margin: 0 4px; opacity: 0.75; font-size: 0.9em; }
 
 /* Agentes (paso del flujo): cabecera con sus herramientas anidadas dentro del panel de pasos. */

@@ -58,10 +58,11 @@ public sealed class LlmServiceSchemaTests
         // The facts the editor draws its form from, as each service states them.
         Assert.Contains("BaseUrl", Required("openrouter"));
         Assert.Contains("BaseUrl", Required("azure-openai"));
-        Assert.DoesNotContain("BaseUrl", Required("openai"));
+        // Chat completions speaks to many vendors: without BaseUrl a compatible provider's key would reach OpenAI.
+        Assert.Contains("BaseUrl", Required("openai"));
         Assert.DoesNotContain("BaseUrl", Required("gemini"));
         Assert.DoesNotContain("BaseUrl", Required("claude-code"));
-        Assert.Equal("https://api.openai.com/v1", Schema("openai")["properties"]!["BaseUrl"]!["default"]!.GetValue<string>());
+        Assert.False(Schema("openai")["properties"]!["BaseUrl"]!.AsObject().ContainsKey("default"));
         Assert.Equal("claude", Schema("claude-code")["properties"]!["BaseUrl"]!["default"]!.GetValue<string>());
         Assert.False(Schema("claude-code")["properties"]!.AsObject().ContainsKey("ApiKey"));
         Assert.False(Schema("gemini")["additionalProperties"]!.GetValue<bool>());
@@ -74,7 +75,7 @@ public sealed class LlmServiceSchemaTests
         Assert.Equal("Inference.Temperature", temperature["x-path"]!.GetValue<string>());
         Assert.Equal(["provider", "role", "step"], temperature["x-scope"]!.AsArray().Select(s => s!.GetValue<string>()));
 
-        Assert.Equal([true, true, false, true, true], types.Select(t => t.ListsModels));
+        Assert.Equal([true, true, true, true, true], types.Select(t => t.ListsModels));
     }
 
     [Fact]
@@ -115,7 +116,6 @@ public sealed class LlmServiceSchemaTests
         JsonObject providers = new()
         {
             ["Code"] = new JsonObject { ["ServiceType"] = "claude-code" },
-            ["Open"] = new JsonObject { ["ServiceType"] = "openai" },
             ["Google"] = new JsonObject { ["ServiceType"] = "gemini" }
         };
 
@@ -134,6 +134,7 @@ public sealed class LlmServiceSchemaTests
         JsonObject providers = new()
         {
             ["Router"] = new JsonObject { ["ServiceType"] = "openrouter", ["ApiKey"] = "${K}" },
+            ["Open"] = new JsonObject { ["ServiceType"] = "openai", ["ApiKey"] = "${K}" },
             ["Azure"] = new JsonObject { ["ServiceType"] = "azure-openai", ["BaseUrl"] = "  " },
             ["Other"] = new JsonObject { ["ServiceType"] = "scripted" },
             ["Fine"] = new JsonObject { ["ServiceType"] = "openrouter", ["BaseUrl"] = "https://openrouter.ai/api/v1" }
@@ -142,6 +143,7 @@ public sealed class LlmServiceSchemaTests
         EnvironmentValidationException ex = Assert.Throws<EnvironmentValidationException>(() => ws.Environment.Save(Config(providers)));
 
         Assert.Contains("Provider 'Router' has no BaseUrl (required by service type 'openrouter').", ex.Errors);
+        Assert.Contains("Provider 'Open' has no BaseUrl (required by service type 'openai').", ex.Errors);
         Assert.Contains("Provider 'Azure' has no BaseUrl (required by service type 'azure-openai').", ex.Errors);
         Assert.Contains("Provider 'Azure' has no ApiVersion (required by service type 'azure-openai').", ex.Errors);
         // A service type the Core does not know (one the host registers) is held to the generic schema, as the framework does.

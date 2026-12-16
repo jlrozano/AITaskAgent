@@ -122,6 +122,7 @@ public class OllamaLlmService : ILlmService, IDisposable
     {
         var schema = LlmProviderSchema.Create(
                 "Ollama native API (/api/chat). Any other key of Inference.Options is sent in the request's options object.")
+            .WithTitle("Ollama")
             .AddBaseUrl("Address of the Ollama server; a trailing /v1 or /api is accepted and dropped.", required: false, defaultValue: DefaultHost)
             .AddApiKey("Sent as a bearer token when set; a local server needs none.")
             .AddInference(nameof(LlmInferenceSettings.Temperature))
@@ -137,7 +138,10 @@ public class OllamaLlmService : ILlmService, IDisposable
 
         schema.AddOption(NumCtxKey, JsonObjectType.Integer, "Context window, in tokens, sent with every request as options.num_ctx.", LlmProviderSchema.AllScopes);
         schema.AddOption(ContextTokensKey, JsonObjectType.Integer, $"Alias of {NumCtxKey}; {NumCtxKey} wins when both are present.", LlmProviderSchema.AllScopes);
-        schema.AddOption("think", JsonObjectType.None, "Ollama's think parameter, sent as it is at the root of the body.", LlmProviderSchema.AllScopes);
+        schema.AddOption("think", JsonObjectType.None,
+            "Ollama's think parameter, sent as it is at the root of the body: true or false, or low, medium or high for the models that take a level.",
+            LlmProviderSchema.AllScopes);
+        schema.MarkReasoning("think", ["false", "true", "low", "medium", "high"]);
         schema.AddOption("keep_alive", JsonObjectType.None, "Ollama's keep_alive parameter, sent as it is at the root of the body.", LlmProviderSchema.AllScopes);
         schema.AddOption("format", JsonObjectType.None, "Ollama's format parameter, sent as it is at the root of the body; it wins over the one derived from a step's result schema.", LlmProviderSchema.AllScopes);
 

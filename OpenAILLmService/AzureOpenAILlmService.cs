@@ -26,19 +26,23 @@ public sealed class AzureOpenAILlmService(ILogger<AzureOpenAILlmService> logger,
 
     /// <summary>
     /// The properties of an Azure OpenAI provider: <c>BaseUrl</c> (the resource endpoint) and <c>ApiVersion</c> are
-    /// required, as <see cref="GetEndpoint"/> demands, and the key travels in the <c>api-key</c> header. Models are not
-    /// listed: a role's <c>Model</c> is a deployment name, which the data-plane API does not enumerate.
+    /// required, as <see cref="GetEndpoint"/> demands, and the key travels in the <c>api-key</c> header. A role's
+    /// <c>Model</c> is a deployment name; the listing returns the resource's deployments.
     /// </summary>
     public override LlmProviderDescription Describe() => new(
         OpenAIProviderSchemas.Create("Azure OpenAI chat completions API. A role's Model is the deployment name.")
+            .WithTitle("Azure OpenAI Chat Completions")
             .AddBaseUrl("Endpoint of the Azure OpenAI resource (the service appends /openai/deployments/{deployment}/chat/completions).")
             .AddApiKey("Key of the resource, sent in the api-key header.")
             .AddApiVersion("API version sent as the api-version query string, for example 2024-08-01-preview.", required: true)
-            .AddChatCompletions());
+            .AddChatCompletions()
+            .AddReasoningEffort()
+            .AddAzurePricing(),
+        CanListModels: true);
 
-    /// <summary>Not supported: see <see cref="Describe"/>.</summary>
+    /// <summary>The deployments of the resource: see <see cref="AzureDeploymentList"/>.</summary>
     public override Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken cancellationToken = default)
-        => Task.FromException<LlmModelList>(LlmModelListHttp.NotSupported(Name));
+        => AzureDeploymentList.ListAsync(request, Name, cancellationToken);
 
     protected internal override string GetEndpoint(LlmRequest request)
     {

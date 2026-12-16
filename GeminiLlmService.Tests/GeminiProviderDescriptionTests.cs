@@ -34,6 +34,14 @@ public class GeminiProviderDescriptionTests
     private static ILlmService Service() => new GeminiLlmService(NullLogger<GeminiLlmService>.Instance);
 
     [Fact]
+    public void EnableThinking_is_the_reasoning_option()
+    {
+        JsonSchema schema = Service().Describe().Schema;
+        Assert.Equal("EnableThinking", LlmProviderSchema.ReasoningKeyOf(schema));
+        Assert.Equal(["false", "true"], LlmProviderSchema.ReasoningLevelsOf(schema.Properties["EnableThinking"]));
+    }
+
+    [Fact]
     public void Every_property_has_a_location_and_a_scope_and_nothing_is_required()
     {
         LlmProviderDescription description = Service().Describe();

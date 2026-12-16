@@ -39,6 +39,7 @@ internal static class ClaudeCodeProviderSchema
                 "Claude Code used as a program (claude -p): no endpoint and no API key, the login of the installed program is used. " +
                 "Any Inference.Options key not listed here is ignored.",
                 additionalOptions: false)
+            .WithTitle("Claude Code (CLI)")
             .AddBaseUrl(
                 "Path of the claude executable (not a URL). A bare name is looked up in PATH; scripts are refused.",
                 required: false, defaultValue: DefaultCliPath)
@@ -139,6 +140,7 @@ internal static class ClaudeCodeProviderSchema
         schema.AddOption(MaxTurnsAnswerPromptKey, JsonObjectType.String, "The prompt of the resumed run of ResumeForAnswer.", call, DefaultMaxTurnsAnswerPrompt);
         schema.AddOption(MaxBudgetUsdKey, JsonObjectType.Number, "--max-budget-usd per call (list price). Absent, 0 or less: no cap.", call);
         schema.AddOption(EffortKey, JsonObjectType.String, "--effort (low, medium, high, xhigh, max). Absent: the program's default.", call);
+        schema.MarkReasoning(EffortKey, EffortLevels, closed: true);
         schema.AddOption(PromptCacheKey, JsonObjectType.String,
             "Prompt cache of the call: Auto (Off for a call that is one model request, FiveMinutes otherwise), Default (the program's own), Off, FiveMinutes or OneHour. Also written 5m and 1h.",
             call, nameof(PromptCacheMode.Auto), [.. Enum.GetNames<PromptCacheMode>(), "5m", "1h"]);

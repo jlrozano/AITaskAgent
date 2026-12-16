@@ -111,3 +111,7 @@ Samples/CodebaseAnalysisWeb/users.json
 # Removed samples: never commit them again
 Samples/CodebaseAnalysis*/
 Samples/DotNetEnricher*/
+
+# KitsDemo: SPA build output and local provider config with real keys (llm.example.json is the template)
+Samples/KitsDemo/wwwroot/
+Samples/KitsDemo/llm.json

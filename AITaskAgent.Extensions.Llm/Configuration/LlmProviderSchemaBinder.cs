@@ -40,7 +40,23 @@ internal static class LlmProviderSchemaBinder
         string? apiKey,
         string? apiVersion,
         LlmInferenceSettings? inference)
+        => Resolve(providerName, service, baseUrl, apiKey, apiVersion, inference, LlmEnvironmentBinder.ThrowOnError);
+
+    /// <summary>
+    /// <see cref="Resolve(string, ILlmService, string?, string?, string?, LlmInferenceSettings?)"/> that hands every
+    /// problem to <paramref name="report"/> instead of throwing on the first one (the startup's sink throws, the
+    /// validator's collects): after a problem it goes on with the next property.
+    /// </summary>
+    public static Resolved Resolve(
+        string providerName,
+        ILlmService service,
+        string? baseUrl,
+        string? apiKey,
+        string? apiVersion,
+        LlmInferenceSettings? inference,
+        Action<LlmEnvironmentProblem> report)
     {
+        string where = $"Providers:{providerName}";
         // A service (or a test double) that answers nothing is held to the generic rules, as before services described themselves.
         JsonSchema schema = service.Describe()?.Schema ?? LlmProviderSchema.Generic();
         List<string> pending = [];
@@ -69,10 +85,19 @@ internal static class LlmProviderSchemaBinder
                     }
                     else
                     {
-                        throw Missing(providerName, path);
+                        report(Missing(providerName, path));
                     }
                 }
 
+                continue;
+            }
+
+            if (path is not (LlmProviderSchema.BaseUrlPath or LlmProviderSchema.ApiKeyPath or LlmProviderSchema.ApiVersionPath))
+            {
+                report(LlmEnvironmentProblem.Error(where,
+                    $"LLM service '{service.Name}' (provider '{providerName}') declares property '{name}' at '{path}', which is not a " +
+                    $"location of the provider configuration ({LlmProviderSchema.BaseUrlPath}, {LlmProviderSchema.ApiKeyPath}, " +
+                    $"{LlmProviderSchema.ApiVersionPath}, {LlmProviderSchema.InferencePrefix}*)."));
                 continue;
             }
 
@@ -80,11 +105,7 @@ internal static class LlmProviderSchemaBinder
             {
                 LlmProviderSchema.BaseUrlPath => baseUrl,
                 LlmProviderSchema.ApiKeyPath => apiKey,
-                LlmProviderSchema.ApiVersionPath => apiVersion,
-                _ => throw new InvalidOperationException(
-                    $"LLM service '{service.Name}' (provider '{providerName}') declares property '{name}' at '{path}', which is not a " +
-                    $"location of the provider configuration ({LlmProviderSchema.BaseUrlPath}, {LlmProviderSchema.ApiKeyPath}, " +
-                    $"{LlmProviderSchema.ApiVersionPath}, {LlmProviderSchema.InferencePrefix}*).")
+                _ => apiVersion
             };
 
             if (!string.IsNullOrWhiteSpace(current))
@@ -103,7 +124,7 @@ internal static class LlmProviderSchemaBinder
             {
                 if (required)
                 {
-                    throw Missing(providerName, path);
+                    report(Missing(providerName, path));
                 }
 
                 continue;
@@ -181,19 +202,33 @@ internal static class LlmProviderSchemaBinder
     /// <param name="pending">The paths the provider left to its roles (<see cref="Resolved.PendingInference"/>).</param>
     /// <param name="inference">The role's or the fallback's own <c>Inference</c>.</param>
     public static void RequireInference(string origin, string? providerName, IReadOnlyList<string>? pending, LlmInferenceSettings? inference)
+        => RequireInference(origin, string.Empty, providerName, pending, inference, LlmEnvironmentBinder.ThrowOnError);
+
+    /// <summary>
+    /// <see cref="RequireInference(string, string?, IReadOnlyList{string}?, LlmInferenceSettings?)"/> that hands each
+    /// missing property to <paramref name="report"/>, located under <paramref name="originPath"/>.
+    /// </summary>
+    public static void RequireInference(
+        string origin,
+        string originPath,
+        string? providerName,
+        IReadOnlyList<string>? pending,
+        LlmInferenceSettings? inference,
+        Action<LlmEnvironmentProblem> report)
     {
         foreach (string path in pending ?? [])
         {
             if (!HasInference(inference, path))
             {
-                throw new InvalidOperationException(
-                    $"LLM provider '{providerName}' has no {path} configured, and neither has {origin}, which uses it.");
+                report(LlmEnvironmentProblem.Error(
+                    LlmEnvironmentProblem.Join(originPath, path.Replace('.', ':')),
+                    $"LLM provider '{providerName}' has no {path} configured, and neither has {origin}, which uses it."));
             }
         }
     }
 
-    private static InvalidOperationException Missing(string providerName, string path)
-        => new($"LLM provider '{providerName}' has no {path} configured.");
+    private static LlmEnvironmentProblem Missing(string providerName, string path)
+        => LlmEnvironmentProblem.Error($"Providers:{providerName}:{path.Replace('.', ':')}", $"LLM provider '{providerName}' has no {path} configured.");
 
     private static bool HasInference(LlmInferenceSettings? inference, string path)
         => inference?.Options.GetValue(LlmProviderSchema.KeyOf(path), StringComparison.OrdinalIgnoreCase) is { Type: not JTokenType.Null } token

@@ -10,7 +10,9 @@ export { createRenderers, type Renderer, type RendererContext, type RendererProp
 export { defaultRenderers } from "./renderers/index.ts";
 export { feedbackPresets, type FeedbackLevel, type FeedbackPreset } from "./feedback.ts";
 export { defaultLabels, type Labels } from "./labels.ts";
-export { ChatView, type ChatViewProps, type ChatComposerApi } from "./components/ChatView.tsx";
+export { ChatView, type ChatViewProps, type ChatComposerApi, type ChatAttachments, type ChatAttachmentItem } from "./components/ChatView.tsx";
 export { MessageList, type MessageListProps } from "./components/MessageList.tsx";
 export { renderMarkdown } from "./markdown.tsx";
 export type { MarkdownOptions, MarkdownPlugins, MarkdownComponents, MarkdownRehypePlugins } from "./markdown.tsx";
+export type { MermaidToolbarOptions, MermaidViewerOptions } from "./mermaidContext.ts";
+export type { MermaidPattern, MermaidThemeName } from "./mermaidThemes.ts";

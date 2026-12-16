@@ -4,6 +4,7 @@
 // Mermaid, Shiki, KaTeX… son plugins opcionales (`plugins`), nunca dependencias del kit (ver mermaid.ts).
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { MermaidViewerOptions } from "./mermaidContext.ts";
 import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins, type Components, type MermaidErrorComponentProps, type PluginConfig, type StreamdownProps } from "streamdown";
 
 export type MarkdownPlugins = PluginConfig;
@@ -20,6 +21,20 @@ export interface MarkdownOptions {
   rehypePlugins?: MarkdownRehypePlugins;
   /** Tema de Mermaid: «auto» (por defecto) lo deduce del color de texto heredado del chat (`--atc-fg`/`color`). */
   mermaidTheme?: "auto" | "default" | "dark" | "neutral" | "forest";
+  /**
+   * Opciones del visor Mermaid del kit (`loadMermaidViewer` / `loadRichMarkdown`, en `plugins.renderers`): temas ofrecidos, tema
+   * inicial o fijo, persistencia, barra de herramientas, alto máximo. Sin el visor no tienen efecto.
+   */
+  mermaidViewer?: MermaidViewerOptions;
+  /**
+   * Alto máximo de los bloques de código (número = píxeles, o cualquier longitud CSS: "24rem", "60vh"). Por encima se desplazan en
+   * vertical con la cabecera fija. Por defecto la variable CSS `--atc-code-max-height` (24rem).
+   */
+  codeMaxHeight?: number | string;
+  /** JSON válido (objeto o array) con sangría de 2 espacios al cerrarse el bloque; copiar copia lo que se ve. Por defecto, sí. */
+  prettyJson?: boolean;
+  /** XML bien formado que llega en una sola línea, indentado al cerrarse el bloque. Por defecto, sí. HTML y CSS no se reformatean. */
+  prettyXml?: boolean;
   /**
    * Prefijos de ruta (del mismo origen, p. ej. `["/api/documents/"]`) cuyas imágenes `![alt](ruta)` sí se pintan. Sin ellos no se
    * pinta ninguna imagen; una URL externa o fuera de los prefijos se muestra como su texto alternativo (nunca provoca una petición).

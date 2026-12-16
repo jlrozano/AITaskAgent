@@ -49,4 +49,13 @@ public class OpenAILlmServiceHooksTests
     {
         Assert.Equal("https://api.openai.com/v1/chat/completions", Service().GetEndpoint(Request()));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void Endpoint_without_base_url_fails_instead_of_falling_back_to_openai(string? baseUrl)
+    {
+        // Falling back to OpenAI would send a compatible provider's key to the wrong vendor.
+        Assert.Throws<InvalidOperationException>(() => Service().GetEndpoint(Request() with { BaseUrl = baseUrl }));
+    }
 }

@@ -1,0 +1,83 @@
+/* Estilos mínimos del editor de configuración LLM. Prefijo alc-. Se tematizan con las variables --atc-* del chat
+   (@aitaskagent/chat/chat.css): mismos nombres y mismos valores por defecto, para que un anfitrión que tematiza el chat
+   tematice también la configuración. Lo que el chat no tiene es --atc-cfg-* (con valor por defecto). */
+.alc-root {
+  --atc-cfg-field-bg: #fff; --atc-cfg-field-fg: #1f2328; --atc-cfg-on-accent: #fff;
+  font: 14px/1.45 var(--atc-font, system-ui, sans-serif); color: var(--atc-fg, inherit);
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .alc-root { --atc-cfg-field-bg: #1e2227; --atc-cfg-field-fg: #e6edf3; }
+}
+:root[data-theme="dark"] .alc-root { --atc-cfg-field-bg: #1e2227; --atc-cfg-field-fg: #e6edf3; }
+.alc-root *, .alc-root *::before, .alc-root *::after { box-sizing: border-box; }
+.alc-root h3, .alc-root h4 { margin: 0; font-size: 1.05em; }
+.alc-root input, .alc-root select, .alc-root textarea { font: inherit; color: var(--atc-cfg-field-fg); background: var(--atc-cfg-field-bg); border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 4px; padding: 4px 6px; max-width: 100%; }
+.alc-root input:not([type="checkbox"]), .alc-root select, .alc-root textarea { width: 100%; }
+.alc-root [aria-invalid="true"] { border-color: var(--atc-error, #b3261e); }
+.alc-muted { opacity: 0.7; font-size: 0.92em; margin: 0; }
+.alc-hint { margin: 2px 0 0; opacity: 0.7; font-size: 0.85em; }
+.alc-error { color: var(--atc-error, #b3261e); margin: 2px 0 0; font-size: 0.9em; }
+.alc-warn { color: var(--atc-changed, #9a6700); font-size: 0.9em; }
+.alc-warn p, .alc-error p, .alc-warn ul, .alc-error ul { margin: 2px 0; }
+.alc-note { color: var(--atc-added, #1b7f37); margin: 2px 0 0; font-size: 0.9em; }
+.alc-sub { margin: 4px 0 2px; font-weight: 600; font-size: 0.92em; }
+.alc-options > summary { cursor: pointer; }
+.alc-reasoning { border-left: 3px solid var(--atc-link, #1a5fb4); padding-left: 0.5rem; margin-bottom: 0.5rem; }
+.alc-mono { font-family: var(--atc-font-mono, ui-monospace, Consolas, monospace); font-size: 0.92em; background: var(--atc-cfg-field-bg); }
+.alc-template { min-height: 14em; resize: vertical; }
+.alc-required { color: var(--atc-error, #b3261e); }
+
+.alc-btn { font: inherit; padding: 4px 10px; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 4px; background: var(--atc-bg-assistant, rgba(127, 127, 127, 0.1)); color: inherit; cursor: pointer; }
+.alc-btn--sm { padding: 1px 8px; font-size: 0.92em; }
+.alc-btn--primary { background: var(--atc-link, #1a5fb4); border-color: var(--atc-link, #1a5fb4); color: var(--atc-cfg-on-accent); font-weight: 600; }
+.alc-btn--danger { color: var(--atc-error, #b3261e); border-color: var(--atc-error, #b3261e); background: none; }
+.alc-btn--ghost { background: none; }
+.alc-btn:disabled { opacity: 0.5; cursor: default; }
+.alc-btn:focus-visible, .alc-tab:focus-visible, .alc-list__item:focus-visible { outline: 2px solid var(--atc-link, #1a5fb4); outline-offset: 1px; }
+
+.alc-field { display: flex; flex-direction: column; min-width: 0; }
+.alc-label { font-weight: 600; font-size: 0.92em; margin-bottom: 2px; }
+.alc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 8px 12px; }
+.alc-grid__wide { grid-column: 1 / -1; }
+.alc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.alc-row input { flex: 1 1 8rem; width: auto; }
+.alc-row--model input[type="number"] { flex: 0 1 8rem; }
+.alc-secret { display: flex; gap: 6px; align-items: center; }
+.alc-secret__saved { flex: 1; padding: 4px 6px; border: 1px dashed var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 4px; }
+.alc-modelpick { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.alc-modelpick select, .alc-modelpick input { flex: 1 1 10rem; width: auto; }
+
+.alc-fieldset { border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; padding: 6px 10px 10px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.alc-fieldset legend { font-weight: 600; font-size: 0.92em; padding: 0 4px; }
+.alc-fallback { border-top: 1px dashed var(--atc-border, rgba(127, 127, 127, 0.4)); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.alc-fallback > .alc-grid { width: 100%; }
+
+.alc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); }
+.alc-tab { font: inherit; padding: 6px 12px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; background: none; color: inherit; cursor: pointer; opacity: 0.75; }
+.alc-tab[aria-selected="true"] { opacity: 1; font-weight: 600; border-color: var(--atc-border, rgba(127, 127, 127, 0.4)); background: var(--atc-bg-assistant, rgba(127, 127, 127, 0.1)); }
+.alc-body { min-width: 0; }
+
+.alc-split { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 640px) { .alc-split { grid-template-columns: 1fr; } }
+.alc-list { display: flex; flex-direction: column; gap: 8px; }
+.alc-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.alc-list__item { width: 100%; text-align: left; font: inherit; padding: 5px 8px; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.alc-list__item[aria-pressed="true"] { background: var(--atc-bg-assistant, rgba(127, 127, 127, 0.1)); border-color: var(--atc-border, rgba(127, 127, 127, 0.4)); font-weight: 600; }
+.alc-list__item--special { font-style: italic; }
+.alc-list__flag { color: var(--atc-error, #b3261e); font-size: 0.85em; font-weight: 400; }
+.alc-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.alc-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.alc-form__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.alc-global { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); }
+.alc-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.alc-newname { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.alc-dialog { grid-column: 1 / -1; border: 1px solid var(--atc-error, #b3261e); border-radius: 6px; padding: 8px 12px; }
+.alc-dialog p, .alc-dialog ul { margin: 4px 0; }
+
+.alc-savebar { display: flex; flex-direction: column; gap: 4px; }
+.alc-savebar__error { white-space: pre-wrap; font: inherit; margin: 0; }
+.alc-status { font-size: 0.9em; font-weight: 600; }
+.alc-status--dirty { color: var(--atc-changed, #9a6700); }
+.alc-status--saved { color: var(--atc-added, #1b7f37); }
+.alc-status--error { color: var(--atc-error, #b3261e); }

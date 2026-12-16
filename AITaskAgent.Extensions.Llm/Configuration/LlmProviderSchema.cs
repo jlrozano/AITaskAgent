@@ -50,6 +50,10 @@ public sealed record LlmProviderDescription(JsonSchema Schema, bool CanListModel
 /// the two and reach a role only for the keys the schema of its provider's service declares;
 /// <see cref="StepScope"/> means the value is read from the request of each call, so a step can change it through its
 /// <c>configureRequest</c> hook (the framework has no declarative per-step inference).</item>
+/// <item><see cref="ReasoningKeyword"/> (<c>x-reasoning</c>, <c>true</c> or an array of strings): the one option that controls
+/// how much the model reasons with this service (<c>reasoning_effort</c>, <c>Effort</c>, <c>EnableThinking</c>...), so a host can
+/// offer it apart from the rest (a role editor, a per-turn selector in a chat). The array lists the suggested levels from least
+/// to most reasoning; when the set is closed the property also has <c>enum</c>. Set it with <see cref="MarkReasoning"/>.</item>
 /// <item><see cref="SecretKeyword"/> (<c>x-secret</c>, <c>true</c>): the value is a secret; such a property also has
 /// format <c>password</c>, the convention of <c>TypeSchemaBuilder</c>.</item>
 /// </list>
@@ -67,6 +71,9 @@ public static class LlmProviderSchema
 
     /// <summary>Keyword with the levels where a property may be set.</summary>
     public const string ScopeKeyword = "x-scope";
+
+    /// <summary>Keyword that marks the option that controls the reasoning of the service (see <see cref="MarkReasoning"/>).</summary>
+    public const string ReasoningKeyword = "x-reasoning";
 
     /// <summary>Keyword that marks a secret property.</summary>
     public const string SecretKeyword = "x-secret";
@@ -225,6 +232,17 @@ public static class LlmProviderSchema
         return property;
     }
 
+    /// <summary>
+    /// Sets the short, human name of the service (the schema's <c>title</c>), shown next to its technical name where a
+    /// host lists the service types, for example "OpenAI Responses"; the schema's <c>description</c> keeps the long text.
+    /// </summary>
+    public static JsonSchema WithTitle(this JsonSchema schema, string title)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        schema.Title = title;
+        return schema;
+    }
+
     /// <summary>Adds the provider's <c>BaseUrl</c> (provider level only).</summary>
     public static JsonSchema AddBaseUrl(this JsonSchema schema, string description, bool required = true, string? defaultValue = null)
     {
@@ -290,6 +308,97 @@ public static class LlmProviderSchema
         }
 
         return property;
+    }
+
+    /// <summary>
+    /// Marks the property <paramref name="key"/> as THE option that controls the reasoning of the service
+    /// (<see cref="ReasoningKeyword"/>); a mark on any other property of the schema is removed, so there is at most one.
+    /// </summary>
+    /// <param name="schema">The provider schema.</param>
+    /// <param name="key">Name of a property already in the schema.</param>
+    /// <param name="levels">Suggested values, from least to most reasoning; none for a boolean or a free value.</param>
+    /// <param name="closed">The levels are the only accepted values: they are also written as the property's <c>enum</c>.</param>
+    /// <returns>The marked property.</returns>
+    public static JsonSchemaProperty MarkReasoning(this JsonSchema schema, string key, IEnumerable<string>? levels = null, bool closed = false)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (!schema.Properties.TryGetValue(key, out JsonSchemaProperty? property))
+        {
+            throw new ArgumentException($"The schema has no property '{key}' to mark as the reasoning option.", nameof(key));
+        }
+
+        foreach (JsonSchemaProperty other in schema.Properties.Values)
+        {
+            other.ExtensionData?.Remove(ReasoningKeyword);
+        }
+
+        string[] list = [.. levels ?? []];
+        property.ExtensionData ??= new Dictionary<string, object?>();
+        property.ExtensionData[ReasoningKeyword] = list.Length > 0 ? list : true;
+        if (closed && list.Length > 0 && property.Enumeration.Count == 0)
+        {
+            foreach (string level in list)
+            {
+                property.Enumeration.Add(level);
+            }
+        }
+
+        return property;
+    }
+
+    /// <summary>The name of the property marked with <see cref="ReasoningKeyword"/>, or null when the service marks none.</summary>
+    public static string? ReasoningKeyOf(JsonSchema schema)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        foreach (KeyValuePair<string, JsonSchemaProperty> property in schema.Properties)
+        {
+            if (IsReasoning(property.Value))
+            {
+                return property.Key;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a property carries <see cref="ReasoningKeyword"/>.</summary>
+    public static bool IsReasoning(JsonSchema property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return Extension(property, ReasoningKeyword) switch
+        {
+            null => false,
+            bool flag => flag,
+            JValue { Type: JTokenType.Boolean } value => value.Value<bool>(),
+            string or JValue => false,
+            IEnumerable => true,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// The values a host offers for the reasoning option, from least to most: the levels of <see cref="ReasoningKeyword"/>,
+    /// else its <c>enum</c>, else <c>false</c> and <c>true</c> for a boolean; empty for a free value.
+    /// </summary>
+    public static IReadOnlyList<string> ReasoningLevelsOf(JsonSchema property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        if (Extension(property, ReasoningKeyword) is IEnumerable items and not string and not JValue)
+        {
+            string[] levels = [.. items.Cast<object?>().Select(i => i?.ToString()).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!)];
+            if (levels.Length > 0)
+            {
+                return levels;
+            }
+        }
+
+        if (property.Enumeration.Count > 0)
+        {
+            return [.. property.Enumeration.Select(e => e?.ToString()).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!)];
+        }
+
+        return property.Type == JsonObjectType.Boolean ? ["false", "true"] : [];
     }
 
     /// <summary>The last segment of a path: the configuration key and the name of the schema property.</summary>

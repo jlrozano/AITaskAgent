@@ -1,0 +1,149 @@
+{
+  "AITaskAgent": {
+    "LlmProviders": {
+      "Providers": {
+        "claude": {
+          "ServiceType": "claude-code",
+          "Inference": {
+            "Options": {
+              "ToolMode": "InProcess",
+              "Effort": "medium"
+            }
+          },
+          "Models": [
+            {
+              "Name": "haiku"
+            },
+            {
+              "Name": "opus"
+            },
+            {
+              "Name": "sonnet"
+            }
+          ]
+        },
+        "Azure": {
+          "ServiceType": "azure-openai-responses",
+          "BaseUrl": "https://<your-resource>.cognitiveservices.azure.com/",
+          "ApiVersion": "2025-04-01-preview",
+          "ApiKey": "${AZURE_OPENAI_KEY}",
+          "Inference": {
+            "UseStreaming": true,
+            "JsonSupport": true,
+            "Options": {
+              "reasoning_effort": "medium"
+            }
+          },
+          "Models": [
+            {
+              "Name": "Cohere-Embed-V5-Fast"
+            },
+            {
+              "Name": "embed-v-4-0"
+            },
+            {
+              "Name": "gpt-4.1-mini",
+              "InputPricePerMillion": 0.4,
+              "OutputPricePerMillion": 1.6,
+              "CachedInputPricePerMillion": 0.1
+            },
+            {
+              "Name": "gpt-4.1-nano",
+              "InputPricePerMillion": 0.1,
+              "OutputPricePerMillion": 0.4,
+              "CachedInputPricePerMillion": 0.025
+            },
+            {
+              "Name": "gpt-5-mini",
+              "InputPricePerMillion": 0.25,
+              "OutputPricePerMillion": 2,
+              "CachedInputPricePerMillion": 0.025
+            },
+            {
+              "Name": "gpt-5-nano",
+              "InputPricePerMillion": 0.05,
+              "OutputPricePerMillion": 0.4,
+              "CachedInputPricePerMillion": 0.005
+            },
+            {
+              "Name": "gpt-5.1",
+              "InputPricePerMillion": 1.25,
+              "OutputPricePerMillion": 10,
+              "CachedInputPricePerMillion": 0.125
+            },
+            {
+              "Name": "gpt-5.1-codex",
+              "InputPricePerMillion": 1.25,
+              "OutputPricePerMillion": 10,
+              "CachedInputPricePerMillion": 0.125
+            },
+            {
+              "Name": "gpt-5.1-codex-mini",
+              "InputPricePerMillion": 0.25,
+              "OutputPricePerMillion": 2,
+              "CachedInputPricePerMillion": 0.025
+            },
+            {
+              "Name": "gpt-5.4",
+              "InputPricePerMillion": 2.5,
+              "OutputPricePerMillion": 15,
+              "CachedInputPricePerMillion": 0.25
+            },
+            {
+              "Name": "gpt-5.6-terra",
+              "InputPricePerMillion": 2,
+              "OutputPricePerMillion": 12,
+              "CachedInputPricePerMillion": 0.2
+            },
+            {
+              "Name": "gpt-6-luna",
+              "InputPricePerMillion": 0.1,
+              "OutputPricePerMillion": 0.5,
+              "CachedInputPricePerMillion": 0.01
+            },
+            {
+              "Name": "gpt-6-sol",
+              "InputPricePerMillion": 2,
+              "OutputPricePerMillion": 10,
+              "CachedInputPricePerMillion": 0.2
+            },
+            {
+              "Name": "gpt-6-sol-global",
+              "InputPricePerMillion": 2,
+              "OutputPricePerMillion": 10,
+              "CachedInputPricePerMillion": 0.2
+            },
+            {
+              "Name": "gpt-6.2-sol",
+              "InputPricePerMillion": 2,
+              "OutputPricePerMillion": 10,
+              "CachedInputPricePerMillion": 0.1
+            },
+            {
+              "Name": "gpt-oss-120b",
+              "InputPricePerMillion": 0.15,
+              "OutputPricePerMillion": 0.6
+            },
+            {
+              "Name": "text-embedding-3-large"
+            },
+            {
+              "Name": "text-embedding-3-small"
+            }
+          ]
+        }
+      },
+      "Roles": {
+        "default": {
+          "Provider": "claude",
+          "Model": "haiku"
+        },
+        "Azure": {
+          "Provider": "Azure",
+          "Model": "gpt-6.2-sol"
+        }
+      },
+      "DefaultRole": "default"
+    }
+  }
+}
