@@ -9,7 +9,33 @@
     <RootNamespace>AITaskAgent.CopilotCli.FakeCopilot</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <!-- Test-support package (scripts/pack-local.sh), same layout as ClaudeCodeLlmService.FakeClaude: the whole framework-dependent output
+       (copilot-fake.dll, the copilot-fake.exe apphost, runtimeconfig.json and deps.json) goes under tools/copilot-fake/, and
+       build/CopilotCliLlmService.FakeCopilot.targets copies those files to the root of the consumer's output directory. No assembly goes
+       to lib/: nothing compiles against the fake. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>CopilotCliLlmService.FakeCopilot</PackageId>
+    <Description>Test support: a fake copilot CLI (copilot-fake.exe) that replays recorded GitHub Copilot CLI output without calling any model. Copied to the consumer's output directory.</Description>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NU5100/NU5128: the assemblies live in tools/ on purpose and there is no lib/ folder. -->
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);FakeCopilotOutputForPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="build\CopilotCliLlmService.FakeCopilot.targets" Pack="true" PackagePath="build/CopilotCliLlmService.FakeCopilot.targets" />
+  </ItemGroup>
+
+  <Target Name="FakeCopilotOutputForPackage">
+    <ItemGroup>
+      <_FakeCopilotPackFile Include="$(OutDir)copilot-fake.*" Exclude="$(OutDir)*.pdb;$(OutDir)*.xml" />
+      <TfmSpecificPackageFile Include="@(_FakeCopilotPackFile)" PackagePath="tools/copilot-fake/" />
+    </ItemGroup>
+  </Target>
 
 </Project>

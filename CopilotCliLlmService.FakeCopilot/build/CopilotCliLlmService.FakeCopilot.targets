@@ -1,0 +1,8 @@
+<Project>
+  <!-- CopilotCliLlmService.FakeCopilot package: copies the fake copilot CLI (copilot-fake.exe and the files it needs to run) to the root of
+       the consumer's output directory. The files are also exposed as @(CopilotFakeFiles) for consumers that want another layout. -->
+  <ItemGroup>
+    <CopilotFakeFiles Include="$(MSBuildThisFileDirectory)..\tools\copilot-fake\*" />
+    <None Include="@(CopilotFakeFiles)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>
