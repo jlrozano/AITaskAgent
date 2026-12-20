@@ -1,0 +1,11 @@
+# A workflow of the demo: the principal runs it by name with run_plan (workflow: reviewed-note).
+# Only AgentStep, GroupStep and ParallelStep are allowed; the output of each step is the input of the next one.
+name: reviewed-note
+description: Writes a short note on the requested topic and reviews it.
+steps:
+  - type: AgentStep
+    agent: writer
+    task: Write a short note, in a popular-science tone for a general audience, on the topic the user asks for.
+  - type: AgentStep
+    agent: reviewer
+    task: Review the note with clarity as the main criterion and point out any facts without a source.

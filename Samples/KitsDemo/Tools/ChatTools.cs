@@ -30,7 +30,7 @@ public sealed class WebFetchTool(WebFetcher fetcher) : LlmTool
 {
     public override string Name => "web_fetch";
 
-    public override string Description => "Downloads an http(s) web page and returns its main content as Markdown (no scripts, styles or navigation), cut to about 12000 characters. Addresses on private networks are refused.";
+    public override string Description => $"Downloads an http(s) web page and returns its main content as Markdown (no scripts, styles or navigation), cut to {fetcher.MaxChars} characters (the result says when it was cut). Addresses on private networks are refused.";
 
     public override bool IsReadOnly => true;
 
@@ -135,17 +135,25 @@ internal static class ToolArgs
     }
 }
 
-/// <summary>What the chat offers: the tools available in this host. <c>web_search</c> exists only with a search provider configured.</summary>
+/// <summary>
+/// What the chat offers: the tools available in this host. <c>web_search</c> exists only with a search provider configured,
+/// and <c>create_download</c> only with a <see cref="DownloadStore"/>.
+/// </summary>
 public sealed class ToolCatalog
 {
     private readonly List<ITool> _tools;
 
-    public ToolCatalog(ISearchProvider? search, WebFetcher? fetcher = null)
+    public ToolCatalog(ISearchProvider? search, WebFetcher? fetcher = null, DownloadStore? downloads = null)
     {
         _tools = [new GetCurrentTimeTool(), new WebFetchTool(fetcher ?? new WebFetcher())];
         if (search is not null)
         {
             _tools.Add(new WebSearchTool(search));
+        }
+
+        if (downloads is not null)
+        {
+            _tools.Add(new CreateDownloadTool(downloads));
         }
     }
 

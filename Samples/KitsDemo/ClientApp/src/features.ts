@@ -32,14 +32,14 @@ export interface Features {
   codeMaxHeight: string;
   customLabels: boolean;
   customEmptyState: boolean;
-  /** Chosen model: "" = default role, "role:<name>", "model:<provider>|<model>". */
+  /** Chosen model: "" = default profile, "profile:<name>", "model:<provider>|<model>". */
   model: string;
-  /** Chosen reasoning for the turn: "" = what the role (or the provider) has; otherwise a value of the service's reasoning option. */
+  /** Chosen reasoning for the turn: "" = what the profile (or the provider) has; otherwise a value of the service's reasoning option. */
   reasoning: string;
 }
 
 export const defaultFeatures: Features = {
-  tools: { get_current_time: true, web_fetch: true, web_search: true },
+  tools: { get_current_time: true, web_fetch: true, web_search: true, create_download: true },
   showToolCalls: true,
   toolInspector: false,
   showThinking: true,
@@ -67,7 +67,9 @@ const KEY = "kitsdemo.features";
 function load(): Features {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Features>;
-    return { ...defaultFeatures, ...saved, tools: { ...defaultFeatures.tools, ...saved.tools } };
+    // A choice saved before profiles ("role:<name>") is the same profile now.
+    const model = typeof saved.model === "string" && saved.model.startsWith("role:") ? `profile:${saved.model.slice(5)}` : saved.model;
+    return { ...defaultFeatures, ...saved, ...(model !== undefined ? { model } : {}), tools: { ...defaultFeatures.tools, ...saved.tools } };
   } catch {
     return defaultFeatures;
   }

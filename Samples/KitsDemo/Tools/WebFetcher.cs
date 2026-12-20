@@ -1,12 +1,17 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
+using AITaskAgent.LLM.Models;
 
 namespace KitsDemo.Tools;
 
-/// <summary>A fetch that was refused or failed; the message is meant for the model.</summary>
-public sealed class WebFetchException(string message) : Exception(message);
+/// <summary>
+/// A fetch that was refused or failed; the message is meant for the model. An expected failure of the tool
+/// (<see cref="ToolErrorException"/>): logged as one warning, without a stack trace.
+/// </summary>
+public sealed class WebFetchException(string message) : ToolErrorException(message);
 
 /// <summary>
 /// Downloads an http(s) page and returns its main content as Markdown: bounded in size and time, redirects followed by hand (at most 5) and
@@ -15,24 +20,38 @@ public sealed class WebFetchException(string message) : Exception(message);
 public sealed partial class WebFetcher
 {
     public const int MaxBytes = 1_000_000;
-    public const int MaxChars = 12_000;
+
+    /// <summary>The characters of text returned when the configuration says nothing (<c>KitsDemo:WebFetch:MaxChars</c>).</summary>
+    public const int DefaultMaxChars = 12_000;
     private const int MaxRedirects = 5;
 
     private readonly HttpClient _http;
 
     /// <param name="timeout">Per request; default 15 s.</param>
-    /// <param name="handler">Only for tests. Without it: no automatic redirects, no proxy, and sockets that refuse private addresses.</param>
-    public WebFetcher(HttpMessageHandler? handler = null, TimeSpan? timeout = null)
+    /// <param name="handler">Only for tests. Without it, <see cref="CreateHandler"/>.</param>
+    /// <param name="maxChars">The most characters of page text returned; default <see cref="DefaultMaxChars"/>.</param>
+    public WebFetcher(HttpMessageHandler? handler = null, TimeSpan? timeout = null, int? maxChars = null)
     {
-        handler ??= new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            ConnectCallback = UrlGuard.ConnectAsync,
-        };
-        _http = new HttpClient(handler, disposeHandler: true) { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
+        _http = new HttpClient(handler ?? CreateHandler(), disposeHandler: true) { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
+        MaxChars = maxChars is > 0 ? maxChars.Value : DefaultMaxChars;
     }
+
+    /// <summary>The most characters of page text a fetch returns (the URL and title lines and the truncation note aside).</summary>
+    public int MaxChars { get; }
+
+    /// <summary>
+    /// The handler of a real fetcher: no automatic redirects (each hop is checked here), no proxy, sockets that refuse private addresses
+    /// (<see cref="UrlGuard.ConnectAsync"/>), and gzip, deflate and brotli decompressed (some servers compress even when not asked). The
+    /// <see cref="MaxBytes"/> limit counts the decompressed bytes, so a small compressed body cannot blow up past it.
+    /// </summary>
+    internal static SocketsHttpHandler CreateHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        ConnectCallback = UrlGuard.ConnectAsync,
+        AutomaticDecompression = DecompressionMethods.All,
+    };
 
     /// <summary>Title and text of the page at <paramref name="url"/>. Throws <see cref="WebFetchException"/> when it is refused or fails.</summary>
     public async Task<string> FetchAsync(string url, CancellationToken ct)
@@ -92,7 +111,7 @@ public sealed partial class WebFetcher
                     throw new WebFetchException($"The content type {mediaType} is not text.");
                 }
 
-                string body = await ReadBoundedAsync(response, ct);
+                (string body, bool partial) = await ReadBoundedAsync(response, ct);
                 string text = body.Trim();
                 string? title = null;
                 if (html)
@@ -107,21 +126,48 @@ public sealed partial class WebFetcher
                 }
 
                 result.AppendLine();
-                result.Append(text.Length > MaxChars ? text[..MaxChars] + "\n[truncated]" : text);
+                result.Append(Bounded(text, partial));
                 return result.ToString();
             }
         }
     }
 
-    private static async Task<string> ReadBoundedAsync(HttpResponseMessage response, CancellationToken ct)
+    /// <summary>
+    /// The text cut to <see cref="MaxChars"/>, with a note that says so and how much there was; also a note when the
+    /// download itself stopped at <see cref="MaxBytes"/> (<paramref name="partial"/>), since then the page was longer.
+    /// </summary>
+    internal string Bounded(string text, bool partial)
+    {
+        string more = partial ? "+" : string.Empty;
+        if (text.Length > MaxChars)
+        {
+            int cut = char.IsHighSurrogate(text[MaxChars - 1]) ? MaxChars - 1 : MaxChars;
+            string total = text.Length.ToString("N0", CultureInfo.InvariantCulture) + more;
+            return text[..cut] + $"\n\n[Truncated: showing the first {cut.ToString("N0", CultureInfo.InvariantCulture)} of {total} characters.]";
+        }
+
+        return partial
+            ? text + $"\n\n[Truncated: the page is larger than {MaxBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes; only that part was read.]"
+            : text;
+    }
+
+    /// <summary>The body, read up to <see cref="MaxBytes"/>; <c>Partial</c> when there was more.</summary>
+    private static async Task<(string Body, bool Partial)> ReadBoundedAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await using Stream stream = await response.Content.ReadAsStreamAsync(ct);
         using MemoryStream buffer = new();
         byte[] chunk = new byte[16 * 1024];
         int read;
-        while (buffer.Length < MaxBytes && (read = await stream.ReadAsync(chunk, ct)) > 0)
+        bool partial = false;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
-            buffer.Write(chunk, 0, (int)Math.Min(read, MaxBytes - buffer.Length));
+            int room = (int)(MaxBytes - buffer.Length);
+            buffer.Write(chunk, 0, Math.Min(read, room));
+            if (read > room)
+            {
+                partial = true;
+                break;
+            }
         }
 
         Encoding encoding = Encoding.UTF8;
@@ -130,7 +176,7 @@ public sealed partial class WebFetcher
             try { encoding = Encoding.GetEncoding(charset.Trim('"')); } catch (ArgumentException) { }
         }
 
-        return encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        return (encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length), partial);
     }
 
     [GeneratedRegex("<(script|style|noscript|svg|head|template|iframe)\\b.*?</\\1\\s*>|<!--.*?-->", RegexOptions.Singleline | RegexOptions.IgnoreCase, 2000)]

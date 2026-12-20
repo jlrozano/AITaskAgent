@@ -11,6 +11,40 @@ public static class DemoReply
 
     public static bool Matches(string text) => text.StartsWith(Command, StringComparison.OrdinalIgnoreCase) && (text.Length == Command.Length || char.IsWhiteSpace(text[Command.Length]));
 
+    /// <summary>
+    /// <c>/demo</c> with «fichero» or "file" in it (<c>/demo fichero</c>, <c>/demo file</c>): the demo makes a real file to
+    /// download instead of the fixed Markdown.
+    /// </summary>
+    public static bool WantsFile(string text) => text.Contains("fichero", StringComparison.OrdinalIgnoreCase) || text.Contains("file", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The name of the sample file of <c>/demo file</c>.</summary>
+    public const string FileName = "demo.md";
+
+    private const string FileContentEs = """
+        # Fichero de ejemplo
+
+        Este fichero lo ha creado `/demo fichero` con `create_download`, **sin modelo**.
+
+        - Se descarga desde el enlace del chat o desde la lista de ficheros.
+        - Caduca si nadie lo descarga durante un tiempo (24 h por defecto).
+        """;
+
+    private const string FileContentEn = """
+        # Sample file
+
+        This file was created by `/demo file` with `create_download`, **with no model**.
+
+        - Download it from the link in the chat or from the list of files.
+        - It expires if nobody downloads it for a while (24 h by default).
+        """;
+
+    /// <summary>The content of the sample file of <c>/demo file</c> in <paramref name="language"/>.</summary>
+    public static string FileContent(UiLanguage language) => language.Pick(FileContentEn, FileContentEs);
+
+    /// <summary>The answer of <c>/demo file</c>: a sentence with the Markdown link of the file, in <paramref name="language"/>.</summary>
+    public static string FileReply(string name, string url, UiLanguage language) =>
+        language.Pick($"I've created the sample file: [{name}]({url}).", $"He creado el fichero de ejemplo: [{name}]({url}).");
+
     public const string Reasoning = "The user asked for the demo: no model is called, so I answer with a fixed Markdown that uses every kind of block.";
 
     public const string Markdown = """
@@ -35,7 +69,7 @@ public static class DemoReply
         | Kit | Package | Role |
         |---|---|---|
         | Chat | `@aitaskagent/chat` | the conversation (chat-protocol/1) |
-        | LLM config | `@aitaskagent/llm-config` | providers, models and roles |
+        | LLM config | `@aitaskagent/llm-config` | providers, models and profiles |
 
         ## Mermaid
 
@@ -181,9 +215,9 @@ public static class DemoReply
         ```yaml
         AITaskAgent:
           LlmProviders:
-            Roles:
+            Profiles:
               default: { Provider: claude, Model: haiku }
-            DefaultRole: default
+            DefaultProfile: default
         ```
 
         ## SQL

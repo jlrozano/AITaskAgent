@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\GeminiLlmService\GeminiLlmService.csproj" />
     <ProjectReference Include="..\..\ClaudeCodeLlmService\ClaudeCodeLlmService.csproj" />
     <ProjectReference Include="..\..\CopilotCliLlmService\CopilotCliLlmService.csproj" />
+    <ProjectReference Include="..\..\AITaskAgent.Extensions.Agents\AITaskAgent.Extensions.Agents.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +27,19 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="KitsDemo.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The example skills of the Agents tab (SKILL.md), read from the output folder. The agent library is run-time data. -->
+    <None Update="skills\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The prompts of the Agents tab (one .md per prompt), read from the output folder "agents": the source folder is
+         Agents/Prompts because "agents" would be the code folder Agents on a file system that ignores case. -->
+    <None Remove="Agents\Prompts\**" />
+    <None Include="Agents\Prompts\**\*.md" Link="agents\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The workflows the principal runs by name (run_plan), one YAML file each: agents/workflows in the output folder. -->
+    <None Include="Agents\Prompts\workflows\*.yaml" Link="agents\workflows\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Remove="App_Data\**" />
+    <None Remove="App_Data\**" />
   </ItemGroup>
 
 </Project>

@@ -133,7 +133,7 @@
           ]
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "claude",
           "Model": "haiku"
@@ -143,7 +143,7 @@
           "Model": "gpt-6.2-sol"
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }

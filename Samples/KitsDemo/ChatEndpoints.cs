@@ -88,16 +88,19 @@ public static class ChatEndpoints
         chat.MapDelete("/attachments/{attachmentId}", (string id, string attachmentId, ChatSessions sessions) => sessions.Get(id).Attachments.Remove(attachmentId) ? Results.NoContent() : Results.NotFound());
     }
 
-    /// <summary>The roles, and the models each provider declares, so the chat can offer them.</summary>
-    private static IResult GetModels(IOptionsSnapshot<LlmEnvironment> environment)
+    /// <summary>
+    /// The profiles (every name of the resolver that resolves to a profile, legacy <c>Roles</c> entries included) and the
+    /// models each provider declares, so the chat can offer them.
+    /// </summary>
+    private static IResult GetModels(IOptionsSnapshot<LlmEnvironment> environment, HttpContext http)
     {
         try
         {
             LlmEnvironment env = environment.Value;
             return Results.Json(new
             {
-                defaultRole = env.DefaultRole,
-                roles = env.Roles.Select(r => new { name = r.Key, provider = r.Value.Provider.Name, model = r.Value.Model, reasoning = TurnReasoning.Describe(r.Value.Provider, r.Value.Inference) }),
+                defaultProfile = env.DefaultProfile,
+                profiles = env.Names.Select(n => (Name: n, Profile: env.GetProfile(n))).Select(p => new { name = p.Name, provider = p.Profile.Provider.Name, model = p.Profile.Model, reasoning = TurnReasoning.Describe(p.Profile.Provider, p.Profile.Inference) }),
                 providers = env.Providers.Select(p => new
                 {
                     name = p.Key,
@@ -108,15 +111,16 @@ public static class ChatEndpoints
         }
         catch (InvalidOperationException e)
         {
-            return Results.Json(new { code = "chat.configInvalid", message = Safe(e.Message) }, statusCode: StatusCodes.Status500InternalServerError);
+            return Results.Json(new { code = "chat.configInvalid", message = DemoLanguage.Of(http.Request).Pick("The saved configuration is not valid: ", "La configuración guardada no es válida: ") + Safe(e.Message) }, statusCode: StatusCodes.Status500InternalServerError);
         }
     }
 
     private static async Task<IResult> UploadAsync(string id, HttpContext http, ChatSessions sessions)
     {
+        UiLanguage language = DemoLanguage.Of(http.Request);
         if (!http.Request.HasFormContentType)
         {
-            return Results.Json(new { code = "request.invalid", message = "Se esperaba un formulario multipart con el campo 'file'." }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new { code = "request.invalid", message = language.Pick("A multipart form with the field 'file' was expected.", "Se esperaba un formulario multipart con el campo 'file'.") }, statusCode: StatusCodes.Status400BadRequest);
         }
 
         IFormCollection form;
@@ -126,30 +130,30 @@ public static class ChatEndpoints
         }
         catch (InvalidDataException)
         {
-            return Results.Json(new { code = "attachment.tooLarge", message = "El fichero supera el tamaño permitido." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+            return Results.Json(new { code = "attachment.tooLarge", message = language.Pick("The file is larger than allowed.", "El fichero supera el tamaño permitido.") }, statusCode: StatusCodes.Status413PayloadTooLarge);
         }
 
         IFormFile? file = form.Files.FirstOrDefault();
         if (file is null)
         {
-            return Results.Json(new { code = "request.invalid", message = "Falta el campo 'file'." }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new { code = "request.invalid", message = language.Pick("The field 'file' is missing.", "Falta el campo 'file'.") }, statusCode: StatusCodes.Status400BadRequest);
         }
 
         string name = Path.GetFileName(file.FileName);
         if (file.Length > AttachmentRules.MaxBytes)
         {
-            return Results.Json(new { code = "attachment.tooLarge", message = $"El fichero supera {AttachmentRules.MaxBytes / (1024 * 1024)} MB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+            return Results.Json(new { code = "attachment.tooLarge", message = language.Pick($"The file is larger than {AttachmentRules.MaxBytes / (1024 * 1024)} MB.", $"El fichero supera {AttachmentRules.MaxBytes / (1024 * 1024)} MB.") }, statusCode: StatusCodes.Status413PayloadTooLarge);
         }
 
         if (AttachmentRules.Classify(name) is not { } kind)
         {
-            return Results.Json(new { code = "attachment.unsupported", message = "Tipo no admitido: imágenes (png, jpg, webp, gif), PDF y ficheros de texto." }, statusCode: StatusCodes.Status415UnsupportedMediaType);
+            return Results.Json(new { code = "attachment.unsupported", message = language.Pick("Type not supported: images (png, jpg, webp, gif), PDF and text files.", "Tipo no admitido: imágenes (png, jpg, webp, gif), PDF y ficheros de texto.") }, statusCode: StatusCodes.Status415UnsupportedMediaType);
         }
 
         ChatSessions.Session session = sessions.Get(id);
         if (session.Attachments.Count >= AttachmentRules.MaxPerSession)
         {
-            return Results.Json(new { code = "attachment.limit", message = $"Como mucho {AttachmentRules.MaxPerSession} adjuntos pendientes." }, statusCode: StatusCodes.Status409Conflict);
+            return Results.Json(new { code = "attachment.limit", message = language.Pick($"At most {AttachmentRules.MaxPerSession} pending attachments.", $"Como mucho {AttachmentRules.MaxPerSession} adjuntos pendientes.") }, statusCode: StatusCodes.Status409Conflict);
         }
 
         using MemoryStream data = new();
@@ -157,7 +161,7 @@ public static class ChatEndpoints
         StoredAttachment stored = new("a" + Guid.NewGuid().ToString("N")[..10], name, kind.Kind, kind.MediaType, data.ToArray());
         if (kind.Kind == "text" && AttachmentRules.AsInlineBlock(stored) is null)
         {
-            return Results.Json(new { code = "attachment.unsupported", message = "El fichero de texto no es UTF-8 válido." }, statusCode: StatusCodes.Status415UnsupportedMediaType);
+            return Results.Json(new { code = "attachment.unsupported", message = language.Pick("The text file is not valid UTF-8.", "El fichero de texto no es UTF-8 válido.") }, statusCode: StatusCodes.Status415UnsupportedMediaType);
         }
 
         session.Attachments.Add(stored);
@@ -166,6 +170,7 @@ public static class ChatEndpoints
 
     private static async Task PostMessageAsync(string id, HttpContext http, ChatSessions sessions)
     {
+        UiLanguage language = DemoLanguage.Of(http.Request);
         string? text = null;
         string? type = null;
         JsonObject? options = null;
@@ -182,20 +187,20 @@ public static class ChatEndpoints
 
         if (type == "answer")
         {
-            await Json(http, StatusCodes.Status409Conflict, "assistant.noPendingQuestion", "Este chat no hace preguntas: no hay nada que responder.");
+            await Json(http, StatusCodes.Status409Conflict, "assistant.noPendingQuestion", language.Pick("This chat asks no questions: there is nothing to answer.", "Este chat no hace preguntas: no hay nada que responder."));
             return;
         }
 
         if (type != "message" || string.IsNullOrWhiteSpace(text))
         {
-            await Json(http, StatusCodes.Status400BadRequest, "request.invalid", "Se esperaba un mensaje con texto.");
+            await Json(http, StatusCodes.Status400BadRequest, "request.invalid", language.Pick("A message with text was expected.", "Se esperaba un mensaje con texto."));
             return;
         }
 
         ChatSessions.Session session = sessions.Get(id);
         if (!session.TryBegin(http.RequestAborted, out CancellationTokenSource turn))
         {
-            await Json(http, StatusCodes.Status409Conflict, "turn.busy", "Ya hay un turno en curso en esta sesión.");
+            await Json(http, StatusCodes.Status409Conflict, "turn.busy", language.Pick("A turn is already running in this session.", "Ya hay un turno en curso en esta sesión."));
             return;
         }
 
@@ -204,7 +209,7 @@ public static class ChatEndpoints
             http.Response.ContentType = "text/event-stream; charset=utf-8";
             http.Response.Headers.CacheControl = "no-cache";
             http.Response.Headers["X-Accel-Buffering"] = "no";
-            await new ChatTurn(id, text, TurnOptions.From(options), session, http.RequestServices, new SseWriter(http.Response)).RunAsync(turn.Token);
+            await new ChatTurn(id, text, TurnOptions.From(options), session, http.RequestServices, new SseWriter(http.Response), language).RunAsync(turn.Token);
         }
         finally
         {
@@ -234,18 +239,19 @@ public static class ChatEndpoints
 }
 
 /// <summary>
-/// What the chat panel asks of one turn, read from <c>MessageRequest.options</c>: <c>role</c> (a role name), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
+/// What the chat panel asks of one turn, read from <c>MessageRequest.options</c>: <c>profile</c> (a profile or agent name; the
+/// legacy <c>role</c> is read as an alias), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
 /// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files) and
 /// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>).
 /// </summary>
-internal sealed record TurnOptions(string? Role, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null)
+internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null)
 {
     public static TurnOptions From(JsonObject? options)
     {
         static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
         static List<string> Strings(JsonNode? n) => n is JsonArray a ? [.. a.Select(Str).OfType<string>()] : [];
         JsonNode? model = options?["modelRef"];
-        return new TurnOptions(Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]));
+        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]));
     }
 }
 
@@ -255,15 +261,15 @@ internal sealed record TurnOptions(string? Role, string? ProfileId, string? Mode
 /// </summary>
 internal static class TurnReasoning
 {
-    /// <summary>The marked key, its levels, whether they are closed and the value in effect (role &gt; provider &gt; schema default); null when the service marks nothing.</summary>
-    public static object? Describe(LlmProvider provider, LlmInferenceSettings? roleInference)
+    /// <summary>The marked key, its levels, whether they are closed and the value in effect (profile &gt; provider &gt; schema default); null when the service marks nothing.</summary>
+    public static object? Describe(LlmProvider provider, LlmInferenceSettings? profileInference)
     {
         if (Marked(provider) is not { } marked)
         {
             return null;
         }
 
-        JToken? value = roleInference?.Options?.GetValue(marked.Key, StringComparison.OrdinalIgnoreCase)
+        JToken? value = profileInference?.Options?.GetValue(marked.Key, StringComparison.OrdinalIgnoreCase)
             ?? provider.Inference?.Options?.GetValue(marked.Key, StringComparison.OrdinalIgnoreCase);
         string? effective = value is not null && value.Type != JTokenType.Null ? Text(value)
             : marked.Property.Default is null ? null
@@ -338,63 +344,78 @@ internal sealed class SseWriter(HttpResponse response)
     public Task Fail(string code, string message) => Emit("error", ("code", code), ("message", message), ("retryable", false));
 }
 
-/// <summary>One turn: resolves the model, runs the framework step with its tool loop and turns its events into <c>chat-protocol/1</c>.</summary>
-internal sealed class ChatTurn(string sessionId, string text, TurnOptions options, ChatSessions.Session session, IServiceProvider services, SseWriter sse)
+/// <summary>
+/// One turn: resolves the model, runs the framework step with its tool loop and turns its events into <c>chat-protocol/1</c>.
+/// The texts the demo writes itself (errors, notices, the <c>/demo file</c> answer) are in <paramref name="language"/>.
+/// </summary>
+internal sealed class ChatTurn(string sessionId, string text, TurnOptions options, ChatSessions.Session session, IServiceProvider services, SseWriter sse, UiLanguage language = UiLanguage.En)
 {
     private const int MaxToolIterations = 6;
     private const int MaxToolOutputChars = 16384;
+
+    /// <summary>The <c>code</c> of the <c>notice</c> that follows a <c>create_download</c> that worked; its message is the tool's JSON.</summary>
+    internal const string FileNotice = "kd.file";
+
+    /// <summary>The session of this chat's files in the <see cref="DownloadStore"/>.</summary>
+    private string DownloadSession => "chat:" + sessionId;
 
     public async Task RunAsync(CancellationToken ct)
     {
         if (DemoReply.Matches(text))
         {
-            await RunDemoAsync(ct);
+            await (DemoReply.WantsFile(text) ? RunDemoFileAsync(ct) : RunDemoAsync(ct));
             return;
         }
 
         IOptionsSnapshot<LlmEnvironment> environment = services.GetRequiredService<IOptionsSnapshot<LlmEnvironment>>();
         ILlmTemplateStore? templates = services.GetService<ILlmTemplateStore>();
 
-        // The role is resolved now, from the configuration saved at this moment (IOptionsSnapshot binds it again on every request).
-        LlmRole role;
+        // The agent is resolved now, from the configuration saved at this moment (IOptionsSnapshot binds it again on every
+        // request), with the framework's resolver: the profile asked for, or the default one.
+        LlmAgent agent;
         try
         {
-            LlmEnvironment env = environment.Value;
-            string roleName = options.Role ?? env.DefaultRole;
-            env.Roles.TryGetValue(roleName, out LlmRole? baseRole);
-            if (baseRole is null && options.Role is not null)
+            ILlmAgentResolver env = environment.Value;
+            env.TryGetAgent(options.Profile, out LlmAgent? baseAgent);
+            if (baseAgent is null && options.Profile is not null)
             {
-                await Reject("chat.roleUnknown", $"El rol '{options.Role}' no existe en la configuración.");
+                await Reject("chat.profileUnknown", language.Pick($"The profile '{options.Profile}' does not exist in the configuration.", $"El perfil '{options.Profile}' no existe en la configuración."));
                 return;
             }
 
             if (options.ProfileId is not null && options.ModelId is not null)
             {
-                if (!env.Providers.TryGetValue(options.ProfileId, out LlmProvider? provider))
+                if (!environment.Value.Providers.TryGetValue(options.ProfileId, out LlmProvider? provider))
                 {
-                    await Reject("chat.modelUnknown", $"El proveedor '{options.ProfileId}' no existe en la configuración.");
+                    await Reject("chat.modelUnknown", language.Pick($"The provider '{options.ProfileId}' does not exist in the configuration.", $"El proveedor '{options.ProfileId}' no existe en la configuración."));
                     return;
                 }
 
-                role = new LlmRole { Provider = provider, Model = options.ModelId, SystemPrompt = baseRole?.SystemPrompt, Inference = baseRole?.Inference };
+                agent = new LlmAgent
+                {
+                    Profile = new LlmProfile { Provider = provider, Model = options.ModelId, Inference = baseAgent?.Profile.Inference },
+                    SystemPrompt = baseAgent?.SystemPrompt
+                };
             }
-            else if (baseRole is null)
+            else if (baseAgent is null)
             {
-                await Reject("chat.notConfigured", "No hay rol por defecto configurado: abre la pestaña Configuración, crea un proveedor y un rol y márcalo como rol por defecto.");
+                await Reject("chat.notConfigured", language.Pick(
+                    "There is no default profile configured: open the Configuration tab, create a provider and a profile and mark it as the default profile.",
+                    "No hay perfil por defecto configurado: abre la pestaña Configuración, crea un proveedor y un perfil y márcalo como perfil por defecto."));
                 return;
             }
             else
             {
-                role = baseRole;
+                agent = baseAgent;
             }
         }
         catch (InvalidOperationException e)
         {
-            await Reject("chat.configInvalid", "La configuración guardada no es válida: " + ChatEndpoints.Safe(e.Message));
+            await Reject("chat.configInvalid", language.Pick("The saved configuration is not valid: ", "La configuración guardada no es válida: ") + ChatEndpoints.Safe(e.Message));
             return;
         }
 
-        LlmProvider prov = role.Provider;
+        LlmProvider prov = agent.Profile.Provider;
 
         // Attachments: images and PDF travel as framework attachments for this turn only; text files go in the message.
         List<StoredAttachment> files = session.Attachments.Take(options.Attachments);
@@ -405,32 +426,34 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
             userText += "\n\n" + AttachmentRules.AsInlineBlock(f);
         }
 
-        await sse.Emit("turn.start", ("sessionId", sessionId), ("provider", prov.Name), ("model", role.Model),
-            ("modelRef", new JsonObject { ["profileId"] = prov.Name, ["modelId"] = role.Model }), ("attachments", files.Count));
+        await sse.Emit("turn.start", ("sessionId", sessionId), ("provider", prov.Name), ("model", agent.Profile.Model),
+            ("modelRef", new JsonObject { ["profileId"] = prov.Name, ["modelId"] = agent.Profile.Model }), ("attachments", files.Count));
         if (files.Count > 0)
         {
-            await sse.Emit("notice", ("code", "attachments"), ("message", "Adjuntos enviados al modelo: " + string.Join(", ", files.Select(f => f.Name))));
+            await sse.Emit("notice", ("code", "attachments"), ("message", language.Pick("Attachments sent to the model: ", "Adjuntos enviados al modelo: ") + string.Join(", ", files.Select(f => f.Name))));
         }
 
         // Tools: the ones the panel switched on and that exist here, if the model can really run them.
         IList<ITool> tools = services.GetRequiredService<ToolCatalog>().Select(options.Tools);
-        if (tools.Count > 0 && !ToolsReachModel(role))
+        if (tools.Count > 0 && !ToolsReachModel(agent.Profile))
         {
-            await sse.Emit("notice", ("code", "tools.unsupported"), ("message", "Este proveedor no ejecuta las herramientas del framework con esta configuración (claude-code necesita ToolMode InProcess o Tags; o el rol declara ToolSupport=false): el modelo no las verá."));
+            await sse.Emit("notice", ("code", "tools.unsupported"), ("message", language.Pick(
+                "This provider does not run the framework's tools with this configuration (claude-code needs ToolMode InProcess or Tags; or the profile declares ToolSupport=false): the model will not see them.",
+                "Este proveedor no ejecuta las herramientas del framework con esta configuración (claude-code necesita ToolMode InProcess o Tags; o el perfil declara ToolSupport=false): el modelo no las verá.")));
             tools = [];
         }
 
-        string? system = role.SystemPrompt;
+        string? system = agent.SystemPrompt;
         ILlmTemplateStore? store = templates;
         if (system is not null && store is not null && ChatEndpoints.IsTemplateName(system) && await store.ReadAsync(system, ct) is { } template)
         {
             system = template;
         }
 
-        // The step streams unless the role or provider say otherwise, so the chat gets text.delta as the model writes.
-        // A copy: the reasoning of this turn must not reach the role's configuration.
-        LlmInferenceSettings inference = new() { Options = role.Inference?.Options?.DeepClone() as JObject ?? [] };
-        if (role.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null && prov.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null)
+        // The step streams unless the profile or provider say otherwise, so the chat gets text.delta as the model writes.
+        // A copy: the reasoning of this turn must not reach the profile's configuration.
+        LlmInferenceSettings inference = new() { Options = agent.Profile.Inference?.Options?.DeepClone() as JObject ?? [] };
+        if (agent.Profile.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null && prov.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.UseStreaming)) is null)
         {
             inference.Options[nameof(LlmInferenceSettings.UseStreaming)] = true;
         }
@@ -449,18 +472,21 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
             }
             else
             {
-                await sse.Emit("notice", ("code", "reasoning.unsupported"), ("message", $"El servicio de '{prov.Name}' no declara una opción de razonamiento: se ignora '{options.Reasoning}'."));
+                await sse.Emit("notice", ("code", "reasoning.unsupported"), ("message", language.Pick(
+                    $"The service of '{prov.Name}' declares no reasoning option: '{options.Reasoning}' is ignored.",
+                    $"El servicio de '{prov.Name}' no declara una opción de razonamiento: se ignora '{options.Reasoning}'.")));
             }
         }
 
-        LlmRole turnRole = new() { Provider = prov, Model = role.Model, SystemPrompt = system, Inference = inference };
-        BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnRole, userText, system)
+        // The system prompt goes as the step's own: the turn's agent has none, or it would be sent twice (agent + step).
+        LlmAgent turnAgent = LlmAgent.FromProfile(new LlmProfile { Provider = prov, Model = agent.Profile.Model, Inference = inference });
+        BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnAgent, userText, system)
         {
             Tools = tools,
             MaxToolIterations = MaxToolIterations,
             Hooks = new LlmStepHooks
             {
-                OnToolLimit = _ => Task.FromResult(ToolLimitDecision.FinalAnswer("Has llegado al límite de consultas de este turno. Responde ya con lo que tienes, sin pedir más herramientas.")),
+                OnToolLimit = _ => Task.FromResult(ToolLimitDecision.FinalAnswer("You have reached the tool call limit of this turn. Answer now with what you have, without asking for more tools.")),
                 OnConversationCreated = media.Count == 0
                     ? null
                     : args =>
@@ -478,10 +504,14 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         }
 
         LlmPipelineContext context = new(services.GetRequiredService<IEventChannel>(), services) { Conversation = conversation };
+
+        // The files create_download makes in this turn belong to this chat session (GET /api/files?sid=chat:{sessionId}).
+        context.Metadata[DownloadStore.SessionMetadataKey] = DownloadSession;
         StringBuilder answer = new();
         int prompt = 0, completion = 0;
         string reason = "completed";
         string? failure = null;
+        string? finalText = null;
 
         int calls = 0;
         bool needBreak = false, streamed = false;
@@ -552,6 +582,12 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
                         if (cut) { fields.Add(("outputTruncated", true)); }
                         if (!t.Success) { fields.Add(("errorCode", "tool.failed")); }
                         await sse.Emit("tool.completed", [.. fields]);
+                        if (t.Success && t.ToolName == CreateDownloadTool.ToolName)
+                        {
+                            // The file the model made: the panel lists it from here (the message is the tool's JSON).
+                            await sse.Emit("notice", ("code", FileNotice), ("message", output));
+                        }
+
                         needBreak = answer.Length > 0;
                         break;
                     default:
@@ -565,13 +601,11 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
             IStepResult result = await new Pipeline().ExecuteAsync("kitsdemo-chat", [step], new LlmStringStepResult(step) { Content = userText }, context, cancellationToken: ct);
             if (result.HasError)
             {
-                failure = result.Error?.Message ?? "El paso del modelo falló.";
+                failure = result.Error?.Message ?? language.Pick("The model step failed.", "El paso del modelo falló.");
             }
-            else if (answer.Length == 0 && result.Value is string final && final.Length > 0)
+            else
             {
-                streamed = false;
-                answer.Append(final);
-                await sse.Emit("text.delta", ("text", final));
+                finalText = result.Value as string;
             }
         }
         catch (OperationCanceledException)
@@ -588,6 +622,14 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
             await reader;
         }
 
+        // The step's own value is the fallback when no event carried text. Decided only now, with the subscription drained: before, a fast
+        // model could finish while its events were still buffered and the answer went out twice.
+        if (failure is null && answer.Length == 0 && !string.IsNullOrEmpty(finalText))
+        {
+            answer.Append(finalText);
+            await sse.Emit("text.delta", ("text", finalText));
+        }
+
         if (failure is not null)
         {
             await sse.Fail("llm.failed", ChatEndpoints.Safe(failure, prov.ApiKey));
@@ -595,7 +637,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         }
         else if (prompt > 0 || completion > 0)
         {
-            await sse.Emit("usage", ("provider", prov.Name), ("model", role.Model), ("inputTokens", prompt), ("outputTokens", completion));
+            await sse.Emit("usage", ("provider", prov.Name), ("model", agent.Profile.Model), ("inputTokens", prompt), ("outputTokens", completion));
         }
 
         // The history keeps what was said, also a cut answer, so the next turn has the context (attachments are not kept: one turn only).
@@ -629,6 +671,42 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
     }
 
+    /// <summary>
+    /// <c>/demo … fichero …</c> (or <c>/demo file</c>): creates a real sample file in this chat's session with the <see cref="DownloadStore"/>, with
+    /// no model, and answers as a model would: <c>tool.started</c>, <c>tool.completed</c>, the <c>kd.file</c> notice and a
+    /// text with the Markdown link.
+    /// </summary>
+    private async Task RunDemoFileAsync(CancellationToken ct)
+    {
+        await sse.Emit("turn.start", ("sessionId", sessionId), ("provider", "demo"), ("model", "none"));
+        string content = DemoReply.FileContent(language);
+        JsonObject input = new() { ["name"] = DemoReply.FileName, ["content"] = content };
+        await sse.Emit("tool.started", ("callId", "demo1"), ("name", CreateDownloadTool.ToolName), ("where", "server"), ("input", input));
+        DownloadEntry entry;
+        try
+        {
+            entry = services.GetRequiredService<DownloadStore>().Create(DownloadSession, DemoReply.FileName, content);
+        }
+        catch (DownloadException e)
+        {
+            await sse.Emit("tool.completed", ("callId", "demo1"), ("name", CreateDownloadTool.ToolName), ("ok", false), ("elapsedMs", 1),
+                ("summary", Summary(e.Message)), ("output", e.Message), ("errorCode", "tool.failed"));
+            await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
+            return;
+        }
+
+        string output = CreateDownloadTool.ResultJson(entry);
+        await sse.Emit("tool.completed", ("callId", "demo1"), ("name", CreateDownloadTool.ToolName), ("ok", true), ("elapsedMs", 1),
+            ("summary", Summary(output)), ("output", output));
+        await sse.Emit("notice", ("code", FileNotice), ("message", output));
+        ct.ThrowIfCancellationRequested();
+        string reply = DemoReply.FileReply(entry.Name, entry.Url, language);
+        await sse.Emit("text.delta", ("text", reply));
+        session.History.Add((true, text));
+        session.History.Add((false, reply));
+        await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
+    }
+
     private static IEnumerable<string> Chunks(string value, int size)
     {
         for (int i = 0; i < value.Length; i += size)
@@ -645,22 +723,22 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
     }
 
     /// <summary>
-    /// Whether the framework tools reach the model: not when the role or provider declares <c>ToolSupport=false</c>, and on claude-code only with
+    /// Whether the framework tools reach the model: not when the profile or provider declares <c>ToolSupport=false</c>, and on claude-code only with
     /// <c>ToolMode</c> InProcess or Tags (in Native it runs its own tools and ignores the request's).
     /// </summary>
-    internal static bool ToolsReachModel(LlmRole role)
+    internal static bool ToolsReachModel(LlmProfile profile)
     {
-        if ((role.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport)) ?? role.Provider.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport))) == false)
+        if ((profile.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport)) ?? profile.Provider.Inference?.GetOption<bool?>(nameof(LlmInferenceSettings.ToolSupport))) == false)
         {
             return false;
         }
 
-        if (!string.Equals(role.Provider.Service.Name, AITaskAgent.ClaudeCode.ClaudeCodeLlmService.ServiceName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(profile.Provider.Service.Name, AITaskAgent.ClaudeCode.ClaudeCodeLlmService.ServiceName, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        string? mode = role.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey) ?? role.Provider.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey);
+        string? mode = profile.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey) ?? profile.Provider.Inference?.GetOption<string>(AITaskAgent.ClaudeCode.ClaudeCodeSettings.ToolModeKey);
         return mode is not null && (mode.Equals("InProcess", StringComparison.OrdinalIgnoreCase) || mode.Equals("Tags", StringComparison.OrdinalIgnoreCase));
     }
 

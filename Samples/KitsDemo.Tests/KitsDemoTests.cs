@@ -79,11 +79,11 @@ public sealed class KitsDemoTests : IAsyncDisposable
               "pa": { "ServiceType": "fake-a", "BaseUrl": "http://a.test" },
               "pb": { "ServiceType": "fake-b", "BaseUrl": "http://b.test" }
             },
-            "Roles": {
+            "Profiles": {
               "ra": { "Provider": "pa", "Model": "model-a" },
               "rb": { "Provider": "pb", "Model": "model-b" }
             },
-            "DefaultRole": "ra"
+            "DefaultProfile": "ra"
           } }
         }
         """;
@@ -117,7 +117,11 @@ public sealed class KitsDemoTests : IAsyncDisposable
             s => { s.AddSingleton<ILlmService>(_a); s.AddSingleton<ILlmService>(_b); services?.Invoke(s); },
             _dir);
         await _app.StartAsync();
-        return _app.GetTestClient();
+        HttpClient client = _app.GetTestClient();
+
+        // The demo's own texts follow the client's language: these tests pin the Spanish ones.
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
+        return client;
     }
 
     private static async Task<List<JsonObject>> ChatAsync(HttpClient client, string text, string session = "s1", JsonObject? options = null)
@@ -144,12 +148,12 @@ public sealed class KitsDemoTests : IAsyncDisposable
               "pa": { "ServiceType": "fake-a", "BaseUrl": "http://a.test", "Inference": { "Options": { "effort": "medium" } } },
               "pb": { "ServiceType": "fake-b", "BaseUrl": "http://b.test" }
             },
-            "Roles": {
+            "Profiles": {
               "ra": { "Provider": "pa", "Model": "model-a", "Inference": { "Options": { "effort": "low" } } },
               "ra2": { "Provider": "pa", "Model": "model-a" },
               "rb": { "Provider": "pb", "Model": "model-b" }
             },
-            "DefaultRole": "ra"
+            "DefaultProfile": "ra"
           } }
         }
         """;
@@ -163,23 +167,58 @@ public sealed class KitsDemoTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Models_list_the_reasoning_option_of_each_role_and_provider_with_its_value_in_effect()
+    public async Task Models_list_the_reasoning_option_of_each_profile_and_provider_with_its_value_in_effect()
     {
         MarkReasoningOnA();
         HttpClient client = await StartAsync(ReasoningConfig);
 
         JsonNode models = JsonNode.Parse(await client.GetStringAsync("/api/chat/models"))!;
-        JsonNode Role(string name) => models["roles"]!.AsArray().Single(r => (string)r!["name"]! == name)!;
+        JsonNode Profile(string name) => models["profiles"]!.AsArray().Single(r => (string)r!["name"]! == name)!;
         JsonNode Provider(string name) => models["providers"]!.AsArray().Single(p => (string)p!["name"]! == name)!;
 
-        Assert.Equal("effort", (string)Role("ra")["reasoning"]!["key"]!);
-        Assert.Equal(["low", "medium", "high"], Role("ra")["reasoning"]!["levels"]!.AsArray().Select(l => (string)l!));
-        Assert.True((bool)Role("ra")["reasoning"]!["closed"]!);
-        Assert.Equal("low", (string)Role("ra")["reasoning"]!["value"]!);
-        Assert.Equal("medium", (string)Role("ra2")["reasoning"]!["value"]!);
+        Assert.Equal("effort", (string)Profile("ra")["reasoning"]!["key"]!);
+        Assert.Equal(["low", "medium", "high"], Profile("ra")["reasoning"]!["levels"]!.AsArray().Select(l => (string)l!));
+        Assert.True((bool)Profile("ra")["reasoning"]!["closed"]!);
+        Assert.Equal("low", (string)Profile("ra")["reasoning"]!["value"]!);
+        Assert.Equal("medium", (string)Profile("ra2")["reasoning"]!["value"]!);
         Assert.Equal("medium", (string)Provider("pa")["reasoning"]!["value"]!);
-        Assert.Null(Role("rb")["reasoning"]);
+        Assert.Null(Profile("rb")["reasoning"]);
         Assert.Null(Provider("pb")["reasoning"]);
+    }
+
+    [Fact]
+    public async Task An_llm_json_with_the_legacy_keys_lists_its_entries_as_profiles_and_the_chat_runs_on_its_default()
+    {
+        // The keys before profiles: Roles, DefaultRole and an entry with a SystemPrompt (read as an anonymous agent).
+        const string legacy = """
+            {
+              "AITaskAgent": { "LlmProviders": {
+                "Providers": {
+                  "pa": { "ServiceType": "fake-a", "BaseUrl": "http://a.test" },
+                  "pb": { "ServiceType": "fake-b", "BaseUrl": "http://b.test" }
+                },
+                "Roles": {
+                  "old-a": { "Provider": "pa", "Model": "model-a" },
+                  "old-b": { "Provider": "pb", "Model": "model-b", "SystemPrompt": "Be brief." }
+                },
+                "DefaultRole": "old-b"
+              } }
+            }
+            """;
+        HttpClient client = await StartAsync(legacy);
+
+        JsonNode models = JsonNode.Parse(await client.GetStringAsync("/api/chat/models"))!;
+        List<JsonObject> events = await ChatAsync(client, "hola");
+
+        Assert.Equal("old-b", (string)models["defaultProfile"]!);
+        Assert.Null(models["defaultRole"]);
+        Assert.Null(models["roles"]);
+        Assert.Equal(
+            new HashSet<(string, string, string)> { ("old-a", "pa", "model-a"), ("old-b", "pb", "model-b") },
+            models["profiles"]!.AsArray().Select(p => ((string)p!["name"]!, (string)p["provider"]!, (string)p["model"]!)).ToHashSet());
+        Assert.Equal("completed", (string)events[^1]["reason"]!);
+        Assert.Equal(["model-b"], _b.Models);
+        Assert.Empty(_a.Models);
     }
 
     [Fact]
@@ -194,7 +233,7 @@ public sealed class KitsDemoTests : IAsyncDisposable
         Assert.Equal("high", (string?)_a.Options[0]["effort"]);
         Assert.Equal("low", (string?)_a.Options[1]["effort"]);
         JsonNode models = JsonNode.Parse(await client.GetStringAsync("/api/chat/models"))!;
-        Assert.Equal("low", (string)models["roles"]!.AsArray().Single(r => (string)r!["name"]! == "ra")!["reasoning"]!["value"]!);
+        Assert.Equal("low", (string)models["profiles"]!.AsArray().Single(r => (string)r!["name"]! == "ra")!["reasoning"]!["value"]!);
     }
 
     [Fact]
@@ -224,14 +263,14 @@ public sealed class KitsDemoTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Changing_the_default_role_through_the_config_endpoint_changes_the_service_used_by_the_next_turn()
+    public async Task Changing_the_default_profile_through_the_config_endpoint_changes_the_service_used_by_the_next_turn()
     {
         HttpClient client = await StartAsync();
         await ChatAsync(client, "uno");
 
         HttpResponseMessage get = await client.GetAsync("/api/llm-config/environment");
         JsonNode env = JsonNode.Parse(await get.Content.ReadAsStringAsync())!;
-        env["DefaultRole"] = "rb";
+        env["DefaultProfile"] = "rb";
         using StringContent put = new(env.ToJsonString(), Encoding.UTF8, "application/json");
         HttpResponseMessage saved = await client.PutAsync("/api/llm-config/environment", put);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
@@ -244,9 +283,9 @@ public sealed class KitsDemoTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Without_a_default_role_the_chat_answers_an_error_that_points_to_the_configuration_tab()
+    public async Task Without_a_default_profile_the_chat_answers_an_error_that_points_to_the_configuration_tab()
     {
-        HttpClient client = await StartAsync("{ \"AITaskAgent\": { \"LlmProviders\": { \"Providers\": {}, \"Roles\": {} } } }");
+        HttpClient client = await StartAsync("{ \"AITaskAgent\": { \"LlmProviders\": { \"Providers\": {}, \"Profiles\": {} } } }");
 
         List<JsonObject> events = await ChatAsync(client, "hola");
 
@@ -328,15 +367,19 @@ public sealed class KitsDemoTests : IAsyncDisposable
         HttpClient client = await StartAsync();
 
         List<JsonObject> byModel = await ChatAsync(client, "uno", "s1", new JsonObject { ["modelRef"] = new JsonObject { ["profileId"] = "pb", ["modelId"] = "model-b2" } });
-        List<JsonObject> byRole = await ChatAsync(client, "dos", "s2", new JsonObject { ["role"] = "rb" });
-        List<JsonObject> unknown = await ChatAsync(client, "tres", "s3", new JsonObject { ["role"] = "nope" });
+        List<JsonObject> byProfile = await ChatAsync(client, "dos", "s2", new JsonObject { ["profile"] = "rb" });
+        List<JsonObject> unknown = await ChatAsync(client, "tres", "s3", new JsonObject { ["profile"] = "nope" });
+        // The legacy option name is still read, as an alias of "profile".
+        List<JsonObject> byAlias = await ChatAsync(client, "cuatro", "s4", new JsonObject { ["role"] = "rb" });
 
         Assert.Empty(_a.Models);
-        Assert.Equal(["model-b2", "model-b"], _b.Models);
+        Assert.Equal(["model-b2", "model-b", "model-b"], _b.Models);
         Assert.Equal("pb", (string)byModel[0]["modelRef"]!["profileId"]!);
         Assert.Equal("model-b2", (string)byModel[0]["modelRef"]!["modelId"]!);
-        Assert.Equal("model-b", (string)byRole[0]["model"]!);
-        Assert.Equal("chat.roleUnknown", (string)unknown[1]["code"]!);
+        Assert.Equal("model-b", (string)byProfile[0]["model"]!);
+        Assert.Equal("model-b", (string)byAlias[0]["model"]!);
+        Assert.Equal("chat.profileUnknown", (string)unknown[1]["code"]!);
+        Assert.Equal("El perfil 'nope' no existe en la configuración.", (string)unknown[1]["message"]!);
     }
 
     private static async Task<JsonObject> UploadAsync(HttpClient client, string session, string fileName, byte[] bytes)
