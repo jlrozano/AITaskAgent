@@ -75,6 +75,8 @@
 .atc-md table { border-collapse: collapse; display: block; overflow-x: auto; }
 .atc-md th, .atc-md td { border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); padding: 2px 8px; }
 .atc-md svg { max-width: 100%; height: auto; }
+/* Caja de la tabla de Streamdown (su clase `overflow-y-auto` es de Tailwind): sin tope, la tabla entera; con --atc-table-max-height, scroll dentro. */
+.atc-md [data-streamdown="table-wrapper"] > div:has(> table) { overflow: auto; max-height: var(--atc-table-max-height, none); }
 .atc-md-image { display: block; max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 6px; }
 /* Bloques de código y Mermaid de Streamdown: sus clases son de Tailwind y el kit no las trae. Estos estilos mínimos las sustituyen: sin ellos
    la etiqueta del lenguaje sale como texto suelto, el SVG se sale de la burbuja y el scroll lateral es del chat entero. */

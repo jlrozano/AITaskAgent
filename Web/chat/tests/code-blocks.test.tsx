@@ -81,6 +81,14 @@ describe("bloques de código en el chat", () => {
     expect((container.querySelector("[data-streamdown='code-block-body']") as HTMLElement).style.maxHeight).toBe("");
   });
 
+  it("tablas: Streamdown no fija sus 300px en línea (el kit no trae el overflow-y-auto de Tailwind y la tabla pisaba el texto siguiente)", async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => `| ${i} | fila ${i} |`).join("\n");
+    const { container } = render(<MessageList messages={[msg("| n | texto |\n|---|---|\n" + rows + "\n\nDespués de la tabla.")]} ctx={ctx({})} />);
+    await waitFor(() => expect(container.querySelector("[data-streamdown='table']")).not.toBeNull());
+    const box = container.querySelector("[data-streamdown='table']")!.parentElement as HTMLElement;
+    expect(box.style.maxHeight).toBe("");
+  });
+
   it("bloques largos: «Ampliar» abre la modal del kit con el código; Esc cierra", async () => {
     render(<MessageList messages={[msg("```css\n" + long + "\n```\n")]} ctx={ctx({})} />);
     fireEvent.click(await screen.findByTestId("code-expand"));

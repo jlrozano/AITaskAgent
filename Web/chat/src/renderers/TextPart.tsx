@@ -16,6 +16,9 @@ function isLightColor(css: string): boolean | null {
 
 // `codeBlockMaxHeight={0}`: Streamdown pone por defecto un max-height de 400px en línea en cada bloque; el alto lo decide la
 // variable CSS `--atc-code-max-height` (MarkdownOptions.codeMaxHeight), y en la modal «Ampliar» no hay límite.
+// `tableMaxHeight={0}`: lo mismo con las tablas (300px en línea por defecto). Streamdown cuenta con la clase Tailwind `overflow-y-auto` para que
+// la caja haga scroll; el kit no trae Tailwind, así que una tabla de más de 300px se salía de su caja y pisaba el texto siguiente. El tope
+// opcional es la variable CSS `--atc-table-max-height` (chat.css).
 /** Constante: Streamdown compara sus props por referencia (memo); un objeto nuevo por render lo pintaría siempre de nuevo. */
 const LINK_SAFETY = { enabled: false } as const;
 
@@ -73,6 +76,7 @@ export function TextPart({ part, message, ctx }: RendererProps<Part>) {
         mermaid={mermaid}
         controls={false}
         codeBlockMaxHeight={0}
+        tableMaxHeight={0}
         linkSafety={LINK_SAFETY}
       >
         {part.text}
