@@ -65,12 +65,12 @@ public sealed class ToolNameCaseInsensitiveTests
         var tool = new CountingTool();
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "FileAgent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = new MiscasedCallService() },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

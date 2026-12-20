@@ -5,14 +5,26 @@ using AITaskAgent.LLM.Constants;
 
 namespace AITaskAgent.LLM.Results;
 
+/// <summary>
+/// Result of an LLM step, with the metrics of the call.
+/// </summary>
+/// <param name="step">The step that produced the result.</param>
 public class LlmStepResult(IStep step) : StepResult(step), ILlmStepResult
 {
     private string? _assistantMessage;
+    /// <inheritdoc />
     public decimal? CostUsd { get; internal set; }
+    /// <inheritdoc />
     public FinishReason? FinishReason { get; internal set; }
+    /// <inheritdoc />
     public string? Model { get; internal set; }
+    /// <inheritdoc />
     public int? TokensUsed { get; internal set; }
+    /// <inheritdoc />
     public string AssistantMessage { get => GetAssistantMessageOrDefault(); set => _assistantMessage = value; }
+    /// <summary>
+    /// Reasoning text the model returned with the answer, when the provider reports it.
+    /// </summary>
     public string? Reasoning { get; internal set; }
 
     /// <summary>
@@ -22,6 +34,7 @@ public class LlmStepResult(IStep step) : StepResult(step), ILlmStepResult
     /// </summary>
     public string? ToolLoopStopMessage { get; internal set; }
 
+    /// <inheritdoc />
     public string GetAssistantMessageOrDefault(string? defaultMessage = null)
     {
         string? stringValue = _assistantMessage ?? ((IStepResult)this).Value?.ToString();
@@ -35,6 +48,9 @@ public class LlmStepResult(IStep step) : StepResult(step), ILlmStepResult
 /// </summary>
 public class LlmStepResult<T>(IStep step) : LlmStepResult(step), ILlmStepResult<T>
 {
+    /// <summary>
+    /// Typed value of the step. It hides the base <c>Value</c>.
+    /// </summary>
     new public T? Value { get => (T?)base.Value; internal protected set => base.Value = value; }
 }
 

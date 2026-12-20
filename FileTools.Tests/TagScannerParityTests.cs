@@ -91,12 +91,12 @@ public sealed class TagScannerParityTests : IDisposable
 
         return new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "FileAgent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = service },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = useStreaming }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

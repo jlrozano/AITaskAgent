@@ -15,13 +15,25 @@ public sealed class MessageHistory(int maxTokens = 4000, Func<string, int>? toke
     private readonly int _maxTokens = maxTokens;
     private readonly Func<string, int> _tokenCounter = tokenCounter ?? DefaultTokenCounter;
 
+    /// <summary>
+    /// The messages of the history, as a read-only view.
+    /// </summary>
     public IReadOnlyList<Message> Messages => _messages.AsReadOnly();
 
+    /// <summary>
+    /// Named positions in the history. Each holds the message count when the bookmark was created.
+    /// </summary>
     [JsonIgnore]
     public IReadOnlyDictionary<string, int> Bookmarks => _bookmarks;
 
+    /// <summary>
+    /// Token budget the history is managed against.
+    /// </summary>
     public int MaxTokens => _maxTokens;
 
+    /// <summary>
+    /// Function that counts the tokens of a text.
+    /// </summary>
     [JsonIgnore]
     public Func<string, int> TokenCounter => _tokenCounter;
 

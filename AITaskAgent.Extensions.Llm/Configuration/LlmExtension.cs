@@ -21,7 +21,7 @@ public sealed class LlmExtension : IExtension
     public string Name => "AITaskAgent.Llm";
 
     /// <inheritdoc/>
-    public Type? ConfigurationType => typeof(LlmServiceCollectionExtensions.LlmEnvironmentRaw);
+    public Type? ConfigurationType => typeof(LlmServiceCollectionExtensions.LlmEnvironmentModel);
 
     /// <inheritdoc/>
     public void Register(IExtensionBuilder builder)
@@ -35,6 +35,6 @@ public sealed class LlmExtension : IExtension
     /// <inheritdoc/>
     public ExtensionInfo Info() => new()
     {
-        Entries = [.. ExtensionDiscovery.StepEntries(typeof(LlmExtension).Assembly), ExtensionEntry.For(ExtensionKinds.Configuration, typeof(LlmServiceCollectionExtensions.LlmEnvironmentRaw))]
+        Entries = [.. ExtensionDiscovery.StepEntries(typeof(LlmExtension).Assembly), ExtensionEntry.For(ExtensionKinds.Configuration, typeof(LlmServiceCollectionExtensions.LlmEnvironmentModel))]
     };
 }

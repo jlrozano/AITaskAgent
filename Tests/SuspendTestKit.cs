@@ -90,8 +90,8 @@ internal static class HostKit
         {
             ["AITaskAgent:LlmProviders:Providers:P1:BaseUrl"] = "https://example.test",
             ["AITaskAgent:LlmProviders:Providers:P1:ServiceType"] = "recording",
-            ["AITaskAgent:LlmProviders:Roles:default:Provider"] = "P1",
-            ["AITaskAgent:LlmProviders:Roles:default:Model"] = "test-model"
+            ["AITaskAgent:LlmProviders:Profiles:default:Provider"] = "P1",
+            ["AITaskAgent:LlmProviders:Profiles:default:Model"] = "test-model"
         };
         foreach ((string key, string? value) in settings ?? [])
         {

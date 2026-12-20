@@ -202,7 +202,7 @@ internal sealed class ClaudeCodeCommand : IDisposable
 
         args.Add("--strict-mcp-config");
 
-        // Built-in tool set: --tools "" means none. A call with attachments also needs Read (the files are read by path), whatever the role has.
+        // Built-in tool set: --tools "" means none. A call with attachments also needs Read (the files are read by path), whatever the profile has.
         var tools = EffectiveTools(settings, built.Attachments != null);
         args.Add("--tools");
         args.Add(string.Join(',', tools));
@@ -307,7 +307,7 @@ internal sealed class ClaudeCodeCommand : IDisposable
     /// <summary>
     /// When the call has <c>Read</c> only because of its attachments, <c>Read(//&lt;folder&gt;/**)</c> denials for the working directory and each of
     /// <see cref="ClaudeCodeSettings.AddDirs"/>: under <c>--restricted</c> a Read inside a working directory is allowed by the mode with no rule at all (measured with
-    /// 2.1.325 on 2026-11-16, <c>reason_type: mode</c>), so the Read added for the attachments would otherwise also open folders the role could not read. A folder that
+    /// 2.1.325 on 2026-11-16, <c>reason_type: mode</c>), so the Read added for the attachments would otherwise also open folders the profile could not read. A folder that
     /// holds the attachments folder is left out (a denial would win over it), and so is one whose path would break the comma-separated rule list.
     /// </summary>
     internal static List<string> AttachmentReadFence(string attachmentsDirectory, IEnumerable<string> readableDirectories)

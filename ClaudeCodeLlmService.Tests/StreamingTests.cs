@@ -298,12 +298,12 @@ public sealed class StreamingTests : IDisposable
     {
         var tool = new EchoTool();
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = _h.Service, BaseUrl = Harness.FakeExe, Inference = new LlmInferenceSettings { Options = _h.Options(options) } },
                 Model = "sonnet",
                 Inference = new LlmInferenceSettings { UseStreaming = streaming }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}");
         if (withTool)

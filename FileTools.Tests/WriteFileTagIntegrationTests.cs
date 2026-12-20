@@ -82,12 +82,12 @@ public sealed class WriteFileTagIntegrationTests : IDisposable
     private static IStep BuildStep(
         string reply, bool useStreaming, string tempDir, bool asReasoning = false) => new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
         "FileAgent",
-        new LlmRole
+        LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = new CannedService(reply, asReasoning) },
             Model = "test-model",
             Inference = new LlmInferenceSettings { UseStreaming = useStreaming }
-        },
+        }),
         templateProvider: null,
         promtTemplateString: "{{Input}}")
     {

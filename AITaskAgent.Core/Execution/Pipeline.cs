@@ -434,9 +434,17 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                 if (currentResult.HasError)
                 {
                     pipelineActivity?.SetStatus(ActivityStatusCode.Error, currentResult.Error?.Message);
-                    logger.LogError(currentResult.Error?.OriginalException,
-                        "Pipeline {Name} stopped at step {StepName}: {Error}",
-                        pipelineName, step.Name, currentResult.Error?.Message);
+                    if (currentResult.Error?.OriginalException is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                    {
+                        // Cancelled on request: not a failure worth an error with its stack.
+                        logger.LogInformation("Pipeline {Name} stopped at step {StepName}: cancelled.", pipelineName, step.Name);
+                    }
+                    else
+                    {
+                        logger.LogError(currentResult.Error?.OriginalException,
+                            "Pipeline {Name} stopped at step {StepName}: {Error}",
+                            pipelineName, step.Name, currentResult.Error?.Message);
+                    }
 
                     // A request left by the failed step must not suspend whatever runs next on
                     // this context (a host retrying the run, say).

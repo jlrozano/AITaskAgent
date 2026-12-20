@@ -71,6 +71,12 @@ public interface IStep
     Type OutputType { get; }
 }
 
+/// <summary>
+/// A step whose input and output result types are fixed. The untyped <c>ExecuteAsync</c> checks the runtime types of the input and
+/// of the previous result against <typeparamref name="TIn"/> and <typeparamref name="TOut"/> and then calls the typed one.
+/// </summary>
+/// <typeparam name="TIn">Type of the result the step receives.</typeparam>
+/// <typeparam name="TOut">Type of the result the step produces.</typeparam>
 public interface IStep<TIn, TOut> : IStep
     where TIn : IStepResult
     where TOut : IStepResult
@@ -93,7 +99,9 @@ public interface IStep<TIn, TOut> : IStep
     /// <summary>Executes the step with the given typed input and execution context.</summary>
     Task<TOut> ExecuteAsync(TIn input, PipelineContext context, int Attempt, TOut? lastStepResult, CancellationToken cancellationToken);
 
+    /// <summary>The input type of the step, <typeparamref name="TIn"/>.</summary>
     new Type InputType => typeof(TIn);
+    /// <summary>The output type of the step, <typeparamref name="TOut"/>.</summary>
     new Type OutputType => typeof(TOut);
 }
 

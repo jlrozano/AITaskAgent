@@ -9,9 +9,13 @@ public sealed class RetryPolicy
 {
     /// <summary>Total number of attempts. Values of 0 or less count as 1: the action always runs once.</summary>
     public int MaxAttempts { get; init; } = 3;
+    /// <summary>Delay before the first retry. Each later delay is multiplied by <see cref="BackoffMultiplier"/> and capped at <see cref="MaxDelay"/>.</summary>
     public TimeSpan InitialDelay { get; init; } = TimeSpan.FromSeconds(1);
+    /// <summary>Upper bound for a retry delay, applied before jitter.</summary>
     public TimeSpan MaxDelay { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>Factor applied to the delay after each retry.</summary>
     public double BackoffMultiplier { get; init; } = 2.0;
+    /// <summary>Whether each delay is scaled by a random factor between 85% and 115%.</summary>
     public bool UseJitter { get; init; } = true;
 
     /// <summary>
@@ -19,8 +23,10 @@ public sealed class RetryPolicy
     /// </summary>
     public Func<Exception, bool>? ShouldRetry { get; init; }
 
+    /// <summary>Three attempts, starting at 1 s with a 2.0 multiplier, capped at 30 s, with jitter.</summary>
     public static RetryPolicy Default => new();
 
+    /// <summary>Five attempts, starting at 500 ms with a 1.5 multiplier.</summary>
     public static RetryPolicy Aggressive => new()
     {
         MaxAttempts = 5,
@@ -28,6 +34,7 @@ public sealed class RetryPolicy
         BackoffMultiplier = 1.5
     };
 
+    /// <summary>Two attempts, starting at 2 s with a 3.0 multiplier.</summary>
     public static RetryPolicy Conservative => new()
     {
         MaxAttempts = 2,

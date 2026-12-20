@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.Llm.Ollama</PackageId>
+    <Description>AITaskAgent LLM provider for the native Ollama API (/api/chat), which sets the context window (num_ctx) on every request.</Description>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -53,8 +53,8 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
     private static string CapturedUserMessage(CapturingService service) =>
         service.Requests[0].Conversation.History.Messages.Last(m => m.Role == "user").Content!;
 
-    private static LlmRole StubRole(CapturingService service) =>
-        new() { Provider = new LlmProvider { Service = service }, Model = "test-model" };
+    private static LlmAgent StubAgent(CapturingService service) =>
+        LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "test-model" });
 
     [Fact]
     public async Task Outliner_prompt_resolves_Intention_DetailedPrompt_not_the_stale_OptimizedPrompt_fallback()
@@ -65,7 +65,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
         var capturingService = new CapturingService();
 
         IStep step = new StatelessTemplateLlmStep<LlmStepResult<Intention>, LlmStringStepResult>(
-            "Outliner", StubRole(capturingService), templateProvider,
+            "Outliner", StubAgent(capturingService), templateProvider,
             promtTemplateString: "outliner_prompt", systemTemplateString: "outliner_system");
 
         var input = new LlmStepResult<Intention>(new EmptyStep("Seed"))
@@ -91,7 +91,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
         var capturingService = new CapturingService();
 
         IStep step = new StatelessTemplateLlmStep<ParallelResult, LlmStringStepResult>(
-            "Critic", StubRole(capturingService), templateProvider,
+            "Critic", StubAgent(capturingService), templateProvider,
             promtTemplateString: "critic_prompt", systemTemplateString: "critic_system");
 
         var parallelResult = new ParallelResult(new EmptyStep("ParallelWriters"));
@@ -120,7 +120,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
         var capturingService = new CapturingService();
 
         IStep step = new StatelessTemplateLlmStep<CriticResult, LlmStringStepResult>(
-            "Rewriter", StubRole(capturingService), templateProvider,
+            "Rewriter", StubAgent(capturingService), templateProvider,
             promtTemplateString: "rewriter_prompt", systemTemplateString: "rewriter_system");
 
         // Same merge StatelessRewriterStep performs before calling base.ExecuteAsync: Writer1/

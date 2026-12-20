@@ -7,15 +7,25 @@ namespace AITaskAgent.LLM.Tools.Implementation;
 /// </summary>
 public sealed class AvailableTools : ITools
 {
+    /// <summary>
+    /// Shared registry, used by the steps that look tools up by name.
+    /// </summary>
     public static AvailableTools Instance { get; } = new();
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, ITool> _tools = new(StringComparer.InvariantCultureIgnoreCase);
 
+    /// <summary>
+    /// Creates an empty registry.
+    /// </summary>
     public AvailableTools()
     {
     }
 
+    /// <summary>
+    /// Creates a registry with the given tools registered.
+    /// </summary>
+    /// <param name="tools">Tools to register.</param>
     public AvailableTools(IEnumerable<ITool> tools)
     {
         foreach (var tool in tools)
@@ -24,6 +34,7 @@ public sealed class AvailableTools : ITools
         }
     }
 
+    /// <inheritdoc />
     public void Register(ITool tool)
     {
         ArgumentNullException.ThrowIfNull(tool);
@@ -34,6 +45,7 @@ public sealed class AvailableTools : ITools
         }
     }
 
+    /// <inheritdoc />
     public ITool? GetTool(string name)
     {
         lock (_lock)
@@ -42,6 +54,7 @@ public sealed class AvailableTools : ITools
         }
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<ITool> GetAllTools(string? module = null)
     {
         lock (_lock)
@@ -53,6 +66,7 @@ public sealed class AvailableTools : ITools
         }
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<ITool> GetTools(params string[] names)
     {
         lock (_lock)

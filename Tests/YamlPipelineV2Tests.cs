@@ -474,7 +474,7 @@ public sealed class YamlPipelineV2Tests
     }
 
     [Fact]
-    public void A_missing_llm_role_fails_while_building()
+    public void A_missing_llm_profile_fails_while_building()
     {
         var ex = BuildFails("""
             steps:
@@ -482,7 +482,7 @@ public sealed class YamlPipelineV2Tests
             """);
 
         Assert.Contains("Step 'ask' (type 'LlmStep')", ex.Message);
-        Assert.Contains("LLM role 'ghost' is not configured. Available roles: default.", ex.Message);
+        Assert.Contains("LLM profile or agent 'ghost' is not configured. Available: default.", ex.Message);
     }
 
     [Fact]

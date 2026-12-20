@@ -3,9 +3,14 @@ using AITaskAgent.LLM.Support;
 
 namespace OpenAILLmService.Normalization;
 
+/// <summary>
+/// Turns tool calls that the model wrote as XML in its answer into structured tool calls.
+/// Leaves the response as it is when it already has native tool calls or when no tools were offered.
+/// </summary>
 public sealed class XmlToolCallNormalizer : IResponseNormalizer
 {
 
+    /// <inheritdoc />
     public LlmResponse Normalize(LlmResponse response, NormalizationContext ctx)
     {
         // 1. Si ya tiene tool calls nativos, no hacemos nada

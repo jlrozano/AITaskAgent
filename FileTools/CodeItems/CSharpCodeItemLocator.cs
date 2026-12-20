@@ -13,8 +13,10 @@ namespace AITaskAgent.FileTools.CodeItems;
 /// </summary>
 public sealed class CSharpCodeItemLocator : ICodeItemLocator
 {
+    /// <summary>Shared instance of the Roslyn-based locator.</summary>
     public static CSharpCodeItemLocator Instance { get; } = new();
 
+    /// <inheritdoc />
     public ValueTask<IReadOnlyList<CodeItemLookup>?> LocateAsync(CodeItemRequest request, CancellationToken cancellationToken)
     {
         var root = CSharpSyntaxTree.ParseText(request.SourceText, cancellationToken: cancellationToken).GetRoot(cancellationToken);

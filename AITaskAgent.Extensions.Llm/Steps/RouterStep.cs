@@ -44,6 +44,7 @@ public sealed class RouterStep(
         return $"Selected options from router {Name}: {input.SelectedOption}";
     }
 
+    /// <inheritdoc />
     protected override (IStep, IStepResult value) SelectTargetStep(IRouterResult input, PipelineContext context)
     {
         string selectedOption = input.SelectedOption ?? throw new InvalidOperationException("No intention value selected.");

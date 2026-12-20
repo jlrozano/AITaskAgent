@@ -76,7 +76,7 @@ public sealed class AttachmentsTests : IDisposable
     }
 
     [Fact]
-    public async Task Read_is_added_when_the_role_has_no_tools_and_the_deny_rules_stay()
+    public async Task Read_is_added_when_the_profile_has_no_tools_and_the_deny_rules_stay()
     {
         var result = await _h.Service.InvokeAsync(Request([Text("x")], new { Tools = "none", DenyReadPaths = new[] { "//c/secret/**" } }));
 

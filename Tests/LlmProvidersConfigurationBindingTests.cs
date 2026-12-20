@@ -34,8 +34,8 @@ public sealed class LlmProvidersConfigurationBindingTests
         {
             [$"{Llm}:Providers:P1:BaseUrl"] = "https://example.test",
             [$"{Llm}:Providers:P1:ServiceType"] = "stub",
-            [$"{Llm}:Roles:default:Provider"] = "P1",
-            [$"{Llm}:Roles:default:Model"] = "test-model"
+            [$"{Llm}:Profiles:default:Provider"] = "P1",
+            [$"{Llm}:Profiles:default:Model"] = "test-model"
         };
         foreach (var (key, value) in extra)
         {
@@ -61,11 +61,11 @@ public sealed class LlmProvidersConfigurationBindingTests
         // Configuration hands keys over sorted: JsonSupport and MaxTokens come before Options, Temperature after it.
         var inference = Environment(new()
         {
-            [$"{Llm}:Roles:default:Inference:MaxTokens"] = "4096",
-            [$"{Llm}:Roles:default:Inference:JsonSupport"] = "true",
-            [$"{Llm}:Roles:default:Inference:Temperature"] = "0.2",
-            [$"{Llm}:Roles:default:Inference:Options:reasoning_effort"] = "none"
-        }).Roles["default"].Inference!;
+            [$"{Llm}:Profiles:default:Inference:MaxTokens"] = "4096",
+            [$"{Llm}:Profiles:default:Inference:JsonSupport"] = "true",
+            [$"{Llm}:Profiles:default:Inference:Temperature"] = "0.2",
+            [$"{Llm}:Profiles:default:Inference:Options:reasoning_effort"] = "none"
+        }).Profiles["default"].Inference!;
 
         Assert.Equal(4096, inference.MaxTokens);
         Assert.True(inference.JsonSupport);

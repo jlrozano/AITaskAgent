@@ -7,6 +7,7 @@ using AITaskAgent.LLM.Models;
 using AITaskAgent.LLM.Streaming;
 using AITaskAgent.LLM.Support;
 using AITaskAgent.LLM.Tools.Abstractions;
+using AITaskAgent.LLM.Tools.Base;
 using AITaskAgent.LLM.Resilience;
 using AITaskAgent.Observability.Events;
 using AITaskAgent.Resilience;
@@ -209,7 +210,7 @@ public abstract partial class BaseLlmStep
         var stopRequested = await ExecuteToolCallsAsync(
             Name,
             toolCalls,
-            Tools,
+            TurnTools(GetState(context)),
             context,
             cancellationToken);
 
@@ -221,12 +222,14 @@ public abstract partial class BaseLlmStep
             return result;
         }
 
-        if (stopRequested != null)
+        if (stopRequested is { } stop)
         {
             // A tool asked to end the loop. This turn's text is already in the conversation with its calls, so the
             // final answer is the tool's message rather than a second copy of it.
-            Logger.LogWarning("Step {StepName} stopped: a tool asked to end the tool loop ({Reason})", Name, stopRequested);
-            return StopWithMessage(result, primaryCandidate, stopRequested, keepContent: false);
+            // An expected stop (a question that ends the turn) is routine; only an unexpected one is a warning.
+            Logger.Log(stop.Expected ? LogLevel.Debug : LogLevel.Warning,
+                "Step {StepName} stopped: a tool asked to end the tool loop ({Reason})", Name, stop.Message);
+            return StopWithMessage(result, primaryCandidate, stop.Message, keepContent: false);
         }
 
         // Recursively invoke LLM after tool results are added to conversation.
@@ -340,7 +343,7 @@ public abstract partial class BaseLlmStep
         }
 
         var isReadOnly = (ToolCall call) =>
-            Tools.FirstOrDefault(t => t.Name.Equals(call.Name, StringComparison.OrdinalIgnoreCase))?.IsReadOnly == true;
+            TurnTools(state).FirstOrDefault(t => t.Name.Equals(call.Name, StringComparison.OrdinalIgnoreCase))?.IsReadOnly == true;
 
         var windowStart = Math.Max(0, previous.Count - (ToolCallWindowSize - 1));
         // Occurrences only count from the last turn with progress; if this very turn made progress, none do.
@@ -527,8 +530,11 @@ public abstract partial class BaseLlmStep
         return [.. uniqueCalls.Values];
     }
 
-    /// <summary>Runs the batch; returns the message of the first tool that asked to end the loop, if any.</summary>
-    private async Task<string?> ExecuteToolCallsAsync(
+    /// <summary>
+    /// Runs the batch; returns the message of the first tool that asked to end the loop, if any, and whether the stop was
+    /// expected (every tool that asked marked it <see cref="ToolLoopStopRequestedException.IsExpected"/>).
+    /// </summary>
+    private async Task<(string Message, bool Expected)?> ExecuteToolCallsAsync(
         string stepName,
         List<ToolCall> toolCalls,
         IList<ITool>? availableTools,
@@ -552,7 +558,7 @@ public abstract partial class BaseLlmStep
             return null;
         }
 
-        string? stopRequested = null;
+        (string Message, bool Expected)? stopRequested = null;
 
         foreach (var toolCall in toolCalls)
         {
@@ -585,11 +591,15 @@ public abstract partial class BaseLlmStep
             {
                 // Its message is the tool's result, so every call keeps its answer; the loop ends after the batch.
                 conversation?.AddToolMessage(toolCall.Id, ex.Message);
-                stopRequested ??= ex.Message;
+                // An unexpected stop in the batch makes the whole stop unexpected, so its warning is not lost.
+                stopRequested = stopRequested is { } first
+                    ? (first.Message, first.Expected && ex.IsExpected)
+                    : (ex.Message, ex.IsExpected);
             }
             catch (Exception ex)
             {
-                if (Logger.IsEnabled(LogLevel.Error))
+                // An LlmTool logs its own failure once (with or without stack, by kind); only the others are logged here.
+                if (!ex.Data.Contains(LlmTool.FailureLoggedDataKey) && Logger.IsEnabled(LogLevel.Error))
                 {
                     Logger.LogError(ex, "Tool {ToolName} execution failed", toolCall.Name);
                 }
@@ -863,6 +873,7 @@ public abstract partial class BaseLlmStep
                 await context.SendEventAsync(new LlmResponseEvent
                 {
                     StepName = stepName,
+                    StepPath = context.CurrentStepPath,
                     Content = text,
                     FinishReason = FinishReason.Streaming,
                     IsThinking = isThinking,
@@ -1019,6 +1030,7 @@ public abstract partial class BaseLlmStep
             await context.SendEventAsync(new LlmResponseEvent
             {
                 StepName = stepName,
+                StepPath = context.CurrentStepPath,
                 Content = string.Empty,
                 ToolCalls = primaryCandidate.ToolCalls,
                 FinishReason = finalReason,
@@ -1091,6 +1103,7 @@ public abstract partial class BaseLlmStep
                     await context.SendEventAsync(new LlmResponseEvent
                     {
                         StepName = stepName,
+                        StepPath = context.CurrentStepPath,
                         Content = candidate.Reasoning,
                         IsThinking = true,
                         ChoiceIndex = candidate.Index,
@@ -1107,6 +1120,7 @@ public abstract partial class BaseLlmStep
                     await context.SendEventAsync(new LlmResponseEvent
                     {
                         StepName = stepName,
+                        StepPath = context.CurrentStepPath,
                         Content = candidate.Content ?? string.Empty,
                         ToolCalls = candidate.ToolCalls,
                         FinishReason = reason,

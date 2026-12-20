@@ -7,6 +7,10 @@ namespace AITaskAgent.Core.Execution;
 /// </summary>
 public sealed class PipelineOptions
 {
+    /// <summary>
+    /// Suggested configuration section name, <c>Pipeline</c>, for a host that binds these options itself. The framework does not
+    /// bind it: <c>AddAITaskAgent</c> takes the values from <c>AITaskAgentOptions.Timeouts</c>.
+    /// </summary>
     public const string SectionName = "Pipeline";
 
     /// <summary>

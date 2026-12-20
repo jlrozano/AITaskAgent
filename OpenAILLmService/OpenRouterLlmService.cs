@@ -18,6 +18,7 @@ namespace OpenAILLmService;
 public sealed class OpenRouterLlmService(ILogger<OpenRouterLlmService> logger, RetryPolicy? retryPolicy = null)
     : OpenAILlmService(logger, retryPolicy)
 {
+    /// <inheritdoc />
     public override string Name => "openrouter";
 
     /// <summary>
@@ -56,6 +57,7 @@ public sealed class OpenRouterLlmService(ILogger<OpenRouterLlmService> logger, R
         };
     }
 
+    /// <inheritdoc />
     protected internal override void ConfigureExtraHeaders(HttpClient client, LlmRequest request)
     {
         client.DefaultRequestHeaders.Remove("HTTP-Referer");

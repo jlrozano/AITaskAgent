@@ -8,7 +8,8 @@ public sealed class FileToolsOptions
 {
     /// <summary>
     /// Primary root directory. Relative paths resolve against it, and it is always an allowed
-    /// location. When left empty the tools fall back to the executable's directory.
+    /// location. When left empty the current <see cref="FileToolsConfiguration.RootDirectory"/> is kept: a root set
+    /// earlier, or else a <c>workspace</c> subdirectory of the process's current working directory.
     /// </summary>
     public string? RootDirectory { get; set; }
 

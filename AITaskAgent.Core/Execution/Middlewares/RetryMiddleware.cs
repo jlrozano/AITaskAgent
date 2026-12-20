@@ -61,6 +61,15 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
             {
                 result = await step.ExecuteAsync(input, context, attempt, result, cancellationToken);
             }
+            catch (Exception ex) when (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                // A requested cancellation (the caller, the user, the step's time limit) is not a failure of the step:
+                // one informative line, no stack, and no fallback, since another engine would be cancelled the same way.
+                _logger.LogInformation("Step {StepName} was cancelled on attempt {Attempt}.", step.Name, attempt);
+                ErrorStepResult cancelled = ErrorStepResult.FromException(step, ex);
+                await step.FinalizeAsync(cancelled, context, cancellationToken);
+                return cancelled;
+            }
             catch (Exception ex)
             {
                 // Exceptions are not retried - they are fatal errors

@@ -213,11 +213,11 @@ public sealed class GenericSuspensionTests
     public async Task A_stateless_llm_step_suspends_on_its_tool_and_resumes_its_turn_from_storage_with_the_answer_as_a_user_message()
     {
         var llm = new AskingLlmService();
-        LlmRole role = new() { Provider = new LlmProvider { Service = llm }, Model = "test-model" };
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" });
 
         // A new instance for the resume: nothing of the turn may live in the step object.
         StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult> NewStep() =>
-            new("Picker", role, promtTemplateString: "Pick a colour", systemTemplateString: "You pick colours")
+            new("Picker", agent, promtTemplateString: "Pick a colour", systemTemplateString: "You pick colours")
             {
                 Tools = [new RequestUserInputTool()]
             };

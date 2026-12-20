@@ -17,7 +17,8 @@
        apphost, runtimeconfig.json and deps.json) under tools/claude-fake/, and build/ClaudeCodeLlmService.FakeClaude.targets copies those
        files to the root of the consumer's output directory. No assembly goes to lib/: nothing compiles against the fake. -->
   <PropertyGroup>
-    <IsPackable>true</IsPackable>
+    <!-- Only scripts/pack-local.sh packs it (-p:PackTestSupport=true): test support, never published. -->
+    <IsPackable Condition="'$(PackTestSupport)' == 'true'">true</IsPackable>
     <PackageId>ClaudeCodeLlmService.FakeClaude</PackageId>
     <Description>Test support: a fake claude CLI (claude-fake.exe) that replays recorded Claude Code output without calling any model. Copied to the consumer's output directory.</Description>
     <DevelopmentDependency>true</DevelopmentDependency>

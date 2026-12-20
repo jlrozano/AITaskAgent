@@ -21,6 +21,7 @@ public sealed class JsonFileLlmEnvironmentStore(string path, string sectionPath 
     private readonly string[] _segments = sectionPath.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    /// <inheritdoc />
     public async Task<JsonObject?> ReadAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -41,6 +42,7 @@ public sealed class JsonFileLlmEnvironmentStore(string path, string sectionPath 
         }
     }
 
+    /// <inheritdoc />
     public async Task WriteAsync(JsonObject section, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(section);

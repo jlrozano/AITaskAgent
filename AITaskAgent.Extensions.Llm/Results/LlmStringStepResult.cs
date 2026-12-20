@@ -10,9 +10,16 @@ namespace AITaskAgent.LLM.Results;
 /// </summary>
 public sealed class LlmStringStepResult(IStep step) : LlmStepResult<string>(step)
 {
+    /// <summary>
+    /// Text of the answer, which is the value of the step.
+    /// </summary>
     public string? Content { get => Value; init => Value = value; }
+    /// <summary>
+    /// Tool calls the model requested in this answer, or null.
+    /// </summary>
     public List<ToolCall>? ToolCalls { get; init; }
 
+    /// <inheritdoc />
     public override async Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
     {
         // Valid if either Content is present OR ToolCalls are present

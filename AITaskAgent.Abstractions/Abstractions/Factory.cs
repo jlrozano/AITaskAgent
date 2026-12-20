@@ -4,6 +4,15 @@ using System.Reflection;
 
 namespace AITaskAgent.Core.Abstractions
 {
+    /// <summary>
+    /// Resolves instances of <typeparamref name="T"/> by name. The name of each registered service is read, by reflection,
+    /// from the property called by the key name (<c>Name</c> by default); a name that no registered service carries falls back
+    /// to the named options of <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The service type the factory hands out.</typeparam>
+    /// <param name="sp">Provider the services are resolved from.</param>
+    /// <param name="services">Service collection used to look up the lifetime each implementation was registered with.</param>
+    /// <param name="keyName">Name of the property that holds a service's name (public or non-public instance property).</param>
     public class Factory<T>(IServiceProvider sp, IServiceCollection services, string keyName = "Name") : IFactory<T>
         where T : class
     {
@@ -33,6 +42,13 @@ namespace AITaskAgent.Core.Abstractions
                 BindingFlags.NonPublic)
                 ?.GetValue(instance)?.ToString() ?? string.Empty;
         }
+        /// <summary>
+        /// Returns the service called <paramref name="name"/>. A singleton is returned as is, a transient is created anew and a scoped
+        /// one is resolved from the provider; if no registered service has that name, the named options of <typeparamref name="T"/> are tried.
+        /// </summary>
+        /// <param name="name">Name of the service, as read from its key property.</param>
+        /// <returns>The service or options instance.</returns>
+        /// <exception cref="ArgumentException">No registered service or named options instance matches <paramref name="name"/>.</exception>
         public virtual T GetService(string name)
         {
             _cache ??= BuildCache();

@@ -88,7 +88,7 @@ public sealed class LiveTests : IDisposable
         var service = new ClaudeCodeLlmService(_h.Logger, new ClaudeCodeGateRegistry(), Environment.GetEnvironmentVariable);
         var tool = new LookupTool();
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider
                 {
@@ -98,7 +98,7 @@ public sealed class LiveTests : IDisposable
                 },
                 Model = Environment.GetEnvironmentVariable("AITASK_CLAUDE_CODE_MODEL") is { Length: > 0 } m ? m : "sonnet",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}",
             systemTemplateString: "You answer briefly.")
@@ -206,7 +206,7 @@ public sealed class LiveTests : IDisposable
         var service = new ClaudeCodeLlmService(_h.Logger, new ClaudeCodeGateRegistry(), Environment.GetEnvironmentVariable);
         var events = new EventRecorder();
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider
                 {
@@ -222,7 +222,7 @@ public sealed class LiveTests : IDisposable
                 },
                 Model = "haiku",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}",
             systemTemplateString: "You answer briefly. Use the tools; never guess a value.")

@@ -13,7 +13,7 @@ context window is whatever the model's Modelfile or the server default says.
 ## Features
 
 - Chat with tools, structured output (`format`), streaming (NDJSON) and non-streaming calls.
-- **Context window per request** (`num_ctx`), configurable on the provider or the role.
+- **Context window per request** (`num_ctx`), configurable on the provider or the profile.
 - **Thinking.** The `thinking` field of the response (and of each streamed chunk) becomes the
   response's `Reasoning` (streamed as thinking chunks). Ollama's `think` parameter is passed through.
 - **Images** on user messages (the message's `images` array). PDF is not supported. See
@@ -48,14 +48,14 @@ The provider entry is bound to the service by `ServiceType` `ollama` (or by the 
           "Inference": { "Options": { "num_ctx": 32768, "keep_alive": "30m" } }
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "Local",
           "Model": "qwen3:14b",
           "Inference": { "Temperature": 0.3, "UseStreaming": true, "Options": { "think": false } }
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -108,7 +108,7 @@ one, else 8,192. The value is only known after the first call.
 The service retries failed non-streaming calls whose result is retriable, by default **3 attempts** starting with a
 2-second backoff that doubles up to 60 seconds. A `Retry-After` from the server is honoured (capped at
 the maximum delay). Pass a `RetryPolicy` to the constructor to change the defaults: unlike the OpenAI
-services, this service has no per-role retry options, and it has no concurrency gate. A streamed call is not retried by the service. A request that
+services, this service has no per-profile retry options, and it has no concurrency gate. A streamed call is not retried by the service. A request that
 cannot be expressed (a PDF attachment) fails at once with a non-retriable `NotSupportedException`.
 
 ## Tool calls
@@ -133,7 +133,7 @@ reported then). See [PRICING.md](../AITaskAgent.Extensions.Llm/Configuration/PRI
 ## Limitations
 
 - No PDF attachments.
-- No per-role retry settings and no concurrency limit.
+- No per-profile retry settings and no concurrency limit.
 - `EstimateTokenCount` assumes four characters per token.
 - Without `num_ctx`, the context window depends on the Modelfile or the server: set it explicitly for
   long prompts and tool loops.

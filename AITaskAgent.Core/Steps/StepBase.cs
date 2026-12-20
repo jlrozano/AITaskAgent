@@ -19,7 +19,7 @@ namespace AITaskAgent.Core.Steps;
 /// handled by RetryMiddleware, not by this class.
 /// Uses Template Method pattern for enrichment hooks.
 /// </summary>
-public abstract class StepBase(string name, Type inputType, Type outputType) : IStep, IEnrichable, IResume, IFallbackable, IDisplayable
+public abstract class StepBase(string name, Type inputType, Type outputType) : IStep, IEnrichable, IResume, IFallbackable, IDisplayable, ITimeoutAware
 {
     private ILogger? _logger;
     private readonly List<IStepValidator> _validators = [];
@@ -37,7 +37,9 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// Total number of attempts (1 = a single attempt, no retries). Values of 0 or less count as 1.
     /// </summary>
     public int MaxRetries { get; set; } = 3;
+    /// <summary>Resume capability of the step. The step itself by default.</summary>
     public virtual IResume? Resume => this;
+    /// <summary>Type of the input the step receives.</summary>
     public Type InputType
     {
         get => _inputType; protected internal set
@@ -46,6 +48,7 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
             _inputType = value;
         }
     }
+    /// <summary>Type of the output the step produces.</summary>
     public Type OutputType
     {
         get => _outputType; protected internal set
@@ -138,6 +141,7 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     [JsonIgnore]
     public virtual IEnrichable? Enrichable { get; set; }
 
+    /// <summary>Value type of the step's results, as derived from the output type.</summary>
     protected Type ValueType => _activatorInfo.Value.ValueType;
     /// <summary>
     /// JSON Schema of the output value, used by LLM steps for the response format. By default it is
@@ -145,11 +149,19 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// <c>JsonStepResult</c> with a schema loaded at run time) overrides it to return that schema.
     /// </summary>
     protected virtual JsonSchema? Schema => _activatorInfo.Value.JsonSchema;
+    /// <summary>Creates a result of the step's output type carrying the value or the error.</summary>
+    /// <param name="value">Value of the result, or null.</param>
+    /// <param name="error">Error of the result, or null.</param>
+    /// <returns>The new result.</returns>
     protected IStepResult CreateResult(object? value, IStepError? error = null)
     {
         return (IStepResult)_activatorInfo.Value.CreateInstance(this, value, error);
     }
 
+    /// <summary>Creates a failed result with the given message.</summary>
+    /// <param name="message">Error message.</param>
+    /// <param name="exception">Exception to keep on the error, or null.</param>
+    /// <returns>The failed result.</returns>
     protected IStepResult CreateErrorResult(string message, Exception? exception = null)
     {
         return CreateResult(null, new StepError()
@@ -277,6 +289,21 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     }
 
     /// <summary>
+    /// Called by the timeout middleware when this step's own time limit expires, <b>before</b> the step is cancelled: the step is
+    /// still running and its token is alive. Return <c>true</c> when the step is going to end by itself (it is not cancelled, and
+    /// what it returns is its result, not a timeout); <c>false</c> to be cancelled and reported as timed out. The limit is put off
+    /// for as long as this method runs; the run's is not: <paramref name="cancellationToken"/> is the run's token.
+    /// The default dispatches <see cref="StepHooks.OnTimeout"/>, or answers <c>false</c> without one; an override that does not call
+    /// <c>base</c> replaces the hook. An exception is logged by the middleware and counts as <c>false</c>.
+    /// </summary>
+    protected virtual Task<bool> OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        return Hooks?.OnTimeout is { } hook
+            ? HookDispatch.InvokeAsync(nameof(StepHooks.OnTimeout), Name, hook, new TimeoutArgs(this, context, timeout, cancellationToken))
+            : Task.FromResult(false);
+    }
+
+    /// <summary>
     /// Asynchronously validates the specified step result within the given pipeline context.
     /// Override in derived classes to add step-specific validation logic.
     /// The base implementation iterates all registered <see cref="IStepValidator"/> instances.
@@ -353,6 +380,9 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     Task<(bool IsValid, string? Error)> IStep.ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken) =>
         Validate(result, context, cancellationToken);
 
+    Task<bool> ITimeoutAware.OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken) =>
+        OnTimeoutAsync(context, timeout, cancellationToken);
+
     Task<object?> IResume.SaveStateAsync(IStep callingStep) => SaveStateAsync();
 
     Task IResume.RestoreStateAsync(IStep step, object? state, object? hitlResponse) => RestoreStateAsync(state, hitlResponse);
@@ -369,6 +399,13 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// </summary>
     protected virtual Task RestoreStateAsync(object? state, object? hitlResponse) => Task.CompletedTask;
 
+    /// <summary>
+    /// Moves the step to its next fallback after a failed attempt. The base step has no fallback, so it returns false.
+    /// </summary>
+    /// <param name="error">The failed result.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="attempt">Number of the failed attempt.</param>
+    /// <returns>True when the step switched to a fallback.</returns>
     protected virtual bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)
     {
         return false;

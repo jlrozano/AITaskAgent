@@ -10,7 +10,7 @@ public enum AttachmentsMode
 {
     /// <summary>
     /// The default: each attachment is saved as a temp file with a name the provider chose, the folder is readable (<c>--add-dir</c>) and the prompt tells the
-    /// model to open the file with the Read tool of Claude Code (it reads images and PDFs). The tool is enabled for the call even if the role has none.
+    /// model to open the file with the Read tool of Claude Code (it reads images and PDFs). The tool is enabled for the call even if the profile has none.
     /// </summary>
     Files,
 

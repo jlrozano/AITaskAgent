@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AITaskAgent.LLM.AspNetCore;
 
+/// <summary>
+/// Registers the services the LLM configuration endpoints need.
+/// </summary>
 public static class LlmConfigServiceCollectionExtensions
 {
     /// <summary>

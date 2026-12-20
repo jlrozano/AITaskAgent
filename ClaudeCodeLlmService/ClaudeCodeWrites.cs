@@ -76,8 +76,12 @@ public sealed class ClaudeCodeWriteRecorder(IClaudeCodeActivityObserver? inner =
         }
     }
 
+    /// <summary>Forwards the tool call to the inner observer; this recorder keeps no calls.</summary>
+    /// <param name="use">The tool call.</param>
     public void OnToolUse(ClaudeCodeToolUse use) => inner?.OnToolUse(use);
 
+    /// <summary>Keeps the results of the write tools (<see cref="ClaudeCodeSettings.WriteTools"/>) for <see cref="Files"/>, and forwards every result to the inner observer.</summary>
+    /// <param name="result">The result of the tool.</param>
     public void OnToolResult(ClaudeCodeToolResult result)
     {
         if (ClaudeCodeSettings.WriteTools.Contains(result.Name, StringComparer.Ordinal))
@@ -89,5 +93,9 @@ public sealed class ClaudeCodeWriteRecorder(IClaudeCodeActivityObserver? inner =
         inner?.OnToolResult(result);
     }
 
+    /// <summary>Forwards the text to the inner observer; this recorder does not keep it.</summary>
+    /// <param name="text">The text of the block.</param>
+    /// <param name="isThinking">True for a thinking block.</param>
+    /// <param name="parentToolUseId">The call of the sub-agent that produced the text, null for the main loop.</param>
     public void OnAssistantText(string text, bool isThinking, string? parentToolUseId) => inner?.OnAssistantText(text, isThinking, parentToolUseId);
 }

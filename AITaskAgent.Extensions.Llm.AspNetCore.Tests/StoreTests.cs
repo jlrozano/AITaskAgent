@@ -62,8 +62,8 @@ public sealed class StoreTests : IDisposable
     {
         string path = Path.Combine(_dir, "custom.json");
         JsonFileLlmEnvironmentStore store = new(path, "My:Llm");
-        await store.WriteAsync(new JsonObject { ["Roles"] = new JsonObject() });
-        Assert.NotNull(JsonNode.Parse(File.ReadAllText(path))!["My"]!["Llm"]!["Roles"]);
+        await store.WriteAsync(new JsonObject { ["Profiles"] = new JsonObject() });
+        Assert.NotNull(JsonNode.Parse(File.ReadAllText(path))!["My"]!["Llm"]!["Profiles"]);
     }
 
     [Fact]

@@ -15,6 +15,10 @@ public abstract class StepResult : IStepResult
     private List<IStep> _nextSteps = [];
     private IReadOnlyList<IResultValidator> _resultValidators = [];
 
+    /// <summary>Creates a result for <paramref name="step"/>, recording the step's name and type name.</summary>
+    /// <param name="step">Step that produced the result.</param>
+    /// <param name="value">Result value, or <c>null</c>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> is <c>null</c>.</exception>
     public StepResult(IStep step, object? value = null)
     {
         ArgumentNullException.ThrowIfNull(step, nameof(step));
@@ -25,8 +29,10 @@ public abstract class StepResult : IStepResult
     /// <summary>Gets the result value (implementation for IStepResult).</summary>
     public object? Value { get => _value; internal protected set => _value = value; }
 
+    /// <inheritdoc />
     public string StepName { get; private set; }
 
+    /// <inheritdoc />
     public string StepType { get; private set; }
 
     /// <summary>

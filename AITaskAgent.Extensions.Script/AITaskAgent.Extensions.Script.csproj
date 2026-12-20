@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.Script</PackageId>
+    <Description>AITaskAgent ScriptStep: JavaScript declared in YAML pipelines, run in a V8 worker process (one per pipeline run) with time and memory limits. The package carries the worker.</Description>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>AITaskAgent.Script</RootNamespace>
     <AssemblyName>AITaskAgent.Extensions.Script</AssemblyName>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);ScriptWorkerForPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,9 +24,47 @@
     V8 does not live here any more: scripts run in AITaskAgent.Extensions.Script.Worker, one process per
     execution. Referencing the worker is what puts it (and ClearScript's native files) next to every
     application that references this project; nothing in this assembly calls into it.
+
+    The worker is not a package of its own. When packing (`dotnet pack` sets _IsPacking), the reference is private, so the package does
+    not depend on a worker package that does not exist; instead the package carries the worker's own files (dll, runtimeconfig.json,
+    deps.json) under tools/script-worker/, buildTransitive/AITaskAgent.Extensions.Script.targets copies them to the consumer's output
+    directory, and the ClearScript packages below (the worker's, same versions) bring the V8 runtime and native files where the worker's
+    deps.json expects them. ExcludeAssets="compile": nothing compiles against ClearScript.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\AITaskAgent.Extensions.Script.Worker\AITaskAgent.Extensions.Script.Worker.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.Script.Worker\AITaskAgent.Extensions.Script.Worker.csproj">
+      <PrivateAssets Condition="'$(_IsPacking)' == 'true'">all</PrivateAssets>
+    </ProjectReference>
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ClearScript.V8" Version="$(ClearScriptVersion)" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.ClearScript.V8.ICUData" Version="$(ClearScriptVersion)" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-x64" Version="$(ClearScriptVersion)" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="$(ClearScriptVersion)" ExcludeAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\AITaskAgent.Extensions.Script.targets" Pack="true" PackagePath="buildTransitive/AITaskAgent.Extensions.Script.targets" />
+  </ItemGroup>
+
+  <!-- Packing outside the dotnet CLI (without _IsPacking) would make the package depend on the worker project. -->
+  <Target Name="ScriptWorkerMustNotBeADependency" BeforeTargets="GenerateNuspec" Condition="'$(_IsPacking)' != 'true'">
+    <Error Text="Pack AITaskAgent.Extensions.Script with `dotnet pack` (or pass -p:_IsPacking=true to restore, build and pack): otherwise the package depends on AITaskAgent.Extensions.Script.Worker, which is not published." />
+  </Target>
+
+  <Target Name="ScriptWorkerForPackage">
+    <MSBuild Projects="..\AITaskAgent.Extensions.Script.Worker\AITaskAgent.Extensions.Script.Worker.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="_ScriptWorkerDll" />
+    </MSBuild>
+    <PropertyGroup>
+      <_ScriptWorkerBase>$([System.IO.Path]::GetDirectoryName('$(_ScriptWorkerDll)'))\AITaskAgent.Extensions.Script.Worker</_ScriptWorkerBase>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ScriptWorkerPackFile Include="$(_ScriptWorkerBase).dll;$(_ScriptWorkerBase).runtimeconfig.json;$(_ScriptWorkerBase).deps.json" />
+      <TfmSpecificPackageFile Include="@(_ScriptWorkerPackFile)" PackagePath="tools/script-worker/" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_ScriptWorkerPackFile.Identity)')" Text="Script worker file not found for the package: %(_ScriptWorkerPackFile.Identity)" />
+  </Target>
 
 </Project>

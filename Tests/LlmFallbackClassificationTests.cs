@@ -54,13 +54,13 @@ public sealed class LlmFallbackClassificationTests
     private static IStep BuildStep(ILlmService service, int maxToolIterations = 5) =>
         new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = service },
                 Model = "primary-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false },
                 Fallbacks = [new LlmFallback("fallback-model", new LlmProvider { Service = FallbackService })]
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

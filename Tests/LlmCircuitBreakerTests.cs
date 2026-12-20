@@ -63,13 +63,13 @@ public sealed class LlmCircuitBreakerTests
     private static IStep BuildStep(LlmProvider primary, LlmProvider? fallback = null) =>
         new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = primary,
                 Model = "primary-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false },
-                Fallbacks = fallback is null ? null : [new LlmFallback("fallback-model", fallback)]
-            },
+                Fallbacks = fallback is null ? [] : [new LlmFallback("fallback-model", fallback)]
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}");
 
@@ -305,8 +305,8 @@ public sealed class LlmCircuitBreakerTests
             ["AITaskAgent:LlmProviders:Providers:P1:CircuitBreaker:FailureThreshold"] = "2",
             ["AITaskAgent:LlmProviders:Providers:P2:BaseUrl"] = "https://example.test",
             ["AITaskAgent:LlmProviders:Providers:P2:ServiceType"] = "stub",
-            ["AITaskAgent:LlmProviders:Roles:default:Provider"] = "P1",
-            ["AITaskAgent:LlmProviders:Roles:default:Model"] = "m"
+            ["AITaskAgent:LlmProviders:Profiles:default:Provider"] = "P1",
+            ["AITaskAgent:LlmProviders:Profiles:default:Model"] = "m"
         };
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
@@ -323,6 +323,6 @@ public sealed class LlmCircuitBreakerTests
         Assert.Equal(2, p1.FailureThreshold);
         Assert.Equal(TimeSpan.FromSeconds(20), p1.OpenDuration);
         Assert.Equal(7, p2.FailureThreshold);
-        Assert.Same(p1, registry.GetBreaker(environment.Roles["default"].Provider));
+        Assert.Same(p1, registry.GetBreaker(environment.Profiles["default"].Provider));
     }
 }

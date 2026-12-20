@@ -57,9 +57,9 @@ public sealed class FakeCliService() : FakeServiceBase("fake-cli")
     {
         JsonSchema schema = LlmProviderSchema.Create("fake cli service", additionalOptions: false)
             .AddBaseUrl("Path of the executable.", required: false, defaultValue: "fake.exe");
-        schema.AddProperty("Inference.Options.Effort", JsonObjectType.String, "Effort.", LlmProviderSchema.ProviderAndRole, required: true);
+        schema.AddProperty("Inference.Options.Effort", JsonObjectType.String, "Effort.", LlmProviderSchema.ProviderAndProfile, required: true);
         schema.MarkReasoning("Effort", ["low", "high"]);
-        schema.AddProperty("Inference.Options.Token", JsonObjectType.String, "Access token.", LlmProviderSchema.ProviderAndRole, secret: true);
+        schema.AddProperty("Inference.Options.Token", JsonObjectType.String, "Access token.", LlmProviderSchema.ProviderAndProfile, secret: true);
         return new LlmProviderDescription(schema, CanListModels: false, AllowsCustomModel: false);
     }
 }

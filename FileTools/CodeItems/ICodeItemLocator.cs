@@ -28,16 +28,24 @@ public sealed record CodeItemRequest(string FilePath, string SourceText, IReadOn
 /// <param name="AvailableNodes">Node paths the file offers, for the message when nothing matched.</param>
 public sealed record CodeItemLookup(IReadOnlyList<CodeItemMatch> Matches, IReadOnlyList<string> AvailableNodes)
 {
+    /// <summary>A lookup with one match.</summary>
+    /// <param name="match">The declaration found.</param>
+    /// <returns>The lookup holding the match.</returns>
     public static CodeItemLookup Found(CodeItemMatch match) => new([match], []);
 
+    /// <summary>A lookup with no match, listing the node paths the file offers.</summary>
+    /// <param name="availableNodes">Node paths the file offers, for the message when nothing matched.</param>
+    /// <returns>The lookup with no match.</returns>
     public static CodeItemLookup NotFound(IReadOnlyList<string> availableNodes) => new([], availableNodes);
 }
 
 /// <summary>A declaration, by its 1-based inclusive line range.</summary>
 public sealed record CodeItemMatch
 {
+    /// <summary>First line of the declaration, 1-based.</summary>
     public required int StartLine { get; init; }
 
+    /// <summary>Last line of the declaration, 1-based and inclusive.</summary>
     public required int EndLine { get; init; }
 
     /// <summary>Node path that selects only this declaration, offered when several match (e.g. <c>Order.total(int)</c>).</summary>

@@ -11,6 +11,7 @@ public sealed record StepValidationEvent : ProgressEventBase
     /// <summary>Whether the validation passed.</summary>
     public bool IsValid { get; init; }
 
+    /// <summary>Path of the step within the pipeline, when known.</summary>
     public string? StepPath { get; init; }
 
     /// <summary>Error message if validation failed.</summary>

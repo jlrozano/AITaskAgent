@@ -51,8 +51,8 @@ public sealed class ProviderDescriptionTests
         var environment = Environment(new()
         {
             [$"{Llm}:Providers:Claude:ServiceType"] = "claude-code",
-            [$"{Llm}:Roles:default:Provider"] = "Claude",
-            [$"{Llm}:Roles:default:Model"] = "sonnet"
+            [$"{Llm}:Profiles:default:Provider"] = "Claude",
+            [$"{Llm}:Profiles:default:Model"] = "sonnet"
         });
 
         LlmProvider provider = environment.Providers["Claude"];
@@ -73,29 +73,29 @@ public sealed class ProviderDescriptionTests
         {
             [$"{Llm}:Providers:Claude:ServiceType"] = "claude-code",
             [$"{Llm}:Providers:Claude:BaseUrl"] = "C:/tools/claude.exe",
-            [$"{Llm}:Roles:default:Provider"] = "Claude",
-            [$"{Llm}:Roles:default:Model"] = "sonnet"
+            [$"{Llm}:Profiles:default:Provider"] = "Claude",
+            [$"{Llm}:Profiles:default:Model"] = "sonnet"
         });
 
         Assert.Equal("C:/tools/claude.exe", environment.Providers["Claude"].BaseUrl);
     }
 
     [Fact]
-    public void Role_defaults_that_Claude_Code_does_not_take_do_not_reach_its_roles()
+    public void Profile_defaults_that_Claude_Code_does_not_take_do_not_reach_its_profiles()
     {
         var environment = Environment(new()
         {
             [$"{Llm}:Providers:Claude:ServiceType"] = "claude-code",
-            [$"{Llm}:RoleDefaults:Inference:Temperature"] = "0.2",
-            [$"{Llm}:RoleDefaults:Inference:TopP"] = "0.9",
-            [$"{Llm}:RoleDefaults:Inference:RequestTimeoutSeconds"] = "900",
-            [$"{Llm}:RoleDefaults:Inference:Options:MaxTurns"] = "4",
-            [$"{Llm}:RoleDefaults:Inference:Options:reasoning_effort"] = "low",
-            [$"{Llm}:Roles:default:Provider"] = "Claude",
-            [$"{Llm}:Roles:default:Model"] = "sonnet"
+            [$"{Llm}:ProfileDefaults:Inference:Temperature"] = "0.2",
+            [$"{Llm}:ProfileDefaults:Inference:TopP"] = "0.9",
+            [$"{Llm}:ProfileDefaults:Inference:RequestTimeoutSeconds"] = "900",
+            [$"{Llm}:ProfileDefaults:Inference:Options:MaxTurns"] = "4",
+            [$"{Llm}:ProfileDefaults:Inference:Options:reasoning_effort"] = "low",
+            [$"{Llm}:Profiles:default:Provider"] = "Claude",
+            [$"{Llm}:Profiles:default:Model"] = "sonnet"
         });
 
-        LlmInferenceSettings inference = environment.Roles["default"].Inference!;
+        LlmInferenceSettings inference = environment.Profiles["default"].Inference!;
         Assert.Equal(900, inference.RequestTimeoutSeconds);
         Assert.Equal(4, inference.GetOption<int?>(ClaudeCodeSettings.MaxTurnsKey));
         Assert.Null(inference.Temperature);
@@ -234,9 +234,9 @@ public sealed class ProviderDescriptionTests
             Assert.Null(schema.Properties[computed].Default);
         }
 
-        // State shared between calls stops at the role; what each call reads may also be set by a step.
-        Assert.Equal(LlmProviderSchema.ProviderAndRole, LlmProviderSchema.ScopesOf(schema.Properties[ClaudeCodeSettings.MaxConcurrentRequestsKey]));
-        Assert.Equal(LlmProviderSchema.ProviderAndRole, LlmProviderSchema.ScopesOf(schema.Properties[ClaudeCodeSettings.CliPathKey]));
+        // State shared between calls stops at the profile; what each call reads may also be set by a step.
+        Assert.Equal(LlmProviderSchema.ProviderAndProfile, LlmProviderSchema.ScopesOf(schema.Properties[ClaudeCodeSettings.MaxConcurrentRequestsKey]));
+        Assert.Equal(LlmProviderSchema.ProviderAndProfile, LlmProviderSchema.ScopesOf(schema.Properties[ClaudeCodeSettings.CliPathKey]));
         Assert.Equal(LlmProviderSchema.AllScopes, LlmProviderSchema.ScopesOf(schema.Properties[ClaudeCodeSettings.ToolsKey]));
         Assert.Equal("Inference.Options.Tools", LlmProviderSchema.PathOf(schema.Properties[ClaudeCodeSettings.ToolsKey]));
     }

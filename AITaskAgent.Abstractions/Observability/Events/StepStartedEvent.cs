@@ -8,6 +8,7 @@ public sealed record StepStartedEvent : ProgressEventBase
     /// <inheritdoc />
     public override string EventType => AITaskAgent.Core.AITaskAgentConstants.EventTypes.StepStarted;
 
+    /// <summary>Path of the step within the pipeline, when known.</summary>
     public string? StepPath { get; init; }
 
     /// <summary>Current attempt number (1-based).</summary>

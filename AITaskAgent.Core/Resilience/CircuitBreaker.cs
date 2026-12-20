@@ -51,6 +51,7 @@ public sealed class CircuitBreaker
     /// <summary>How long the circuit stays open before it lets calls through again.</summary>
     public TimeSpan OpenDuration => _openDuration;
 
+    /// <summary>Current state of the circuit.</summary>
     public CircuitState State
     {
         get
@@ -160,6 +161,7 @@ public sealed class CircuitBreaker
         }
     }
 
+    /// <summary>Closes the circuit and clears the failure count, whatever the current state.</summary>
     public void Reset()
     {
         lock (_lock)

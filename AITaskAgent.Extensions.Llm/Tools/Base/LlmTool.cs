@@ -25,6 +25,12 @@ public abstract class LlmTool : ITool, IDisplayable
     /// <summary>Key of the tool's textual result in the <c>AdditionalData</c> of a successful <see cref="ToolCompletedEvent"/>.</summary>
     public const string ResultDataKey = "result";
 
+    /// <summary>
+    /// Key of <see cref="Exception.Data"/> set on a failure this class already logged, so the tool loop that catches it
+    /// (through any decorator) does not log it a second time.
+    /// </summary>
+    internal const string FailureLoggedDataKey = "aitask.tool.failureLogged";
+
     /// <summary>Gets the unique name of the tool.</summary>
     public abstract string Name { get; }
 
@@ -146,6 +152,7 @@ public abstract class LlmTool : ITool, IDisplayable
         ToolStartedEvent startedEvent = new()
         {
             StepName = stepName,
+            StepPath = context.CurrentStepPath,
             ToolName = Name,
             CorrelationId = context.CorrelationId,
             AdditionalData = new() { [ParametersDataKey] = argumentsJson }
@@ -202,7 +209,22 @@ public abstract class LlmTool : ITool, IDisplayable
             errorMessage = failure.Message;
             activity?.SetStatus(ActivityStatusCode.Error, errorMessage);
 
-            logger.LogError(failure, "Tool {ToolName} failed: {Error}", Name, errorMessage);
+            // The one log line of the failure: the step's tool loop does not log it again (FailureLoggedDataKey). An
+            // expected failure (ToolErrorException) needs no stack trace; a cancellation of the caller is not a failure.
+            if (failure is ToolErrorException)
+            {
+                logger.LogWarning("Tool {ToolName} failed: {Error}", Name, errorMessage);
+            }
+            else if (failure is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                logger.LogInformation("Tool {ToolName} was cancelled.", Name);
+            }
+            else
+            {
+                logger.LogError(failure, "Tool {ToolName} failed: {Error}", Name, errorMessage);
+            }
+
+            failure.Data[FailureLoggedDataKey] = true;
 
             if (!ReferenceEquals(failure, ex))
             {
@@ -236,6 +258,7 @@ public abstract class LlmTool : ITool, IDisplayable
             ToolCompletedEvent baseEvent = new()
             {
                 StepName = stepName,
+                StepPath = context.CurrentStepPath,
                 ToolName = Name,
                 Success = success,
                 Duration = duration,

@@ -29,14 +29,14 @@ public sealed class LlmEnvironmentValidatorTests
         public virtual LlmProviderDescription Describe() => LlmProviderDescription.Generic;
     }
 
-    /// <summary>No URL, a required option left to the roles, only its listed models, other options ignored.</summary>
+    /// <summary>No URL, a required option left to the profiles, only its listed models, other options ignored.</summary>
     private sealed class ClosedService() : StubService("closed-cli")
     {
         public override LlmProviderDescription Describe()
         {
             JsonSchema schema = LlmProviderSchema.Create("closed", additionalOptions: false)
                 .AddBaseUrl("Executable.", required: false, defaultValue: "tool.exe");
-            schema.AddProperty("Inference.Options.Effort", JsonObjectType.String, "Effort.", LlmProviderSchema.ProviderAndRole, required: true);
+            schema.AddProperty("Inference.Options.Effort", JsonObjectType.String, "Effort.", LlmProviderSchema.ProviderAndProfile, required: true);
             return new LlmProviderDescription(schema, CanListModels: true, AllowsCustomModel: false);
         }
     }
@@ -76,8 +76,8 @@ public sealed class LlmEnvironmentValidatorTests
     {
         ["Providers:P1:ServiceType"] = "stub",
         ["Providers:P1:BaseUrl"] = "https://example.test",
-        ["Roles:default:Provider"] = "P1",
-        ["Roles:default:Model"] = "m"
+        ["Profiles:default:Provider"] = "P1",
+        ["Profiles:default:Model"] = "m"
     };
 
     private static Dictionary<string, string?> With(params (string Key, string? Value)[] changes)
@@ -100,9 +100,9 @@ public sealed class LlmEnvironmentValidatorTests
 
     public static TheoryData<string> BrokenEnvironments() =>
     [
-        "missing-base-url", "unknown-service", "ambiguous-service", "role-without-provider", "role-unknown-provider",
-        "role-without-model", "missing-default-role", "fallback-unknown-provider", "fallback-without-model",
-        "role-inference-left-to-roles", "several-at-once"
+        "missing-base-url", "unknown-service", "ambiguous-service", "profile-without-provider", "profile-unknown-provider",
+        "profile-without-model", "missing-default-profile", "fallback-unknown-provider", "fallback-without-model",
+        "profile-inference-left-to-profiles", "several-at-once"
     ];
 
     private static Dictionary<string, string?> Broken(string name) => name switch
@@ -110,14 +110,14 @@ public sealed class LlmEnvironmentValidatorTests
         "missing-base-url" => With(("Providers:P1:BaseUrl", null)),
         "unknown-service" => With(("Providers:P1:ServiceType", "gemini")),
         "ambiguous-service" => With(("Providers:P1:ServiceType", "openai")),
-        "role-without-provider" => With(("Roles:default:Provider", null)),
-        "role-unknown-provider" => With(("Roles:default:Provider", "P2")),
-        "role-without-model" => With(("Roles:default:Model", null)),
-        "missing-default-role" => With(("DefaultRole", "writer")),
+        "profile-without-provider" => With(("Profiles:default:Provider", null)),
+        "profile-unknown-provider" => With(("Profiles:default:Provider", "P2")),
+        "profile-without-model" => With(("Profiles:default:Model", null)),
+        "missing-default-profile" => With(("DefaultProfile", "writer")),
         "fallback-unknown-provider" => With(("FallbackProviders:0:Provider", "Ghost"), ("FallbackProviders:0:Model", "m")),
-        "fallback-without-model" => With(("Roles:default:Fallbacks:0:Provider", "P1")),
-        "role-inference-left-to-roles" => With(("Providers:C:ServiceType", "closed-cli"), ("Roles:c:Provider", "C"), ("Roles:c:Model", "x")),
-        _ => With(("Providers:P1:BaseUrl", null), ("Roles:default:Model", null), ("Roles:other:Provider", "Nope"), ("DefaultRole", "writer"))
+        "fallback-without-model" => With(("Profiles:default:Fallbacks:0:Provider", "P1")),
+        "profile-inference-left-to-profiles" => With(("Providers:C:ServiceType", "closed-cli"), ("Profiles:c:Provider", "C"), ("Profiles:c:Model", "x")),
+        _ => With(("Providers:P1:BaseUrl", null), ("Profiles:default:Model", null), ("Profiles:other:Provider", "Nope"), ("DefaultProfile", "writer"))
     };
 
     [Theory]
@@ -156,10 +156,10 @@ public sealed class LlmEnvironmentValidatorTests
         LlmEnvironmentValidationResult result = Validate(Broken("several-at-once"));
 
         Assert.Equal(
-            ["Providers:P1:BaseUrl", "Roles:default", "Roles:other:Provider", "DefaultRole"],
+            ["Providers:P1:BaseUrl", "Profiles:default", "Profiles:other:Provider", "DefaultProfile"],
             result.Errors.Select(e => e.Path).ToArray());
         Assert.Equal("LLM provider 'P1' has no BaseUrl configured.", result.Errors[0].Message);
-        Assert.Contains("Available roles: default, other.", result.Errors[3].Message);
+        Assert.Contains("Available profiles: default, other.", result.Errors[3].Message);
     }
 
     [Fact]
@@ -186,19 +186,19 @@ public sealed class LlmEnvironmentValidatorTests
     {
         LlmEnvironmentValidationResult open = Validate(With(("Providers:P1:Models:0:Name", "listed")));
         Assert.True(open.IsValid);
-        Assert.Equal("LLM role 'default' uses model 'm', which provider 'P1' does not list. Listed models: listed.", Assert.Single(open.Warnings).Message);
+        Assert.Equal("LLM profile 'default' uses model 'm', which provider 'P1' does not list. Listed models: listed.", Assert.Single(open.Warnings).Message);
 
         LlmEnvironmentValidationResult closed = Validate(With(
             ("Providers:C:ServiceType", "closed-cli"), ("Providers:C:Models:0:Name", "only"), ("Providers:C:Inference:Options:Effort", "low"),
-            ("Roles:c:Provider", "C"), ("Roles:c:Model", "other")));
+            ("Profiles:c:Provider", "C"), ("Profiles:c:Model", "other")));
         LlmEnvironmentProblem error = Assert.Single(closed.Errors);
-        Assert.Equal("Roles:c:Model", error.Path);
+        Assert.Equal("Profiles:c:Model", error.Path);
         Assert.Contains("does not list", error.Message);
 
         // The startup accepts it: the check is the validator's own.
         Assert.Null(StartupError(With(
             ("Providers:C:ServiceType", "closed-cli"), ("Providers:C:Models:0:Name", "only"), ("Providers:C:Inference:Options:Effort", "low"),
-            ("Roles:c:Provider", "C"), ("Roles:c:Model", "other"))));
+            ("Profiles:c:Provider", "C"), ("Profiles:c:Model", "other"))));
     }
 
     [Fact]
@@ -216,12 +216,12 @@ public sealed class LlmEnvironmentValidatorTests
     [Fact]
     public void A_typed_setting_of_the_wrong_type_is_an_error_the_startup_also_refuses()
     {
-        Dictionary<string, string?> values = With(("Roles:default:Inference:MaxTokens", "many"), ("Providers:P1:Inference:UseStreaming", "maybe"));
+        Dictionary<string, string?> values = With(("Profiles:default:Inference:MaxTokens", "many"), ("Providers:P1:Inference:UseStreaming", "maybe"));
 
         LlmEnvironmentValidationResult result = Validate(values);
 
-        Assert.Equal(["Providers:P1:Inference:UseStreaming", "Roles:default:Inference:MaxTokens"], result.Errors.Select(e => e.Path).ToArray());
-        Assert.Equal("LLM role 'default': Inference.MaxTokens must be a whole number.", result.Errors[1].Message);
+        Assert.Equal(["Providers:P1:Inference:UseStreaming", "Profiles:default:Inference:MaxTokens"], result.Errors.Select(e => e.Path).ToArray());
+        Assert.Equal("LLM profile 'default': Inference.MaxTokens must be a whole number.", result.Errors[1].Message);
         Assert.ThrowsAny<Exception>(() => StartupError(values));
     }
 
@@ -231,49 +231,49 @@ public sealed class LlmEnvironmentValidatorTests
         Dictionary<string, string?> values = With(
             ("Providers:P1:BaseUrl", "${LLM_VALIDATOR_TEST_UNSET_URL}"),
             ("Providers:P1:Inference:Temperature", "${LLM_VALIDATOR_TEST_UNSET_T}"),
-            ("RoleDefaults:Inference:MaxTokens", "${LLM_VALIDATOR_TEST_UNSET_M}"));
+            ("ProfileDefaults:Inference:MaxTokens", "${LLM_VALIDATOR_TEST_UNSET_M}"));
 
         LlmEnvironmentValidationResult literal = Validate(values, new LlmEnvironmentValidationOptions { ExpandEnvironmentVariables = false });
         Assert.Empty(literal.Problems);
 
         // Expanded as the startup does: the variable does not exist, so the number is the literal text.
         LlmEnvironmentValidationResult expanded = Validate(values);
-        Assert.Equal(["Providers:P1:Inference:Temperature", "RoleDefaults:Inference:MaxTokens"], expanded.Errors.Select(e => e.Path).ToArray());
+        Assert.Equal(["Providers:P1:Inference:Temperature", "ProfileDefaults:Inference:MaxTokens"], expanded.Errors.Select(e => e.Path).ToArray());
     }
 
     [Fact]
-    public void RoleDefaults_take_only_typed_settings_and_Options()
+    public void ProfileDefaults_take_only_typed_settings_and_Options()
     {
         LlmEnvironmentValidationResult result = Validate(With(
-            ("RoleDefaults:Other", "1"), ("RoleDefaults:Inference:Whatever", "1"), ("RoleDefaults:Inference:Options:x", "y")));
+            ("ProfileDefaults:Other", "1"), ("ProfileDefaults:Inference:Whatever", "1"), ("ProfileDefaults:Inference:Options:x", "y")));
 
-        Assert.Equal(["RoleDefaults:Other", "RoleDefaults:Inference:Whatever"], result.Errors.Select(e => e.Path).ToArray());
-        Assert.Equal("RoleDefaults.Other is not a known setting (Inference).", result.Errors[0].Message);
+        Assert.Equal(["ProfileDefaults:Other", "ProfileDefaults:Inference:Whatever"], result.Errors.Select(e => e.Path).ToArray());
+        Assert.Equal("ProfileDefaults.Other is not a known setting (Inference).", result.Errors[0].Message);
     }
 
     [Fact]
-    public void A_required_option_left_to_the_roles_may_come_from_RoleDefaults()
+    public void A_required_option_left_to_the_profiles_may_come_from_ProfileDefaults()
     {
-        Dictionary<string, string?> values = With(("Providers:C:ServiceType", "closed-cli"), ("Roles:c:Provider", "C"), ("Roles:c:Model", "x"));
-        Assert.Equal("Roles:c:Inference:Options:Effort", Assert.Single(Validate(values).Errors).Path);
+        Dictionary<string, string?> values = With(("Providers:C:ServiceType", "closed-cli"), ("Profiles:c:Provider", "C"), ("Profiles:c:Model", "x"));
+        Assert.Equal("Profiles:c:Inference:Options:Effort", Assert.Single(Validate(values).Errors).Path);
 
-        values["RoleDefaults:Inference:Options:Effort"] = "medium";
+        values["ProfileDefaults:Inference:Options:Effort"] = "medium";
         Assert.Empty(Validate(values).Problems);
         Assert.Null(StartupError(values));
     }
 
     [Fact]
-    public void An_empty_DefaultRole_is_one_error()
+    public void An_empty_DefaultProfile_is_one_error()
     {
-        LlmEnvironmentProblem error = Assert.Single(Validate(With(("DefaultRole", ""))).Errors);
-        Assert.Equal("DefaultRole is empty. Remove the key to use 'default' or name a role.", error.Message);
+        LlmEnvironmentProblem error = Assert.Single(Validate(With(("DefaultProfile", ""))).Errors);
+        Assert.Equal("DefaultProfile is empty. Remove the key to use 'default' or name a profile.", error.Message);
     }
 
     [Fact]
     public void Shapes_the_startup_cannot_read_are_reported_entry_by_entry()
     {
         LlmEnvironmentValidationResult result = Validate(With(
-            ("Providers:Bad", "text"), ("Providers:P1:Models:x", "1"), ("Roles:r:Provider", "Bad"), ("Roles:r:Model", "m")));
+            ("Providers:Bad", "text"), ("Providers:P1:Models:x", "1"), ("Profiles:r:Provider", "Bad"), ("Profiles:r:Model", "m")));
 
         Assert.Equal(["Providers:Bad", "Providers:P1:Models"], result.Errors.Select(e => e.Path).ToArray());
         Assert.Equal("LLM provider 'Bad' must be an object.", result.Errors[0].Message);

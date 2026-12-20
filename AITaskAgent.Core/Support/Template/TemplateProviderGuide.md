@@ -31,10 +31,10 @@ var templateProvider = new FileTemplateProvider(
     maxCacheSizeBytes: 1_048_576 // 1MB
 );
 
-// Constructor: (name, role, templateProvider, tools, promtTemplateString, systemTemplateString)
+// Constructor: (name, agent, templateProvider, tools, promtTemplateString, systemTemplateString)
 var criticStep = new TemplateLlmStep<ParallelResult, CriticResult>(
     "Critic",
-    criticRole,                 // LlmRole
+    criticAgent,                // LlmAgent
     templateProvider,
     null,                       // tool names
     "critic_prompt",
@@ -42,7 +42,7 @@ var criticStep = new TemplateLlmStep<ParallelResult, CriticResult>(
 );
 ```
 
-With a provider, the prompt and system strings are looked up as template **names** first. If the prompt name is omitted it defaults to `"{name}_prompt.md"`, and the system one to the role's `SystemPrompt` or `"{name}_system.md"`; `FileTemplateProvider` loads those defaults as they are (it does not add a second `.md`).
+With a provider, the prompt and system strings are looked up as template **names** first. If the prompt name is omitted it defaults to the agent's `PromptTemplate` or `"{name}_prompt.md"`; if the system one is omitted, the step has none of its own when the agent has a `SystemPrompt` (the agent's is used), and `"{name}_system.md"` otherwise; `FileTemplateProvider` loads those defaults as they are (it does not add a second `.md`).
 
 How a string is resolved (`PromptTemplateResolver.Resolve`, shared by `TemplateLlmStep`, `StatelessTemplateLlmStep` and the YAML `LlmStep`):
 

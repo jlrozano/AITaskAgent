@@ -15,6 +15,7 @@ using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Models;
 using AITaskAgent.LLM.Results;
+using AITaskAgent.LLM.Skills;
 using AITaskAgent.LLM.Streaming;
 using AITaskAgent.LLM.Support;
 using AITaskAgent.LLM.Tools.Abstractions;
@@ -43,7 +44,7 @@ namespace AITaskAgent.LLM.Steps;
 [HooksType(typeof(LlmStepHooks))]
 public abstract partial class BaseLlmStep(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     Type inputType,
     Type outputType,
     string prompt,
@@ -51,67 +52,126 @@ public abstract partial class BaseLlmStep(
     ) : StepBase(name, inputType, outputType), IFallbackable
 {
     /// <summary>
-    /// Active role. Held in a field rather than read from the constructor parameter so that
-    /// steps built before their role is known - <c>YamlLlmStep</c>, created by the step registry
+    /// Active agent. Held in a field rather than read from the constructor parameter so that
+    /// steps built before their agent is known - <c>YamlLlmStep</c>, created by the step registry
     /// before its profile name is populated - can have it supplied later
-    /// via <see cref="SetRole"/>.
+    /// via <see cref="SetAgent"/>.
     /// </summary>
-    private LlmRole _role = role;
+    private LlmAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
 
     /// <summary>
-    /// Replaces the role after construction. Intended for deferred resolution; steps constructed
-    /// with a real role never need it. Refreshes <see cref="Tools"/> and
-    /// <see cref="SystemPrompt"/> only when they are still unset, so anything configured
-    /// explicitly survives.
+    /// The agent the step runs as: its profile (provider, model, inference, fallbacks) and what it brings to every step that
+    /// uses it (instructions, tools, skills, inference overrides). See <see cref="LlmAgent"/> for how the step combines it
+    /// with what the step brings itself.
     /// </summary>
-    protected internal void SetRole(LlmRole newRole)
-    {
-        _role = newRole ?? throw new ArgumentNullException(nameof(newRole));
+    public LlmAgent Agent => _agent;
 
-        if (Tools.Count == 0 && newRole.Tools is { Count: > 0 })
-        {
-            Tools = newRole.Tools;
-        }
+    /// <summary>
+    /// Replaces the agent after construction. Intended for deferred resolution (<c>YamlLlmStep</c>) and for a host that
+    /// adds common tools to an agent's step (<see cref="LlmAgent.WithCommon"/>). The step's own <see cref="Tools"/>,
+    /// <see cref="Skills"/> and <see cref="SystemPrompt"/> are not touched: they are combined with the agent's on every turn.
+    /// </summary>
+    /// <param name="newAgent">The agent.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="newAgent"/> is null.</exception>
+    public void SetAgent(LlmAgent newAgent) => _agent = newAgent ?? throw new ArgumentNullException(nameof(newAgent));
 
-        if (string.IsNullOrWhiteSpace(SystemPrompt))
-        {
-            SystemPrompt = newRole.SystemPrompt;
-        }
-    }
+    /// <summary>Replaces the agent with the one of <paramref name="newRole"/> (<see cref="SetAgent"/>).</summary>
+    /// <param name="newRole">The role.</param>
+    [Obsolete("Use SetAgent.", DiagnosticId = "AITASK001")]
+#pragma warning disable AITASK001
+    protected internal void SetRole(LlmRole newRole) => SetAgent((newRole ?? throw new ArgumentNullException(nameof(newRole))).ToAgent());
+#pragma warning restore AITASK001
 
+    /// <summary>
+    /// The <c>ILlmService</c> of the provider in use: the profile's, or the current fallback's.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The service that performs the calls.</returns>
     protected ILlmService GetLlmService(PipelineContext context)
     {
         var idx = GetState(context).FallbackIndex;
-        return (idx == 0 ? _role.Provider.Service :
-            _role.Fallbacks?[idx - 1].Provider.Service) ?? new NullLlmService();
+        var profile = _agent.Profile;
+        return (idx == 0 ? profile.Provider.Service :
+            profile.Fallbacks.ElementAtOrDefault(idx - 1)?.Provider.Service) ?? new NullLlmService();
     }
 
+    /// <summary>
+    /// Model in use: the profile's, or the current fallback's.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The model name.</returns>
+    /// <exception cref="System.InvalidOperationException">No model is set for the provider in use.</exception>
     protected string GetModel(PipelineContext context)
     {
         var idx = GetState(context).FallbackIndex;
-        return idx == 0 ? _role.Model :
-            _role.Fallbacks?[idx - 1].Model
+        return idx == 0 ? _agent.Profile.Model :
+            _agent.Profile.Fallbacks.ElementAtOrDefault(idx - 1)?.Model
             ?? throw new InvalidOperationException("Model not set");
     }
 
+    /// <summary>
+    /// Provider in use: the profile's, or the current fallback's.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The provider.</returns>
+    /// <exception cref="System.InvalidOperationException">No provider is set for the fallback in use.</exception>
     protected LlmProvider GetProvider(PipelineContext context)
     {
         var idx = GetState(context).FallbackIndex;
-        return idx == 0 ? _role.Provider :
-            _role.Fallbacks?[idx - 1].Provider
+        return idx == 0 ? _agent.Profile.Provider :
+            _agent.Profile.Fallbacks.ElementAtOrDefault(idx - 1)?.Provider
             ?? throw new InvalidOperationException("Provider not set");
     }
 
+    /// <summary>
+    /// Inference settings in use: the profile's or the current fallback's (with the profile defaults of the configuration
+    /// already under them), with the agent's overrides over them (<see cref="LlmAgent.InferenceFor"/>: on a provider that
+    /// declares its keys, only those); else the provider's, else empty settings.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The inference settings.</returns>
     protected LlmInferenceSettings GetInference(PipelineContext context)
     {
         var idx = GetState(context).FallbackIndex;
-        return (idx == 0 ? _role.Inference : _role.Fallbacks?[idx - 1].Inference)
-            ?? GetProvider(context).Inference ?? new();
+        var provider = GetProvider(context);
+        var configured = idx == 0 ? _agent.Profile.Inference : _agent.Profile.Fallbacks.ElementAtOrDefault(idx - 1)?.Inference;
+        return _agent.InferenceFor(provider, configured) ?? provider.Inference ?? new();
     }
 
-    public int MaxToolIterations { get; init; } = 5;
+    /// <summary>
+    /// Maximum number of tool-call rounds in one turn. 5 by default. Past it the turn raises <c>ToolIterationLimitExceededException</c>.
+    /// </summary>
+    public int MaxToolIterations { get; set; } = 5;
 
-    public virtual IList<ITool> Tools { get; set; } = role.Tools ?? [];
+    /// <summary>
+    /// The step's own tools. The model is offered these with the agent's and the common ones
+    /// (<see cref="EffectiveTools"/>); by name, the step's win.
+    /// </summary>
+    public virtual IList<ITool> Tools { get; set; } = [];
+
+    /// <summary>
+    /// The step's own skills, offered with the agent's and the common ones (<see cref="EffectiveSkills"/>). The auto ones are
+    /// listed by name and description in the system prompt (within <see cref="SkillIndexMaxCharacters"/>) and the step adds
+    /// the <c>load_skill</c> tool to read them; the explicit ones cost nothing until activated (<see cref="SkillActivation"/>).
+    /// See docs/guides/commands-and-skills.md.
+    /// </summary>
+    public virtual IList<SkillDefinition> Skills { get; set; } = [];
+
+    /// <summary>
+    /// The tools the model is offered: the agent's common ones, the agent's and the step's (<see cref="Tools"/>), one per
+    /// name, the more specific winning (<see cref="LlmAgent.ComposeTools"/>). <c>load_skill</c> is added on top when skills need it.
+    /// </summary>
+    public IReadOnlyList<ITool> EffectiveTools => _agent.ComposeTools(Tools);
+
+    /// <summary>The skills of the step: the agent's common ones, the agent's and the step's (<see cref="Skills"/>), one per name (<see cref="LlmAgent.ComposeSkills"/>).</summary>
+    public IReadOnlyList<SkillDefinition> EffectiveSkills => _agent.ComposeSkills(Skills);
+
+    /// <summary>
+    /// Size of the index of auto skills in the system prompt, in characters (default
+    /// <see cref="SkillPrompt.DefaultIndexMaxCharacters"/>); the skills that do not fit are counted, not listed. 0 or less
+    /// leaves the index out (<c>load_skill</c> is still offered).
+    /// </summary>
+    public int SkillIndexMaxCharacters { get; set; } = SkillPrompt.DefaultIndexMaxCharacters;
 
     /// <summary>
     /// Handlers for in-text action tags (e.g. <c>&lt;write_file&gt;</c>). Their instructions are
@@ -169,6 +229,81 @@ public abstract partial class BaseLlmStep(
 
         /// <summary>The request taken when the loop stopped, until the turn is saved and the suspension returned.</summary>
         public SuspensionRequest? PendingSuspension;
+
+        /// <summary>Skills activated for this turn (<see cref="SkillActivation"/>): their instructions go in its system prompt.</summary>
+        public readonly List<SkillDefinition> ActiveSkills = [];
+
+        /// <summary>The tools the turn's request offered (<see cref="Tools"/> plus <c>load_skill</c> when skills need it); null until built.</summary>
+        public IList<ITool>? TurnTools;
+    }
+
+    /// <summary>The tools of the turn: what its request offered, or <see cref="Tools"/> before it is built.</summary>
+    private IList<ITool> TurnTools(InvocationState state) => state.TurnTools ?? [.. EffectiveTools];
+
+    /// <summary>Takes the skills activated on the context for this step (<see cref="SkillActivation"/>) into the turn.</summary>
+    private void AdoptActivatedSkills(PipelineContext context, InvocationState state)
+    {
+        foreach (var skill in SkillActivation.Take(context, Name, EffectiveSkills))
+        {
+            if (!state.ActiveSkills.Any(s => s.Name == skill.Name))
+            {
+                state.ActiveSkills.Add(skill);
+            }
+        }
+
+        if (state.ActiveSkills.Count > 0 && Logger.IsEnabled(LogLevel.Information))
+        {
+            Logger.LogInformation("Step {StepName}: skills active in this turn: {Skills}",
+                Name, string.Join(", ", state.ActiveSkills.Select(s => s.Name)));
+        }
+    }
+
+    /// <summary>
+    /// The tools of the turn: <see cref="Tools"/>, plus <c>load_skill</c> over the auto skills and the active skills with
+    /// files, when there are any and the step has no tool of that name already.
+    /// </summary>
+    private IList<ITool> ComposeTurnTools(InvocationState state)
+    {
+        IList<ITool> tools = [.. EffectiveTools];
+        var loadable = EffectiveSkills.Where(s => s.ListedToModel)
+            .Concat(state.ActiveSkills.Where(s => s.Resources != null))
+            .DistinctBy(s => s.Name)
+            .ToList();
+
+        if (loadable.Count == 0 || tools.Any(t => string.Equals(t.Name, LoadSkillTool.ToolName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return tools;
+        }
+
+        // The skills no model may load on its own are named to the tool only to refuse them with that reason.
+        return [.. tools, new LoadSkillTool(loadable, EffectiveSkills.Where(s => s.DisableModelInvocation == true && !loadable.Any(l => l.Name == s.Name)))];
+    }
+
+    /// <summary>The system prompt with the index of auto skills and the instructions of the skills active in the turn.</summary>
+    private string EnrichSystemPromptWithSkills(string systemPrompt, InvocationState state, IList<ITool> turnTools)
+    {
+        var index = SkillPrompt.BuildIndex(EffectiveSkills.Where(s => s.ListedToModel), SkillIndexMaxCharacters);
+        var canLoad = turnTools.OfType<LoadSkillTool>().FirstOrDefault()?.SkillNames;
+        if (index.Length == 0 && state.ActiveSkills.Count == 0)
+        {
+            return systemPrompt;
+        }
+
+        var sb = new StringBuilder(systemPrompt);
+        if (sb.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+        }
+
+        sb.Append(index);
+        foreach (var skill in state.ActiveSkills)
+        {
+            sb.AppendLine();
+            sb.Append(SkillPrompt.BuildActive(skill, canLoad?.Contains(skill.Name) == true));
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>
@@ -193,10 +328,19 @@ public abstract partial class BaseLlmStep(
         return state;
     }
 
-    public string? SystemPrompt { get; set; } = string.IsNullOrWhiteSpace(systemPrompt) ? role.SystemPrompt : systemPrompt;
+    /// <summary>
+    /// The step's own system prompt, as given to the constructor. The model gets the agent's (<see cref="LlmAgent.SystemPrompt"/>)
+    /// first and this one after it (<see cref="LlmAgent.ComposeSystemPrompt"/>).
+    /// </summary>
+    public string? SystemPrompt { get; set; } = systemPrompt;
 
-    public virtual string? Prompt { get; set; } = prompt;
+    /// <summary>
+    /// User prompt or template of the step, as given to the constructor; the agent's <see cref="LlmAgent.PromptTemplate"/>
+    /// when that one is blank.
+    /// </summary>
+    public virtual string? Prompt { get; set; } = string.IsNullOrWhiteSpace(prompt) && agent.PromptTemplate is { } template ? template : prompt;
 
+    /// <inheritdoc />
     protected override bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)
     {
         // Only a provider failure is worth another engine. Anything else (a tool loop, a template or
@@ -208,7 +352,8 @@ public abstract partial class BaseLlmStep(
         }
 
         var state = GetState(context);
-        var fallbackCount = _role.Fallbacks?.Count ?? 0;
+        var fallbacks = _agent.Profile.Fallbacks;
+        var fallbackCount = fallbacks.Count;
         var nextIndex = state.FallbackIndex + 1;
 
         if (nextIndex > fallbackCount)
@@ -216,7 +361,7 @@ public abstract partial class BaseLlmStep(
             return false;
         }
 
-        var fallback = _role.Fallbacks![nextIndex - 1];
+        var fallback = fallbacks[nextIndex - 1];
 
         // Validate BEFORE committing state.FallbackIndex: GetLlmService silently substitutes
         // NullLlmService when Provider.Service is unresolved, so checking it via that method
@@ -278,10 +423,14 @@ public abstract partial class BaseLlmStep(
     protected virtual Task<string?> BuildUserMessageAsync(IStepResult input, PipelineContext context)
         => DispatchUserMessageHook(input, context, () => Task.FromResult(Prompt));
 
-    /// <summary>Builds the system message. Return null for no system prompt.</summary>
+    /// <summary>
+    /// Builds the system message: the agent's system prompt, then the step's (<see cref="LlmAgent.ComposeSystemPrompt"/>),
+    /// as they are. Return null for no system prompt.
+    /// </summary>
     protected virtual Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context)
-        => DispatchSystemMessageHook(input, context, () => Task.FromResult(SystemPrompt));
+        => DispatchSystemMessageHook(input, context, () => Task.FromResult(LlmAgent.ComposeSystemPrompt(_agent.SystemPrompt, SystemPrompt)));
 
+    /// <inheritdoc />
     protected override async Task FinalizeAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
     {
         var key = StateKey(context);
@@ -333,7 +482,7 @@ public abstract partial class BaseLlmStep(
             {
                 // Success: write the canonical [user / assistant] pair, with the kept tool traffic between them.
                 state.Conversation.AddUserMessage(state.Message);
-                WriteToolTraffic(state.Conversation, traffic, retention);
+                WriteToolTraffic(state.Conversation, traffic, retention, TurnTools(state));
                 if (result is ILlmStepResult llmFinal)
                 {
                     state.Conversation.AddAssistantMessage(llmFinal.AssistantMessage);
@@ -409,7 +558,7 @@ public abstract partial class BaseLlmStep(
     /// each result is then replaced in place (<see cref="ConversationContext.ReplaceMessage"/>) by the summary of the tool that
     /// produced it: same position, same tool_call_id, bookmarks untouched.
     /// </summary>
-    private void WriteToolTraffic(ConversationContext conversation, List<Message> traffic, RetentionMode retention)
+    private void WriteToolTraffic(ConversationContext conversation, List<Message> traffic, RetentionMode retention, IList<ITool> tools)
     {
         if (traffic.Count == 0)
         {
@@ -431,7 +580,7 @@ public abstract partial class BaseLlmStep(
                 continue;
             }
 
-            var tool = Tools?.FirstOrDefault(t => string.Equals(t.Name, made.Name, StringComparison.OrdinalIgnoreCase));
+            var tool = tools.FirstOrDefault(t => string.Equals(t.Name, made.Name, StringComparison.OrdinalIgnoreCase));
             string summary;
             try
             {
@@ -454,6 +603,7 @@ public abstract partial class BaseLlmStep(
     /// <summary>Metadata key set on a tool message whose content is the summary of its result (<see cref="AITaskAgent.Configuration.ToolResultRetention.Summarize"/>).</summary>
     public const string SummarizedToolResultMetadataKey = "toolResultSummarized";
 
+    /// <inheritdoc />
     protected override async Task<IStepResult> ExecuteAsync(
         IStepResult input,
         PipelineContext context,
@@ -502,6 +652,9 @@ public abstract partial class BaseLlmStep(
             // the mutation visible and reasoned-about at the call site.
             state.Message = await BuildUserMessageAsync(input, context) ?? "";
             state.Conversation.AddUserMessage(state.Message);
+
+            // Skills activated for this turn (the user wrote /name-of-skill): taken now, kept by retries and fallbacks.
+            AdoptActivatedSkills(context, state);
 
             state.Request = await BuildLlmRequestAsync(input, context, state.Conversation!, cancellationToken);
 
@@ -617,6 +770,11 @@ public abstract partial class BaseLlmStep(
         return result;
     }
 
+    /// <summary>
+    /// Conversation this step uses. Subclasses may override it to choose another conversation.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The conversation of the step.</returns>
     protected virtual ConversationContext GetConversationContext(PipelineContext context) => context.AsLlmContext(Name).Conversation;
 
     /// <summary>
@@ -648,6 +806,12 @@ public abstract partial class BaseLlmStep(
         return args.UseHistory ? history : new ConversationContext(history.History.MaxTokens, history.History.TokenCounter);
     }
 
+    /// <summary>
+    /// Stores the conversation and the result of the turn in the context. Empty by default; subclasses override it to keep the turn.
+    /// </summary>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <param name="conversation">Conversation of the turn.</param>
+    /// <param name="result">Result of the turn.</param>
     protected virtual void AddConversationToContext(PipelineContext context, ConversationContext conversation, ILlmStepResult result)
     {
     }
@@ -665,10 +829,17 @@ public abstract partial class BaseLlmStep(
 
         var systemPrompt = await BuildSystemMessageAsync(input, context) ?? "";
 
-        if (Tools?.Count > 0)
+        // The turn's tools: the step's, plus load_skill when it has auto skills or an active skill has files.
+        var state = GetState(context);
+        var turnTools = ComposeTurnTools(state);
+        state.TurnTools = turnTools;
+
+        if (turnTools.Count > 0)
         {
-            systemPrompt = EnrichSystemPromptWithToolGuidelines(systemPrompt, Tools);
+            systemPrompt = EnrichSystemPromptWithToolGuidelines(systemPrompt, turnTools);
         }
+
+        systemPrompt = EnrichSystemPromptWithSkills(systemPrompt, state, turnTools);
 
         if (TagHandlers?.Count > 0)
         {
@@ -681,7 +852,7 @@ public abstract partial class BaseLlmStep(
         var conversationOptions = (context.ServiceProvider.GetService(typeof(IOptions<AITaskAgentOptions>)) as IOptions<AITaskAgentOptions>)
             ?.Value.Conversation;
 
-        var toolDefinitions = Tools?.Select(t => t.GetDefinition()).ToList();
+        var toolDefinitions = turnTools.Select(t => t.GetDefinition()).ToList();
 
         var provider = GetProvider(context);
         var inference = GetInference(context);
@@ -751,6 +922,12 @@ public abstract partial class BaseLlmStep(
 
     // ── Response parsing ─────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Turns the provider's response into the step's result, through the <c>ParseResponse</c> hook when one is set and the built-in parsing otherwise.
+    /// </summary>
+    /// <param name="response">The provider's response.</param>
+    /// <param name="context">Pipeline context of the run.</param>
+    /// <returns>The result, or null with an error message when the response cannot be parsed.</returns>
     protected virtual Task<(IStepResult? Result, string? Error)> ParseLlmResponseAsync(
         LlmResult response,
         PipelineContext context)
@@ -991,13 +1168,13 @@ public abstract partial class BaseLlmStep(
 /// </summary>
 public class BaseLlmStep<TIn, TOut>(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     string prompt,
     string? systemPrompt = null
 
     ) : BaseLlmStep(
         name,
-        role,
+        agent,
         typeof(TIn),
         typeof(TOut),
         prompt,
@@ -1006,6 +1183,7 @@ public class BaseLlmStep<TIn, TOut>(
     where TIn : IStepResult
     where TOut : ILlmStepResult
 {
+    /// <inheritdoc />
     protected override Task<IStepResult> ExecuteAsync(
         IStepResult input,
         PipelineContext context,
@@ -1030,9 +1208,21 @@ public class BaseLlmStep<TIn, TOut>(
 
     // ── Type-safe helpers ────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Creates a typed result with the value, or with the error when one is given.
+    /// </summary>
+    /// <param name="value">The value of the result, or null.</param>
+    /// <param name="error">The error of the result, or null.</param>
+    /// <returns>The typed result.</returns>
     new protected TOut CreateResult(object? value = null, IStepError? error = null)
         => (TOut)base.CreateResult(value, error);
 
+    /// <summary>
+    /// Creates a typed error result with the message and the exception that caused it.
+    /// </summary>
+    /// <param name="message">Error message.</param>
+    /// <param name="exception">The exception that caused the error, or null.</param>
+    /// <returns>The typed error result.</returns>
     new protected TOut CreateErrorResult(string message, Exception? exception = null)
         => (TOut)base.CreateErrorResult(message, exception);
 

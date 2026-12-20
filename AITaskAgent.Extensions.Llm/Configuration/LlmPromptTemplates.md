@@ -165,7 +165,7 @@ string prompt = LlmPromptTemplates.FormatSystemPrompt(schemaJson, SelectTemplate
 ## How It Works
 
 1. **Schema Generation**: `StepResultFactory` generates `JsonSchema` from your result types, including all `[Description]` attributes
-2. **Template Application**: when `JsonSupport` is false (the role's or active fallback's setting, else the provider's), `BaseLlmStep` calls `LlmHelpers.InjectSchemaInSystemPrompt`, which formats the schema with `LlmPromptTemplates.FormatSystemPrompt` (default template) and appends it to the system prompt
+2. **Template Application**: when `JsonSupport` is false (the profile's or active fallback's setting, else the provider's), `BaseLlmStep` calls `LlmHelpers.InjectSchemaInSystemPrompt`, which formats the schema with `LlmPromptTemplates.FormatSystemPrompt` (default template) and appends it to the system prompt
 3. **LLM Receives**: The formatted prompt with embedded schema (including descriptions, validations, etc.)
 
 ## Schema Content

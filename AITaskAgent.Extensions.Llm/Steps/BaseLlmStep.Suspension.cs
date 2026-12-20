@@ -4,6 +4,7 @@ using AITaskAgent.Core.Models;
 using AITaskAgent.Core.StepResults;
 using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Models;
+using AITaskAgent.LLM.Skills;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -113,6 +114,12 @@ public abstract partial class BaseLlmStep
             ["request"] = JToken.FromObject(request, TurnSerializer)
         };
 
+        if (state.ActiveSkills.Count > 0)
+        {
+            // The skills activated for the turn go on with it when it resumes.
+            turn["activeSkills"] = SkillActivation.ToJson(state.ActiveSkills);
+        }
+
         if (ownConversation)
         {
             // Only a conversation of the step's own needs its identity saved; the context's is
@@ -182,6 +189,16 @@ public abstract partial class BaseLlmStep
         // A fallback switch made after the resume keeps the engine it switched to.
         state.FallbackIndex = Math.Max(state.FallbackIndex, turn.Value<int?>("fallbackIndex") ?? 0);
         ResetToolCallRepeatTracking(state);
+
+        foreach (var skill in SkillActivation.FromJson(turn["activeSkills"], EffectiveSkills, context.ServiceProvider))
+        {
+            if (!state.ActiveSkills.Any(s => s.Name == skill.Name))
+            {
+                state.ActiveSkills.Add(skill);
+            }
+        }
+
+        AdoptActivatedSkills(context, state);
 
         state.Request = await BuildLlmRequestAsync(input, context, conversation, cancellationToken);
         conversation.AddUserMessage(ResponseText(response.Value));

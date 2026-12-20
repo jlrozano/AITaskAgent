@@ -37,29 +37,41 @@ public sealed class CopilotCliException : Exception
     /// <summary>The failure kinds, as written in the message prefix <c>[copilot-cli:Kind]</c> and in <c>Exception.Data["CopilotCliErrorKind"]</c>.</summary>
     public static class Kinds
     {
+        /// <summary>Settings, BaseUrl or argv prompt were rejected before any process was started.</summary>
         public const string InvalidSettings = "InvalidSettings";
+        /// <summary>The executable named by BaseUrl does not exist.</summary>
         public const string CliNotFound = "CliNotFound";
+        /// <summary>The per-call working folder could not be created or was not empty, or the process could not be started.</summary>
         public const string StartFailed = "StartFailed";
+        /// <summary>The call did not finish within its time limit; the process tree was killed. Retriable.</summary>
         public const string Timeout = "Timeout";
+        /// <summary>The CLI exited with a non-zero code and its output matched the authentication pattern.</summary>
         public const string AuthRequired = "AuthRequired";
+        /// <summary>The CLI exited with a non-zero code, or its final result event reported a non-zero exit code.</summary>
         public const string ExitCode = "ExitCode";
+        /// <summary>The output had no JSON event, no final result event, or no final assistant answer.</summary>
         public const string InvalidOutput = "InvalidOutput";
     }
 
     /// <summary>Key of <see cref="Exception.Data"/> that carries the kind on the <c>LlmProviderException</c> the service returns.</summary>
     public const string DataKey = "CopilotCliErrorKind";
 
+    /// <summary>Creates the exception with its failure kind, message and optional inner exception.</summary>
+    /// <param name="kind">One of the <see cref="Kinds"/> values.</param>
+    /// <param name="message">The message; the provider writes it starting with <c>[copilot-cli:Kind]</c>.</param>
+    /// <param name="inner">The exception that caused this one, or null.</param>
     public CopilotCliException(string kind, string message, Exception? inner = null)
         : base(message, inner)
     {
         Kind = kind;
     }
 
+    /// <summary>The failure kind: one of the <see cref="Kinds"/> values.</summary>
     public string Kind { get; }
 }
 
 /// <summary>
-/// Settings read from <c>LlmRequest.Options</c> (the <c>Inference.Options</c> of the provider and the role).
+/// Settings read from <c>LlmRequest.Options</c> (the <c>Inference.Options</c> of the provider and the profile).
 /// </summary>
 internal sealed record CopilotCliSettings(
     int MaxAiCredits,

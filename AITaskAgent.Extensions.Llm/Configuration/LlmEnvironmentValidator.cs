@@ -15,13 +15,14 @@ namespace AITaskAgent.LLM.Configuration;
 /// <c>GetEx</c> deserializes), checks the shape of each entry so that one unreadable entry does not hide the rest, and then
 /// runs the startup's own rules (<see cref="LlmEnvironmentBinder"/>) with a sink that collects instead of throwing. On top
 /// of them, what the startup accepts in silence: a model the provider does not list, an option its service ignores, a
-/// setting of <c>RoleDefaults</c> that is not one, an empty <c>DefaultRole</c>.
+/// setting of <c>ProfileDefaults</c> that is not one, an empty <c>DefaultProfile</c>. It reads the former keys
+/// (<c>Roles</c>, <c>DefaultRole</c>, <c>RoleDefaults</c>) as the startup does, with the same warnings, and the paths of the
+/// problems name the key the configuration uses.
 /// </summary>
 public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
 {
     private const string Inference = "Inference";
     private const string Options = "Options";
-    private const string RoleDefaults = "RoleDefaults";
 
     private static readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
 
@@ -71,22 +72,22 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
             built,
             problem =>
             {
-                // An empty DefaultRole was already reported as such: "role '' is not configured" would say it twice.
-                if (!(run.DefaultRoleIsEmpty && problem.Path == "DefaultRole"))
+                // An empty default was already reported as such: "profile '' is not configured" would say it twice.
+                if (!(run.DefaultIsEmpty && problem.Path is LlmEnvironmentMigrator.DefaultProfileKey or LlmEnvironmentMigrator.DefaultRoleKey))
                 {
                     run.Problems.Add(problem);
                 }
             },
             logger: null,
             run.UnreadableProviders,
-            run.UnreadableRoles);
+            run.UnreadableProfiles);
 
         CheckModels(raw, built, run);
         CheckIgnoredOptions(env, built, run);
         return new LlmEnvironmentValidationResult(run.Problems);
     }
 
-    /// <summary>A role's or fallback's model that its provider does not list: an error when the service only takes listed models.</summary>
+    /// <summary>A profile's or fallback's model that its provider does not list: an error when the service only takes listed models.</summary>
     private static void CheckModels(LlmEnvironmentRaw raw, LlmEnvironment built, Run run)
     {
         void Check(string origin, string where, string? providerName, string? model)
@@ -114,12 +115,13 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
             }
         }
 
-        foreach ((string name, LlmRoleRaw role) in raw.Roles)
+        string section = raw.Profiles != null || raw.Roles == null ? LlmEnvironmentMigrator.ProfilesKey : LlmEnvironmentMigrator.RolesKey;
+        foreach ((string name, LlmProfileRaw profile) in raw.Profiles ?? raw.Roles ?? [])
         {
-            Check($"LLM role '{name}'", $"Roles:{name}", role.Provider, role.Model);
-            for (int i = 0; i < (role.Fallbacks?.Count ?? 0); i++)
+            Check($"LLM profile '{name}'", $"{section}:{name}", profile.Provider, profile.Model);
+            for (int i = 0; i < (profile.Fallbacks?.Count ?? 0); i++)
             {
-                Check($"Fallback in role '{name}'", $"Roles:{name}:Fallbacks:{i}", role.Fallbacks![i].Provider, role.Fallbacks[i].Model);
+                Check($"Fallback in profile '{name}'", $"{section}:{name}:Fallbacks:{i}", profile.Fallbacks![i].Provider, profile.Fallbacks[i].Model);
             }
         }
 
@@ -168,9 +170,9 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
 
         public HashSet<string> UnreadableProviders { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public HashSet<string> UnreadableRoles { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> UnreadableProfiles { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public bool DefaultRoleIsEmpty { get; private set; }
+        public bool DefaultIsEmpty { get; private set; }
 
         public void Error(string path, string message) => Problems.Add(LlmEnvironmentProblem.Error(path, message));
 
@@ -205,48 +207,75 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
                 raw.Providers[name] = provider;
             }
 
-            if (Get(env, RoleDefaults) is { Type: not JTokenType.Null } defaults)
+            // ProfileDefaults, or its former name; when both are present the startup uses the current one (and warns).
+            string defaultsKey = Has(env, LlmEnvironmentMigrator.ProfileDefaultsKey) || !Has(env, LlmEnvironmentMigrator.RoleDefaultsKey)
+                ? LlmEnvironmentMigrator.ProfileDefaultsKey
+                : LlmEnvironmentMigrator.RoleDefaultsKey;
+            if (Get(env, defaultsKey) is { Type: not JTokenType.Null } defaults)
             {
                 if (defaults is not JObject defaultsObject)
                 {
-                    Error(RoleDefaults, $"{RoleDefaults} must be an object.");
+                    Error(defaultsKey, $"{defaultsKey} must be an object.");
                 }
                 else
                 {
                     foreach (JProperty key in defaultsObject.Properties().Where(p => !p.Name.Equals(Inference, StringComparison.OrdinalIgnoreCase)))
                     {
-                        Error($"{RoleDefaults}:{key.Name}", $"{RoleDefaults}.{key.Name} is not a known setting ({Inference}).");
+                        Error($"{defaultsKey}:{key.Name}", $"{defaultsKey}.{key.Name} is not a known setting ({Inference}).");
                     }
 
-                    if (CheckInference(defaultsObject, RoleDefaults, $"{RoleDefaults}.", strict: true))
+                    if (CheckInference(defaultsObject, defaultsKey, $"{defaultsKey}.", strict: true)
+                        && Convert<LlmProfileDefaults>(defaultsObject, defaultsKey, defaultsKey) is { } read)
                     {
-                        raw.RoleDefaults = Convert<LlmRoleDefaults>(defaultsObject, RoleDefaults, RoleDefaults);
+                        SetDefaults(raw, defaultsKey, read);
                     }
                 }
             }
 
-            foreach ((string name, JObject entry) in Entries(env, "Roles", "Roles"))
+            if (defaultsKey == LlmEnvironmentMigrator.ProfileDefaultsKey && Has(env, LlmEnvironmentMigrator.RoleDefaultsKey))
             {
-                string where = $"Roles:{name}";
-                string label = $"LLM role '{name}'";
+                raw.RoleDefaults = new LlmProfileDefaults(); // present but ignored: the binder warns
+            }
+
+            // Profiles, or its former name Roles; when both are present only Profiles is read (Roles is ignored, with a warning).
+            bool legacy = !Has(env, LlmEnvironmentMigrator.ProfilesKey) && Has(env, LlmEnvironmentMigrator.RolesKey);
+            string section = legacy ? LlmEnvironmentMigrator.RolesKey : LlmEnvironmentMigrator.ProfilesKey;
+            Dictionary<string, LlmProfileRaw>? profiles = Has(env, section) ? new(StringComparer.OrdinalIgnoreCase) : null;
+            foreach ((string name, JObject entry) in Entries(env, section, section))
+            {
+                string where = $"{section}:{name}";
+                string label = $"LLM profile '{name}'";
                 bool ok = Texts(entry, where, label, "Provider", "Model", "SystemPrompt");
                 ok &= CheckInference(entry, where, $"{label}: ", strict: false);
                 List<FallbackProviderSettings>? fallbacks = null;
                 if (Get(entry, "Fallbacks") is { Type: not JTokenType.Null } list)
                 {
-                    fallbacks = Fallbacks(list, $"{where}:Fallbacks", $"role '{name}'");
+                    fallbacks = Fallbacks(list, $"{where}:Fallbacks", $"profile '{name}'");
                     ok &= fallbacks != null;
                     entry.Remove(((JProperty)list.Parent!).Name);
                 }
 
-                if (!ok || Convert<LlmRoleRaw>(entry, where, label) is not { } role)
+                if (!ok || Convert<LlmProfileRaw>(entry, where, label) is not { } profile)
                 {
-                    UnreadableRoles.Add(name);
+                    UnreadableProfiles.Add(name);
                     continue;
                 }
 
-                role.Fallbacks = fallbacks;
-                raw.Roles[name] = role;
+                profile.Fallbacks = fallbacks;
+                profiles![name] = profile;
+            }
+
+            if (legacy)
+            {
+                raw.Roles = profiles;
+            }
+            else
+            {
+                raw.Profiles = profiles;
+                if (Has(env, LlmEnvironmentMigrator.RolesKey))
+                {
+                    raw.Roles = []; // present but ignored: the binder warns
+                }
             }
 
             if (Get(env, "FallbackProviders") is { Type: not JTokenType.Null } global)
@@ -254,31 +283,68 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
                 raw.FallbackProviders = Fallbacks(global, "FallbackProviders", "FallbackProviders") ?? [];
             }
 
-            if (Get(env, "DefaultRole") is { Type: not JTokenType.Null } defaultRole)
+            ReadDefault(env, raw);
+            return raw;
+        }
+
+        /// <summary>
+        /// <c>DefaultProfile</c>, or its former name <c>DefaultRole</c>: an empty value is an error (the startup takes
+        /// <c>"default"</c> in silence). When both are present the current one is read and the former is ignored (with a warning).
+        /// </summary>
+        private void ReadDefault(JObject env, LlmEnvironmentRaw raw)
+        {
+            string key = Has(env, LlmEnvironmentMigrator.DefaultProfileKey) || !Has(env, LlmEnvironmentMigrator.DefaultRoleKey)
+                ? LlmEnvironmentMigrator.DefaultProfileKey
+                : LlmEnvironmentMigrator.DefaultRoleKey;
+            if (key == LlmEnvironmentMigrator.DefaultProfileKey && Get(env, LlmEnvironmentMigrator.DefaultRoleKey) is JValue { Type: not JTokenType.Null } ignored)
             {
-                if (defaultRole is not JValue value)
+                raw.DefaultRole = ignored.ToString(CultureInfo.InvariantCulture); // present but ignored: the binder warns
+            }
+
+            string empty = $"{key} is empty. Remove the key to use 'default' or name a profile.";
+            if (Get(env, key) is { Type: not JTokenType.Null } named)
+            {
+                if (named is not JValue value)
                 {
-                    Error("DefaultRole", "DefaultRole must be text.");
+                    Error(key, $"{key} must be text.");
                 }
                 else if (string.IsNullOrWhiteSpace(value.ToString(CultureInfo.InvariantCulture)))
                 {
-                    DefaultRoleIsEmpty = true;
-                    Error("DefaultRole", "DefaultRole is empty. Remove the key to use 'default' or name a role.");
+                    DefaultIsEmpty = true;
+                    Error(key, empty);
+                }
+                else if (key == LlmEnvironmentMigrator.DefaultProfileKey)
+                {
+                    raw.DefaultProfile = value.ToString(CultureInfo.InvariantCulture);
                 }
                 else
                 {
                     raw.DefaultRole = value.ToString(CultureInfo.InvariantCulture);
                 }
             }
-            else if (env.Properties().Any(p => p.Name.Equals("DefaultRole", StringComparison.OrdinalIgnoreCase)))
+            else if (Has(env, key))
             {
-                // A key with no value ("DefaultRole": "" in JSON reads as no value): the startup takes "default" in silence.
-                DefaultRoleIsEmpty = true;
-                Error("DefaultRole", "DefaultRole is empty. Remove the key to use 'default' or name a role.");
+                // A key with no value ("DefaultProfile": "" in JSON reads as no value): the startup takes "default" in silence.
+                DefaultIsEmpty = true;
+                Error(key, empty);
             }
-
-            return raw;
         }
+
+        private static void SetDefaults(LlmEnvironmentRaw raw, string key, LlmProfileDefaults defaults)
+        {
+            if (key == LlmEnvironmentMigrator.ProfileDefaultsKey)
+            {
+                raw.ProfileDefaults = defaults;
+            }
+            else
+            {
+                raw.RoleDefaults = defaults;
+            }
+        }
+
+        /// <summary>Whether <paramref name="env"/> has the key <paramref name="key"/> (ignoring case), whatever its value.</summary>
+        private static bool Has(JObject env, string key) =>
+            env.Properties().Any(p => p.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>The fallbacks of a list that can be read (the others are reported); null when the list itself is not one.</summary>
         private List<FallbackProviderSettings>? Fallbacks(JToken list, string where, string origin)
@@ -334,8 +400,9 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
                 }
                 else if (entry.Value.Type != JTokenType.Null)
                 {
-                    Error($"{key}:{entry.Name}", $"{(key == "Roles" ? "LLM role" : "LLM provider")} '{entry.Name}' must be an object.");
-                    (key == "Roles" ? UnreadableRoles : UnreadableProviders).Add(entry.Name);
+                    bool isProvider = key == "Providers";
+                    Error($"{key}:{entry.Name}", $"{(isProvider ? "LLM provider" : "LLM profile")} '{entry.Name}' must be an object.");
+                    (isProvider ? UnreadableProviders : UnreadableProfiles).Add(entry.Name);
                 }
             }
         }
@@ -358,7 +425,7 @@ public sealed partial class LlmEnvironmentValidator : ILlmEnvironmentValidator
 
         /// <summary>
         /// The <c>Inference</c> of an entry: an object, its typed settings of the right type and its <c>Options</c> an
-        /// object. With <paramref name="strict"/> (<c>RoleDefaults</c>) a key that is not a typed setting is an error,
+        /// object. With <paramref name="strict"/> (<c>ProfileDefaults</c>) a key that is not a typed setting is an error,
         /// otherwise a warning (the binder drops it). A <c>${NAME}</c> reference left literal is replaced by a value of the
         /// right type, so the rules see a value present without its type being checked.
         /// </summary>

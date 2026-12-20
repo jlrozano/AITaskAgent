@@ -12,20 +12,42 @@ public sealed record LlmRequest : LlmInferenceSettings
 {
     /// <summary>The conversation messages.</summary>
     public required ConversationContext Conversation { get; init; }
+    /// <summary>
+    /// True to trim the conversation to <c>SlidingWindowMaxTokens</c> before the call. True by default.
+    /// </summary>
     public bool UseSlidingWindow { get; init; } = true;
+    /// <summary>
+    /// Token budget of the sliding window. 8192 by default.
+    /// </summary>
     public int SlidingWindowMaxTokens { get; init; } = 8192;
+    /// <summary>
+    /// Intended token limit of a single message. 8192 by default. Nothing in the framework or in the bundled providers reads
+    /// it: setting it has no effect unless a custom <c>ILlmService</c> uses it.
+    /// </summary>
     public int MessageMaxTokens { get; init; } = 8192;
     /// <summary>Optional system prompt (prepended to messages).</summary>
     public string? SystemPrompt { get; init; }
     /// <summary>The model name to use.</summary>
     public required string Model { get; init; }
+    /// <summary>
+    /// Output format requested from the model. Null leaves the provider's default.
+    /// </summary>
     public ResponseFormatOptions? ResponseFormat { get; init; }
     /// <summary>User identifier for tracking.</summary>
     public string? User { get; init; }
     /// <summary>Available tools for the LLM to call.</summary>
     public IList<ToolDefinition>? Tools { get; init; }
+    /// <summary>
+    /// Base URL of the provider's API for this request.
+    /// </summary>
     public string? BaseUrl { get; init; }
+    /// <summary>
+    /// API key for this request.
+    /// </summary>
     public string? ApiKey { get; init; }
+    /// <summary>
+    /// API version for this request, when the provider uses one.
+    /// </summary>
     public string? ApiVersion { get; init; }
     /// <summary>
     /// Creates a shallow copy of this request.

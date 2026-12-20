@@ -34,14 +34,18 @@ public sealed class ViewCodeItemTool : BaseFileTool
         _locators = [.. locators, CSharpCodeItemLocator.Instance];
     }
 
+    /// <inheritdoc />
     public override string Name => "view_code_item";
 
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
 
+    /// <inheritdoc />
     public override string Description => "View specific code definitions (classes, methods, properties) from a source file without loading the entire file. C# is always supported; other languages when the host provides a locator for them.";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Use after view_file_outline to see specific method/class implementations without loading full file. If a name matches several overloads, the tool lists them: repeat with the NodePath it gives, e.g. 'Class.method(int,String)'.";
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition() => new()
     {
         Name = Name,
@@ -65,6 +69,7 @@ public sealed class ViewCodeItemTool : BaseFileTool
         """
     };
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

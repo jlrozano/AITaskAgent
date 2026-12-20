@@ -1,0 +1,1 @@
+- Process {{ processId }} (agent '{{ agent }}') finished with status '{{ status }}'. Its task was: {{ task }}

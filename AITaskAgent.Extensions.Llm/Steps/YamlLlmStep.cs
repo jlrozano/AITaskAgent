@@ -24,17 +24,20 @@ namespace AITaskAgent.YAML.Steps;
 /// <summary>
 /// Configurable LLM step, the one a YAML pipeline declares with <c>type: LlmStep</c>.
 /// Inherits all execution logic (retry, tools, telemetry, streaming, provider fallback) from
-/// <see cref="BaseLlmStep"/>; it only wires the declared prompts, role and JSON schemas.
+/// <see cref="BaseLlmStep"/>; it only wires the declared prompts, profile (or agent) and JSON schemas.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The step registry creates it through DI and then populates its configuration from JSON, so it
-/// is built before the role it should use is known. It starts on <see cref="UnresolvedRole"/> (a
-/// <see cref="NullLlmService"/> that throws if ever invoked) and resolves the real role from
-/// <see cref="LlmEnvironment"/> as soon as its configuration has been populated (the
-/// <c>[OnDeserialized]</c> callback): <see cref="ProfileName"/>, or the environment's
-/// <see cref="LlmEnvironment.DefaultRole"/>. An unknown role is an error at that moment, so a YAML
-/// pipeline that names a missing role fails while it is being built, not when it runs.
+/// is built before the agent it should run as is known. It starts on <see cref="UnresolvedAgent"/> (a
+/// <see cref="NullLlmService"/> that throws if ever invoked) and resolves the real one from
+/// <see cref="LlmEnvironment"/> (<see cref="ILlmAgentResolver.GetAgent"/>) as soon as its configuration has been
+/// populated (the <c>[OnDeserialized]</c> callback): <see cref="ProfileName"/>, or the environment's
+/// <see cref="LlmEnvironment.DefaultProfile"/>. A name the environment does not have is looked up in the
+/// <see cref="ILlmAgentResolver"/> of the step's services, which also answers the agents of a catalog
+/// (<c>AddAgentsFromDirectory</c>). An unknown name is an error at that moment, so a YAML
+/// pipeline that names a missing profile fails while it is being built, not when it runs. Its <c>systemPrompt</c> goes
+/// after the agent's, and its <c>tools</c> are added to the agent's (see <see cref="LlmAgent"/>).
 /// </para>
 /// <para>
 /// Without an output schema the result is an <see cref="LlmStringStepResult"/>. With one
@@ -45,7 +48,7 @@ namespace AITaskAgent.YAML.Steps;
 /// </para>
 /// </remarks>
 [StepTag("LlmStep")]
-[Description("LLM call with declared prompts and role; optional JSON output schema.")]
+[Description("LLM call with declared prompts and profile; optional JSON output schema.")]
 public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
 {
     private readonly ITemplateProvider? _templateProvider;
@@ -53,6 +56,11 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     private readonly IServiceProvider? _services;
     private JsonSchema? _outputJsonSchema;
 
+    /// <summary>
+    /// Creates the step from its YAML definition. Both services are optional.
+    /// </summary>
+    /// <param name="templateProvider">Provider that resolves template names, if any.</param>
+    /// <param name="llmEnvironment">LLM environment options, if any.</param>
     public YamlLlmStep(ITemplateProvider? templateProvider = null, IOptions<LlmEnvironment>? llmEnvironment = null)
         : this(services: null, templateProvider, llmEnvironment)
     {
@@ -66,7 +74,7 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     public YamlLlmStep(IServiceProvider? services, ITemplateProvider? templateProvider = null, IOptions<LlmEnvironment>? llmEnvironment = null)
         : base(
             $"YamlLlmStep-{Guid.NewGuid()}",
-            UnresolvedRole,
+            UnresolvedAgent,
             typeof(IStepResult),
             typeof(LlmStringStepResult),
             prompt: string.Empty)
@@ -77,18 +85,20 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     }
 
     /// <summary>
-    /// Placeholder role used until the real one is resolved. Its service throws on any call, so a
-    /// step that reaches execution without a resolved role fails with a clear message instead of
+    /// Placeholder agent used until the real one is resolved. Its service throws on any call, so a
+    /// step that reaches execution without a resolved agent fails with a clear message instead of
     /// silently talking to the wrong provider.
     /// </summary>
-    private static LlmRole UnresolvedRole => new()
+    private static LlmAgent UnresolvedAgent => LlmAgent.FromProfile(new LlmProfile
     {
         Provider = new LlmProvider { Service = new NullLlmService() },
         Model = string.Empty
-    };
+    });
 
-    /// <summary>Name of the LLM role. Optional; falls back to the environment's default role.</summary>
-    [Description("LLM role name; defaults to the configured default role.")]
+    /// <summary>
+    /// Name of the LLM profile (or of an agent the resolver knows). Optional; falls back to the environment's default profile.
+    /// </summary>
+    [Description("LLM profile name (or agent name); defaults to the configured default profile.")]
     public string? ProfileName { get; set; }
 
     /// <summary>Prompt sent as user message. Template name or inline template text.</summary>
@@ -104,12 +114,11 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     public bool UseConversationHistory { get; set; } = true;
 
     /// <summary>
-    /// Names of the tools this step offers the model (YAML key <c>tools</c>). Null or empty keeps the
-    /// rule of <see cref="BaseLlmStep"/>: the role's tools. Resolved by <see cref="ResolveTools"/>
-    /// when the configuration has been populated.
+    /// Names of the step's own tools (YAML key <c>tools</c>), offered with the agent's (<see cref="BaseLlmStep.EffectiveTools"/>).
+    /// Resolved by <see cref="ResolveTools"/> when the configuration has been populated.
     /// </summary>
     [JsonProperty("tools")]
-    [Description("Names of the tools offered to the model; empty uses the role's tools.")]
+    [Description("Names of the step's tools, offered with the agent's.")]
     public List<string>? ToolNames { get; set; }
 
     // ── Inherited properties a YAML step cannot use ──────────────────────────
@@ -171,37 +180,40 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     protected override JsonSchema? Schema => _outputJsonSchema ?? base.Schema;
 
     /// <summary>
-    /// Resolves the role: <see cref="ProfileName"/>, or the environment's default role. Both misses
-    /// are hard errors: running a step against the wrong model silently is worse than refusing to start.
+    /// Resolves the agent: <see cref="ProfileName"/>, or the environment's default (<see cref="ILlmAgentResolver.GetAgent"/>).
+    /// Both misses are hard errors: running a step against the wrong model silently is worse than refusing to start.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No environment, or the role is not configured.</exception>
-    public void ResolveRole()
+    /// <exception cref="InvalidOperationException">No environment, or the name is not configured.</exception>
+    public void ResolveAgent()
     {
-        LlmEnvironment env = _llmEnvironment?.Value
+        LlmEnvironment? env = _llmEnvironment?.Value;
+        ILlmAgentResolver? registered = _services?.GetService(typeof(ILlmAgentResolver)) as ILlmAgentResolver;
+        ILlmAgentResolver resolver = env ?? registered
             ?? throw new InvalidOperationException(
                 "An LLM step needs an LlmEnvironment and none is configured. " +
                 "Register the framework services and provide the AITaskAgent:LlmProviders section.");
 
-        string roleName = ProfileName ?? env.DefaultRole;
-
-        if (!env.Roles.TryGetValue(roleName, out LlmRole? role))
+        // The environment the step was given first (its profiles), then the host's resolver (an agent catalog, say).
+        if (env != null && registered != null && !ReferenceEquals(env, registered)
+            && !env.TryGetAgent(ProfileName, out _) && registered.TryGetAgent(ProfileName, out LlmAgent? agent))
         {
-            string available = env.Roles.Count > 0
-                ? string.Join(", ", env.Roles.Keys)
-                : "(none configured)";
-            throw new InvalidOperationException(
-                $"LLM role '{roleName}' is not configured. Available roles: {available}.");
+            SetAgent(agent);
+            return;
         }
 
-        SetRole(role);
+        SetAgent(resolver.GetAgent(ProfileName));
     }
+
+    /// <summary>Resolves the agent (<see cref="ResolveAgent"/>).</summary>
+    [Obsolete("Use ResolveAgent.", DiagnosticId = "AITASK001")]
+    public void ResolveRole() => ResolveAgent();
 
     /// <summary>
     /// Replaces <see cref="Tools"/> with the tools named in <see cref="ToolNames"/>, looked up (ignoring
     /// case) in the provider the step was created with: its <see cref="ITool"/> services first, then its
     /// <see cref="ITools"/> registry, then the <see cref="ToolAlias"/> services. Nothing static is read, so two pipelines built from different
-    /// providers never see each other's tools. Does nothing when no names are given, so the role's
-    /// tools still apply (<see cref="BaseLlmStep"/> takes them only when the step has none).
+    /// providers never see each other's tools. Does nothing when no names are given. The agent's tools are offered
+    /// with these in any case (<see cref="BaseLlmStep.EffectiveTools"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">A name is not available; the message lists the available ones.</exception>
     public void ResolveTools()
@@ -242,12 +254,11 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     }
 
     /// <summary>Runs once the registry has populated the configuration (Newtonsoft callback).</summary>
-    /// <remarks>Tools first: the role only fills <see cref="Tools"/> when the step brought none.</remarks>
     [OnDeserialized]
     internal void OnConfigured(StreamingContext context)
     {
         ResolveTools();
-        ResolveRole();
+        ResolveAgent();
     }
 
     // ── BaseLlmStep hooks ────────────────────────────────────────────────────
@@ -264,11 +275,13 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
 
     /// <remarks>See <see cref="BuildUserMessageAsync"/>: same dispatcher, own rendering as <c>next</c>.</remarks>
     protected override Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context)
-        => DispatchSystemMessageHook(input, context, () => Task.FromResult<string?>(
-            SystemPrompt != null
-                ? PromptTemplateResolver.Resolve(SystemPrompt, input, context, _templateProvider)
-                : null));
+        => DispatchSystemMessageHook(input, context, () => Task.FromResult(LlmAgent.ComposeSystemPrompt(
+            Render(Agent.SystemPrompt, input, context), Render(SystemPrompt, input, context))));
 
+    private string? Render(string? template, IStepResult input, PipelineContext context) =>
+        string.IsNullOrWhiteSpace(template) ? null : PromptTemplateResolver.Resolve(template, input, context, _templateProvider);
+
+    /// <inheritdoc />
     protected override ConversationContext GetConversationContext(PipelineContext context)
     {
         ConversationContext conversation = context.AsLlmContext(Name).Conversation;

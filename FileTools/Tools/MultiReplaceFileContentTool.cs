@@ -9,10 +9,14 @@ namespace AITaskAgent.FileTools.Tools;
 /// </summary>
 public sealed class MultiReplaceFileContentTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "multi_replace_file_content";
+    /// <inheritdoc />
     public override string Description => "Use this tool to edit an existing file. Follow these rules:\n1. Use this tool ONLY when you are making MULTIPLE, NON-CONTIGUOUS edits to the same file (i.e., you are changing more than one separate block of text). If you are making a single contiguous block of edits, use the replace_file_content tool instead.\n2. Do NOT use this tool if you are only editing a single contiguous block of lines.\n3. Do NOT make multiple parallel calls to this tool or the replace_file_content tool for the same file.\n4. To edit multiple, non-adjacent lines of code in the same file, make a single call to this tool. Specify each edit as a separate ReplacementChunk.\n5. For each ReplacementChunk, specify StartLine, EndLine, TargetContent and ReplacementContent. StartLine and EndLine should specify a range of lines containing precisely the instances of TargetContent that you wish to edit. To edit a single instance of the TargetContent, the range should be such that it contains that specific instance of the TargetContent and no other instances. When applicable, provide a range that matches the range viewed in a previous view_file call. In TargetContent, specify the precise lines of code to edit. These lines MUST EXACTLY MATCH text in the existing file content. In ReplacementContent, specify the replacement content for the specified target content. This must be a complete drop-in replacement of the TargetContent, with necessary modifications made.\n6. If you are making multiple edits across a single file, specify multiple separate ReplacementChunks. DO NOT try to replace the entire existing content with the new content, this is very expensive.\n7. You may not edit file extensions: [.ipynb]\nIMPORTANT: You must generate the following arguments first, before any others: [TargetFile]";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Use for multiple non-adjacent edits in one file. For single block edits, use replace_file_content.";
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -124,6 +128,7 @@ public sealed class MultiReplaceFileContentTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

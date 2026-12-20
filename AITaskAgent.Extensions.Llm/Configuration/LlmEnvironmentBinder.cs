@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
 using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
+using AITaskAgent.LLM.Skills;
 using Microsoft.Extensions.Logging;
 using static AITaskAgent.Configuration.LlmServiceCollectionExtensions;
 
 namespace AITaskAgent.LLM.Configuration;
+
+// A legacy Roles entry is bound as a role (system prompt and skills included) and published as a profile and an agent.
+#pragma warning disable AITASK001
 
 /// <summary>
 /// The rules of an LLM environment, in one place: builds <see cref="LlmEnvironment"/> from its raw configuration and hands
@@ -30,7 +35,14 @@ internal static class LlmEnvironmentBinder
     /// <param name="unreadableProviders">
     /// Providers present in the configuration that the validator could not read: who uses them is not reported again.
     /// </param>
-    /// <param name="unreadableRoles">Roles present in the configuration that the validator could not read (they still exist for DefaultRole).</param>
+    /// <param name="unreadableProfiles">
+    /// Profiles present in the configuration (in the section in effect) that the validator could not read: they still
+    /// exist for <c>DefaultProfile</c>.
+    /// </param>
+    /// <param name="resolveSkill">
+    /// Looks up a skill named in a legacy <c>Roles:&lt;name&gt;:Skills</c>; null (the validator) leaves them unresolved and
+    /// unchecked. A name it does not find is a warning, not an error: the agent works without that skill.
+    /// </param>
     public static void Bind(
         LlmEnvironmentRaw raw,
         IReadOnlyList<ILlmService> availableServices,
@@ -38,7 +50,8 @@ internal static class LlmEnvironmentBinder
         Action<LlmEnvironmentProblem> report,
         ILogger? logger,
         IEnumerable<string>? unreadableProviders = null,
-        IEnumerable<string>? unreadableRoles = null)
+        IEnumerable<string>? unreadableProfiles = null,
+        Func<string, SkillDefinition?>? resolveSkill = null)
     {
         // Providers that exist but were not built (only possible when the sink does not throw): their users are not blamed.
         HashSet<string> failed = new(unreadableProviders ?? [], StringComparer.OrdinalIgnoreCase);
@@ -46,9 +59,12 @@ internal static class LlmEnvironmentBinder
         // What the schema of each provider's service says about Inference (see LlmProviderSchemaBinder), by provider.
         var schemaOf = new Dictionary<LlmProvider, LlmProviderSchemaBinder.Resolved>();
 
-        // Defaults of every role (RoleDefaults): above the provider's Inference, below the role's own.
-        options.RoleDefaults = raw.RoleDefaults;
-        var roleDefaults = raw.RoleDefaults?.Inference;
+        // Profiles, DefaultProfile and ProfileDefaults, or their former names (Roles, DefaultRole, RoleDefaults).
+        Keys keys = ResolveKeys(raw, report, logger);
+
+        // Defaults of every profile (ProfileDefaults): above the provider's Inference, below the profile's own.
+        options.ProfileDefaults = keys.Defaults;
+        var roleDefaults = keys.Defaults?.Inference;
 
         // 1. Build Providers
         foreach (var kvp in raw.Providers)
@@ -115,7 +131,8 @@ internal static class LlmEnvironmentBinder
                 Inference = r.Inference,
                 Models = r.Models,
                 Service = service,
-                CircuitBreaker = r.CircuitBreaker
+                CircuitBreaker = r.CircuitBreaker,
+                InferenceKeys = resolved.InferenceKeys
             };
 
             options.Providers[providerName] = provider;
@@ -134,18 +151,32 @@ internal static class LlmEnvironmentBinder
         // globalFallbacks used internally to seed roles below.
         options.FallbackProviders.AddRange(raw.FallbackProviders);
 
-        // 2. Build Roles
-        foreach (var kvp in raw.Roles)
+        // 2. Build the profiles (and, from a legacy Roles entry, its agent)
+        foreach (var kvp in keys.Profiles)
         {
             var r = kvp.Value;
             var roleName = kvp.Key;
-            var where = $"Roles:{roleName}";
+            var where = $"{keys.Section}:{roleName}";
 
-            // Same reasoning as above: a role pointing at a provider that does not exist is a
+            if (!keys.Legacy)
+            {
+                // A profile is a model and its settings: what it is asked to do is an agent's (a .md agent definition).
+                foreach (var (field, present) in new[] { ("SystemPrompt", r.SystemPrompt != null), ("Skills", r.Skills is { Count: > 0 }) })
+                {
+                    if (present)
+                    {
+                        Warn(report, logger, $"{where}:{field}",
+                            $"LLM profile '{roleName}' declares {field}, which a profile does not have (it belongs to an agent: " +
+                            $"an agent definition .md, or the step); it is ignored.");
+                    }
+                }
+            }
+
+            // Same reasoning as above: a profile pointing at a provider that does not exist is a
             // configuration bug, not something to paper over with the first provider at hand.
             if (string.IsNullOrEmpty(r.Provider))
             {
-                report(LlmEnvironmentProblem.Error(where, $"LLM role '{roleName}' does not declare a Provider."));
+                report(LlmEnvironmentProblem.Error(where, $"LLM profile '{roleName}' does not declare a Provider."));
                 continue;
             }
 
@@ -157,7 +188,7 @@ internal static class LlmEnvironmentBinder
                         ? string.Join(", ", options.Providers.Keys)
                         : "(none configured)";
                     report(LlmEnvironmentProblem.Error($"{where}:Provider",
-                        $"LLM role '{roleName}' references provider '{r.Provider}', which is not configured. " +
+                        $"LLM profile '{roleName}' references provider '{r.Provider}', which is not configured. " +
                         $"Available providers: {available}."));
                 }
 
@@ -167,17 +198,17 @@ internal static class LlmEnvironmentBinder
             var complete = true;
             if (string.IsNullOrWhiteSpace(r.Model))
             {
-                report(LlmEnvironmentProblem.Error(where, $"LLM role '{roleName}' does not declare a Model."));
+                report(LlmEnvironmentProblem.Error(where, $"LLM profile '{roleName}' does not declare a Model."));
                 complete = false;
             }
 
             var schema = schemaOf[provider];
-            var inference = LlmProviderSchemaBinder.WithRoleDefaults(roleDefaults, r.Inference, schema.InferenceKeys);
-            LlmProviderSchemaBinder.RequireInference($"role '{roleName}'", where, provider.Name, schema.PendingInference, inference, report);
+            var inference = LlmProviderSchemaBinder.WithProfileDefaults(roleDefaults, r.Inference, schema.InferenceKeys);
+            LlmProviderSchemaBinder.RequireInference($"profile '{roleName}'", where, provider.Name, schema.PendingInference, inference, report);
 
             var roleFallbacks = r.Fallbacks != null && r.Fallbacks.Count > 0
                 ? [.. r.Fallbacks
-                    .Select((f, i) => BuildFallback(f, options.Providers, $"role '{roleName}'", $"{where}:Fallbacks:{i}", schemaOf, roleDefaults, failed, report))
+                    .Select((f, i) => BuildFallback(f, options.Providers, $"profile '{roleName}'", $"{where}:Fallbacks:{i}", schemaOf, roleDefaults, failed, report))
                     .OfType<LlmFallback>()]
                 : globalFallbacks;
             if (!complete)
@@ -185,34 +216,144 @@ internal static class LlmEnvironmentBinder
                 continue;
             }
 
-            LlmRole role = new()
+            LlmProfile profile = new()
             {
+                Name = roleName,
                 Provider = provider,
                 Model = r.Model!,
-                SystemPrompt = r.SystemPrompt,
                 Inference = inference,
-                Fallbacks = roleFallbacks
+                Fallbacks = [.. roleFallbacks]
             };
+            options.Profiles[roleName] = profile;
 
-            options.Roles[roleName] = role;
+            if (keys.Legacy)
+            {
+                // A legacy role is also an agent without a name on its profile, with the role's system prompt and skills.
+                options.Agents[roleName] = new LlmAgent
+                {
+                    Profile = profile,
+                    SystemPrompt = r.SystemPrompt,
+                    Skills = [.. ResolveSkills(roleName, where, r.Skills, resolveSkill, report, logger) ?? []]
+                };
+            }
         }
 
-        // This was never copied from `raw`, so a configured DefaultRole other than "default"
-        // was silently ignored - options.DefaultRole stayed at its hardcoded initializer, and
-        // every sample happened to name a role "default" too, so nobody noticed.
-        options.DefaultRole = raw.DefaultRole;
+        // This was never copied from `raw`, so a configured default other than "default"
+        // was silently ignored - options.DefaultProfile stayed at its hardcoded initializer, and
+        // every sample happened to name a profile "default" too, so nobody noticed.
+        options.DefaultProfile = keys.DefaultProfile;
 
-        // Steps that name no role fall back to this one, so a missing default is a failure
-        // waiting to happen at the first such step rather than at startup. The configured roles are counted, not the
-        // built ones: at startup they are the same (a role that cannot be built has already thrown), and a validator
-        // must not report the default role as missing because the role itself has a problem.
-        var roleNames = raw.Roles.Keys.Concat(unreadableRoles ?? []).ToList();
-        if (roleNames.Count > 0 && !roleNames.Contains(options.DefaultRole, StringComparer.OrdinalIgnoreCase))
+        // Steps that name no profile fall back to this one, so a missing default is a failure
+        // waiting to happen at the first such step rather than at startup. The configured profiles are counted, not the
+        // built ones: at startup they are the same (a profile that cannot be built has already thrown), and a validator
+        // must not report the default profile as missing because the profile itself has a problem.
+        var roleNames = keys.Profiles.Keys.Concat(unreadableProfiles ?? []).ToList();
+        if (roleNames.Count > 0 && !roleNames.Contains(options.DefaultProfile, StringComparer.OrdinalIgnoreCase))
         {
-            report(LlmEnvironmentProblem.Error("DefaultRole",
-                $"Default LLM role '{options.DefaultRole}' is not configured. " +
-                $"Available roles: {string.Join(", ", roleNames)}."));
+            report(LlmEnvironmentProblem.Error(keys.DefaultPath,
+                $"Default LLM profile '{options.DefaultProfile}' is not configured. " +
+                $"Available profiles: {string.Join(", ", roleNames)}."));
         }
+    }
+
+    /// <summary>
+    /// The keys in effect: <c>Profiles</c>, <c>DefaultProfile</c> and <c>ProfileDefaults</c>, or their former names
+    /// (<c>Roles</c>, <c>DefaultRole</c>, <c>RoleDefaults</c>), read until 1.0 with a warning. When both names of a key are
+    /// present the new one wins, and the former is ignored with a warning.
+    /// </summary>
+    internal static Keys ResolveKeys(LlmEnvironmentRaw raw, Action<LlmEnvironmentProblem> report, ILogger? logger)
+    {
+        bool legacy = raw.Profiles == null && raw.Roles != null;
+        Alias(raw.Profiles != null, raw.Roles != null, LlmEnvironmentMigrator.ProfilesKey, LlmEnvironmentMigrator.RolesKey, report, logger);
+        Alias(raw.DefaultProfile != null, raw.DefaultRole != null, LlmEnvironmentMigrator.DefaultProfileKey, LlmEnvironmentMigrator.DefaultRoleKey, report, logger);
+        Alias(raw.ProfileDefaults != null, raw.RoleDefaults != null, LlmEnvironmentMigrator.ProfileDefaultsKey, LlmEnvironmentMigrator.RoleDefaultsKey, report, logger);
+
+        Dictionary<string, LlmProfileRaw> profiles = new(raw.Profiles ?? raw.Roles ?? [], StringComparer.OrdinalIgnoreCase);
+        bool defaultIsLegacy = raw.DefaultProfile == null && raw.DefaultRole != null;
+        return new Keys(
+            profiles,
+            legacy,
+            legacy ? LlmEnvironmentMigrator.RolesKey : LlmEnvironmentMigrator.ProfilesKey,
+            raw.DefaultProfile ?? raw.DefaultRole ?? "default",
+            defaultIsLegacy ? LlmEnvironmentMigrator.DefaultRoleKey : LlmEnvironmentMigrator.DefaultProfileKey,
+            raw.ProfileDefaults ?? raw.RoleDefaults);
+    }
+
+    /// <summary>The keys in effect (see <see cref="ResolveKeys"/>).</summary>
+    /// <param name="Profiles">The entries in effect, by name.</param>
+    /// <param name="Legacy">Whether they come from <c>Roles</c> (system prompt and skills honoured as an agent).</param>
+    /// <param name="Section">The key they come from, for the paths of the problems.</param>
+    /// <param name="DefaultProfile">The default profile's name.</param>
+    /// <param name="DefaultPath">The key it comes from.</param>
+    /// <param name="Defaults">The profile defaults, or null.</param>
+    internal sealed record Keys(
+        Dictionary<string, LlmProfileRaw> Profiles,
+        bool Legacy,
+        string Section,
+        string DefaultProfile,
+        string DefaultPath,
+        LlmProfileDefaults? Defaults);
+
+    private static void Alias(bool current, bool former, string currentKey, string formerKey, Action<LlmEnvironmentProblem> report, ILogger? logger)
+    {
+        if (former && current)
+        {
+            Warn(report, logger, formerKey,
+                $"The LLM configuration has both '{currentKey}' and '{formerKey}' (its former name): '{currentKey}' is used and " +
+                $"'{formerKey}' is ignored. Remove '{formerKey}'.");
+        }
+        else if (former)
+        {
+            Warn(report, logger, formerKey,
+                $"'{formerKey}' in the LLM configuration is the former name of '{currentKey}': it is read as such until 1.0. " +
+                $"Rename it (LlmEnvironmentMigrator.Migrate does it, and so does saving through the configuration API).");
+        }
+    }
+
+    // Warnings already logged in this process: a configuration bound again (IOptionsMonitor, IOptionsSnapshot) logs each once.
+    private static readonly ConcurrentDictionary<string, byte> Logged = new(StringComparer.Ordinal);
+
+    /// <summary>Reports a warning (always) and logs it (once per process and message).</summary>
+    private static void Warn(Action<LlmEnvironmentProblem> report, ILogger? logger, string path, string message)
+    {
+        if (logger != null && Logged.TryAdd(message, 0))
+        {
+            logger.LogWarning("{Message}", message);
+        }
+
+        report(LlmEnvironmentProblem.Warning(path, message));
+    }
+
+    /// <summary>The skills a legacy role names, those that resolve; null when it names none or there is nothing to resolve them with.</summary>
+    private static List<SkillDefinition>? ResolveSkills(
+        string roleName,
+        string where,
+        List<string>? names,
+        Func<string, SkillDefinition?>? resolveSkill,
+        Action<LlmEnvironmentProblem> report,
+        ILogger? logger)
+    {
+        if (names is not { Count: > 0 } || resolveSkill == null)
+        {
+            return null;
+        }
+
+        List<SkillDefinition> skills = [];
+        foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()))
+        {
+            if (resolveSkill(name) is { } skill)
+            {
+                skills.Add(skill);
+                continue;
+            }
+
+            var message = $"LLM role '{roleName}' (legacy Roles key) declares skill '{name}', which is not registered (register skills with " +
+                          "services.AddSkills / AddSkillsFromDirectory); its agent works without it.";
+            logger?.LogWarning("{Message}", message);
+            report(LlmEnvironmentProblem.Warning($"{where}:Skills", message));
+        }
+
+        return skills.Count > 0 ? skills : null;
     }
 
     /// <summary>
@@ -252,7 +393,7 @@ internal static class LlmEnvironmentBinder
         }
 
         var schema = schemaOf[provider];
-        var inference = LlmProviderSchemaBinder.WithRoleDefaults(roleDefaults, f.Inference, schema.InferenceKeys);
+        var inference = LlmProviderSchemaBinder.WithProfileDefaults(roleDefaults, f.Inference, schema.InferenceKeys);
         LlmProviderSchemaBinder.RequireInference($"a fallback in {origin}", where, provider.Name, schema.PendingInference, inference, report);
 
         return complete ? new LlmFallback(f.Model, provider, inference) : null;

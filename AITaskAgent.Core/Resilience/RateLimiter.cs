@@ -27,6 +27,11 @@ public sealed class RateLimiter : IDisposable
     private int _waiters;
     private bool _disposed;
 
+    /// <summary>Creates a limiter with a full bucket.</summary>
+    /// <param name="maxTokens">Bucket capacity, and the default number of tokens added per refill.</param>
+    /// <param name="refillInterval">Time between refills. Defaults to one second.</param>
+    /// <param name="tokensPerRefill">Tokens added per refill. Defaults to <paramref name="maxTokens"/>.</param>
+    /// <param name="logger">Logger of the limiter, or null.</param>
     public RateLimiter(
         int maxTokens = 10,
         TimeSpan? refillInterval = null,
@@ -182,6 +187,7 @@ public sealed class RateLimiter : IDisposable
     /// <summary>Runs the timer callback now, as the timer thread would (tests).</summary>
     internal void RunTimerCallback() => RefillTimerCallback(null);
 
+    /// <summary>Tokens available now, after the refill for the elapsed time has been applied.</summary>
     public int AvailableTokens
     {
         get
@@ -194,6 +200,7 @@ public sealed class RateLimiter : IDisposable
         }
     }
 
+    /// <summary>Stops the refill timer and disposes the wait signal.</summary>
     public void Dispose()
     {
         // The timer first, and the flag under the lock the callback takes: a callback already

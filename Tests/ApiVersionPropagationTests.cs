@@ -12,7 +12,7 @@ namespace AITaskAgent.Tests;
 
 /// <summary>
 /// LlmProvider.ApiVersion and LlmRequest.ApiVersion have existed since Gemini support was added,
-/// but BaseLlmStep.BuildLlmRequestAsync never copied one into the other - a role built through the
+/// but BaseLlmStep.BuildLlmRequestAsync never copied one into the other - a profile built through the
 /// normal DI/config path always sent ApiVersion = null, no matter what the provider declared.
 /// Azure OpenAI needs this (its endpoint requires ?api-version=...), which is what surfaced the gap.
 /// </summary>
@@ -41,13 +41,13 @@ public sealed class ApiVersionPropagationTests
     public async Task Providers_ApiVersion_reaches_the_request()
     {
         var service = new CapturingService();
-        var role = new LlmRole
+        var agent = LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = service, ApiVersion = "2024-08-01-preview" },
             Model = "test-model"
-        };
+        });
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Probe", role, templateProvider: null, promtTemplateString: "{{Input}}");
+            "Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}");
 
         await ((IStep)step).ExecuteAsync(
             new LlmStringStepResult(step) { Content = "hola" },
@@ -60,13 +60,13 @@ public sealed class ApiVersionPropagationTests
     public async Task A_provider_without_ApiVersion_sends_null_not_a_stale_default()
     {
         var service = new CapturingService();
-        var role = new LlmRole
+        var agent = LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = service },
             Model = "test-model"
-        };
+        });
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Probe", role, templateProvider: null, promtTemplateString: "{{Input}}");
+            "Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}");
 
         await ((IStep)step).ExecuteAsync(
             new LlmStringStepResult(step) { Content = "hola" },

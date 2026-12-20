@@ -8,5 +8,6 @@ namespace AITaskAgent.Core.Attributes;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
 public sealed class StepTagAttribute(string tagName) : Attribute
 {
+    /// <summary>The tag the step class is registered under.</summary>
     public string TagName { get; } = tagName;
 }

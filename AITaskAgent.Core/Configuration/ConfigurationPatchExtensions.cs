@@ -8,8 +8,18 @@ using System.Text.RegularExpressions;
 
 namespace AITaskAgent.Configuration
 {
+    /// <summary>Extension methods that read configuration sections as typed objects and bind them onto existing instances.</summary>
     public static partial class ConfigurationPatchExtensions
     {
+        /// <summary>
+        /// Reads a configuration section as <typeparamref name="T"/>, deserializing it through Newtonsoft.Json.
+        /// Returns null when the section does not exist.
+        /// </summary>
+        /// <typeparam name="T">Type to deserialize to.</typeparam>
+        /// <param name="configuration">Configuration to read from.</param>
+        /// <param name="key">Section path. Null or empty reads the root.</param>
+        /// <param name="sp">Service provider used to create objects through <see cref="DiContractResolver"/>, or null.</param>
+        /// <returns>The deserialized value, or null when the section does not exist.</returns>
         public static T? GetEx<T>(this IConfiguration configuration, string? key = null, IServiceProvider? sp = null) where T : class
         {
             IConfiguration section = string.IsNullOrEmpty(key) ? configuration : configuration.GetSection(key);
@@ -192,6 +202,13 @@ namespace AITaskAgent.Configuration
     /// </summary>
     public static class ServiceCollectionConfigurationExtensions
     {
+        /// <summary>
+        /// Registers <typeparamref name="T"/> options bound from the named configuration section, reloaded when the section changes.
+        /// </summary>
+        /// <typeparam name="T">Options type to bind.</typeparam>
+        /// <param name="services">Service collection to register into.</param>
+        /// <param name="sectionName">Path of the configuration section to bind.</param>
+        /// <returns>The same service collection, for chaining.</returns>
         public static IServiceCollection ConfigureEx<T>(
             this IServiceCollection services, string sectionName) where T : class, new()
         {
@@ -220,6 +237,13 @@ namespace AITaskAgent.Configuration
             return services;
         }
 
+        /// <summary>
+        /// Registers <typeparamref name="T"/> options bound from the given configuration section, reloaded when the section changes.
+        /// </summary>
+        /// <typeparam name="T">Options type to bind.</typeparam>
+        /// <param name="services">Service collection to register into.</param>
+        /// <param name="section">Configuration section to bind.</param>
+        /// <returns>The same service collection, for chaining.</returns>
         public static IServiceCollection ConfigureEx<T>(
             this IServiceCollection services, IConfigurationSection section) where T : class, new()
         {

@@ -7,6 +7,8 @@ namespace AITaskAgent.Observability;
 [Obsolete("Not invoked by the framework; will be removed in a release with breaking changes. Use IEventChannel events or ActivitySource traces instead.")]
 public sealed class ConsoleStepTracer : IStepTracer
 {
+    /// <summary>Writes the trace event to the console, followed by any streamed content.</summary>
+    /// <param name="evt">The trace event to write.</param>
     public Task OnTraceEventAsync(StepTraceEvent evt)
     {
         string icon = evt.Status switch

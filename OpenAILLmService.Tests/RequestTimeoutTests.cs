@@ -128,9 +128,9 @@ public class RequestTimeoutTests
     // ------------------------------------------------------------------ resolución
 
     [Fact]
-    public void Without_settings_the_limits_are_ten_minutes_per_attempt_and_two_of_inactivity()
+    public void Without_settings_the_limits_are_five_minutes_per_attempt_and_two_of_inactivity()
     {
-        Assert.Equal(TimeSpan.FromMinutes(10), OpenAILlmService.RequestTimeoutOf(Request()));
+        Assert.Equal(TimeSpan.FromMinutes(5), OpenAILlmService.RequestTimeoutOf(Request()));
         Assert.Equal(TimeSpan.FromMinutes(2), OpenAILlmService.StreamingInactivityTimeoutOf(Request()));
     }
 

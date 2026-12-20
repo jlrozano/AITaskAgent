@@ -23,11 +23,11 @@ public sealed class TestHostKit : IAsyncDisposable
                 "FromEnv": { "ServiceType": "fake-key", "BaseUrl": "http://env.test", "ApiKey": "${LLM_TEST_KEY}" },
                 "Cli": { "ServiceType": "fake-cli", "Inference": { "Options": { "Token": "tok-real", "Effort": "high" } } }
               },
-              "Roles": {
+              "Profiles": {
                 "default": { "Provider": "Main", "Model": "m-small" },
                 "cli": { "Provider": "Cli", "Model": "c1", "Inference": { "Options": { "Token": "role-tok" } } }
               },
-              "DefaultRole": "default",
+              "DefaultProfile": "default",
               "Custom": { "keep": true }
             }
           }

@@ -14,11 +14,19 @@ public abstract class TypedStep<TIn, TOut>(string name) : StepBase(name, typeof(
     private readonly Lazy<StepResultFactory.StepActivatorInfo> _activatorInfo =
         new(() => StepResultFactory.GetStepActivatorInfo(typeof(TOut)));
 
+    /// <summary>Creates a result of <typeparamref name="TOut"/> carrying the value or the error.</summary>
+    /// <param name="value">Value of the result, or null.</param>
+    /// <param name="error">Error of the result, or null.</param>
+    /// <returns>The new result.</returns>
     new protected TOut CreateResult(object? value = null, IStepError? error = null)
     {
         return (TOut)_activatorInfo.Value.CreateInstance(this, value, error);
     }
 
+    /// <summary>Creates a failed <typeparamref name="TOut"/> with the given message.</summary>
+    /// <param name="message">Error message.</param>
+    /// <param name="exception">Exception to keep on the error, or null.</param>
+    /// <returns>The failed result.</returns>
     new protected TOut CreateErrorResult(string message, Exception? exception = null)
     {
         return CreateResult(error: new StepError()
@@ -28,11 +36,26 @@ public abstract class TypedStep<TIn, TOut>(string name) : StepBase(name, typeof(
         });
     }
 
+    /// <summary>Runs the step on a typed input.</summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="Attempt">Attempt number.</param>
+    /// <param name="LastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
+    /// <returns>The result of the step.</returns>
     protected abstract Task<TOut> ExecuteAsync(TIn input, PipelineContext context, int Attempt, TOut? LastStepResult, CancellationToken cancellationToken);
 
     Task<TOut> IStep<TIn, TOut>.ExecuteAsync(TIn input, PipelineContext context, int Attempt, TOut? lastStepResult, CancellationToken cancellationToken) =>
         ExecuteAsync(input, context, Attempt, lastStepResult, cancellationToken);
 
+    /// <summary>Runs the step on an untyped input, converting it to <typeparamref name="TIn"/> first.</summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="attempt">Attempt number.</param>
+    /// <param name="lastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
+    /// <returns>The result of the step.</returns>
+    /// <exception cref="InvalidOperationException">The input cannot be converted to <typeparamref name="TIn"/>.</exception>
     protected async override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
 

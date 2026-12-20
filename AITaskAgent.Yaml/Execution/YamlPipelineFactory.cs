@@ -26,6 +26,9 @@ public sealed class YamlPipeline
         _pipeline = pipeline;
     }
 
+    /// <summary>
+    /// Name of the pipeline.
+    /// </summary>
     public string Name { get; }
 
     /// <summary>Top-level steps in execution (topological) order. Nested steps live inside their containers.</summary>

@@ -14,11 +14,16 @@ public class LoopStep : StepBase
 {
     private readonly List<IStep> _steps = [];
 
+    /// <summary>Parameterless constructor for YAML deserialization.</summary>
     public LoopStep() : base("LoopStep", typeof(IStepResult), typeof(IStepResult))
     {
         MaxRetries = 1;
     }
 
+    /// <summary>Creates a loop that runs the steps on each iteration, up to <paramref name="maxIterations"/> times.</summary>
+    /// <param name="name">Name of the step.</param>
+    /// <param name="steps">Steps run on each iteration.</param>
+    /// <param name="maxIterations">Maximum number of iterations. Defaults to 50.</param>
     public LoopStep(string name, IReadOnlyList<IStep> steps, int maxIterations = 50)
         : base(name, typeof(IStepResult), typeof(IStepResult))
     {
@@ -48,6 +53,16 @@ public class LoopStep : StepBase
     /// </summary>
     public string? OutputIterationToMetadata { get; init; }
 
+    /// <summary>
+    /// Runs the steps on each iteration until one of them breaks the loop or the maximum is reached. A failed or
+    /// suspended child result is returned at once.
+    /// </summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="attempt">Attempt number.</param>
+    /// <param name="lastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
+    /// <returns>The value of the break, or the last iteration result when the loop is exhausted.</returns>
     protected override async Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
         IStepResult currentResult = input;

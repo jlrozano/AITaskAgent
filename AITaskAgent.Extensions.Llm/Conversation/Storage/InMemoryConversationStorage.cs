@@ -10,6 +10,7 @@ public class InMemoryConversationStorage : IConversationStorage
 {
     private readonly ConcurrentDictionary<string, ConversationContext> _store = [];
 
+    /// <inheritdoc />
     public Task SaveConversationAsync(ConversationContext conversation, CancellationToken cancellationToken = default)
     {
         // Store a clone to prevent external mutations from affecting the stored state immediately
@@ -17,6 +18,7 @@ public class InMemoryConversationStorage : IConversationStorage
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public Task<ConversationContext?> GetConversationAsync(string conversationId, CancellationToken cancellationToken = default)
     {
         if (_store.TryGetValue(conversationId, out ConversationContext? conversation))

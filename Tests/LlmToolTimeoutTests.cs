@@ -144,12 +144,12 @@ public sealed class LlmToolTimeoutTests
     {
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = new ToolCallingService() },
                 Model = "m",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

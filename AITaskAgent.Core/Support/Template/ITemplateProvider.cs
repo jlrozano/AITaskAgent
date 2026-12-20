@@ -11,5 +11,9 @@ public interface ITemplateProvider
     /// <param name="name">Template name (without extension)</param>
     /// <returns>Template content or null if not found</returns>
     string? GetTemplate(string name);
+    /// <summary>Renders the named template against the model.</summary>
+    /// <param name="name">Template name (without extension).</param>
+    /// <param name="model">Model the template is rendered with.</param>
+    /// <returns>The rendered text.</returns>
     string? Render(string name, object model);
 }

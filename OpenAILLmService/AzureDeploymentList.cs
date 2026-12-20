@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 namespace OpenAILLmService;
 
 /// <summary>
-/// The listing shared by the Azure OpenAI services: a role's <c>Model</c> is a deployment name, so the list is the
+/// The listing shared by the Azure OpenAI services: a profile's <c>Model</c> is a deployment name, so the list is the
 /// resource's deployments, <c>GET {BaseUrl}/openai/deployments?api-version=2022-12-01</c> with the <c>api-key</c> header.
 /// Only deployments whose <c>status</c> is <c>succeeded</c> are returned, with the underlying model as description.
 /// <c>/openai/v1/models</c> is not used: it lists the model catalogue, not the deployments.

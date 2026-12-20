@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.Agents</PackageId>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>AITaskAgent agent coordination: a coordinator step that lets a principal LLM run sub-agents as background workers within one pipeline run.</Description>
+    <RootNamespace>AITaskAgent.Agents</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>14</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The texts sent to models (AgentPromptTemplates): one .md per template, replaceable file by file from a directory. -->
+    <EmbeddedResource Include="Prompts\*.md" LogicalName="AITaskAgent.Agents.Prompts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AITaskAgent.Extensions.Agents.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The purge of the agent results runs as a hosted service (AgentResultPurgeService). -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

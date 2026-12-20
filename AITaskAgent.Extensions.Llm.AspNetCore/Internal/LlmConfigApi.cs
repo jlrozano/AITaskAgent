@@ -16,10 +16,15 @@ using HttpResults = Microsoft.AspNetCore.Http.Results;
 
 namespace AITaskAgent.LLM.AspNetCore;
 
-/// <summary>The handlers of llm-config-protocol/1. Every body is JSON (UTF-8); errors are <c>{ error, errors? }</c>.</summary>
+/// <summary>
+/// The handlers of llm-config-protocol/2. Every body is JSON (UTF-8); errors are <c>{ error, errors? }</c>. The environment
+/// is read and written with the current keys (<c>Profiles</c>, <c>DefaultProfile</c>, <c>ProfileDefaults</c>): a stored
+/// file with the former ones (<c>Roles</c>...) is shown migrated and saved migrated (<see cref="LlmEnvironmentMigrator"/>),
+/// and a body with the former ones is migrated before it is validated or saved.
+/// </summary>
 internal static partial class LlmConfigApi
 {
-    public const string Protocol = "llm-config-protocol/1";
+    public const string Protocol = "llm-config-protocol/2";
     private const int MaxTemplateBytes = 1_048_576;
 
     /// <summary>Reserved top-level key of the GET /environment body; it is dropped from every body received.</summary>
@@ -64,7 +69,7 @@ internal static partial class LlmConfigApi
                 ["schema"] = JsonNode.Parse(description.Schema.ToJson())
             };
 
-            // Optional (added to llm-config-protocol/1 without breaking it): the schema's title and description, so a
+            // Optional (added in llm-config-protocol/1 without breaking it): the schema's title and description, so a
             // client can name the service without reading the schema.
             PutText(item, "title", description.Schema.Title);
             PutText(item, "description", description.Schema.Description);
@@ -89,6 +94,7 @@ internal static partial class LlmConfigApi
         ILlmEnvironmentStore store = ctx.RequestServices.GetRequiredService<ILlmEnvironmentStore>();
         JsonObject? stored = await store.ReadAsync(ct);
         JsonObject view = (JsonObject?)stored?.DeepClone() ?? Empty();
+        LlmEnvironmentMigrator.Migrate(view);
         LlmSecrets.MaskAll(view, CatalogOf(ctx));
         string etag = ETagOf(stored);
         ctx.Response.Headers.ETag = etag;
@@ -104,11 +110,13 @@ internal static partial class LlmConfigApi
         }
 
         DropEtag(env);
+        List<string> migrationNotes = [.. LlmEnvironmentMigrator.Migrate(env).Notes];
         LlmServiceCatalog catalog = CatalogOf(ctx);
         ILlmEnvironmentStore store = ctx.RequestServices.GetRequiredService<ILlmEnvironmentStore>();
         List<string> errors = [];
         LlmSecrets.Restore(env, await store.ReadAsync(ct), catalog, errors);
         (List<string> found, List<string> warnings) = Validate(ctx, env);
+        warnings.InsertRange(0, migrationNotes);
         errors.AddRange(found);
         return Ok(new JsonObject { ["errors"] = Strings(errors), ["warnings"] = Strings(warnings) });
     }
@@ -121,6 +129,8 @@ internal static partial class LlmConfigApi
         }
 
         DropEtag(env);
+        // Saved with the current keys whatever the client sent (a client of the former protocol sends Roles).
+        List<string> migrationNotes = [.. LlmEnvironmentMigrator.Migrate(env).Notes];
         LlmServiceCatalog catalog = CatalogOf(ctx);
         ILlmEnvironmentStore store = ctx.RequestServices.GetRequiredService<ILlmEnvironmentStore>();
 
@@ -138,6 +148,7 @@ internal static partial class LlmConfigApi
             List<string> errors = [];
             LlmSecrets.Restore(env, stored, catalog, errors);
             (List<string> found, List<string> warnings) = Validate(ctx, env);
+            warnings.InsertRange(0, migrationNotes);
             errors.AddRange(found);
             if (errors.Count > 0)
             {
@@ -417,7 +428,7 @@ internal static partial class LlmConfigApi
 
     private static LlmServiceCatalog CatalogOf(HttpContext ctx) => new(ctx.RequestServices.GetServices<ILlmService>());
 
-    private static JsonObject Empty() => new() { ["Providers"] = new JsonObject(), ["Roles"] = new JsonObject() };
+    private static JsonObject Empty() => new() { ["Providers"] = new JsonObject(), [LlmEnvironmentMigrator.ProfilesKey] = new JsonObject() };
 
     /// <summary>The body as an object, or null when it is empty, not JSON or not an object.</summary>
     private static async Task<JsonObject?> ReadBody(HttpContext ctx, CancellationToken ct, bool requireObject = true)

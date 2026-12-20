@@ -79,7 +79,7 @@ matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
           "ApiKey": "${OPENAI_API_KEY}"
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "OpenAI",
           "Model": "gpt-4o-mini",
@@ -92,7 +92,7 @@ matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
         },
         "azure": { "Provider": "Azure", "Model": "my-gpt-4o-deployment" }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -105,7 +105,7 @@ matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
 | `BaseUrl` | Optional, default `https://api.openai.com/v1` | **Required** (e.g. `https://openrouter.ai/api/v1`) | **Required**: the resource endpoint | **Required**: the resource endpoint |
 | `ApiKey` | Bearer token; may be empty for a local server | Bearer token | `api-key` header | `api-key` header |
 | `ApiVersion` | Not used | Not used | **Required**, sent as `api-version` | Empty: v1 API (`/openai/v1/responses`); set: legacy API (`/openai/responses?api-version=…`) |
-| Role `Model` | Model name | Model name | **Deployment name** | **Deployment name** |
+| Profile `Model` | Model name | Model name | **Deployment name** | **Deployment name** |
 
 The service appends the path: `/chat/completions` or `/responses` to `BaseUrl` for OpenAI and
 OpenRouter, `/openai/deployments/{deployment}/chat/completions?api-version=…` for Azure chat
@@ -114,7 +114,7 @@ dashboard reads; no other service sends them.
 
 ### Inference settings
 
-Set them in the provider's or the role's `Inference`; the role wins.
+Set them in the provider's or the profile's `Inference`; the profile wins.
 
 | Setting | Chat completions | Responses API |
 |---------|------------------|---------------|
@@ -124,8 +124,8 @@ Set them in the provider's or the role's `Inference`; the role wins.
 | `UseMaxCompletionTokens` | See `MaxTokens` | Not used |
 | `UseStreaming` | Streamed call (`stream_options.include_usage` is requested so usage arrives) | Streamed call (SSE events) |
 | `JsonSupport` | Native structured output: `response_format` `json_schema` (strict) or `json_object` | `text.format` with the same shapes |
-| `RequestTimeoutSeconds` | Per-attempt limit of a non-streaming call, default 600; 0 or less: no limit | Same |
-| `StreamingInactivityTimeoutSeconds` | Longest wait for the next line of a stream, default 120; 0 or less: no limit | Same |
+| `RequestTimeoutSeconds` | Per-attempt limit of a non-streaming call, default 300; 0 or less: no limit | Same |
+| `StreamingInactivityTimeoutSeconds` | Longest wait for the next line of a stream (also for the response headers, the opening of the body and the error body of a non-2xx answer), default 120; 0 or less: no limit | Same |
 
 A model name "looks like a reasoning model" when it contains `gpt-5` or `gpt-6`, or has an o-series
 name (`o` and a digit) at the start or after a separator (`o3`, `openai/o4-mini`; not `gpt-4o`).
@@ -136,10 +136,11 @@ name (`o` and a digit) at the start or after a separator (`o3`, `openai/o4-mini`
 
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `MaxConcurrentRequests` | 9 | Calls in flight at once per base URL and model; 0 or less: no limit. Settable on provider and role |
+| `MaxConcurrentRequests` | 9 | Calls in flight at once per base URL and model; 0 or less: no limit. Settable on provider and profile |
 | `RetryMaxAttempts` | 7 | Attempts per call, the first one included |
 | `RetryInitialDelaySeconds` | 5 | First backoff, and floor of every wait after a 429 or 503 |
 | `RetryMaxDelaySeconds` | 60 | Ceiling of a retry wait |
+| `StreamingNoProgressTimeoutSeconds` | 300 | Longest provider time of a stream without a useful event (text, reasoning or tool-call delta, output item, completion); keep-alives and status events such as `response.in_progress` do not restart it, unlike `StreamingInactivityTimeoutSeconds`. 0 or less: no limit |
 | `reasoning_effort` | — | Responses only: sent as `reasoning.effort`. `none` re-enables `Temperature`/`TopP` |
 | `reasoning_summary` | — | Responses only: sent as `reasoning.summary` |
 | `reasoning` | — | Responses only: the API's reasoning object, sent as is; the two keys above fill the fields it leaves out |
@@ -154,7 +155,7 @@ drops the chat-only keys `stream_options`, `max_tokens`, `max_completion_tokens`
 
 ## Concurrency and throttling
 
-All calls to the same base URL and model share one gate in the process, whichever role or service
+All calls to the same base URL and model share one gate in the process, whichever profile or service
 instance makes them:
 
 - At most `MaxConcurrentRequests` calls are in flight. The value of the first call that creates the
@@ -169,6 +170,7 @@ instance makes them:
 - A queued call waits outside the per-attempt timeout; the retry wait does not hold a slot.
 - A streamed call goes through the same gate and reports a 429/503 pause to it, but the service does
   not retry a stream.
+- A call that waits for the gate longer than 10 s is logged as a warning while it waits.
 
 After the last attempt the failure reaches the step, which treats it as a provider failure (fallback
 chain and circuit breaker; see [Resilience](../docs/guides/resilience.md)).
@@ -178,7 +180,7 @@ chain and circuit breaker; see [Resilience](../docs/guides/resilience.md)).
 `ListModelsAsync` asks `GET {BaseUrl}/models` with the key as a bearer token (`openai`,
 `openai-responses`, `openrouter`). The OpenAI protocol returns identifiers only; OpenRouter's listing
 also fills the context window and the input, output and cached-input prices. The Azure services do not
-list models: a role's `Model` is a deployment name, which the data-plane API does not enumerate.
+list models: a profile's `Model` is a deployment name, which the data-plane API does not enumerate.
 
 ## Usage and cost
 

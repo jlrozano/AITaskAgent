@@ -10,6 +10,12 @@ public sealed class LlmProviderException : Exception
     /// <summary>Whether the provider reported the failure as transient (<see cref="LlmResult.IsRetriable"/>).</summary>
     public bool IsRetriable { get; }
 
+    /// <summary>
+    /// Creates the exception. <paramref name="isRetriable"/> tells whether the failure is transient.
+    /// </summary>
+    /// <param name="message">Error message.</param>
+    /// <param name="innerException">The exception that caused the failure, or null.</param>
+    /// <param name="isRetriable">True when the provider reported the failure as transient.</param>
     public LlmProviderException(string message, Exception? innerException, bool isRetriable)
         : base(message, innerException)
     {

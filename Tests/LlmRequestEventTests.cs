@@ -47,7 +47,7 @@ public sealed class LlmRequestEventTests
         var provider = new LlmProvider { Service = new OneAnswerService(), Models = [] };
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Req",
-            new LlmRole { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = false } },
+            LlmAgent.FromProfile(new LlmProfile { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = false } }),
             templateProvider: null,
             promtTemplateString: "Datos: {{Input}}",
             systemTemplateString: system ?? "")

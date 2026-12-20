@@ -31,7 +31,7 @@ public sealed class GeminiLlmService : ILlmService
     private readonly TimeSpan _retryInitialDelay;
     private readonly TimeSpan _retryMaxDelay;
 
-    /// <summary>Option (provider's or role's <c>Inference</c>): attempts per call, first one included. Overrides the service's policy. Same key as <c>OpenAILlmService</c>.</summary>
+    /// <summary>Option (provider's or profile's <c>Inference</c>): attempts per call, first one included. Overrides the service's policy. Same key as <c>OpenAILlmService</c>.</summary>
     public const string RetryMaxAttemptsKey = "RetryMaxAttempts";
 
     /// <summary>
@@ -272,7 +272,7 @@ public sealed class GeminiLlmService : ILlmService
                     continue;
                 }
 
-                // Only the models that generate content are usable as a role's model (embedding and others are not).
+                // Only the models that generate content are usable as a profile's model (embedding and others are not).
                 if (item["supportedGenerationMethods"] is JArray methods && !methods.Any(m => LlmModelListHttp.Text(m) == "generateContent"))
                 {
                     continue;
@@ -871,7 +871,7 @@ public sealed class GeminiLlmService : ILlmService
     }
 
     /// <summary>
-    /// Option names this service understands, spelled as the Gemini API spells them so a role's
+    /// Option names this service understands, spelled as the Gemini API spells them so a profile's
     /// Inference.Options can be copied straight from Google's docs.
     /// </summary>
     private static class GeminiOptionKeys
@@ -910,7 +910,7 @@ public sealed class GeminiLlmService : ILlmService
     }
 
     /// <summary>
-    /// Fallback when a role says nothing about thinking: infer it from the model family.
+    /// Fallback when a profile says nothing about thinking: infer it from the model family.
     /// </summary>
     private static bool ModelImpliesThinking(string model) =>
         model.Contains("thinking", StringComparison.OrdinalIgnoreCase) ||

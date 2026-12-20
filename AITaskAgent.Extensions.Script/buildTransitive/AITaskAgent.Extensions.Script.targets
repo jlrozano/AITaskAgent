@@ -1,0 +1,10 @@
+<Project>
+  <!-- AITaskAgent.Extensions.Script package: copies the script worker (AITaskAgent.Extensions.Script.Worker.dll, its runtimeconfig.json and
+       deps.json) to the root of the consumer's output and publish directories, where ScriptWorkerLocator looks for it
+       (AppContext.BaseDirectory; the AITASKAGENT_SCRIPT_WORKER environment variable overrides it). The V8 runtime and native files come
+       from the ClearScript packages this package depends on. -->
+  <ItemGroup>
+    <AITaskAgentScriptWorkerFiles Include="$(MSBuildThisFileDirectory)..\tools\script-worker\*" />
+    <None Include="@(AITaskAgentScriptWorkerFiles)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

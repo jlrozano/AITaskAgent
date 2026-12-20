@@ -88,6 +88,8 @@ public static class OpenAiPluginRegistry
         };
     }
 
+    /// <summary>Adds an extractor to the registry, next to the built-in ones.</summary>
     public static void RegisterExtractor(IReasoningExtractor extractor)  => _extractors.Add(extractor);
+    /// <summary>Adds a normalizer to the registry, next to the built-in ones.</summary>
     public static void RegisterNormalizer(IResponseNormalizer normalizer) => _normalizers.Add(normalizer);
 }

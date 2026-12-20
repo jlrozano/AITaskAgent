@@ -4,6 +4,7 @@ using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Conversation.Storage;
 using AITaskAgent.LLM.Resilience;
+using AITaskAgent.LLM.Skills;
 using AITaskAgent.LLM.Tools.Abstractions;
 using AITaskAgent.LLM.Tools.Implementation;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,9 @@ public static class LlmServiceCollectionExtensions
         // LlmEnvironment, bound through internal Raw models for clean binding
         services.AddSingleton<IConfigureOptions<LlmEnvironment>>(sp =>
             new ConfigureLlmEnvironmentOptions(sp));
+
+        // The profiles and agents by name, always from the current configuration. TryAdd: a resolver the host registers wins.
+        services.TryAddTransient<ILlmAgentResolver>(sp => sp.GetRequiredService<IOptionsMonitor<LlmEnvironment>>().CurrentValue);
 
         // Default contexts must carry a conversation. Replace only the core's own default, so a
         // factory the application registered itself is kept, as TryAdd always allowed.
@@ -180,22 +184,56 @@ public static class LlmServiceCollectionExtensions
             }
 
             // The rules live in LlmEnvironmentBinder, shared with ILlmEnvironmentValidator: here the first error throws.
+            // Skills named by a legacy role are looked up in the skill registry, when the host registered one (AddSkills).
+            var skills = sp.GetService<ISkillRegistry>();
             LlmEnvironmentBinder.Bind(
                 raw,
                 sp.GetServices<ILlmService>().ToList(),
                 options,
                 LlmEnvironmentBinder.ThrowOnError,
-                sp.GetService<ILoggerFactory>()?.CreateLogger(typeof(LlmServiceCollectionExtensions)));
+                sp.GetService<ILoggerFactory>()?.CreateLogger(typeof(LlmServiceCollectionExtensions)),
+                resolveSkill: name => skills?.GetSkill(name));
         }
     }
 
+    /// <summary>
+    /// The section as written. <c>Profiles</c>, <c>DefaultProfile</c> and <c>ProfileDefaults</c> are the keys; <c>Roles</c>,
+    /// <c>DefaultRole</c> and <c>RoleDefaults</c> are their former names, still read (with a warning) until 1.0: null means
+    /// absent, so the binder can tell which one the file uses (see <see cref="LlmEnvironmentBinder"/>).
+    /// </summary>
     internal class LlmEnvironmentRaw
     {
         public Dictionary<string, LlmProviderRaw> Providers { get; set; } = [];
-        public Dictionary<string, LlmRoleRaw> Roles { get; set; } = [];
-        public string DefaultRole { get; set; } = "default";
+        public Dictionary<string, LlmProfileRaw>? Profiles { get; set; }
+        public Dictionary<string, LlmProfileRaw>? Roles { get; set; }
+        public string? DefaultProfile { get; set; }
+        public string? DefaultRole { get; set; }
         public List<FallbackProviderSettings> FallbackProviders { get; set; } = [];
-        public LlmRoleDefaults? RoleDefaults { get; set; }
+        public LlmProfileDefaults? ProfileDefaults { get; set; }
+        public LlmProfileDefaults? RoleDefaults { get; set; }
+    }
+
+    /// <summary>
+    /// The section as it is described to a host (<see cref="LlmExtension.ConfigurationType"/>): the current keys only. The
+    /// former ones (<c>Roles</c>, <c>DefaultRole</c>, <c>RoleDefaults</c>) and a profile's system prompt and skills are read
+    /// (<see cref="LlmEnvironmentRaw"/>) but not advertised.
+    /// </summary>
+    internal sealed class LlmEnvironmentModel
+    {
+        public Dictionary<string, LlmProviderRaw> Providers { get; set; } = [];
+        public Dictionary<string, LlmProfileModel> Profiles { get; set; } = [];
+        public string DefaultProfile { get; set; } = "default";
+        public List<FallbackProviderSettings> FallbackProviders { get; set; } = [];
+        public LlmProfileDefaults? ProfileDefaults { get; set; }
+    }
+
+    /// <summary>A profile entry as it is described (see <see cref="LlmEnvironmentModel"/>).</summary>
+    internal sealed class LlmProfileModel
+    {
+        public string? Provider { get; set; }
+        public string? Model { get; set; }
+        public LlmInferenceSettings? Inference { get; set; }
+        public List<FallbackProviderSettings>? Fallbacks { get; set; }
     }
 
     internal class LlmProviderRaw
@@ -209,13 +247,21 @@ public static class LlmServiceCollectionExtensions
         public LlmCircuitBreakerSettings? CircuitBreaker { get; set; }
     }
 
-    internal class LlmRoleRaw
+    /// <summary>
+    /// An entry of <c>Profiles</c> (or of the legacy <c>Roles</c>). <see cref="SystemPrompt"/> and <see cref="Skills"/> are
+    /// read only to honour a legacy <c>Roles</c> entry (an agent without a name) and to warn when a <c>Profiles</c> entry
+    /// carries them: a profile has neither.
+    /// </summary>
+    internal class LlmProfileRaw
     {
         public string? Provider { get; set; }
         public string? Model { get; set; }
         public string? SystemPrompt { get; set; }
         public LlmInferenceSettings? Inference { get; set; }
         public List<FallbackProviderSettings>? Fallbacks { get; set; }
+
+        /// <summary>Names of the legacy role's skills, looked up in the <see cref="ISkillRegistry"/> (see <see cref="LlmAgent.Skills"/>).</summary>
+        public List<string>? Skills { get; set; }
     }
 
     #endregion

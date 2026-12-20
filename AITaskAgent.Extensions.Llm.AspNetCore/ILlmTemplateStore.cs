@@ -1,6 +1,6 @@
 namespace AITaskAgent.LLM.AspNetCore;
 
-/// <summary>Where the prompt templates a role may use as <c>SystemPrompt</c> are kept. Names are already validated by the server.</summary>
+/// <summary>Where the prompt templates are kept (steps name them; a legacy <c>Roles</c> entry could name one as its <c>SystemPrompt</c>). Names are already validated by the server.</summary>
 public interface ILlmTemplateStore
 {
     /// <summary>The templates (name and size in bytes), in any order.</summary>

@@ -14,7 +14,7 @@ namespace AITaskAgent.Tests;
 
 /// <summary>
 /// End-to-end canary for the AdvancedLlmPipeline regression: StoryPipelineFactory built its steps
-/// with CustomStatelessTemplateLlmStep(name, role, templateProvider, promptTemplateName:
+/// with CustomStatelessTemplateLlmStep(name, agent, templateProvider, promptTemplateName:
 /// "outliner_prompt", ...) - a bare name, no ".md" - and FileTemplateProvider briefly failed to
 /// find the file, returned the raw name as if it were the rendered content, and every step sent
 /// the LLM its own template name ("outliner_prompt") instead of a real prompt. Unit tests on
@@ -59,16 +59,16 @@ public sealed class TemplateLlmStepCanaryTests : IDisposable
 
         var templateProvider = new FileTemplateProvider(_dir, validateTemplates: true);
         var capturingService = new CapturingService();
-        var role = new LlmRole
+        var agent = LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = capturingService },
             Model = "test-model"
-        };
+        });
 
         // Same shape as StoryPipelineFactory's CustomStatelessTemplateLlmStep: bare names, no
         // extension, forwarded straight into StatelessTemplateLlmStep's base constructor.
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Outliner", role, templateProvider,
+            "Outliner", agent, templateProvider,
             promtTemplateString: "outliner_prompt",
             systemTemplateString: "outliner_system");
 

@@ -2,7 +2,7 @@ namespace AITaskAgent.Core.Execution;
 
 /// <summary>
 /// Marks a property on a step-result's <c>Value</c> type as one the LLM never produces - code
-/// fills it in after the structured-output call returns - so <see cref="StepResultFactory"/>
+/// fills it in after the structured-output call returns - so <c>StepResultFactory</c>
 /// leaves it out of the JSON schema sent to the model.
 /// </summary>
 /// <remarks>

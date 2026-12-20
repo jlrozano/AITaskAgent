@@ -21,7 +21,7 @@ namespace AITaskAgent.Tests;
 /// <summary>
 /// A service describes the provider entries that use it (<see cref="ILlmService.Describe"/>): the binder of
 /// <c>AITaskAgent:LlmProviders</c> validates each provider against that schema instead of demanding a BaseUrl from all
-/// of them, the role defaults (<c>RoleDefaults</c>) sit between the provider's and the role's inference, and the model
+/// of them, the profile defaults (<c>ProfileDefaults</c>) sit between the provider's and the profile's inference, and the model
 /// listing goes through one HTTP helper whose failures never carry a key or a body. No network: fake handlers only.
 /// </summary>
 public sealed class LlmProviderDescriptionTests
@@ -84,8 +84,8 @@ public sealed class LlmProviderDescriptionTests
             [$"{Llm}:Providers:D:ServiceType"] = "described",
             [$"{Llm}:Providers:D:ApiVersion"] = "v2",
             [$"{Llm}:Providers:D:Inference:Options:Tenant"] = "acme",
-            [$"{Llm}:Roles:default:Provider"] = "D",
-            [$"{Llm}:Roles:default:Model"] = "m"
+            [$"{Llm}:Profiles:default:Provider"] = "D",
+            [$"{Llm}:Profiles:default:Model"] = "m"
         };
         foreach (var (key, value) in extra ?? [])
         {
@@ -123,7 +123,7 @@ public sealed class LlmProviderDescriptionTests
         foreach (string name in LlmProviderSchema.InferenceProperties)
         {
             Assert.Equal("Inference." + name, LlmProviderSchema.PathOf(schema.Properties[name]));
-            Assert.Contains(LlmProviderSchema.RoleScope, LlmProviderSchema.ScopesOf(schema.Properties[name]));
+            Assert.Contains(LlmProviderSchema.ProfileScope, LlmProviderSchema.ScopesOf(schema.Properties[name]));
         }
 
         Assert.Equal(10, LlmProviderSchema.InferenceProperties.Count);
@@ -151,7 +151,7 @@ public sealed class LlmProviderDescriptionTests
         JObject parsed = JObject.Parse(json);
 
         Assert.Equal("Inference.Options.Dirs", (string?)parsed["properties"]!["Dirs"]!["x-path"]);
-        Assert.Equal(new[] { "provider", "role", "step" }, parsed["properties"]!["Dirs"]!["x-scope"]!.Select(v => (string)v!));
+        Assert.Equal(new[] { "provider", "profile", "step" }, parsed["properties"]!["Dirs"]!["x-scope"]!.Select(v => (string)v!));
         Assert.Equal(new[] { "provider" }, parsed["properties"]!["BaseUrl"]!["x-scope"]!.Select(v => (string)v!));
         Assert.Equal("program", (string?)parsed["properties"]!["BaseUrl"]!["default"]);
         Assert.False((bool)parsed["additionalProperties"]!);
@@ -177,8 +177,8 @@ public sealed class LlmProviderDescriptionTests
         var ex = Assert.Throws<InvalidOperationException>(() => Environment(new()
         {
             [$"{Llm}:Providers:P1:ServiceType"] = serviceType,
-            [$"{Llm}:Roles:default:Provider"] = "P1",
-            [$"{Llm}:Roles:default:Model"] = "m"
+            [$"{Llm}:Profiles:default:Provider"] = "P1",
+            [$"{Llm}:Profiles:default:Model"] = "m"
         }));
 
         Assert.Equal("LLM provider 'P1' has no BaseUrl configured.", ex.Message);
@@ -192,8 +192,8 @@ public sealed class LlmProviderDescriptionTests
             [$"{Llm}:Providers:P1:ServiceType"] = "plain",
             [$"{Llm}:Providers:P1:BaseUrl"] = "https://example.test",
             [$"{Llm}:Providers:P1:ApiKey"] = "k",
-            [$"{Llm}:Roles:default:Provider"] = "P1",
-            [$"{Llm}:Roles:default:Model"] = "m"
+            [$"{Llm}:Profiles:default:Provider"] = "P1",
+            [$"{Llm}:Profiles:default:Model"] = "m"
         }).Providers["P1"];
 
         Assert.Equal("https://example.test", provider.BaseUrl);
@@ -228,7 +228,7 @@ public sealed class LlmProviderDescriptionTests
     }
 
     [Fact]
-    public void A_required_inference_option_may_come_from_the_provider_the_role_or_the_role_defaults()
+    public void A_required_inference_option_may_come_from_the_provider_the_profile_or_the_profile_defaults()
     {
         // From the provider (the base case of Described()).
         Assert.Equal("acme", Environment(Described()).Providers["D"].Inference!.GetOption<string>("Tenant"));
@@ -237,73 +237,73 @@ public sealed class LlmProviderDescriptionTests
         var ex = Assert.Throws<InvalidOperationException>(() => Environment(Described(new() { [$"{Llm}:Providers:D:Inference:Options:Tenant"] = null })));
         Assert.Contains("'D'", ex.Message);
         Assert.Contains("Inference.Options.Tenant", ex.Message);
-        Assert.Contains("role 'default'", ex.Message);
+        Assert.Contains("profile 'default'", ex.Message);
 
-        // From the role.
-        var fromRole = Environment(Described(new()
+        // From the profile.
+        var fromProfile = Environment(Described(new()
         {
             [$"{Llm}:Providers:D:Inference:Options:Tenant"] = null,
-            [$"{Llm}:Roles:default:Inference:Options:Tenant"] = "role-tenant"
+            [$"{Llm}:Profiles:default:Inference:Options:Tenant"] = "profile-tenant"
         }));
-        Assert.Equal("role-tenant", fromRole.Roles["default"].Inference!.GetOption<string>("Tenant"));
+        Assert.Equal("profile-tenant", fromProfile.Profiles["default"].Inference!.GetOption<string>("Tenant"));
 
-        // From the role defaults.
+        // From the profile defaults.
         var fromDefaults = Environment(Described(new()
         {
             [$"{Llm}:Providers:D:Inference:Options:Tenant"] = null,
-            [$"{Llm}:RoleDefaults:Inference:Options:Tenant"] = "default-tenant"
+            [$"{Llm}:ProfileDefaults:Inference:Options:Tenant"] = "default-tenant"
         }));
-        Assert.Equal("default-tenant", fromDefaults.Roles["default"].Inference!.GetOption<string>("Tenant"));
+        Assert.Equal("default-tenant", fromDefaults.Profiles["default"].Inference!.GetOption<string>("Tenant"));
     }
 
-    // ───────────────────────── role defaults ─────────────────────────
+    // ───────────────────────── profile defaults ─────────────────────────
 
     [Fact]
-    public void Without_role_defaults_a_role_keeps_exactly_its_own_inference()
+    public void Without_profile_defaults_a_profile_keeps_exactly_its_own_inference()
     {
         var environment = Environment(Described(new()
         {
-            [$"{Llm}:Roles:other:Provider"] = "D",
-            [$"{Llm}:Roles:other:Model"] = "m",
-            [$"{Llm}:Roles:other:Inference:MaxTokens"] = "100"
+            [$"{Llm}:Profiles:other:Provider"] = "D",
+            [$"{Llm}:Profiles:other:Model"] = "m",
+            [$"{Llm}:Profiles:other:Inference:MaxTokens"] = "100"
         }));
 
-        Assert.Null(environment.RoleDefaults);
-        Assert.Null(environment.Roles["default"].Inference);
-        Assert.Equal(100, environment.Roles["other"].Inference!.MaxTokens);
-        Assert.Single(environment.Roles["other"].Inference!.Options.Properties());
+        Assert.Null(environment.ProfileDefaults);
+        Assert.Null(environment.Profiles["default"].Inference);
+        Assert.Equal(100, environment.Profiles["other"].Inference!.MaxTokens);
+        Assert.Single(environment.Profiles["other"].Inference!.Options.Properties());
     }
 
     [Fact]
-    public void Role_defaults_reach_a_role_under_its_own_values_and_only_for_what_its_service_declares()
+    public void Profile_defaults_reach_a_profile_under_its_own_values_and_only_for_what_its_service_declares()
     {
         var environment = Environment(Described(new()
         {
-            [$"{Llm}:RoleDefaults:Inference:MaxTokens"] = "500",
-            [$"{Llm}:RoleDefaults:Inference:Temperature"] = "0.3",          // not declared by 'described'
-            [$"{Llm}:RoleDefaults:Inference:Options:Mode"] = "default-mode",
-            [$"{Llm}:RoleDefaults:Inference:Options:Dirs:0"] = "a",
-            [$"{Llm}:RoleDefaults:Inference:Options:reasoning_effort"] = "low", // not declared by 'described'
-            [$"{Llm}:Roles:default:Inference:Options:mode"] = "role-mode",      // another spelling of the same key
-            [$"{Llm}:Roles:default:Inference:Options:Dirs:0"] = "b",
-            [$"{Llm}:Roles:plain:Provider"] = "P",
-            [$"{Llm}:Roles:plain:Model"] = "m",
+            [$"{Llm}:ProfileDefaults:Inference:MaxTokens"] = "500",
+            [$"{Llm}:ProfileDefaults:Inference:Temperature"] = "0.3",          // not declared by 'described'
+            [$"{Llm}:ProfileDefaults:Inference:Options:Mode"] = "default-mode",
+            [$"{Llm}:ProfileDefaults:Inference:Options:Dirs:0"] = "a",
+            [$"{Llm}:ProfileDefaults:Inference:Options:reasoning_effort"] = "low", // not declared by 'described'
+            [$"{Llm}:Profiles:default:Inference:Options:mode"] = "profile-mode",      // another spelling of the same key
+            [$"{Llm}:Profiles:default:Inference:Options:Dirs:0"] = "b",
+            [$"{Llm}:Profiles:plain:Provider"] = "P",
+            [$"{Llm}:Profiles:plain:Model"] = "m",
             [$"{Llm}:Providers:P:ServiceType"] = "plain",
             [$"{Llm}:Providers:P:BaseUrl"] = "https://example.test"
         }));
 
-        Assert.Equal(0.3f, environment.RoleDefaults!.Inference!.Temperature);
+        Assert.Equal(0.3f, environment.ProfileDefaults!.Inference!.Temperature);
 
-        LlmInferenceSettings described = environment.Roles["default"].Inference!;
-        Assert.Equal(500, described.MaxTokens);                        // the default, the role sets none
-        Assert.Equal("role-mode", described.GetOption<string>("Mode")); // the role wins
+        LlmInferenceSettings described = environment.Profiles["default"].Inference!;
+        Assert.Equal(500, described.MaxTokens);                        // the default, the profile sets none
+        Assert.Equal("profile-mode", described.GetOption<string>("Mode")); // the profile wins
         Assert.Single(described.Options.Properties(), p => p.Name.Equals("mode", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(new[] { "a", "b" }, described.GetOption<List<string>>("Dirs")); // arrays are united, as between provider and role
+        Assert.Equal(new[] { "a", "b" }, described.GetOption<List<string>>("Dirs")); // arrays are united, as between provider and profile
         Assert.Null(described.Temperature);                            // the service does not declare it: left out, no error
         Assert.Null(described.GetOption<string>("reasoning_effort"));
 
         // The generic service declares the typed properties and no free option.
-        LlmInferenceSettings plain = environment.Roles["plain"].Inference!;
+        LlmInferenceSettings plain = environment.Profiles["plain"].Inference!;
         Assert.Equal(0.3f, plain.Temperature);
         Assert.Equal(500, plain.MaxTokens);
         Assert.Null(plain.GetOption<string>("Mode"));
@@ -311,25 +311,25 @@ public sealed class LlmProviderDescriptionTests
     }
 
     [Fact]
-    public void Role_defaults_also_reach_the_fallbacks()
+    public void Profile_defaults_also_reach_the_fallbacks()
     {
         var environment = Environment(Described(new()
         {
-            [$"{Llm}:RoleDefaults:Inference:MaxTokens"] = "500",
-            [$"{Llm}:Roles:default:Fallbacks:0:Provider"] = "D",
-            [$"{Llm}:Roles:default:Fallbacks:0:Model"] = "m2",
-            [$"{Llm}:Roles:default:Fallbacks:1:Provider"] = "D",
-            [$"{Llm}:Roles:default:Fallbacks:1:Model"] = "m3",
-            [$"{Llm}:Roles:default:Fallbacks:1:Inference:MaxTokens"] = "50"
+            [$"{Llm}:ProfileDefaults:Inference:MaxTokens"] = "500",
+            [$"{Llm}:Profiles:default:Fallbacks:0:Provider"] = "D",
+            [$"{Llm}:Profiles:default:Fallbacks:0:Model"] = "m2",
+            [$"{Llm}:Profiles:default:Fallbacks:1:Provider"] = "D",
+            [$"{Llm}:Profiles:default:Fallbacks:1:Model"] = "m3",
+            [$"{Llm}:Profiles:default:Fallbacks:1:Inference:MaxTokens"] = "50"
         }));
 
-        var fallbacks = environment.Roles["default"].Fallbacks!;
+        var fallbacks = environment.Profiles["default"].Fallbacks!;
         Assert.Equal(500, fallbacks[0].Inference!.MaxTokens);
         Assert.Equal(50, fallbacks[1].Inference!.MaxTokens);
     }
 
-    private sealed class ProbeStep(LlmRole role)
-        : StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Probe", role, templateProvider: null, promtTemplateString: "{{Input}}")
+    private sealed class ProbeStep(LlmAgent agent)
+        : StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}")
     {
         public Task<LlmRequest> BuildAsync() =>
             BuildLlmRequestAsync(
@@ -340,7 +340,7 @@ public sealed class LlmProviderDescriptionTests
     }
 
     [Fact]
-    public async Task The_request_of_a_step_resolves_provider_then_role_defaults_then_role()
+    public async Task The_request_of_a_step_resolves_provider_then_profile_defaults_then_profile()
     {
         var environment = Environment(new()
         {
@@ -350,25 +350,25 @@ public sealed class LlmProviderDescriptionTests
             [$"{Llm}:Providers:P:Inference:Temperature"] = "0.1",
             [$"{Llm}:Providers:P:Inference:TopP"] = "0.9",
             [$"{Llm}:Providers:P:Inference:UseStreaming"] = "true",
-            [$"{Llm}:RoleDefaults:Inference:MaxTokens"] = "200",
-            [$"{Llm}:RoleDefaults:Inference:Temperature"] = "0.2",
-            [$"{Llm}:RoleDefaults:Inference:RequestTimeoutSeconds"] = "30",
-            [$"{Llm}:Roles:default:Provider"] = "P",
-            [$"{Llm}:Roles:default:Model"] = "m",
-            [$"{Llm}:Roles:default:Inference:MaxTokens"] = "300",
-            [$"{Llm}:Roles:bare:Provider"] = "P",
-            [$"{Llm}:Roles:bare:Model"] = "m"
+            [$"{Llm}:ProfileDefaults:Inference:MaxTokens"] = "200",
+            [$"{Llm}:ProfileDefaults:Inference:Temperature"] = "0.2",
+            [$"{Llm}:ProfileDefaults:Inference:RequestTimeoutSeconds"] = "30",
+            [$"{Llm}:Profiles:default:Provider"] = "P",
+            [$"{Llm}:Profiles:default:Model"] = "m",
+            [$"{Llm}:Profiles:default:Inference:MaxTokens"] = "300",
+            [$"{Llm}:Profiles:bare:Provider"] = "P",
+            [$"{Llm}:Profiles:bare:Model"] = "m"
         });
 
-        LlmRequest request = await new ProbeStep(environment.Roles["default"]).BuildAsync();
-        Assert.Equal(300, request.MaxTokens);            // role
-        Assert.Equal(0.2f, request.Temperature);         // role defaults over the provider
-        Assert.Equal(30, request.RequestTimeoutSeconds); // role defaults, nobody else sets it
+        LlmRequest request = await new ProbeStep(environment.GetAgent("default")).BuildAsync();
+        Assert.Equal(300, request.MaxTokens);            // profile
+        Assert.Equal(0.2f, request.Temperature);         // profile defaults over the provider
+        Assert.Equal(30, request.RequestTimeoutSeconds); // profile defaults, nobody else sets it
         Assert.Equal(0.9f, request.TopP);                // provider, nobody above sets it
         Assert.True(request.UseStreaming);               // provider
 
-        // A role with no Inference of its own still gets the defaults over the provider.
-        LlmRequest bare = await new ProbeStep(environment.Roles["bare"]).BuildAsync();
+        // A profile with no Inference of its own still gets the defaults over the provider.
+        LlmRequest bare = await new ProbeStep(environment.GetAgent("bare")).BuildAsync();
         Assert.Equal(200, bare.MaxTokens);
         Assert.Equal(0.2f, bare.Temperature);
         Assert.Equal(0.9f, bare.TopP);

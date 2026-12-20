@@ -13,6 +13,10 @@ using Newtonsoft.Json;
 namespace AITaskAgent.LLM.Steps;
 
 
+/// <summary>
+/// Routing step that asks the model to choose one of a fixed set of intention options.
+/// </summary>
+/// <typeparam name="TIn">Type of the input result.</typeparam>
 public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResult>, IRouterOptions
     where TIn : IStepResult
 {
@@ -32,17 +36,29 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
 
     private readonly IEnumerable<IntentionOption> _options;
 
+    /// <summary>
+    /// Creates an analyzer over the given options. The ids of the options are the only answers accepted.
+    /// </summary>
+    /// <param name="name">Name of the step.</param>
+    /// <param name="agent">The agent the step runs as (see <see cref="LlmAgent"/>).</param>
+    /// <param name="options">Options the model may choose from.</param>
+    /// <param name="promptTemplateName">Template of the user message. The input text when null.</param>
+    /// <param name="systemPromptTemplateName">Instruction text added after the agent's system prompt. A built-in text when null.</param>
+    /// <param name="templateProvider">Provider that resolves template names, if any.</param>
+    /// <param name="tools">Names of the tools the step offers.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="System.ArgumentException"><paramref name="options"/> is empty.</exception>
     public IntentionAnalyzerStep(
         string name,
-        LlmRole role,
+        LlmAgent agent,
         IList<IntentionOption> options,
         string? promptTemplateName = null,
         string? systemPromptTemplateName = null,
         ITemplateProvider? templateProvider = null,
         IList<string>? tools = null)
-        : base(name, role, templateProvider, tools,
+        : base(name, agent, templateProvider, tools,
                promptTemplateName ?? DefaultUserTemplate,
-               (role.SystemPrompt ?? "") + "\n\n" + (systemPromptTemplateName ?? DefaultSystemTemplate) + OptionsTemplate)
+               (systemPromptTemplateName ?? DefaultSystemTemplate) + OptionsTemplate)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
 
@@ -61,7 +77,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
 
     /// <summary>
     /// The system prompt built in the constructor is always literal composed text -
-    /// <c>role.SystemPrompt</c> + the caller's text (or <see cref="DefaultSystemTemplate"/>) +
+    /// the agent's system prompt, then the caller's text (or <see cref="DefaultSystemTemplate"/>) +
     /// <see cref="OptionsTemplate"/> - never a bare file name, even when a <c>templateProvider</c>
     /// is supplied for the user prompt. Resolving it through the provider would look up a file that
     /// can't exist (its "name" is a multi-paragraph string) and, on a miss, either throw
@@ -73,6 +89,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
     protected override ITemplateProvider? SystemTemplateProvider => null;
 
 
+    /// <inheritdoc />
     protected override async Task FinalizeAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
     {
         await base.FinalizeAsync(result, context, cancellationToken);
@@ -83,6 +100,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
             await context.SendEventAsync(new LlmResponseEvent
             {
                 StepName = Name,
+                StepPath = context.CurrentStepPath,
                 Content = intention.UserFeedback?.Message ?? "",
                 FinishReason = FinishReason.Stop,
                 IsThinking = false,

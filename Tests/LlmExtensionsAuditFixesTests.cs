@@ -31,7 +31,7 @@ namespace AITaskAgent.Tests;
 /// <summary>
 /// Medium and low findings of the 2026-11-15 audit for <c>AITaskAgent.Extensions.Llm</c>: culture-dependent parsing,
 /// JSON extraction, usage and <c>tool_choice</c> of the tool loop's final-answer turn, the intention step's history
-/// edit, the tools of <c>TemplateLlmStep</c>, <c>JsonSupport</c> from the role, provider resolution by partial name, the
+/// edit, the tools of <c>TemplateLlmStep</c>, <c>JsonSupport</c> from the profile, provider resolution by partial name, the
 /// bookmark after a fallback switch, the key in <c>LlmRequest.ToString()</c> and the conversation file write.
 /// </summary>
 public sealed class LlmExtensionsAuditFixesTests
@@ -177,8 +177,8 @@ public sealed class LlmExtensionsAuditFixesTests
     public async Task IntentionAnalyzer_does_not_remove_an_earlier_turn_when_its_own_turn_went_to_another_conversation()
     {
         ScriptedLlmService llm = new(_ => IntentionJson);
-        LlmRole role = new() { Provider = new LlmProvider { Service = llm }, Model = "m" };
-        IntentionAnalyzerStep<IStepResult> step = new("Intent", role, [new IntentionOption { Id = "A", Description = "a" }])
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" });
+        IntentionAnalyzerStep<IStepResult> step = new("Intent", agent, [new IntentionOption { Id = "A", Description = "a" }])
         {
             // The turn runs on a fresh conversation, so nothing of it is written to the context's history.
             Hooks = new LlmStepHooks { SelectConversation = a => { a.UseHistory = false; return Task.CompletedTask; } }
@@ -197,8 +197,8 @@ public sealed class LlmExtensionsAuditFixesTests
     public async Task IntentionAnalyzer_still_drops_its_own_json_answer_from_the_history()
     {
         ScriptedLlmService llm = new(_ => IntentionJson);
-        LlmRole role = new() { Provider = new LlmProvider { Service = llm }, Model = "m" };
-        IntentionAnalyzerStep<IStepResult> step = new("Intent", role, [new IntentionOption { Id = "A", Description = "a" }]);
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" });
+        IntentionAnalyzerStep<IStepResult> step = new("Intent", agent, [new IntentionOption { Id = "A", Description = "a" }]);
         LlmPipelineContext context = new();
 
         IStepResult result = await new Pipeline().ExecuteAsync("run", [step], Start, context);
@@ -211,20 +211,21 @@ public sealed class LlmExtensionsAuditFixesTests
     // ── TemplateLlmStep tools ────────────────────────────────────────────────
 
     [Fact]
-    public void TemplateLlmStep_without_tool_names_keeps_the_roles_tools()
+    public void TemplateLlmStep_without_tool_names_offers_the_agents_tools()
     {
-        LlmRole role = new() { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m", Tools = [new EchoTool()] };
+        LlmAgent agent = new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m" }, Tools = [new EchoTool()] };
 
-        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", role, promtTemplateString: "hi");
+        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, promtTemplateString: "hi");
 
-        Assert.Equal("list_dir", Assert.Single(step.Tools).Name);
+        Assert.Equal("list_dir", Assert.Single(step.EffectiveTools).Name);
+        Assert.Empty(step.Tools);
     }
 
     [Fact]
     public async Task TemplateLlmStep_warns_about_a_tool_name_that_is_not_registered()
     {
-        LlmRole role = new() { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m" };
-        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", role, tools: ["no_such_tool_m2"], promtTemplateString: "hi");
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m" });
+        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, tools: ["no_such_tool_m2"], promtTemplateString: "hi");
         WarningLoggerFactory logs = new();
         ServiceProvider services = new ServiceCollection().AddSingleton<ILoggerFactory>(logs).BuildServiceProvider();
 
@@ -238,16 +239,16 @@ public sealed class LlmExtensionsAuditFixesTests
     // ── JsonSupport ──────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task JsonSupport_declared_by_the_role_asks_for_native_structured_output()
+    public async Task JsonSupport_declared_by_the_profile_asks_for_native_structured_output()
     {
         UsageLlm llm = new(_ => Answer(IntentionJson));
-        LlmRole role = new()
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = llm },
             Model = "m",
             Inference = new LlmInferenceSettings { JsonSupport = true }
-        };
-        IntentionAnalyzerStep<IStepResult> step = new("Intent", role, [new IntentionOption { Id = "A", Description = "a" }]);
+        });
+        IntentionAnalyzerStep<IStepResult> step = new("Intent", agent, [new IntentionOption { Id = "A", Description = "a" }]);
 
         IStepResult result = await new Pipeline().ExecuteAsync("run", [step], Start, new LlmPipelineContext());
 
@@ -277,14 +278,14 @@ public sealed class LlmExtensionsAuditFixesTests
     [Fact]
     public async Task A_round_that_fails_before_taking_its_bookmark_after_a_fallback_switch_finalizes_cleanly()
     {
-        LlmRole role = new()
+        LlmAgent agent = LlmAgent.FromProfile(new LlmProfile
         {
             Provider = new LlmProvider { Service = new FailingLlm() },
             Model = "primary",
             Fallbacks = [new LlmFallback("backup", new LlmProvider { Service = new ScriptedLlmService(_ => "ok") })]
-        };
+        });
         int selections = 0;
-        BaseLlmStep<IStepResult, LlmStringStepResult> step = new("Ask", role, "go")
+        BaseLlmStep<IStepResult, LlmStringStepResult> step = new("Ask", agent, "go")
         {
             // Second round (the fallback's): the hook fails before the round takes its bookmark.
             Hooks = new LlmStepHooks
@@ -370,8 +371,8 @@ public sealed class LlmExtensionsAuditFixesTests
         {
             [$"{llm}:Providers:P1:BaseUrl"] = "https://example.test",
             [$"{llm}:Providers:P1:ServiceType"] = serviceType,
-            [$"{llm}:Roles:default:Provider"] = "P1",
-            [$"{llm}:Roles:default:Model"] = "m"
+            [$"{llm}:Profiles:default:Provider"] = "P1",
+            [$"{llm}:Profiles:default:Model"] = "m"
         }).Build());
         foreach (string name in registered)
         {
@@ -433,8 +434,8 @@ public sealed class LlmInvokeSpanTests
                     ToolCalls = [new ToolCall { Id = "call_1", Name = "list_dir", Arguments = "{}" }]
                 }
                 : new LlmResponse { Content = "done", FinishReason = FinishReason.Stop });
-            LlmRole role = new() { Provider = new LlmProvider { Service = llm }, Model = model };
-            BaseLlmStep<IStepResult, LlmStringStepResult> step = new("Ask", role, "go") { Tools = [new EchoTool()] };
+            LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = model });
+            BaseLlmStep<IStepResult, LlmStringStepResult> step = new("Ask", agent, "go") { Tools = [new EchoTool()] };
 
             IStepResult result = await new Pipeline().ExecuteAsync("run", [step], new StepResult<string>(new EmptyStep(), "x"), new LlmPipelineContext());
 

@@ -2,6 +2,7 @@
   <Folder Name="/Framework/">
     <Project Path="AITaskAgent.Abstractions/AITaskAgent.Abstractions.csproj" />
     <Project Path="AITaskAgent.Core/AITaskAgent.Core.csproj" />
+    <Project Path="AITaskAgent.Extensions.Agents/AITaskAgent.Extensions.Agents.csproj" />
     <Project Path="AITaskAgent.Extensions.CSharp/AITaskAgent.Extensions.CSharp.csproj" />
     <Project Path="AITaskAgent.Extensions.Llm/AITaskAgent.Extensions.Llm.csproj" />
     <Project Path="AITaskAgent.Extensions.Llm.AspNetCore/AITaskAgent.Extensions.Llm.AspNetCore.csproj" />
@@ -21,6 +22,7 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/AITaskAgent.Tests.csproj" />
+    <Project Path="AITaskAgent.Extensions.Agents.Tests/AITaskAgent.Extensions.Agents.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.CSharp.Tests/AITaskAgent.Extensions.CSharp.Tests.csproj" />
     <Project Path="AITaskAgent.NugetLoader.Tests/AITaskAgent.NugetLoader.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.Script.Tests/AITaskAgent.Extensions.Script.Tests.csproj" />

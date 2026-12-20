@@ -10,12 +10,12 @@ using Microsoft.Extensions.Options;
 namespace AITaskAgent.Tests;
 
 /// <summary>
-/// ConfigureLlmEnvironmentOptions read "DefaultRole" into the private LlmEnvironmentRaw model but
-/// never copied it onto the public LlmEnvironment it builds, so a configured DefaultRole other than
-/// the hardcoded "default" was silently ignored - every sample happened to name a role "default"
-/// too, which is the only reason nobody had noticed.
+/// ConfigureLlmEnvironmentOptions once read the default (then "DefaultRole", now "DefaultProfile") into
+/// the private LlmEnvironmentRaw model but never copied it onto the public LlmEnvironment it builds, so a
+/// configured default other than the hardcoded "default" was silently ignored - every sample happened to
+/// name a profile "default" too, which is the only reason nobody had noticed.
 /// </summary>
-public sealed class LlmEnvironmentDefaultRoleTests
+public sealed class LlmEnvironmentDefaultProfileTests
 {
     private sealed class StubService : ILlmService
     {
@@ -28,16 +28,16 @@ public sealed class LlmEnvironmentDefaultRoleTests
         public int GetMaxContextTokens(string? model = null) => 8192;
     }
 
-    private static LlmEnvironment Build(string defaultRoleValue)
+    private static LlmEnvironment Build(string defaultProfileValue)
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["AITaskAgent:LlmProviders:Providers:P1:BaseUrl"] = "https://example.test",
                 ["AITaskAgent:LlmProviders:Providers:P1:ServiceType"] = "stub",
-                ["AITaskAgent:LlmProviders:Roles:r1:Provider"] = "P1",
-                ["AITaskAgent:LlmProviders:Roles:r1:Model"] = "test-model",
-                ["AITaskAgent:LlmProviders:DefaultRole"] = defaultRoleValue
+                ["AITaskAgent:LlmProviders:Profiles:r1:Provider"] = "P1",
+                ["AITaskAgent:LlmProviders:Profiles:r1:Model"] = "test-model",
+                ["AITaskAgent:LlmProviders:DefaultProfile"] = defaultProfileValue
             })
             .Build();
 
@@ -51,21 +51,21 @@ public sealed class LlmEnvironmentDefaultRoleTests
     }
 
     [Fact]
-    public void A_configured_DefaultRole_other_than_the_hardcoded_name_is_honored()
+    public void A_configured_DefaultProfile_other_than_the_hardcoded_name_is_honored()
     {
-        Assert.Equal("r1", Build(defaultRoleValue: "r1").DefaultRole);
+        Assert.Equal("r1", Build(defaultProfileValue: "r1").DefaultProfile);
     }
 
     [Fact]
-    public void DefaultRole_falls_back_to_default_when_config_omits_it()
+    public void DefaultProfile_falls_back_to_default_when_config_omits_it()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["AITaskAgent:LlmProviders:Providers:P1:BaseUrl"] = "https://example.test",
                 ["AITaskAgent:LlmProviders:Providers:P1:ServiceType"] = "stub",
-                ["AITaskAgent:LlmProviders:Roles:default:Provider"] = "P1",
-                ["AITaskAgent:LlmProviders:Roles:default:Model"] = "test-model"
+                ["AITaskAgent:LlmProviders:Profiles:default:Provider"] = "P1",
+                ["AITaskAgent:LlmProviders:Profiles:default:Model"] = "test-model"
             })
             .Build();
 
@@ -77,6 +77,6 @@ public sealed class LlmEnvironmentDefaultRoleTests
         using var provider = services.BuildServiceProvider();
         var env = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 
-        Assert.Equal("default", env.DefaultRole);
+        Assert.Equal("default", env.DefaultProfile);
     }
 }

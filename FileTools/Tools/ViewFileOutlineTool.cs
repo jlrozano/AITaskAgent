@@ -14,13 +14,17 @@ namespace AITaskAgent.FileTools.Tools;
 /// </summary>
 public sealed class ViewFileOutlineTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "view_file_outline";
 
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
+    /// <inheritdoc />
     public override string Description => "View the outline of the input file. Contains breakdown of functions and classes. Preferable first step for exploring files.";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Start here when exploring code files. Shows classes, methods, properties without full content.";
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -44,6 +48,7 @@ public sealed class ViewFileOutlineTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

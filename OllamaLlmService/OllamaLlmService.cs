@@ -29,9 +29,10 @@ namespace AITaskAgent.Ollama;
 /// </remarks>
 public class OllamaLlmService : ILlmService, IDisposable
 {
+    /// <inheritdoc />
     public virtual string Name => "ollama";
 
-    /// <summary>Option (provider's or role's <c>Inference.Options</c>) with the context window sent as <c>options.num_ctx</c>.</summary>
+    /// <summary>Option (provider's or profile's <c>Inference.Options</c>) with the context window sent as <c>options.num_ctx</c>.</summary>
     public const string NumCtxKey = "num_ctx";
 
     /// <summary>Alias of <see cref="NumCtxKey"/>; <see cref="NumCtxKey"/> wins when both are present.</summary>
@@ -83,11 +84,17 @@ public class OllamaLlmService : ILlmService, IDisposable
     private readonly TimeSpan _retryInitialDelay;
     private readonly TimeSpan _retryMaxDelay;
 
+    /// <summary>Creates the service, logging through <paramref name="logger"/>.</summary>
+    /// <param name="logger">Logger of the service.</param>
+    /// <param name="retryPolicy">Retry policy of the calls; <c>null</c> uses 3 attempts, 2 s initial delay and 60 s maximum delay.</param>
     public OllamaLlmService(ILogger<OllamaLlmService> logger, RetryPolicy? retryPolicy = null)
         : this((ILogger)logger, retryPolicy)
     {
     }
 
+    /// <summary>For a subclass that forwards its own <c>ILogger&lt;T&gt;</c>.</summary>
+    /// <param name="logger">Logger of the service.</param>
+    /// <param name="retryPolicy">Retry policy of the calls; <c>null</c> uses 3 attempts, 2 s initial delay and 60 s maximum delay.</param>
     protected OllamaLlmService(ILogger logger, RetryPolicy? retryPolicy = null)
     {
         _logger = logger;
@@ -102,6 +109,7 @@ public class OllamaLlmService : ILlmService, IDisposable
         _retryMaxDelay = policy.MaxDelay;
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         foreach (var client in _clients.Values)
@@ -227,7 +235,7 @@ public class OllamaLlmService : ILlmService, IDisposable
                 string.IsNullOrEmpty(request.ApiKey) ? "not set" : $"set (length {request.ApiKey.Length})");
         }
 
-        // Limits are per request, not client-wide: they depend on the role's settings.
+        // Limits are per request, not client-wide: they depend on the profile's settings.
         var client = new HttpClient(CreateHttpMessageHandler()) { Timeout = Timeout.InfiniteTimeSpan };
         if (_clients.TryAdd(cacheKey, client))
             return client;
@@ -465,7 +473,7 @@ public class OllamaLlmService : ILlmService, IDisposable
         return $"Ollama returned an empty answer for model '{request.Model}' with done_reason 'length': the prompt does not fit in the model's context window " +
                $"(num_ctx {(ctx is { } c ? c.ToString() : "not set: the Modelfile or the server default applies")}; " +
                $"prompt_eval_count {(promptTokens?.ToString() ?? "unknown")}, eval_count {(evalCount?.ToString() ?? "unknown")}). " +
-               $"Raise '{NumCtxKey}' in the provider's or role's Inference options.";
+               $"Raise '{NumCtxKey}' in the provider's or profile's Inference options.";
     }
 
     private void WarnIfPromptFilledContext(LlmRequest request, int? promptTokens)
@@ -493,6 +501,7 @@ public class OllamaLlmService : ILlmService, IDisposable
         public TimeSpan? RetryAfter { get; set; }
     }
 
+    /// <inheritdoc />
     public async Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
         RememberContext(request);
@@ -653,6 +662,7 @@ public class OllamaLlmService : ILlmService, IDisposable
     // InvokeStreamingAsync (NDJSON)
     // -------------------------------------------------------------------------
 
+    /// <inheritdoc />
     public async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(
         LlmRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -839,11 +849,12 @@ public class OllamaLlmService : ILlmService, IDisposable
     // Token budget
     // -------------------------------------------------------------------------
 
+    /// <inheritdoc />
     public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
 
     /// <summary>
     /// The <c>num_ctx</c> configured for the model in the latest request that carried one, else 8,192. The service is
-    /// shared by every role and the interface only receives the model name, so the value is known after the first call.
+    /// shared by every profile and the interface only receives the model name, so the value is known after the first call.
     /// </summary>
     public int GetMaxContextTokens(string? model = null) =>
         model != null && _contextByModel.TryGetValue(model, out var ctx) ? ctx : 8_192;

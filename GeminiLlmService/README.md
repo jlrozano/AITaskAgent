@@ -13,7 +13,7 @@ GeminiLlmService is an LLM provider implementation for the AITaskAgent framework
 
 ## Configuration
 
-Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>()`) and declare the provider and a role in your application configuration. The provider is matched to the service by `ServiceType` (or by its key when `ServiceType` is omitted) against `Name = "gemini"`; `BaseUrl` is optional (the service declares the default `https://generativelanguage.googleapis.com` in `Describe()`). The same `Describe()` publishes the provider's schema with `additionalProperties: false` (an `Inference.Options` key it does not list is ignored with a warning), and `ListModelsAsync` lists the models with their context window (`inputTokenLimit`); it needs an `ApiKey` and the Gemini API returns no prices. `${GEMINI_API_KEY}` is expanded from the environment variable when the configuration is bound.
+Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>()`) and declare the provider and a profile in your application configuration. The provider is matched to the service by `ServiceType` (or by its key when `ServiceType` is omitted) against `Name = "gemini"`; `BaseUrl` is optional (the service declares the default `https://generativelanguage.googleapis.com` in `Describe()`). The same `Describe()` publishes the provider's schema with `additionalProperties: false` (an `Inference.Options` key it does not list is ignored with a warning), and `ListModelsAsync` lists the models with their context window (`inputTokenLimit`); it needs an `ApiKey` and the Gemini API returns no prices. `${GEMINI_API_KEY}` is expanded from the environment variable when the configuration is bound.
 
 ```json
 {
@@ -29,14 +29,14 @@ Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService
           ]
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "Gemini",
           "Model": "gemini-2.5-flash",
           "Inference": { "Temperature": 0.7, "MaxTokens": 8192 }
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }

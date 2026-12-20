@@ -32,6 +32,7 @@ namespace OpenAILLmService;
 /// </summary>
 public class OpenAILlmService : ILlmService, IDisposable
 {
+    /// <inheritdoc />
     public virtual string Name => "openai";
 
     private readonly ConcurrentDictionary<string, HttpClient> _clients = new();
@@ -83,13 +84,13 @@ public class OpenAILlmService : ILlmService, IDisposable
     }
 
     /// <summary>
-    /// Option (provider's or role's <c>Inference</c>) with the most calls in flight at once per endpoint+deployment;
+    /// Option (provider's or profile's <c>Inference</c>) with the most calls in flight at once per endpoint+deployment;
     /// 0 or less removes the limit. It has no facade in the framework: it travels in
     /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.Options"/> and is excluded from the request body.
     /// </summary>
     public const string MaxConcurrentRequestsKey = "MaxConcurrentRequests";
 
-    /// <summary>Option (provider's or role's <c>Inference</c>): attempts per call, first one included. Overrides the service's policy.</summary>
+    /// <summary>Option (provider's or profile's <c>Inference</c>): attempts per call, first one included. Overrides the service's policy.</summary>
     public const string RetryMaxAttemptsKey = "RetryMaxAttempts";
 
     /// <summary>
@@ -113,7 +114,7 @@ public class OpenAILlmService : ILlmService, IDisposable
     public const int DefaultMaxConcurrentRequests = 9;
 
     /// <summary>
-    /// Where the gates live. One service instance is created per role, and every instance pointing at the same
+    /// Where the gates live. One service instance is created per profile, and every instance pointing at the same
     /// BaseUrl+deployment must share limit and pause, so it is the process-wide registry unless a test swaps it.
     /// </summary>
     internal LlmCallGateRegistry Gates { get; set; } = LlmCallGateRegistry.Shared;
@@ -131,6 +132,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             gate.ReportThrottle(wait);
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         foreach (var client in _clients.Values)
@@ -257,7 +259,7 @@ public class OpenAILlmService : ILlmService, IDisposable
         }
 
         // No client-wide timeout: the limits are per request (RequestTimeoutOf, StreamingInactivityTimeoutOf), because
-        // they depend on the provider's or the role's settings and one client serves every role of a base URL and key.
+        // they depend on the provider's or the profile's settings and one client serves every profile of a base URL and key.
         // The old fixed 30 minutes meant a hung call cost half an hour and failed with an opaque cancellation.
         var client = new HttpClient(CreateHttpMessageHandler())
         {
@@ -279,16 +281,35 @@ public class OpenAILlmService : ILlmService, IDisposable
     };
 
     /// <summary>
-    /// Per-attempt limit of a non-streaming call when neither the provider nor the role sets
-    /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.RequestTimeoutSeconds"/>.
+    /// Per-attempt limit of a non-streaming call when neither the provider nor the profile sets
+    /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.RequestTimeoutSeconds"/>: 5 minutes, half a typical
+    /// 10-minute step limit, so an attempt that hangs still leaves time for a retry inside the step.
     /// </summary>
-    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Longest wait for the next line of a stream when neither the provider nor the role sets
+    /// Longest wait for the next line of a stream when neither the provider nor the profile sets
     /// <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.StreamingInactivityTimeoutSeconds"/>.
     /// </summary>
     public static readonly TimeSpan DefaultStreamingInactivityTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Option (provider's, profile's or step's <c>Inference</c>): longest provider time, in seconds, without a useful event
+    /// of a stream (a text, reasoning or tool-call delta, an output item, the completion); 0 or less removes the limit.
+    /// Unlike <c>StreamingInactivityTimeoutSeconds</c>, keep-alives and status events do not restart it. It has no facade in
+    /// the framework: it travels in <see cref="AITaskAgent.LLM.Configuration.LlmInferenceSettings.Options"/> and is
+    /// excluded from the request body.
+    /// </summary>
+    public const string StreamingNoProgressTimeoutSecondsKey = "StreamingNoProgressTimeoutSeconds";
+
+    /// <summary>
+    /// Longest provider time without a useful stream event when no <see cref="StreamingNoProgressTimeoutSecondsKey"/> is
+    /// set: long enough for a reasoning model that thinks for minutes before its first delta.
+    /// </summary>
+    public static readonly TimeSpan DefaultStreamingNoProgressTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>Wait for the call gate after which a warning is logged (the call keeps waiting).</summary>
+    internal TimeSpan GateWaitWarningAfter { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Largest limit <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> accepts, in seconds; above it there is none.</summary>
     private const int MaxTimeoutSeconds = (int)((uint.MaxValue - 1L) / 1000);
@@ -300,6 +321,41 @@ public class OpenAILlmService : ILlmService, IDisposable
     /// <summary>The request's streaming inactivity limit, or null when it is disabled (0 or less).</summary>
     internal static TimeSpan? StreamingInactivityTimeoutOf(LlmRequest request) =>
         ToLimit(request.StreamingInactivityTimeoutSeconds, DefaultStreamingInactivityTimeout);
+
+    /// <summary>The request's streaming no-progress limit, or null when it is disabled (0 or less).</summary>
+    internal static TimeSpan? StreamingNoProgressTimeoutOf(LlmRequest request) =>
+        ToLimit(request.GetOption<int?>(StreamingNoProgressTimeoutSecondsKey), DefaultStreamingNoProgressTimeout);
+
+    /// <summary>
+    /// Takes a slot of <paramref name="gate"/>, logging a warning when the wait (concurrency limit or a shared pause after a
+    /// 429/503) passes <see cref="GateWaitWarningAfter"/>, so a call queued for minutes is visible before it even starts.
+    /// </summary>
+    internal async Task<IDisposable> EnterGateAsync(LlmCallGate gate, LlmRequest request, CancellationToken cancellationToken)
+    {
+        var entering = gate.EnterAsync(cancellationToken);
+        if (entering.IsCompleted) return await entering;
+
+        var startedAt = Stopwatch.GetTimestamp();
+        using (var warnAfter = new CancellationTokenSource())
+        {
+            var warning = Task.Delay(GateWaitWarningAfter, warnAfter.Token);
+            if (await Task.WhenAny(entering, warning) == warning && _logger.IsEnabled(LogLevel.Warning))
+            {
+                var pausedUntil = gate.NotBefore;
+                _logger.LogWarning(
+                    "Call to model {Model} still waiting for its gate after {Seconds} s (MaxConcurrentRequests {Limit}{Pause}).",
+                    request.Model, FormatSeconds(Stopwatch.GetElapsedTime(startedAt)), gate.Limit,
+                    pausedUntil > DateTimeOffset.UtcNow ? $", provider pause until {pausedUntil:O}" : string.Empty);
+            }
+            warnAfter.Cancel();
+        }
+
+        var slot = await entering;
+        var waited = Stopwatch.GetElapsedTime(startedAt);
+        if (waited >= GateWaitWarningAfter && _logger.IsEnabled(LogLevel.Information))
+            _logger.LogInformation("Call to model {Model} entered its gate after {Seconds} s.", request.Model, FormatSeconds(waited));
+        return slot;
+    }
 
     private static TimeSpan? ToLimit(int? seconds, TimeSpan fallback) => seconds switch
     {
@@ -342,7 +398,7 @@ public class OpenAILlmService : ILlmService, IDisposable
     {
         "Temperature", "TopP", "MaxTokens", "UseStreaming", "JsonSupport", "ToolSupport", "Stop",
         "UseMaxCompletionTokens", "RequestTimeoutSeconds", "StreamingInactivityTimeoutSeconds",
-        MaxConcurrentRequestsKey, RetryMaxAttemptsKey, RetryInitialDelaySecondsKey, RetryMaxDelaySecondsKey,
+        StreamingNoProgressTimeoutSecondsKey, MaxConcurrentRequestsKey, RetryMaxAttemptsKey, RetryInitialDelaySecondsKey, RetryMaxDelaySecondsKey,
         // Read only by the Azure model listing (AzureRetailPrices), never part of a request.
         AzureRetailPrices.RegionKey, AzureRetailPrices.DeploymentTypeKey
     };
@@ -468,7 +524,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             var info = new AttemptInfo();
             // The slot covers the attempt, not the retry wait: sleeping on a Retry-After must not hold a place that
             // another call could use once the shared pause is over. Queueing is outside the attempt's own deadline.
-            using (await gate.EnterAsync(cancellationToken))
+            using (await EnterGateAsync(gate, request, cancellationToken))
                 result = await InvokeAttemptAsync(request, info, requestTimeout, cancellationToken);
             if (!result.IsSuccess) ReportThrottle(gate, info.StatusCode, info.RetryAfter);
 
@@ -784,6 +840,7 @@ public class OpenAILlmService : ILlmService, IDisposable
     /// </summary>
     public const string StreamClosedWithoutFinishReason = "stream_closed_without_finish_reason";
 
+    /// <inheritdoc />
     public virtual async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(
         LlmRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -820,7 +877,7 @@ public class OpenAILlmService : ILlmService, IDisposable
     // The slot is held for the whole stream (it is the call in flight until the last chunk) and released by the
     // iterator's disposal, so a caller that abandons or fails halfway does not leak it.
     var gate = GateOf(request);
-    using var slot = await gate.EnterAsync(cancellationToken);
+    using var slot = await EnterGateAsync(gate, request, cancellationToken);
 
     var client   = GetOrCreateClient(request);
     var endpoint = GetEndpoint(request);
@@ -831,6 +888,10 @@ public class OpenAILlmService : ILlmService, IDisposable
         _logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} (streaming) with body: {Body}",
             request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
     }
+    else if (_logger.IsEnabled(LogLevel.Information))
+    {
+        _logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint} (streaming)", request.Model, Name, endpoint);
+    }
 
     var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
     {
@@ -838,33 +899,23 @@ public class OpenAILlmService : ILlmService, IDisposable
             body.ToString(Formatting.None), Encoding.UTF8, "application/json")
     };
 
-    // Inactivity limit: armed while waiting for the response and for each line, disarmed while the caller processes
-    // what was yielded, so only the provider's silence counts. The token is the caller's plus the limit; which one
-    // fired tells a stalled stream (TimeoutException, retriable upstream) from a cancellation by the caller.
-    var inactivityLimit = StreamingInactivityTimeoutOf(request);
-    using var activity = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-    void Arm() { if (inactivityLimit is { } limit) activity.CancelAfter(limit); }
-    void Disarm() { if (inactivityLimit != null) activity.CancelAfter(Timeout.InfiniteTimeSpan); }
-    bool Stalled() => activity.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
-    TimeoutException StalledError(string phase)
-    {
-        var ex = new TimeoutException(
-            $"The stream from model '{request.Model}' sent nothing for {FormatSeconds(inactivityLimit!.Value)} s {phase} " +
-            "(StreamingInactivityTimeoutSeconds); raise it or set 0 to remove it.");
-        _logger.LogError(ex, "Streaming call stalled for model {Model}", request.Model);
-        return ex;
-    }
+    // Inactivity limit: armed while waiting for the response, its body and each line, disarmed while the caller
+    // processes what was yielded, so only the provider's silence counts. The no-progress limit is armed with it for each
+    // line but restarts only with a useful chunk. The token is the caller's plus the limits; which one fired tells a
+    // stalled stream (TimeoutException, retriable upstream) from a cancellation by the caller (see StreamWatchdog).
+    using var watch = new StreamWatchdog(
+        StreamingInactivityTimeoutOf(request), StreamingNoProgressTimeoutOf(request), _logger, request.Model, cancellationToken);
 
     HttpResponseMessage httpResponse;
-    Arm();
+    watch.ArmInactivity();
     try
     {
         httpResponse = await client.SendAsync(
-            httpRequest, HttpCompletionOption.ResponseHeadersRead, activity.Token);
+            httpRequest, HttpCompletionOption.ResponseHeadersRead, watch.Token);
     }
-    catch (Exception) when (Stalled())
+    catch (Exception) when (watch.Stalled)
     {
-        throw StalledError("before the response headers arrived");
+        throw watch.StalledError("before the response headers arrived");
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
@@ -873,10 +924,11 @@ public class OpenAILlmService : ILlmService, IDisposable
     }
     finally
     {
-        Disarm();
+        watch.Disarm();
     }
 
     trace?.MarkHeaders();
+    watch.HeadersReceived((int)httpResponse.StatusCode);
 
     // Disposed with the iterator, like the stream read from it: only the stream was, so the response was left to the GC.
     using var response = httpResponse;
@@ -884,7 +936,8 @@ public class OpenAILlmService : ILlmService, IDisposable
     if (!httpResponse.IsSuccessStatusCode)
     {
         ReportThrottle(gate, (int)httpResponse.StatusCode, RetryAfterOf(httpResponse, DateTimeOffset.UtcNow));
-        var errBody = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+        var errBody = await ReadErrorBodyAsync(httpResponse, watch);
+        watch.Outcome = $"failed with HTTP {(int)httpResponse.StatusCode}";
         _logger.LogError("Streaming API error {Status}: {Body}",
             (int)httpResponse.StatusCode, errBody);
         throw new HttpRequestException(
@@ -1084,39 +1137,41 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (totalTokens.HasValue) tokensReported = true;
     }
 
-    using var stream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken);
+    using var stream = await OpenBodyAsync(httpResponse, watch);
     using var reader = new StreamReader(stream, Encoding.UTF8);
 
     while (!cancellationToken.IsCancellationRequested)
     {
         string? line;
-        // Any line counts as activity, blank keep-alives and SSE comments included.
-        Arm();
+        // Any line counts as activity, blank keep-alives and SSE comments included; only a useful chunk counts as progress.
+        watch.ArmLine();
         try
         {
-            line = await reader.ReadLineAsync(activity.Token);
+            line = await reader.ReadLineAsync(watch.Token);
             if (line == null) break;
         }
-        catch (Exception) when (Stalled())
+        catch (Exception) when (watch.Stalled)
         {
-            throw StalledError("while waiting for the next chunk");
+            throw watch.StalledError("while waiting for the next chunk");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Error reading SSE stream");
+            watch.Outcome = "ended by a read error";
             break;
         }
         finally
         {
-            Disarm();
+            watch.Disarm();
         }
+        watch.LineRead();
 
         // SSE parsing robusto: acepta "data:" con o sin espacio tras los dos puntos
         if (string.IsNullOrEmpty(line) || !line.StartsWith("data:"))
             continue;
 
         var data = line["data:".Length..].TrimStart();
-        if (data == "[DONE]") break;
+        if (data == "[DONE]") { watch.Progress(); break; }
 
         JObject chunk;
         try { chunk = JObject.Parse(data); }
@@ -1143,6 +1198,7 @@ public class OpenAILlmService : ILlmService, IDisposable
         // sends an explicit `"usage": null` on every chunk except the last - indexing into that
         // JValue directly throws "Cannot access child value on Newtonsoft.Json.Linq.JValue".
         var usage = chunk["usage"] as JObject;
+        if (IsChatCompletionsProgress(chunk, usage)) watch.Progress();
         if (trace != null)
         {
             trace.SseChunks++;
@@ -1283,6 +1339,7 @@ public class OpenAILlmService : ILlmService, IDisposable
 
     // Una cancelación del llamante no vacía nada: sigue siendo cancelación, no un fin de stream.
     cancellationToken.ThrowIfCancellationRequested();
+    watch.Outcome ??= "completed";
 
     // Stream cerrado (EOF, [DONE] sin chunk final o error de lectura) con choices sin finish_reason:
     // se cierran como lo haría su finish_reason para no perder lo retenido (texto de un tag a medias,
@@ -1335,6 +1392,65 @@ public class OpenAILlmService : ILlmService, IDisposable
                 request.Model, promptTokens, completionTokens);
     }
 }
+
+    /// <summary>
+    /// Whether a chat-completions chunk shows progress: a content, reasoning or tool-call delta, a finish_reason, or the
+    /// usage block of the final chunk. A role-only or empty delta does not (a gateway can send those as keep-alives).
+    /// </summary>
+    internal static bool IsChatCompletionsProgress(JObject chunk, JObject? usage)
+    {
+        if (usage != null) return true;
+        if (chunk["choices"] is not JArray choices) return false;
+        foreach (var choice in choices)
+        {
+            if (!string.IsNullOrEmpty(choice["finish_reason"]?.Value<string>())) return true;
+            if (choice["delta"] is not JObject delta) continue;
+            if (!string.IsNullOrEmpty(delta["content"]?.Value<string>())
+                || !string.IsNullOrEmpty((delta["reasoning_content"] ?? delta["reasoning"])?.Value<string>())
+                || delta["tool_calls"] is JArray { Count: > 0 })
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The error body of a non-2xx streamed answer, under the inactivity limit: a body that never ends is cut, and the
+    /// call fails with its status (so the retry decision stays the status's) and a note instead of hanging.
+    /// </summary>
+    internal static async Task<string> ReadErrorBodyAsync(HttpResponseMessage response, StreamWatchdog watch)
+    {
+        watch.ArmInactivity();
+        try
+        {
+            return await response.Content.ReadAsStringAsync(watch.Token);
+        }
+        catch (Exception) when (watch.Stalled)
+        {
+            return $"(the error body did not arrive within {FormatSeconds(watch.InactivityLimit!.Value)} s: StreamingInactivityTimeoutSeconds)";
+        }
+        finally
+        {
+            watch.Disarm();
+        }
+    }
+
+    /// <summary>The body of a streamed answer, opened under the inactivity limit.</summary>
+    internal static async Task<Stream> OpenBodyAsync(HttpResponseMessage response, StreamWatchdog watch)
+    {
+        watch.ArmInactivity();
+        try
+        {
+            return await response.Content.ReadAsStreamAsync(watch.Token);
+        }
+        catch (Exception) when (watch.Stalled)
+        {
+            throw watch.StalledError("while opening the response body");
+        }
+        finally
+        {
+            watch.Disarm();
+        }
+    }
 
     // -------------------------------------------------------------------------
     // Trace
@@ -1520,7 +1636,9 @@ public class OpenAILlmService : ILlmService, IDisposable
         }
     }
 
+    /// <inheritdoc />
     public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
 
+    /// <inheritdoc />
     public int GetMaxContextTokens(string? model = null) => 8_192;
 }

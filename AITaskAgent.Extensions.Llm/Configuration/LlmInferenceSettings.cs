@@ -11,8 +11,15 @@ public record LlmInferenceSettings
 {
 
 
+    /// <summary>
+    /// Creates settings with no values set.
+    /// </summary>
     public LlmInferenceSettings() { }
 
+    /// <summary>
+    /// Copies another instance, deep-cloning its options.
+    /// </summary>
+    /// <param name="other">The settings to copy.</param>
     protected LlmInferenceSettings(LlmInferenceSettings other)
     {
         _options = (JObject)other._options.DeepClone();
@@ -43,42 +50,63 @@ public record LlmInferenceSettings
 
     // --- Framework Standard Properties (Facades to ProviderOptions) ---
 
+    /// <summary>
+    /// Sampling temperature. Null leaves the provider's default.
+    /// </summary>
     public float? Temperature
     {
         get => Get<float?>(nameof(Temperature));
         init => Set(nameof(Temperature), value);
     }
 
+    /// <summary>
+    /// Nucleus sampling probability. Null leaves the provider's default.
+    /// </summary>
     public float? TopP
     {
         get => Get<float?>(nameof(TopP));
         init => Set(nameof(TopP), value);
     }
 
+    /// <summary>
+    /// Maximum number of tokens to generate. Null leaves the provider's default.
+    /// </summary>
     public int? MaxTokens
     {
         get => Get<int?>(nameof(MaxTokens));
         init => Set(nameof(MaxTokens), value);
     }
 
+    /// <summary>
+    /// True to use the provider's streaming mode. False by default.
+    /// </summary>
     public bool UseStreaming
     {
         get => Get<bool?>(nameof(UseStreaming)) ?? false;
         init => Set(nameof(UseStreaming), value);
     }
 
+    /// <summary>
+    /// True when the model supports JSON output. False by default.
+    /// </summary>
     public bool JsonSupport
     {
         get => Get<bool?>(nameof(JsonSupport)) ?? false;
         init => Set(nameof(JsonSupport), value);
     }
 
+    /// <summary>
+    /// True when the model supports tool calls. True by default.
+    /// </summary>
     public bool ToolSupport
     {
         get => Get<bool?>(nameof(ToolSupport)) ?? true;
         init => Set(nameof(ToolSupport), value);
     }
 
+    /// <summary>
+    /// Stop sequences. The generation ends when one of them is produced.
+    /// </summary>
     public IList<string>? Stop
     {
         get => Get<List<string>>(nameof(Stop));
@@ -90,7 +118,7 @@ public record LlmInferenceSettings
     /// completions body's traditional <c>max_tokens</c> field with HTTP 400 and require
     /// <c>max_completion_tokens</c> instead. This is tied to which *model* is being called, not
     /// which vendor serves it - the same model can sit behind OpenAI directly, Azure OpenAI, or an
-    /// OpenRouter proxy - so it is a per-role setting rather than something an <c>ILlmService</c>
+    /// OpenRouter proxy - so it is a per-profile setting rather than something an <c>ILlmService</c>
     /// could infer from its own vendor.
     /// </summary>
     public bool UseMaxCompletionTokens
@@ -106,7 +134,7 @@ public record LlmInferenceSettings
     /// </summary>
     /// <remarks>
     /// Timeouts depend on the model (a reasoning model thinks for minutes) rather than on the pipeline, so they travel
-    /// with the provider's or the role's inference settings like the rest of the call's parameters.
+    /// with the provider's or the profile's inference settings like the rest of the call's parameters.
     /// </remarks>
     public int? RequestTimeoutSeconds
     {
@@ -139,12 +167,23 @@ public record LlmInferenceSettings
     /// <returns>The value, or default when the key is absent.</returns>
     public T? GetOption<T>(string key) => Get<T>(key);
 
+    /// <summary>
+    /// Reads an option by key, case-insensitively.
+    /// </summary>
+    /// <typeparam name="T">Type the option is read as.</typeparam>
+    /// <param name="key">Name of the option.</param>
+    /// <returns>The option value, or the default of T when the key is absent.</returns>
     protected T? Get<T>(string key)
     {
         JToken? token = Options.GetValue(key, StringComparison.OrdinalIgnoreCase);
         return token != null ? token.ToObject<T>() : default;
     }
 
+    /// <summary>
+    /// Writes an option by key. An existing key is matched case-insensitively and keeps its name. A null value removes the key.
+    /// </summary>
+    /// <param name="key">Name of the option.</param>
+    /// <param name="value">Value to store, or null to remove it.</param>
     protected void Set(string key, object? value)
     {
         // Normalizar: buscar si ya existe la clave ignorando mayúsculas/minúsculas

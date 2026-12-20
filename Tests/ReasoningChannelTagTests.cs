@@ -157,12 +157,12 @@ public sealed class ReasoningChannelTagTests
 
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "FileAgent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = service },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = streaming }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {
@@ -277,12 +277,12 @@ public sealed class ReasoningChannelTagTests
         var handler = new RecordingTagHandler();
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "FileAgent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = service },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

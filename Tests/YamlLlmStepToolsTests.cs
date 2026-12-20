@@ -24,7 +24,7 @@ namespace AITaskAgent.Tests;
 /// <summary>
 /// <c>tools: [names]</c> on a YAML <see cref="YamlLlmStep"/>: the names are resolved against the tools of the
 /// provider the pipeline is built with (never a static registry), the model is offered only those, an
-/// unknown name fails the build with the available names, and without <c>tools</c> the role's tools
+/// unknown name fails the build with the available names, and without <c>tools</c> the agent's tools
 /// still apply. No real LLM: <see cref="ToolRecordingLlmService"/>.
 /// </summary>
 public sealed class YamlLlmStepToolsTests
@@ -63,15 +63,14 @@ public sealed class YamlLlmStepToolsTests
     }
 
     private static (YamlPipelineFactory Factory, ToolRecordingLlmService Llm) Build(
-        Action<IServiceCollection> tools, params ITool[] roleTools)
+        Action<IServiceCollection> tools, params ITool[] agentTools)
     {
         ToolRecordingLlmService llm = new();
-        LlmEnvironment environment = new() { DefaultRole = "default" };
-        environment.Roles["default"] = new LlmRole
+        LlmEnvironment environment = new() { DefaultProfile = "default" };
+        environment.Agents["default"] = new LlmAgent
         {
-            Provider = new LlmProvider { Service = llm },
-            Model = "test-model",
-            Tools = roleTools.Length > 0 ? [.. roleTools] : null
+            Profile = new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" },
+            Tools = agentTools
         };
 
         StepRegistry registry = new();
@@ -95,11 +94,11 @@ public sealed class YamlLlmStepToolsTests
     }
 
     [Fact]
-    public async Task The_model_is_offered_only_the_tools_the_step_names()
+    public async Task The_model_is_offered_the_agents_tools_and_those_the_step_names()
     {
         var (factory, llm) = Build(
             s => s.AddSingleton<ITool>(new FakeTool("alpha")).AddSingleton<ITool>(new FakeTool("beta")),
-            new FakeTool("role_tool"));
+            new FakeTool("agent_tool"));
 
         string[] offered = await RunAndGetOfferedTools(factory, llm, """
             name: tools
@@ -107,21 +106,22 @@ public sealed class YamlLlmStepToolsTests
               - { id: ask, type: LlmStep, userPrompt: hi, tools: [ALPHA] }
             """);
 
-        Assert.Equal(["alpha"], offered);
+        // The step's tools add to its agent's (agent first, one per name); beta, registered but not named, is not offered.
+        Assert.Equal(["agent_tool", "alpha"], offered);
     }
 
     [Fact]
-    public async Task Without_tools_the_role_tools_still_apply()
+    public async Task Without_tools_the_agent_tools_still_apply()
     {
-        var (factory, llm) = Build(s => s.AddSingleton<ITool>(new FakeTool("alpha")), new FakeTool("role_tool"));
+        var (factory, llm) = Build(s => s.AddSingleton<ITool>(new FakeTool("alpha")), new FakeTool("agent_tool"));
 
         string[] offered = await RunAndGetOfferedTools(factory, llm, """
-            name: role
+            name: agent
             steps:
               - { id: ask, type: LlmStep, userPrompt: hi }
             """);
 
-        Assert.Equal(["role_tool"], offered);
+        Assert.Equal(["agent_tool"], offered);
     }
 
     [Fact]

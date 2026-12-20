@@ -85,7 +85,7 @@ public sealed class LlmCallUsageEventTests
         };
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Usage",
-            new LlmRole { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = streaming } },
+            LlmAgent.FromProfile(new LlmProfile { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = streaming } }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

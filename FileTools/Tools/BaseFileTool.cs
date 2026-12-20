@@ -17,6 +17,12 @@ public abstract class BaseFileTool : LlmTool
     // LlmTool defines abstract Name/Description.
 
     // Abstract ExecuteInternalAsync matching the signature we expect derived classes to implement
+    /// <summary>Runs the tool on its JSON arguments. Each concrete tool implements it.</summary>
+    /// <param name="argumentsJson">Arguments of the call, as JSON.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="logger">Logger of the tool.</param>
+    /// <param name="cancellationToken">Token that cancels the call.</param>
+    /// <returns>The text returned to the model.</returns>
     protected abstract Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,
@@ -24,6 +30,7 @@ public abstract class BaseFileTool : LlmTool
         CancellationToken cancellationToken);
 
     // Override LlmTool's InternalExecuteAsync to bridge to our ExecuteInternalAsync
+    /// <inheritdoc />
     protected override async Task<string> InternalExecuteAsync(
         string argumentsJson,
         PipelineContext context,
@@ -35,6 +42,10 @@ public abstract class BaseFileTool : LlmTool
     }
 
     // Helper for derived tools to send messages (Enrichment feature)
+    /// <summary>Sends a tool-progress event for this tool to the pipeline's event channel.</summary>
+    /// <param name="message">Progress message.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="cancellationToken">Token that cancels the call.</param>
     protected async Task NotifyProgressAsync(
         string message,
         PipelineContext context,
@@ -327,5 +338,6 @@ public abstract class BaseFileTool : LlmTool
     // To satisfy LlmTool abstract requirement, we can implement it as null or throw, 
     // BUT we must implement it.
     // A clean way is to return empty BinaryData since it won't be used if GetDefinition is overridden.
+    /// <inheritdoc />
     protected override BinaryData ParametersSchema => new BinaryData("{}");
 }

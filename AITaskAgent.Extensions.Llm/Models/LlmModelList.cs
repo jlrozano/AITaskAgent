@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 namespace AITaskAgent.LLM.Models;
 
 /// <summary>
-/// A model a provider reports. <see cref="Name"/> is what a role's <c>Model</c> takes. Everything else is optional: a
+/// A model a provider reports. <see cref="Name"/> is what a profile's <c>Model</c> takes. Everything else is optional: a
 /// field is filled only when the provider's own API returns it (no price is ever taken from a table kept by hand).
 /// </summary>
 /// <param name="Name">Identifier of the model, as the provider expects it in a request.</param>

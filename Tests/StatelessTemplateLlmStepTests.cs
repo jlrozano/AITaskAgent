@@ -8,7 +8,7 @@ namespace AITaskAgent.Tests;
 
 /// <summary>
 /// TemplateLlmStep's constructor derives a default template name from the step name when the
-/// caller does not pass one - "{name}_prompt.md" for the prompt and role.SystemPrompt, or
+/// caller does not pass one - "{name}_prompt.md" for the prompt and agent.SystemPrompt, or
 /// "{name}_system.md", for the system prompt. StoryPipelineFactory's steps always pass explicit
 /// names, so these conventions only ever fire for callers that don't - pin them so a future
 /// refactor of the defaulting logic doesn't silently change what an unconfigured step sends.
@@ -26,10 +26,9 @@ public sealed class StatelessTemplateLlmStepTests
         public int GetMaxContextTokens(string? model = null) => 8192;
     }
 
-    private static LlmRole RoleWith(string? systemPrompt = null) => new()
+    private static LlmAgent AgentWith(string? systemPrompt = null) => new()
     {
-        Provider = new LlmProvider { Service = new StubService() },
-        Model = "test-model",
+        Profile = new LlmProfile { Provider = new LlmProvider { Service = new StubService() }, Model = "test-model" },
         SystemPrompt = systemPrompt
     };
 
@@ -37,34 +36,36 @@ public sealed class StatelessTemplateLlmStepTests
     public void Defaults_prompt_template_name_to_name_prompt_md_when_not_specified()
     {
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Outliner", RoleWith());
+            "Outliner", AgentWith());
 
         Assert.Equal("Outliner_prompt.md", step.Prompt);
     }
 
     [Fact]
-    public void Defaults_system_template_name_to_name_system_md_when_role_has_no_system_prompt()
+    public void Defaults_system_template_name_to_name_system_md_when_agent_has_no_system_prompt()
     {
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Outliner", RoleWith());
+            "Outliner", AgentWith());
 
         Assert.Equal("Outliner_system.md", step.SystemPrompt);
     }
 
     [Fact]
-    public void Defaults_system_prompt_to_the_role_SystemPrompt_when_present()
+    public void An_agent_with_a_system_prompt_leaves_the_step_without_a_default_system_file()
     {
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Outliner", RoleWith(systemPrompt: "You are an outliner."));
+            "Outliner", AgentWith(systemPrompt: "You are an outliner."));
 
-        Assert.Equal("You are an outliner.", step.SystemPrompt);
+        // The agent's prompt is composed with the step's own (none here) on every turn: agent + "\n\n" + step.
+        Assert.Equal("You are an outliner.", step.Agent.SystemPrompt);
+        Assert.Null(step.SystemPrompt);
     }
 
     [Fact]
     public void Explicit_template_names_win_over_the_defaults()
     {
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Outliner", RoleWith(),
+            "Outliner", AgentWith(),
             promtTemplateString: "outliner_prompt.md",
             systemTemplateString: "outliner_system.md");
 

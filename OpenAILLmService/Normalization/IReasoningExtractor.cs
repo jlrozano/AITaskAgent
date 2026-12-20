@@ -2,6 +2,10 @@ using AITaskAgent.LLM.Models;
 
 namespace OpenAILLmService.Normalization;
 
+/// <summary>
+/// Moves the reasoning out of the answer text of a model that writes it inline, for example inside think tags.
+/// Implementations are registered with <see cref="OpenAiPluginRegistry.RegisterExtractor"/>.
+/// </summary>
 public interface IReasoningExtractor
 {
     /// <summary>

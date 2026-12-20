@@ -22,22 +22,31 @@ public class SwitchStep<TIn>(
 {
     private readonly Func<TIn, PipelineContext, (IStep, IStepResult value)> _selector = selector ?? throw new ArgumentNullException(nameof(selector));
     private Type _outType = typeof(IStepResult);
+    /// <summary>Creates a switch whose target is chosen by an override of <c>SelectTargetStep</c>.</summary>
+    /// <param name="name">Name of the step.</param>
     protected SwitchStep(string name) : this(name, (input, context) => (null!, null!))
     {
         _selector = SelectTargetStep;
     }
 
+    /// <summary>Chooses the target step and the result that carries it. Subclasses that use the protected constructor must override it.</summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <returns>The target step and the result to route on.</returns>
+    /// <exception cref="NotImplementedException">The base implementation, when not overridden.</exception>
     protected virtual (IStep, IStepResult value) SelectTargetStep(TIn input, PipelineContext context)
     {
         throw new NotImplementedException();
     }
 
+    /// <summary>Name of the step, as given to the constructor.</summary>
     public string Name { get; } = name;
 
     Type IStep.InputType => typeof(TIn);
 
     Type IStep.OutputType => _outType;
 
+    /// <summary>Always null: a switch step does not support resumption.</summary>
     public IResume? Resume => null;
 
     async Task<IStepResult> IStep.ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)

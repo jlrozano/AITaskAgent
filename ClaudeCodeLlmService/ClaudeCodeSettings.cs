@@ -108,8 +108,10 @@ public enum CommandShellKind
     /// <summary><see cref="PowerShell"/> on Windows (measured with 2.1.325: there is no <c>Bash</c> tool there), <see cref="Bash"/> elsewhere.</summary>
     Auto,
 
+    /// <summary>The PowerShell tool.</summary>
     PowerShell,
 
+    /// <summary>The Bash tool.</summary>
     Bash
 }
 
@@ -155,7 +157,7 @@ public sealed class ClaudeCodeMcpServer
 }
 
 /// <summary>
-/// Settings of the Claude Code provider, read from the <c>Options</c> of the provider's (and the role's) <c>Inference</c>
+/// Settings of the Claude Code provider, read from the <c>Options</c> of the provider's (and the profile's) <c>Inference</c>
 /// plus the request itself: <see cref="LlmRequest.BaseUrl"/> is the path of the <c>claude</c> executable (optional:
 /// <c>claude</c> in PATH by default, see <c>ClaudeCodeLlmService.Describe</c>; a URL means nothing here), <see cref="LlmRequest.Model"/> is the alias
 /// (<c>sonnet</c>, <c>opus</c>, <c>haiku</c>) or full model id, and <c>RequestTimeoutSeconds</c> is the per-attempt limit.
@@ -166,68 +168,128 @@ public sealed class ClaudeCodeMcpServer
 /// </remarks>
 public sealed class ClaudeCodeSettings
 {
+    /// <summary>Option name of <see cref="CliPath"/>.</summary>
     public const string CliPathKey = "CliPath";
+    /// <summary>Option name of <see cref="AddDirs"/>.</summary>
     public const string AddDirsKey = "AddDirs";
+    /// <summary>Option name of <see cref="WorkingDirectory"/>.</summary>
     public const string WorkingDirectoryKey = "WorkingDirectory";
+    /// <summary>Option name of <see cref="McpConfig"/>.</summary>
     public const string McpConfigKey = "McpConfig";
+    /// <summary>Option name of <see cref="McpServers"/>.</summary>
     public const string McpServersKey = "McpServers";
+    /// <summary>Option name of <c>ToolMode</c>.</summary>
     public const string ToolModeKey = "ToolMode";
+    /// <summary>Option name of <see cref="Tools"/>.</summary>
     public const string ToolsKey = "Tools";
+    /// <summary>Option name of <see cref="AllowedTools"/>.</summary>
     public const string AllowedToolsKey = "AllowedTools";
+    /// <summary>Option name of <see cref="DisallowedTools"/>.</summary>
     public const string DisallowedToolsKey = "DisallowedTools";
+    /// <summary>Option name of <see cref="PermissionMode"/>.</summary>
     public const string PermissionModeKey = "PermissionMode";
+    /// <summary>Option name of <see cref="PermissionPrompts"/>.</summary>
     public const string PermissionPromptsKey = "PermissionPrompts";
+    /// <summary>Option name of <see cref="MaxTurns"/>.</summary>
     public const string MaxTurnsKey = "MaxTurns";
+    /// <summary>Option name of <see cref="MaxBudgetUsd"/>.</summary>
     public const string MaxBudgetUsdKey = "MaxBudgetUsd";
+    /// <summary>Option name of <see cref="Effort"/>.</summary>
     public const string EffortKey = "Effort";
+    /// <summary>Option name of <see cref="Isolation"/>.</summary>
     public const string IsolationKey = "Isolation";
+    /// <summary>Option name of <see cref="Output"/>.</summary>
     public const string OutputModeKey = "OutputMode";
+    /// <summary>Option name of <see cref="QuotaStopUtilization"/>.</summary>
     public const string QuotaStopUtilizationKey = "QuotaStopUtilization";
+    /// <summary>Option name of <see cref="SystemPrompt"/>.</summary>
     public const string SystemPromptModeKey = "SystemPromptMode";
+    /// <summary>Option name of <see cref="ExtraArgs"/>.</summary>
     public const string ExtraArgsKey = "ExtraArgs";
+    /// <summary>Option name of <see cref="Env"/>.</summary>
     public const string EnvKey = "Env";
+    /// <summary>Option name of <see cref="PassEnv"/>.</summary>
     public const string PassEnvKey = "PassEnv";
+    /// <summary>Option name of <see cref="FrameworkTools"/>.</summary>
     public const string FrameworkToolsKey = "FrameworkTools";
+    /// <summary>Option name of <see cref="PassMaxTokens"/>.</summary>
     public const string PassMaxTokensKey = "PassMaxTokens";
+    /// <summary>Option name of <see cref="TempDirectory"/>.</summary>
     public const string TempDirectoryKey = "TempDirectory";
+    /// <summary>Option name of <see cref="ContextTokens"/>.</summary>
     public const string ContextTokensKey = "ContextTokens";
+    /// <summary>Option name of <see cref="QuotaCooldown"/>, in seconds.</summary>
     public const string QuotaCooldownSecondsKey = "QuotaCooldownSeconds";
+    /// <summary>Option name of <see cref="TracePrompt"/>.</summary>
     public const string TracePromptKey = "TracePrompt";
+    /// <summary>Option name of <see cref="ToolNameHints"/>.</summary>
     public const string ToolNameHintsKey = "ToolNameHints";
+    /// <summary>Option name of <see cref="DenyReadPaths"/>.</summary>
     public const string DenyReadPathsKey = "DenyReadPaths";
+    /// <summary>Option name of <see cref="TurnBudgetHint"/>.</summary>
     public const string TurnBudgetHintKey = "TurnBudgetHint";
+    /// <summary>Option name of <see cref="VerifyHint"/>.</summary>
     public const string VerifyHintKey = "VerifyHint";
+    /// <summary>Option name of <see cref="PromptCache"/>.</summary>
     public const string PromptCacheKey = "PromptCache";
+    /// <summary>Option name of <see cref="AllowedCommands"/>.</summary>
     public const string AllowedCommandsKey = "AllowedCommands";
+    /// <summary>Option name of <see cref="WritableDirs"/>.</summary>
     public const string WritableDirsKey = "WritableDirs";
+    /// <summary>Option name of <see cref="CommandShell"/>.</summary>
     public const string CommandShellKey = "CommandShell";
+    /// <summary>Option name of <see cref="OnMaxTurns"/>.</summary>
     public const string OnMaxTurnsKey = "OnMaxTurns";
+    /// <summary>Option name of <see cref="MaxTurnsAnswerPrompt"/>.</summary>
     public const string MaxTurnsAnswerPromptKey = "MaxTurnsAnswerPrompt";
+    /// <summary>Option name of <see cref="KeepSessions"/>.</summary>
     public const string KeepSessionsKey = "KeepSessions";
+    /// <summary>Option name of <see cref="Session"/>.</summary>
     public const string SessionModeKey = "SessionMode";
+    /// <summary>Option name of <see cref="SessionRetentionHours"/>.</summary>
     public const string SessionRetentionHoursKey = "SessionRetentionHours";
+    /// <summary>Option name of <see cref="InProcessServerName"/>.</summary>
     public const string InProcessServerNameKey = "InProcessServerName";
+    /// <summary>Option name of <see cref="InProcessQualifyToolNames"/>.</summary>
     public const string InProcessQualifyToolNamesKey = "InProcessQualifyToolNames";
+    /// <summary>Option name of <see cref="InProcessIdleTimeout"/>, in seconds.</summary>
     public const string InProcessIdleTimeoutSecondsKey = "InProcessIdleTimeoutSeconds";
+    /// <summary>Option name of <see cref="Attachments"/>.</summary>
     public const string AttachmentsKey = "Attachments";
+    /// <summary>Option name of <see cref="MaxAttachmentBytes"/>.</summary>
     public const string MaxAttachmentBytesKey = "MaxAttachmentBytes";
 
     // Shared with the OpenAI service so one JSON block configures any provider the same way.
+    /// <summary>Option name of <see cref="MaxConcurrentRequests"/>.</summary>
     public const string MaxConcurrentRequestsKey = "MaxConcurrentRequests";
+    /// <summary>Option name of <see cref="RetryMaxAttempts"/>.</summary>
     public const string RetryMaxAttemptsKey = "RetryMaxAttempts";
+    /// <summary>Option name of <see cref="RetryInitialDelay"/>, in seconds.</summary>
     public const string RetryInitialDelaySecondsKey = "RetryInitialDelaySeconds";
+    /// <summary>Option name of <see cref="RetryMaxDelay"/>, in seconds.</summary>
     public const string RetryMaxDelaySecondsKey = "RetryMaxDelaySeconds";
 
+    /// <summary>Default <see cref="CliPath"/>: the bare name <c>claude</c>, looked up in PATH.</summary>
     public const string DefaultCliPath = "claude";
+    /// <summary>Default <see cref="MaxTurns"/>: model round trips per call.</summary>
     public const int DefaultMaxTurns = 10;
+    /// <summary>Default time limit per attempt, in seconds, when the request sets no timeout.</summary>
     public const int DefaultTimeoutSeconds = 600;
+    /// <summary>Default <see cref="MaxConcurrentRequests"/>.</summary>
     public const int DefaultMaxConcurrentRequests = 2;
+    /// <summary>Default <see cref="RetryMaxAttempts"/>: total attempts of a call, the first one included.</summary>
     public const int DefaultRetryMaxAttempts = 2;
+    /// <summary>Default <see cref="QuotaCooldown"/>, in seconds (5 minutes).</summary>
     public const int DefaultQuotaCooldownSeconds = 300;
+    /// <summary>Default <see cref="ContextTokens"/>: 200,000 tokens.</summary>
     public const int DefaultContextTokens = 200_000;
+    /// <summary>Default <see cref="SessionRetentionHours"/>: 168 hours (7 days).</summary>
     public const double DefaultSessionRetentionHours = 168;
+    /// <summary>Default <see cref="QuotaStopUtilization"/>: 0.95 (95 %).</summary>
     public const double DefaultQuotaStopUtilization = 0.95;
+    /// <summary>Default <see cref="InProcessServerName"/>.</summary>
     public const string DefaultInProcessServerName = "aitask";
+    /// <summary>Default <see cref="InProcessIdleTimeout"/>, in seconds (10 minutes).</summary>
     public const double DefaultInProcessIdleTimeoutSeconds = 600;
 
     /// <summary>Largest attachment (decoded) the provider saves for Claude Code to read: 20 MB.</summary>
@@ -236,6 +298,7 @@ public sealed class ClaudeCodeSettings
     /// <summary>Model round trips the resumed run of <see cref="MaxTurnsPolicy.ResumeForAnswer"/> may take before the call fails as it does without it.</summary>
     public const int ResumeMaxTurns = 3;
 
+    /// <summary>Default <see cref="MaxTurnsAnswerPrompt"/>: stop investigating and write the final answer without tools.</summary>
     public const string DefaultMaxTurnsAnswerPrompt =
         "Stop investigating now. Do not call any tool. Using only what you have already gathered, write the complete final answer now, " +
         "in the format the instructions ask for.";
@@ -285,7 +348,7 @@ public sealed class ClaudeCodeSettings
     /// <summary>Path of the <c>claude</c> executable (BaseUrl of the provider, or this option); a bare name is looked up in PATH.</summary>
     public string CliPath { get; init; } = DefaultCliPath;
 
-    /// <summary>The model: alias or full id (the role's Model).</summary>
+    /// <summary>The model: alias or full id (the profile's Model).</summary>
     public string Model { get; init; } = "";
 
     /// <summary>Directories Claude Code may read besides its working directory (<c>--add-dir</c>), typically the repository analysed.</summary>
@@ -309,6 +372,7 @@ public sealed class ClaudeCodeSettings
     /// <summary>Tools denied (<c>--disallowedTools</c>). Default: everything that runs commands, writes or reaches the network.</summary>
     public IReadOnlyList<string> DisallowedTools { get; init; } = DefaultDisallowedTools;
 
+    /// <summary>Default <see cref="DisallowedTools"/>: the tools that run commands, write files or reach the network.</summary>
     public static IReadOnlyList<string> DefaultDisallowedTools { get; } =
         ["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"];
 
@@ -335,8 +399,10 @@ public sealed class ClaudeCodeSettings
     /// <summary><c>--effort</c> (low, medium, high, xhigh, max); null = the CLI's default.</summary>
     public string? Effort { get; init; }
 
+    /// <summary>How much of the user's own Claude Code setup the call loads. <see cref="IsolationMode.Auto"/> by default.</summary>
     public IsolationMode Isolation { get; init; } = IsolationMode.Auto;
 
+    /// <summary>What Claude Code prints for the call. <see cref="OutputMode.Stream"/> by default.</summary>
     public OutputMode Output { get; init; } = OutputMode.Stream;
 
     /// <summary>
@@ -345,6 +411,7 @@ public sealed class ClaudeCodeSettings
     /// </summary>
     public double QuotaStopUtilization { get; init; } = DefaultQuotaStopUtilization;
 
+    /// <summary>Where the system prompt of the step goes. <see cref="SystemPromptMode.Replace"/> by default.</summary>
     public SystemPromptMode SystemPrompt { get; init; } = SystemPromptMode.Replace;
 
     /// <summary>Raw extra arguments, appended last. A few flags are refused (see <see cref="ForbiddenExtraFlags"/>).</summary>
@@ -356,6 +423,7 @@ public sealed class ClaudeCodeSettings
     /// <summary>Names of environment variables of the host that are also passed (beyond the minimal set).</summary>
     public IReadOnlyList<string> PassEnv { get; init; } = [];
 
+    /// <summary>What happens to the framework tools of a request. <see cref="FrameworkToolsPolicy.Warn"/> by default.</summary>
     public FrameworkToolsPolicy FrameworkTools { get; init; } = FrameworkToolsPolicy.Warn;
 
     /// <summary>How the framework tools reach the model (<see cref="ToolMode"/>); <see cref="ToolMode.Native"/> by default.</summary>
@@ -377,7 +445,7 @@ public sealed class ClaudeCodeSettings
     public bool HasHooks { get; init; }
 
     /// <summary>
-    /// The call streams (<see cref="ClaudeCodeLlmService.InvokeStreamingAsync"/>, a role with <c>UseStreaming</c>) on <see cref="OutputMode.Stream"/>:
+    /// The call streams (<see cref="ClaudeCodeLlmService.InvokeStreamingAsync"/>, a profile with <c>UseStreaming</c>) on <see cref="OutputMode.Stream"/>:
     /// <c>--include-partial-messages</c> is added so the text arrives in pieces. Set by the service, never from the options.
     /// </summary>
     public bool PartialMessages { get; internal set; }
@@ -482,7 +550,7 @@ public sealed class ClaudeCodeSettings
     /// <summary>Hours of disuse after which a session created by conversation is deleted (<see cref="DefaultSessionRetentionHours"/>); 0: never.</summary>
     public double SessionRetentionHours { get; init; } = DefaultSessionRetentionHours;
 
-    /// <summary>Whether the role's MaxTokens goes to Claude Code as <c>CLAUDE_CODE_MAX_OUTPUT_TOKENS</c>. Off: the variable is documented by Claude Code but not checked here.</summary>
+    /// <summary>Whether the profile's MaxTokens goes to Claude Code as <c>CLAUDE_CODE_MAX_OUTPUT_TOKENS</c>. Off: the variable is documented by Claude Code but not checked here.</summary>
     public bool PassMaxTokens { get; init; }
 
     /// <summary>Folder for the temp files of a call (system prompt, generated MCP config). Null: <c>%TEMP%/aitask-claude-code</c>.</summary>
@@ -497,14 +565,19 @@ public sealed class ClaudeCodeSettings
     /// <summary>Context window reported to the framework.</summary>
     public int ContextTokens { get; init; } = DefaultContextTokens;
 
+    /// <summary>Time limit per attempt. Null (no limit) when the request timeout is zero, negative or above 86,400 seconds.</summary>
     public TimeSpan? Timeout { get; init; } = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
 
+    /// <summary>Maximum number of calls running at once against the same CLI path.</summary>
     public int MaxConcurrentRequests { get; init; } = DefaultMaxConcurrentRequests;
 
+    /// <summary>Total attempts of a call that fails with a retriable error. A timeout is never retried.</summary>
     public int RetryMaxAttempts { get; init; } = DefaultRetryMaxAttempts;
 
+    /// <summary>Delay before the first retry, 5 seconds by default. It doubles after each retry, up to <see cref="RetryMaxDelay"/>.</summary>
     public TimeSpan RetryInitialDelay { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>Upper bound of the delay between retries, 60 seconds by default.</summary>
     public TimeSpan RetryMaxDelay { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>After a quota failure, calls fail at once without launching Claude Code for this long.</summary>

@@ -94,7 +94,7 @@ public sealed class ToolResultRetentionTests
 
         TemplateLlmStep<LlmStringStepResult, LlmStringStepResult> step = new(
             "Chat",
-            new LlmRole { Provider = new LlmProvider { Service = new ScriptService(script) }, Model = "test-model", Inference = new LlmInferenceSettings { UseStreaming = false } },
+            LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new ScriptService(script) }, Model = "test-model", Inference = new LlmInferenceSettings { UseStreaming = false } }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

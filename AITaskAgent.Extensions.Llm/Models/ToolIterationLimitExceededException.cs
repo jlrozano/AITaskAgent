@@ -8,9 +8,20 @@ namespace AITaskAgent.LLM.Models;
 /// </summary>
 public sealed class ToolIterationLimitExceededException : InvalidOperationException
 {
+    /// <summary>
+    /// Name of the step that reached the limit.
+    /// </summary>
     public string StepName { get; }
+    /// <summary>
+    /// The tool-iteration limit that was reached.
+    /// </summary>
     public int MaxToolIterations { get; }
 
+    /// <summary>
+    /// Creates the exception for a step that reached its tool-iteration limit.
+    /// </summary>
+    /// <param name="stepName">Name of the step.</param>
+    /// <param name="maxToolIterations">The limit that was reached.</param>
     public ToolIterationLimitExceededException(string stepName, int maxToolIterations)
         : base($"Maximum tool iterations ({maxToolIterations}) exceeded without a final answer")
     {

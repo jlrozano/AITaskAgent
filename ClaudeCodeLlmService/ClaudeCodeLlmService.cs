@@ -52,6 +52,7 @@ namespace AITaskAgent.ClaudeCode;
 /// </remarks>
 public partial class ClaudeCodeLlmService : ILlmService
 {
+    /// <summary>The provider name, <c>claude-code</c>, under which the service is registered and resolved.</summary>
     public const string ServiceName = "claude-code";
 
     /// <summary>Key of <c>ConversationContext.Metadata</c> where <see cref="SessionMode.Conversation"/> keeps the session of the conversation (a string).</summary>
@@ -71,11 +72,15 @@ public partial class ClaudeCodeLlmService : ILlmService
     }
     private readonly Func<string, string?> _getEnvironmentVariable;
 
+    /// <summary>Creates the service with a typed logger.</summary>
+    /// <param name="logger">The logger of the calls.</param>
     public ClaudeCodeLlmService(ILogger<ClaudeCodeLlmService> logger)
         : this((ILogger)logger)
     {
     }
 
+    /// <summary>Creates the service for a subclass. Without a logger nothing is logged.</summary>
+    /// <param name="logger">The logger of the calls; null for none.</param>
     protected ClaudeCodeLlmService(ILogger? logger = null)
         : this(logger, null, null)
     {
@@ -88,10 +93,11 @@ public partial class ClaudeCodeLlmService : ILlmService
         _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
     }
 
+    /// <inheritdoc />
     public virtual string Name => ServiceName;
 
     /// <summary>
-    /// What a role's <c>Model</c> can be without typing a full model id: the aliases of the Claude Code program
+    /// What a profile's <c>Model</c> can be without typing a full model id: the aliases of the Claude Code program
     /// (<c>haiku</c>, <c>opus</c>, <c>sonnet</c>), each resolved by the installed program to the latest model of that family.
     /// </summary>
     public static IReadOnlyList<LlmModelInfo> BuiltinModels => ClaudeCodeProviderSchema.Models;
@@ -113,6 +119,7 @@ public partial class ClaudeCodeLlmService : ILlmService
     /// <summary>Calls, turns and tokens of everything this instance ran (the quota a run consumed).</summary>
     public ClaudeCodeUsageMeter Meter { get; } = new();
 
+    /// <inheritdoc />
     public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
 
     /// <summary>
@@ -122,6 +129,7 @@ public partial class ClaudeCodeLlmService : ILlmService
     public int GetMaxContextTokens(string? model = null) =>
         model != null && _contextByModel.TryGetValue(model, out var ctx) ? ctx : ClaudeCodeSettings.DefaultContextTokens;
 
+    /// <inheritdoc />
     public Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken cancellationToken = default) =>
         InvokeCoreAsync(request, null, cancellationToken);
 
@@ -155,7 +163,7 @@ public partial class ClaudeCodeLlmService : ILlmService
             if (settings.Output == OutputMode.Json)
             {
                 if (_warnedToolSets.TryAdd("stream:json", true))
-                    _logger.LogWarning("The role streams (UseStreaming) and OutputMode is Json: Claude Code prints only the final result, so the answer arrives as one chunk at the end. Use OutputMode Stream to receive the text while it is written.");
+                    _logger.LogWarning("The profile streams (UseStreaming) and OutputMode is Json: Claude Code prints only the final result, so the answer arrives as one chunk at the end. Use OutputMode Stream to receive the text while it is written.");
                 sink = null;
             }
             else
@@ -199,7 +207,7 @@ public partial class ClaudeCodeLlmService : ILlmService
             if (settings.FrameworkTools == FrameworkToolsPolicy.Reject)
                 return Fail(ClaudeCodeErrorKind.NotSupported,
                     $"The request carries framework tools ({names}) and the claude-code provider cannot call them: Claude Code runs its own tool loop. " +
-                    $"Give the role a provider with a tool loop, drop the tools from the step, or set {ClaudeCodeSettings.FrameworkToolsKey} to Warn or Ignore.",
+                    $"Give the profile a provider with a tool loop, drop the tools from the step, or set {ClaudeCodeSettings.FrameworkToolsKey} to Warn or Ignore.",
                     retriable: false);
             if (settings.FrameworkTools == FrameworkToolsPolicy.Warn && _warnedToolSets.TryAdd(names, true))
                 _logger.LogWarning(
@@ -984,7 +992,7 @@ internal sealed class ClaudeCodeGate(int limit, Func<DateTimeOffset>? now = null
     }
 }
 
-/// <summary>Gates by executable: the framework builds one service per role, and all of them draw on the same subscription.</summary>
+/// <summary>Gates by executable: the framework builds one service per profile, and all of them draw on the same subscription.</summary>
 internal sealed class ClaudeCodeGateRegistry(Func<DateTimeOffset>? now = null)
 {
     public static ClaudeCodeGateRegistry Shared { get; } = new();

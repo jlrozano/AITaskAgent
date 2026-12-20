@@ -16,7 +16,8 @@
        build/CopilotCliLlmService.FakeCopilot.targets copies those files to the root of the consumer's output directory. No assembly goes
        to lib/: nothing compiles against the fake. -->
   <PropertyGroup>
-    <IsPackable>true</IsPackable>
+    <!-- Only scripts/pack-local.sh packs it (-p:PackTestSupport=true): test support, never published. -->
+    <IsPackable Condition="'$(PackTestSupport)' == 'true'">true</IsPackable>
     <PackageId>CopilotCliLlmService.FakeCopilot</PackageId>
     <Description>Test support: a fake copilot CLI (copilot-fake.exe) that replays recorded GitHub Copilot CLI output without calling any model. Copied to the consumer's output directory.</Description>
     <DevelopmentDependency>true</DevelopmentDependency>

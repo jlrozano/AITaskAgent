@@ -197,6 +197,9 @@ public class ParallelStep : StepBase
 public sealed class ParallelStep<TIn> : ParallelStep
     where TIn : StepResult
 {
+    /// <summary>Creates a parallel step over the given branches.</summary>
+    /// <param name="name">Name of the step.</param>
+    /// <param name="branches">Branches to run in parallel.</param>
     public ParallelStep(string name, params IStep[] branches)
         : base(name, branches)
     {

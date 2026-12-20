@@ -13,6 +13,7 @@ namespace AITaskAgent.Observability.Events;
 /// </summary>
 public sealed record PipelineResumedEvent : ProgressEventBase
 {
+    /// <summary>Value of <see cref="EventType"/> for this event.</summary>
     public const string EventTypeName = "pipeline.resumed";
 
     /// <summary>Path of the step at which the run was suspended (the step after which it paused, for a pause).</summary>
@@ -24,5 +25,6 @@ public sealed record PipelineResumedEvent : ProgressEventBase
     /// </summary>
     public string? TargetStepPath { get; init; }
 
+    /// <inheritdoc />
     public override string EventType => EventTypeName;
 }

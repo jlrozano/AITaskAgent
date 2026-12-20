@@ -1,6 +1,6 @@
 # AITaskAgent.Extensions.Llm.AspNetCore
 
-Server side of `llm-config-protocol/1` (contract: `Web/llm-config/schema/llm-config-protocol.md`, client kit: `Web/llm-config`).
+Server side of `llm-config-protocol/2` (contract: `Web/llm-config/schema/llm-config-protocol.md`, client kit: `Web/llm-config`).
 It exposes, over HTTP, the `AITaskAgent:LlmProviders` section of a host so a screen can edit it.
 
 There is no list of providers in this package. The service types are the `ILlmService` instances registered in DI (one per `Name`, ignoring
@@ -10,8 +10,17 @@ case), and each describes itself with `ILlmService.Describe()`: schema (`require
 ## Registration
 
 ```csharp
-builder.Services.AddOpenAILlmService();      // or any other ILlmService: Ollama, Gemini, ClaudeCode, CopilotCli, your own
-builder.Services.AddClaudeCodeLlmService();
+using AITaskAgent.ClaudeCode;
+using AITaskAgent.LLM.Abstractions;
+using AITaskAgent.LLM.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Every ILlmService registered in DI is a service type the screen offers. The OpenAI-compatible, Ollama and Gemini
+// providers have no registration helper: register the class (OpenAILLmService.OpenAILlmService, AzureOpenAILlmService,
+// OpenRouterLlmService, ..., AITaskAgent.Ollama.OllamaLlmService, GeminiLlmService.GeminiLlmService, or your own).
+builder.Services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();
+builder.Services.AddClaudeCodeLlmService();   // the CLI providers have one: AddClaudeCodeLlmService, AddCopilotCliLlmService
 
 builder.Services.AddLlmConfigEndpoints(o =>
 {
@@ -38,7 +47,16 @@ app.MapLlmConfigEndpoints("/api/llm-config")   // default prefix
 
 ## Behaviour worth knowing
 
-- Secrets are the properties whose schema says `x-secret` (provider level, and the same key under `Inference` of the roles, fallbacks and `RoleDefaults`).
+- **Profiles, not roles (protocol `/2`).** `GET /` answers `{ protocol: "llm-config-protocol/2", features }`. The environment
+  travels with the current keys `Profiles`, `DefaultProfile` and `ProfileDefaults`: `GET /environment` returns a stored section
+  written with the former keys (`Roles`, `DefaultRole`, `RoleDefaults`) already migrated, and `PUT /environment` and
+  `POST /environment/validate` accept the former keys and migrate them (`LlmEnvironmentMigrator.Migrate`) before validating
+  or saving. The migration notes (a former key dropped because the current one is also present, a `SystemPrompt` or
+  `Skills` left in a profile, where they are ignored) come first in `warnings`. What is saved always has the current keys,
+  so the first save through the API migrates the file. With no stored section the environment is
+  `{ "Providers": {}, "Profiles": {} }`.
+- Secrets are the properties whose schema says `x-secret` (provider level, and the same key under `Inference` of the profiles, fallbacks and `ProfileDefaults`).
+  A masked value is restored even when the stored file still says `Roles` and the client sends `Profiles`.
   They are returned as `********`; on save, `********` keeps the stored value at the same place (a mask with nothing stored there, or whose provider/service changed, is a 400). `${VARIABLE}` references are returned as they are.
 - `ETag` / `If-Match` guard `PUT /environment` (409 when the file changed since it was read). The ETag also travels in the `etag` key of the `GET /environment` body and of the `PUT` answer (the server drops that key from any body it receives); with CORS the host must still expose the header (`Access-Control-Expose-Headers: ETag`) if the client reads it.
 - `POST /providers/models` lists the models of a provider that is not saved yet; a masked `ApiKey` uses the stored key of the provider of the same `name`, only while its `BaseUrl` and service type are unchanged (otherwise `models_no_key`);

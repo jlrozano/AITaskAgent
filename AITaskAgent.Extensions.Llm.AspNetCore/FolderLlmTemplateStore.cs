@@ -18,6 +18,7 @@ public sealed partial class FolderLlmTemplateStore(string folder) : ILlmTemplate
     public static bool IsValidName(string? name)
         => name != null && NameRegex().IsMatch(name) && !name.Contains("..", StringComparison.Ordinal);
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<LlmTemplateInfo>> ListAsync(CancellationToken cancellationToken = default)
     {
         List<LlmTemplateInfo> list = [];
@@ -36,12 +37,14 @@ public sealed partial class FolderLlmTemplateStore(string folder) : ILlmTemplate
         return Task.FromResult<IReadOnlyList<LlmTemplateInfo>>([.. list.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)]);
     }
 
+    /// <inheritdoc />
     public async Task<string?> ReadAsync(string name, CancellationToken cancellationToken = default)
     {
         string path = PathOf(name);
         return File.Exists(path) ? await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false) : null;
     }
 
+    /// <inheritdoc />
     public async Task<long> WriteAsync(string name, string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -64,6 +67,7 @@ public sealed partial class FolderLlmTemplateStore(string folder) : ILlmTemplate
         return Utf8.GetByteCount(text);
     }
 
+    /// <inheritdoc />
     public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
         string path = PathOf(name);

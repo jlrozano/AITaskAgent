@@ -19,7 +19,9 @@ public interface IStepResult
     /// <summary>Validates the result content.</summary>
     Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
         => Task.FromResult((true, (string?)null));
+    /// <summary>Name of the step that produced this result.</summary>
     string StepName { get; }
+    /// <summary>Type name of the step that produced this result.</summary>
     string StepType { get; }
     /// <summary>Gets the result value.</summary>
     object? Value { get; }

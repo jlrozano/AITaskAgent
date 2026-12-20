@@ -35,6 +35,14 @@ public sealed class ActionStep<TIn>(string name,
         return (input, context, attempt, last, _) => action(input, context, attempt, last);
     }
 
+    /// <summary>
+    /// Runs the action, or starts it in the background when fire-and-forget, and returns a success result.
+    /// </summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="Attempt">Attempt number.</param>
+    /// <param name="LastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
     protected override async Task<ActionResult> ExecuteAsync(TIn input, PipelineContext context, int Attempt, ActionResult? LastStepResult, CancellationToken cancellationToken)
     {
         if (fireAndForget)

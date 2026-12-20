@@ -12,13 +12,17 @@ namespace AITaskAgent.FileTools.Tools;
 /// </summary>
 public sealed class FindByNameTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "find_by_name";
 
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
+    /// <inheritdoc />
     public override string Description => "Search for ALL files and subdirectories RECURSIVELY within a directory using glob patterns. Use this when user asks for 'all files' or 'every file'. If no Pattern is specified, defaults to '**/*' which finds ALL files in ALL subdirectories. Results are paginated (default 50). Use Skip/Take arguments to paginate through large result sets.";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "When user asks for 'all files' or 'list everything', use Pattern='**/*' with the root directory. Results are paginated (default 50). If you need more, use the Skip argument to fetch subsequent pages. Do NOT repeat the same query without changing Skip.";
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -61,6 +65,7 @@ public sealed class FindByNameTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

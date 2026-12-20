@@ -34,6 +34,13 @@ public class DelegatedStep<TIn, TOut>(
         return (step, input, context, attempt, last, _) => action(step, input, context, attempt, last);
     }
 
+    /// <summary>Runs the function. An exception it throws becomes a failed result.</summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="attempt">Attempt number.</param>
+    /// <param name="lastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
+    /// <returns>The result of the function, or a failed result.</returns>
     protected override async Task<TOut> ExecuteAsync(
         TIn input,
         PipelineContext context,

@@ -13,14 +13,14 @@ namespace AITaskAgent.ClaudeCode;
 /// <remarks>
 /// Scopes: an option read for each call may also be changed by a step (through its <c>configureRequest</c> hook); the
 /// ones that configure state shared between calls (the executable and its gate, the quota cool-down, the session
-/// store, the temp folder, the context window kept per model) stop at the role.
+/// store, the temp folder, the context window kept per model) stop at the profile.
 /// </remarks>
 internal static class ClaudeCodeProviderSchema
 {
-    private const string ListNote = " A JSON array, or a comma separated string. A role's list is added to the provider's, not replaced.";
+    private const string ListNote = " A JSON array, or a comma separated string. A profile's list is added to the provider's, not replaced.";
 
     /// <summary>
-    /// What a role's <c>Model</c> can be: the aliases of the Claude Code program, each resolved by the installed program to
+    /// What a profile's <c>Model</c> can be: the aliases of the Claude Code program, each resolved by the installed program to
     /// the latest model of that family the user's login may use. A full model id is also accepted; it is typed by hand.
     /// </summary>
     public static IReadOnlyList<LlmModelInfo> Models { get; } =
@@ -33,7 +33,7 @@ internal static class ClaudeCodeProviderSchema
     public static JsonSchema Build()
     {
         IReadOnlyList<string> call = LlmProviderSchema.AllScopes;
-        IReadOnlyList<string> shared = LlmProviderSchema.ProviderAndRole;
+        IReadOnlyList<string> shared = LlmProviderSchema.ProviderAndProfile;
 
         JsonSchema schema = LlmProviderSchema.Create(
                 "Claude Code used as a program (claude -p): no endpoint and no API key, the login of the installed program is used. " +
@@ -70,7 +70,7 @@ internal static class ClaudeCodeProviderSchema
             .AdditionalPropertiesSchema = new JsonSchema { Type = JsonObjectType.String };
         schema.AddOption(PassEnvKey, JsonObjectType.Array,
             "Names of environment variables of the host that are also passed to the process." + ListNote, call);
-        schema.AddOption(PassMaxTokensKey, JsonObjectType.Boolean, "Pass the role's MaxTokens as CLAUDE_CODE_MAX_OUTPUT_TOKENS.", call, false);
+        schema.AddOption(PassMaxTokensKey, JsonObjectType.Boolean, "Pass the profile's MaxTokens as CLAUDE_CODE_MAX_OUTPUT_TOKENS.", call, false);
         schema.AddOption(TracePromptKey, JsonObjectType.Boolean, "Write the prompt to the Trace log (it can carry the source code under analysis).", call, false);
 
         // Tools.
@@ -158,12 +158,12 @@ internal static class ClaudeCodeProviderSchema
 
         // State shared between calls.
         schema.AddOption(MaxConcurrentRequestsKey, JsonObjectType.Integer,
-            "Processes running at once per executable. The gate is shared by every role on the same executable, and the value of the first call that creates it wins.",
+            "Processes running at once per executable. The gate is shared by every profile on the same executable, and the value of the first call that creates it wins.",
             shared, DefaultMaxConcurrentRequests);
         schema.AddOption(QuotaCooldownSecondsKey, JsonObjectType.Number,
             "After a quota failure, seconds during which calls fail at once without launching Claude Code; 0: no cool-down.", shared, (double)DefaultQuotaCooldownSeconds);
         schema.AddOption(ContextTokensKey, JsonObjectType.Integer,
-            "Context window reported to the framework for the role's model once a call has been made.", shared, DefaultContextTokens);
+            "Context window reported to the framework for the profile's model once a call has been made.", shared, DefaultContextTokens);
         schema.AddOption(SessionModeKey, JsonObjectType.String,
             "None (no session: every call carries the whole history) or Conversation (one Claude Code session per conversation, resumed with only the new messages).",
             shared, nameof(SessionMode.None), Enum.GetNames<SessionMode>());

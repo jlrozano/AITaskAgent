@@ -117,6 +117,7 @@ public sealed class IsolatedLoadContext : AssemblyLoadContext
         return LoadFromStream(stream);
     }
 
+    /// <inheritdoc />
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         string? name = assemblyName.Name;
@@ -178,6 +179,7 @@ public sealed class IsolatedLoadContext : AssemblyLoadContext
         return LoadFromStream(new MemoryStream(bytes, writable: false));
     }
 
+    /// <inheritdoc />
     protected override nint LoadUnmanagedDll(string unmanagedDllName)
     {
         if (_resolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path && File.Exists(path) && LoadNative(path) is { } resolved)

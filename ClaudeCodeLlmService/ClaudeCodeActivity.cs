@@ -115,8 +115,12 @@ public sealed record ClaudeCodeToolResult(
 /// <summary>Receives, live, what Claude Code does inside one call. See <see cref="ClaudeCodeActivity"/> for the conditions.</summary>
 public interface IClaudeCodeActivityObserver
 {
+    /// <summary>Called when Claude Code starts a tool inside a call (a <c>tool_use</c> block of the stream).</summary>
+    /// <param name="use">The tool call.</param>
     void OnToolUse(ClaudeCodeToolUse use);
 
+    /// <summary>Called when a tool that Claude Code ran inside a call returns its result (a <c>tool_result</c> block of the stream).</summary>
+    /// <param name="result">The result, with the name and arguments of the paired call.</param>
     void OnToolResult(ClaudeCodeToolResult result);
 
     /// <summary>Called for every non-empty <c>text</c> or <c>thinking</c> block of an assistant line. Optional: the default does nothing.</summary>
@@ -134,5 +138,6 @@ public interface IClaudeCodeActivityObserver
 /// </summary>
 public static class ClaudeCodeActivity
 {
+    /// <summary>The key of the observer in <c>LlmRequest.Conversation.Metadata</c>; the value is the observer.</summary>
     public const string ObserverKey = "claude-code.activity-observer";
 }

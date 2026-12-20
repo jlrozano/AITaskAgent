@@ -68,7 +68,7 @@ public class SampleConfigurationTests
 
     [Theory]
     [MemberData(nameof(SampleConfigs))]
-    public void Every_role_names_a_configured_provider_and_a_model(string path)
+    public void Every_profile_names_a_configured_provider_and_a_model(string path)
     {
         // Read through IConfiguration rather than a JSON parser: it tolerates the comments some of
         // these files carry, exactly as the samples themselves do.
@@ -83,24 +83,24 @@ public class SampleConfigurationTests
         }
 
         var providers = section.GetSection("Providers").GetChildren().Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var roles = section.GetSection("Roles").GetChildren().ToList();
+        var profiles = section.GetSection("Profiles").GetChildren().ToList();
         var sample = Path.GetFileName(Path.GetDirectoryName(path));
 
-        Assert.True(roles.Count > 0, $"{sample}: LlmProviders is configured but declares no roles.");
+        Assert.True(profiles.Count > 0, $"{sample}: LlmProviders is configured but declares no profiles.");
 
-        foreach (var role in roles)
+        foreach (var profile in profiles)
         {
-            var provider = role["Provider"];
-            Assert.False(string.IsNullOrWhiteSpace(provider), $"{sample}: role '{role.Key}' declares no Provider.");
-            Assert.True(providers.Contains(provider!), $"{sample}: role '{role.Key}' points at unknown provider '{provider}'.");
-            Assert.False(string.IsNullOrWhiteSpace(role["Model"]), $"{sample}: role '{role.Key}' declares no Model.");
+            var provider = profile["Provider"];
+            Assert.False(string.IsNullOrWhiteSpace(provider), $"{sample}: profile '{profile.Key}' declares no Provider.");
+            Assert.True(providers.Contains(provider!), $"{sample}: profile '{profile.Key}' points at unknown provider '{provider}'.");
+            Assert.False(string.IsNullOrWhiteSpace(profile["Model"]), $"{sample}: profile '{profile.Key}' declares no Model.");
         }
 
-        var defaultRole = section["DefaultRole"];
-        if (!string.IsNullOrWhiteSpace(defaultRole))
+        var defaultProfile = section["DefaultProfile"];
+        if (!string.IsNullOrWhiteSpace(defaultProfile))
         {
-            Assert.True(roles.Any(r => string.Equals(r.Key, defaultRole, StringComparison.OrdinalIgnoreCase)),
-                $"{sample}: DefaultRole '{defaultRole}' is not among the configured roles.");
+            Assert.True(profiles.Any(p => string.Equals(p.Key, defaultProfile, StringComparison.OrdinalIgnoreCase)),
+                $"{sample}: DefaultProfile '{defaultProfile}' is not among the configured profiles.");
         }
 
         foreach (var provider in section.GetSection("Providers").GetChildren())
@@ -118,17 +118,17 @@ public class SampleConfigurationTests
                 $"{sample}: fallback for '{provider}' declares no Model.");
         }
 
-        foreach (var role in roles)
+        foreach (var profile in profiles)
         {
-            foreach (var fallback in role.GetSection("Fallbacks").GetChildren())
+            foreach (var fallback in profile.GetSection("Fallbacks").GetChildren())
             {
                 var provider = fallback["Provider"];
                 Assert.True(providers.Contains(provider ?? ""),
-                    $"{sample}: role '{role.Key}' has a fallback at unknown provider '{provider}'.");
+                    $"{sample}: profile '{profile.Key}' has a fallback at unknown provider '{provider}'.");
                 var models = section.GetSection("Providers").GetSection(provider!).GetSection("Models").GetChildren()
                     .Select(m => m["Name"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 Assert.True(models.Count == 0 || models.Contains(fallback["Model"] ?? ""),
-                    $"{sample}: role '{role.Key}' has a fallback to model '{fallback["Model"]}' that provider '{provider}' does not list.");
+                    $"{sample}: profile '{profile.Key}' has a fallback to model '{fallback["Model"]}' that provider '{provider}' does not list.");
             }
         }
     }

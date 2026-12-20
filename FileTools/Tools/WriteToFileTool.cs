@@ -9,7 +9,9 @@ namespace AITaskAgent.FileTools.Tools;
 /// </summary>
 public sealed class WriteToFileTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "write_to_file";
+    /// <inheritdoc />
     public override string Description => "Use this tool to create a file, or to replace a whole existing file when Overwrite is true.\n" +
         "Provide the content in 'CodeContent' as a single string (recommended), or as a list of lines in 'CodeLines'.\n" +
         "An existing file keeps its encoding; a new one is written as UTF-8.\n" +
@@ -19,8 +21,10 @@ public sealed class WriteToFileTool : BaseFileTool
         "  \"Overwrite\": true,\n" +
         "  \"CodeContent\": \"# Title\\n\\nRefer to [link](file.cs)\\n\"\n" +
         "}";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Use to create new files. Provide the content in CodeContent (or as lines in CodeLines).";
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -58,6 +62,7 @@ public sealed class WriteToFileTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

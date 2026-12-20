@@ -13,6 +13,12 @@ public sealed record LlmResponseEvent : ProgressEventBase
     /// <inheritdoc />
     public override string EventType => AITaskAgent.Core.AITaskAgentConstants.EventTypes.LlmResponse;
 
+    /// <summary>
+    /// Path of the step execution that called the model (<c>PipelineContext.CurrentStepPath</c>), or null when the sender
+    /// did not set it. Tells apart two executions of the same step at once (the same agent in two processes).
+    /// </summary>
+    public string? StepPath { get; init; }
+
     /// <summary>Response content from the LLM (chunk or complete).</summary>
     public required string Content { get; init; }
 

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.Llm.AspNetCore</PackageId>
     <RootNamespace>AITaskAgent.LLM.AspNetCore</RootNamespace>
     <Description>Server side of the llm-config protocol: endpoints that read, validate and save the AITaskAgent:LlmProviders section from what the registered ILlmService instances say about themselves.</Description>
   </PropertyGroup>

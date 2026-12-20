@@ -3,10 +3,13 @@ using Microsoft.AspNetCore.Routing;
 
 namespace AITaskAgent.LLM.AspNetCore;
 
+/// <summary>
+/// Maps the LLM configuration endpoints of the host.
+/// </summary>
 public static class LlmConfigEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps the llm-config-protocol/1 endpoints under <paramref name="prefix"/>. The returned group takes conventions
+    /// Maps the llm-config-protocol/2 endpoints under <paramref name="prefix"/>. The returned group takes conventions
     /// (<c>RequireAuthorization()</c>, CORS, rate limits): the endpoints read and write secrets, so the host decides who may call them.
     /// </summary>
     public static RouteGroupBuilder MapLlmConfigEndpoints(this IEndpointRouteBuilder app, string prefix = "/api/llm-config")

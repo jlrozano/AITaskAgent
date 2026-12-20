@@ -242,7 +242,7 @@ public static class ClaudeCodeSessions
     /// and the key is removed anyway (the conversation must not resume a session being discarded).
     /// </summary>
     /// <param name="conversation">The conversation that owned the session.</param>
-    /// <param name="tempDirectory">The <c>TempDirectory</c> option the role ran with; null: the default folder.</param>
+    /// <param name="tempDirectory">The <c>TempDirectory</c> option the profile ran with; null: the default folder.</param>
     /// <param name="logger">Optional, for the Debug lines.</param>
     public static bool Forget(ConversationContext? conversation, string? tempDirectory = null, ILogger? logger = null)
     {

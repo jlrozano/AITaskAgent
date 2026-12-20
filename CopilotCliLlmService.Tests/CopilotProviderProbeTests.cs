@@ -22,7 +22,7 @@ internal static class CopilotKit
 
     public static string FakeCopilotExe => Path.Combine(AppContext.BaseDirectory, "copilot-fake.exe");
 
-    /// <summary>Provider <c>Copilot</c> (service type <c>copilot-cli</c>) pointing at the fake CLI, with no role.</summary>
+    /// <summary>Provider <c>Copilot</c> (service type <c>copilot-cli</c>) pointing at the fake CLI, with no profile.</summary>
     public static Dictionary<string, string?> CopilotProviderSettings(string logFile, string tempDir, int requestTimeoutSeconds = 30) => new()
     {
         [$"{ProviderPath}:ServiceType"] = CopilotCliLlmService.ServiceName,
@@ -35,13 +35,13 @@ internal static class CopilotKit
         [$"{ProviderPath}:Inference:Options:TempDirectory"] = tempDir
     };
 
-    /// <summary>The provider above plus role <c>Analyst</c> bound to it (model <c>auto</c>) and the DefaultRole the environment requires.</summary>
+    /// <summary>The provider above plus profile <c>Analyst</c> bound to it (model <c>auto</c>) and the DefaultProfile the environment requires.</summary>
     public static Dictionary<string, string?> CopilotFakeSettings(string logFile, string tempDir, int requestTimeoutSeconds = 30)
     {
         Dictionary<string, string?> settings = CopilotProviderSettings(logFile, tempDir, requestTimeoutSeconds);
-        settings[$"{ProbeKit.Llm}:DefaultRole"] = "Analyst";
-        settings[$"{ProbeKit.Llm}:Roles:Analyst:Provider"] = "Copilot";
-        settings[$"{ProbeKit.Llm}:Roles:Analyst:Model"] = "auto";
+        settings[$"{ProbeKit.Llm}:DefaultProfile"] = "Analyst";
+        settings[$"{ProbeKit.Llm}:Profiles:Analyst:Provider"] = "Copilot";
+        settings[$"{ProbeKit.Llm}:Profiles:Analyst:Model"] = "auto";
         return settings;
     }
 
@@ -117,7 +117,7 @@ internal static class CopilotKit
 }
 
 /// <summary>
-/// Offline proofs of the <c>copilot-cli</c> provider through the framework composition: a role (Analyst) bound by configuration to the
+/// Offline proofs of the <c>copilot-cli</c> provider through the framework composition: a profile (Analyst) bound by configuration to the
 /// provider, a YAML LlmStep, and FakeCopilot standing in for the CLI. Nothing here calls a real model.
 /// </summary>
 [Trait("Category", "Offline")]
@@ -191,7 +191,7 @@ public sealed class CopilotProviderProbeTests(Xunit.Abstractions.ITestOutputHelp
     }
 
     [Fact]
-    public async Task Structured_result_through_the_Analyst_role_is_schema_valid()
+    public async Task Structured_result_through_the_Analyst_profile_is_schema_valid()
     {
         IStepResult result = await RunAsync("""[[fake:text:{"verdict":"ok","count":2}]]""");
 

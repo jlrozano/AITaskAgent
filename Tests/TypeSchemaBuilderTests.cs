@@ -129,7 +129,7 @@ public sealed class TypeSchemaBuilderTests
     }
 
     [Fact]
-    public void LlmExtension_describes_providers_roles_and_default_role()
+    public void LlmExtension_describes_providers_profiles_and_default_profile()
     {
         IExtension extension = new LlmExtension();
 
@@ -141,11 +141,20 @@ public sealed class TypeSchemaBuilderTests
         Assert.Equal(JsonObjectType.Array, provider.Properties["models"].Type);
         Assert.Contains("name", provider.Properties["models"].Item!.Properties.Keys);
 
-        JsonSchema role = schema.Properties["roles"].AdditionalPropertiesSchema!;
-        Assert.Contains("provider", role.Properties.Keys);
-        Assert.Contains("systemPrompt", role.Properties.Keys);
-        Assert.Contains("inference", role.Properties.Keys);
-        Assert.Equal(JsonObjectType.String, schema.Properties["defaultRole"].Type);
+        JsonSchema profile = schema.Properties["profiles"].AdditionalPropertiesSchema!;
+        Assert.Contains("provider", profile.Properties.Keys);
+        Assert.Contains("model", profile.Properties.Keys);
+        Assert.Contains("inference", profile.Properties.Keys);
+        Assert.Contains("fallbacks", profile.Properties.Keys);
+        Assert.Equal(JsonObjectType.String, schema.Properties["defaultProfile"].Type);
+        Assert.Contains("profileDefaults", schema.Properties.Keys);
+
+        // The former keys are still read, but not advertised; a profile has no system prompt nor skills.
+        Assert.DoesNotContain("roles", schema.Properties.Keys);
+        Assert.DoesNotContain("defaultRole", schema.Properties.Keys);
+        Assert.DoesNotContain("roleDefaults", schema.Properties.Keys);
+        Assert.DoesNotContain("systemPrompt", profile.Properties.Keys);
+        Assert.DoesNotContain("skills", profile.Properties.Keys);
     }
 
     public sealed class SecretOptions

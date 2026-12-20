@@ -10,6 +10,7 @@ public sealed record StepCompletedEvent : ProgressEventBase, IStepCompletedEvent
     /// <inheritdoc />
     public override string EventType => AITaskAgent.Core.AITaskAgentConstants.EventTypes.StepCompleted;
 
+    /// <summary>Path of the step within the pipeline, when known.</summary>
     public string? StepPath { get; init; }
 
     /// <summary>Whether the step completed successfully.</summary>

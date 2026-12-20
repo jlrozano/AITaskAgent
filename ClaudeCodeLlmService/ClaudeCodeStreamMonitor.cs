@@ -12,8 +12,11 @@ namespace AITaskAgent.ClaudeCode;
 /// <param name="ResetsAt">When the fullest window resets, if reported.</param>
 public sealed record ClaudeCodeRateLimit(string Status, double Utilization, string? WindowType, DateTimeOffset? ResetsAt)
 {
+    /// <summary>Whether the status is a refusal: any status that does not start with <c>allowed</c>.</summary>
     public bool IsRefusal => !Status.StartsWith("allowed", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Formats the window, its utilization in percent, the status and the reset time when reported.</summary>
+    /// <returns>The formatted text.</returns>
     public override string ToString() =>
         FormattableString.Invariant($"{WindowType ?? "window"} {Utilization * 100:0}% ({Status}{(ResetsAt is { } r ? $", resets {r:u}" : "")})");
 }

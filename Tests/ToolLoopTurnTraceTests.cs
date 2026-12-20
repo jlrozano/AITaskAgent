@@ -86,12 +86,12 @@ public sealed class ToolLoopTurnTraceTests
         var logs = new CaptureLoggerFactory(minimum);
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Chat",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = new TwoTurnService(reasoningTokens) },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

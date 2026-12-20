@@ -85,12 +85,12 @@ public sealed class TagProgressAwareTests
         var service = new LoopingService(toolTurns: 8);
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Looper",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Service = service },
                 Model = "test-model",
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}")
         {

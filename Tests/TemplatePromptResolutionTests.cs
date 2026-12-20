@@ -44,11 +44,11 @@ public sealed class TemplatePromptResolutionTests : IDisposable
         public int GetMaxContextTokens(string? model = null) => 8192;
     }
 
-    private static LlmRole RoleFor(ILlmService service) => new()
+    private static LlmAgent AgentFor(ILlmService service) => LlmAgent.FromProfile(new LlmProfile
     {
         Provider = new LlmProvider { Service = service },
         Model = "test-model"
-    };
+    });
 
     private static LlmStringStepResult Input(string content) =>
         new(new EmptyStep("Seed")) { Content = content };
@@ -65,7 +65,7 @@ public sealed class TemplatePromptResolutionTests : IDisposable
 
         // No prompt strings: the step falls back to "Writer_prompt.md" / "Writer_system.md".
         IStep step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Writer", RoleFor(service), new FileTemplateProvider(_dir));
+            "Writer", AgentFor(service), new FileTemplateProvider(_dir));
 
         await step.ExecuteAsync(Input("dragons"), new LlmPipelineContext(), attempt: 1, lastStepResult: null, CancellationToken.None);
 
@@ -80,7 +80,7 @@ public sealed class TemplatePromptResolutionTests : IDisposable
         var service = new CapturingService();
 
         IStep step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Writer", RoleFor(service), new FileTemplateProvider(_dir),
+            "Writer", AgentFor(service), new FileTemplateProvider(_dir),
             promtTemplateString: "Hola {{Input}}",
             systemTemplateString: "Sistema para {{Input}}");
 
@@ -98,7 +98,7 @@ public sealed class TemplatePromptResolutionTests : IDisposable
         var service = new CapturingService();
 
         IStep step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Writer", RoleFor(service), new FileTemplateProvider(_dir));
+            "Writer", AgentFor(service), new FileTemplateProvider(_dir));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             step.ExecuteAsync(Input("dragons"), new LlmPipelineContext(), attempt: 1, lastStepResult: null, CancellationToken.None));

@@ -12,7 +12,7 @@ internal static class LlmSecrets
 
     internal enum OwnerKind { Provider, User, Defaults }
 
-    /// <summary>What owns a slot: a provider, a role or fallback (it names a provider), or the shared RoleDefaults.</summary>
+    /// <summary>What owns a slot: a provider, a profile or fallback (it names a provider), or the shared ProfileDefaults.</summary>
     internal sealed record Owner(OwnerKind Kind, string[] Location, JsonObject Node);
 
     /// <summary>A place where a secret may be: <c>Location</c> from the root of the environment, with the object that holds it.</summary>
@@ -92,24 +92,31 @@ internal static class LlmSecrets
             }
         }
 
-        foreach ((string roleName, JsonNode? node) in JsonUtil.GetObject(env, "Roles") ?? [])
+        // Profiles, and the former name Roles (a file not migrated yet): a secret is masked wherever it is written.
+        foreach (string section in new[] { LlmEnvironmentMigrator.ProfilesKey, LlmEnvironmentMigrator.RolesKey })
         {
-            if (node is JsonObject role)
+            foreach ((string profileName, JsonNode? node) in JsonUtil.GetObject(env, section) ?? [])
             {
-                ForUser(role, ["Roles", roleName]);
-                ForFallbacks(JsonUtil.Get(role, "Fallbacks"), ["Roles", roleName, "Fallbacks"]);
+                if (node is JsonObject profile)
+                {
+                    ForUser(profile, [section, profileName]);
+                    ForFallbacks(JsonUtil.Get(profile, "Fallbacks"), [section, profileName, "Fallbacks"]);
+                }
             }
         }
 
         ForFallbacks(JsonUtil.Get(env, "FallbackProviders"), ["FallbackProviders"]);
 
-        if (JsonUtil.GetObject(JsonUtil.GetObject(env, "RoleDefaults"), "Inference") != null)
+        foreach (string section in new[] { LlmEnvironmentMigrator.ProfileDefaultsKey, LlmEnvironmentMigrator.RoleDefaultsKey })
         {
-            JsonObject roleDefaults = JsonUtil.GetObject(env, "RoleDefaults")!;
-            Owner owner = new(OwnerKind.Defaults, ["RoleDefaults"], roleDefaults);
-            foreach (string key in everyInferenceSecret)
+            if (JsonUtil.GetObject(JsonUtil.GetObject(env, section), "Inference") != null)
             {
-                AddInference(slots, roleDefaults, ["RoleDefaults"], key, owner);
+                JsonObject defaults = JsonUtil.GetObject(env, section)!;
+                Owner owner = new(OwnerKind.Defaults, [section], defaults);
+                foreach (string key in everyInferenceSecret)
+                {
+                    AddInference(slots, defaults, [section], key, owner);
+                }
             }
         }
 
@@ -130,10 +137,18 @@ internal static class LlmSecrets
 
     /// <summary>
     /// Puts back the stored value in every slot of <paramref name="incoming"/> that holds <see cref="Mask"/> ("keep what is stored").
-    /// A mask with nothing stored under the same location (a renamed provider or role) is an error.
+    /// A mask with nothing stored under the same location (a renamed provider or profile) is an error. The stored side is
+    /// read migrated (<see cref="LlmEnvironmentMigrator"/>): a file still written with <c>Roles</c> restores the secrets of a
+    /// body that says <c>Profiles</c>, which is what the client sends.
     /// </summary>
     public static void Restore(JsonObject incoming, JsonObject? stored, LlmServiceCatalog catalog, List<string> errors)
     {
+        if (LlmEnvironmentMigrator.IsLegacy(stored))
+        {
+            stored = (JsonObject)stored!.DeepClone();
+            LlmEnvironmentMigrator.Migrate(stored);
+        }
+
         foreach (Slot slot in Slots(incoming, catalog))
         {
             if (slot.Value is not JsonValue v || v.GetValueKind() != System.Text.Json.JsonValueKind.String || v.GetValue<string>() != Mask)
@@ -156,7 +171,7 @@ internal static class LlmSecrets
             }
             else
             {
-                errors.Add($"{string.Join('.', slot.Location)}.{slot.Key} is masked ({Mask}, \"keep the stored value\"), but nothing is stored at that place. If the provider or role was renamed, enter the value again (or use a ${{VARIABLE}} reference).");
+                errors.Add($"{string.Join('.', slot.Location)}.{slot.Key} is masked ({Mask}, \"keep the stored value\"), but nothing is stored at that place. If the provider or profile was renamed, enter the value again (or use a ${{VARIABLE}} reference).");
             }
         }
     }
@@ -178,7 +193,7 @@ internal static class LlmSecrets
     }
 
     /// <summary>
-    /// Why the stored owner is not the incoming one: a provider whose service changed, or a role / fallback now bound to
+    /// Why the stored owner is not the incoming one: a provider whose service changed, or a profile / fallback now bound to
     /// another provider. A secret never moves to a different provider or service. Null when it is the same owner.
     /// </summary>
     private static string? MovedOwner(Owner owner, JsonObject? storedOwner, LlmServiceCatalog catalog)

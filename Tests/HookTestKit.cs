@@ -86,8 +86,8 @@ internal sealed class HookKit
     {
         Llm = llm ?? new ScriptedLlmService(_ => "ok");
 
-        LlmEnvironment environment = new() { DefaultRole = "default" };
-        environment.Roles["default"] = new LlmRole { Provider = new LlmProvider { Service = Llm }, Model = "test-model" };
+        LlmEnvironment environment = new() { DefaultProfile = "default" };
+        environment.Profiles["default"] = new LlmProfile { Name = "default", Provider = new LlmProvider { Service = Llm }, Model = "test-model" };
 
         Registry = new StepRegistry();
         Registry.AddFromAssembly(typeof(StepRegistry).Assembly);

@@ -49,6 +49,18 @@ public class McpToolWrapperTests
         {
             if (message is JsonRpcRequest request)
             {
+                // Like a server older than the 2026-07-28 revision: the client's server/discover probe gets MethodNotFound and
+                // the client falls back to the initialize handshake (ModelContextProtocol 2.x).
+                if (request.Method == RequestMethods.ServerDiscover)
+                {
+                    _channel.Writer.TryWrite(new JsonRpcError
+                    {
+                        Id = request.Id,
+                        Error = new JsonRpcErrorDetail { Code = (int)McpErrorCode.MethodNotFound, Message = "Method not found" }
+                    });
+                    return Task.CompletedTask;
+                }
+
                 if (request.Method == RequestMethods.ToolsCall)
                 {
                     ToolCallCount++;

@@ -50,12 +50,12 @@ public sealed class LlmCircuitBreakerMetricsTests
         var service = new FailingService("primary");
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Agent",
-            new LlmRole
+            LlmAgent.FromProfile(new LlmProfile
             {
                 Provider = new LlmProvider { Name = "p1", Service = service },
                 Model = model,
                 Inference = new LlmInferenceSettings { UseStreaming = false }
-            },
+            }),
             templateProvider: null,
             promtTemplateString: "{{Input}}");
         var services = new ServiceCollection()

@@ -56,6 +56,13 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
         };
     }
 
+    /// <summary>
+    /// Logs the event, then delivers it to the subscribers that match its correlation ID, unless the event is
+    /// suppressed from users.
+    /// </summary>
+    /// <typeparam name="TEvent">Event type.</typeparam>
+    /// <param name="progressEvent">Event to publish.</param>
+    /// <param name="cancellationToken">Token that cancels the operation.</param>
     public Task SendAsync<TEvent>(TEvent progressEvent, CancellationToken cancellationToken = default)
         where TEvent : IProgressEvent
     {

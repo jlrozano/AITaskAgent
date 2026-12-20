@@ -1,0 +1,1 @@
+The user launched the agent '{{ agent }}' directly with /{{ agent }} as process {{ processId }}, with the task: {{ task }} You did not launch it, but it reports to you: when it finishes you will be told, and you present or integrate its result as with the agents you launch.

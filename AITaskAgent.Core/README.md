@@ -348,8 +348,8 @@ Pre-execution receive `(argumentsJson, context)`, post-execution receive `(resul
 
 `BaseLlmStep` is **non-generic**: it receives `Type inputType` and `Type outputType` through its constructor, so that the same step serves both the code-first path and the declarative YAML path, where the response schema (`JsonSchema`) is known when the files are loaded and there are no generated C# types. `BaseLlmStep<TIn, TOut>` still exists as the typed heir for those who write steps in C#.
 
-The constructor takes `(string name, LlmRole role, Type inputType, Type outputType, string prompt,
-string? systemPrompt = null)`. It does not receive `ILlmService`: the service comes from `role.Provider.Service`,
+The constructor takes `(string name, LlmAgent agent, Type inputType, Type outputType, string prompt,
+string? systemPrompt = null)`. It does not receive `ILlmService`: the service comes from `agent.Profile.Provider.Service`,
 and changes only when advancing through the *fallback* chain.
 
 | Method | Access | Type | Description |
@@ -596,7 +596,7 @@ decimal? cost = result.CostUsd;
 
 ### Step 2: Create the LLM Step
 
-The LLM service is not injected into the Step: it comes from the `LlmRole` (`role.Provider.Service`), which also provides the model, inference settings, *fallbacks* and tools.
+The LLM service is not injected into the Step: it comes from the `LlmAgent` the step runs as (`agent.Profile.Provider.Service`); its profile also provides the model, inference settings and *fallbacks*, and the agent its own system prompt, tools and skills.
 
 ```csharp
 namespace MiProyecto.Steps;
@@ -611,12 +611,12 @@ using MiProyecto.Results;
 /// <summary>
 /// Step that analyses the sentiment of a text with an LLM.
 /// </summary>
-public class SentimentAnalysisStep(LlmRole role, string name = "SentimentAnalysis")
+public class SentimentAnalysisStep(LlmAgent agent, string name = "SentimentAnalysis")
     : BaseLlmStep<StepResult<string>, SentimentAnalysisResult>(
         name,
-        role,
+        agent,
         prompt: string.Empty,
-        // System prompt; when null, role.SystemPrompt is used
+        // The step's own system prompt; it goes after the agent's SystemPrompt, if the agent has one
         systemPrompt: """
             You are an expert sentiment analyser.
             You always answer in JSON with the properties:
@@ -725,10 +725,10 @@ public class WeatherTool : LlmTool
 
 ### Registering Tools in a Step
 
-By default the Step takes `role.Tools`; they can also be assigned on the Step itself:
+The model is offered the agent's tools (`agent.Tools`) plus the Step's own, which can be assigned on the Step itself:
 
 ```csharp
-var sentimentStep = new SentimentAnalysisStep(role)
+var sentimentStep = new SentimentAnalysisStep(agent)
 {
     Tools = [new WeatherTool(), new SearchTool()]
 };
@@ -1033,7 +1033,7 @@ using AITaskAgent.LLM.Conversation.Context;
 // Create the steps (SaveResultsStep: a step of your own)
 IReadOnlyList<IStep> steps = [
     new DataValidationStep(),
-    new SentimentAnalysisStep(role),
+    new SentimentAnalysisStep(agent),
     new SaveResultsStep()
 ];
 
@@ -1156,8 +1156,8 @@ The pipeline must maintain **type safety** across the whole flow. Each step:
 
 ```csharp
 // CORRECT: the step declares the exact type it expects
-public class StoryWriterStep(LlmRole role)
-    : BaseLlmStep<LlmIntentionResult, LlmStringStepResult>("StoryWriter", role, prompt: string.Empty)
+public class StoryWriterStep(LlmAgent agent)
+    : BaseLlmStep<LlmIntentionResult, LlmStringStepResult>("StoryWriter", agent, prompt: string.Empty)
 {
     protected override Task<string?> BuildUserMessageAsync(
         IStepResult input,
@@ -1178,8 +1178,8 @@ public class StoryWriterStep(LlmRole role)
 
 ```csharp
 // WRONG: a generic result loses the type
-public class BadStep(LlmRole role)
-    : BaseLlmStep<StepResult<object>, LlmStringStepResult>("Bad", role, prompt: string.Empty)
+public class BadStep(LlmAgent agent)
+    : BaseLlmStep<StepResult<object>, LlmStringStepResult>("Bad", agent, prompt: string.Empty)
 {
     protected override Task<string?> BuildUserMessageAsync(
         IStepResult input,  // ← the type is lost

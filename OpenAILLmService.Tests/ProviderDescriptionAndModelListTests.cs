@@ -44,7 +44,7 @@ public class ProviderDescriptionAndModelListTests
             Assert.Equal(["none", "minimal", "low", "medium", "high", "xhigh"], LlmProviderSchema.ReasoningLevelsOf(schema.Properties["reasoning_effort"]));
             // Suggested, not closed: each model takes a subset and the value is sent as it is.
             Assert.Empty(schema.Properties["reasoning_effort"].Enumeration);
-            Assert.Contains(LlmProviderSchema.RoleScope, LlmProviderSchema.ScopesOf(schema.Properties["reasoning_effort"]));
+            Assert.Contains(LlmProviderSchema.ProfileScope, LlmProviderSchema.ScopesOf(schema.Properties["reasoning_effort"]));
         }
 
         Assert.Null(LlmProviderSchema.ReasoningKeyOf(OpenRouter().Describe().Schema));
@@ -134,7 +134,7 @@ public class ProviderDescriptionAndModelListTests
         string[] transport =
         [
             "UseStreaming", "JsonSupport", "RequestTimeoutSeconds", "StreamingInactivityTimeoutSeconds",
-            OpenAILlmService.MaxConcurrentRequestsKey, OpenAILlmService.RetryMaxAttemptsKey,
+            OpenAILlmService.StreamingNoProgressTimeoutSecondsKey, OpenAILlmService.MaxConcurrentRequestsKey, OpenAILlmService.RetryMaxAttemptsKey,
             OpenAILlmService.RetryInitialDelaySecondsKey, OpenAILlmService.RetryMaxDelaySecondsKey
         ];
 
@@ -154,14 +154,19 @@ public class ProviderDescriptionAndModelListTests
         }
 
         JsonSchema schema = OpenAI().Describe().Schema;
-        Assert.Equal(600, schema.Properties["RequestTimeoutSeconds"].Default);
+        Assert.Equal(300, schema.Properties["RequestTimeoutSeconds"].Default);
         Assert.Equal(120, schema.Properties["StreamingInactivityTimeoutSeconds"].Default);
+        Assert.Equal(300, schema.Properties[OpenAILlmService.StreamingNoProgressTimeoutSecondsKey].Default);
+        Assert.Equal("Inference.Options.StreamingNoProgressTimeoutSeconds",
+            LlmProviderSchema.PathOf(schema.Properties[OpenAILlmService.StreamingNoProgressTimeoutSecondsKey]));
+        Assert.Equal(LlmProviderSchema.AllScopes,
+            LlmProviderSchema.ScopesOf(schema.Properties[OpenAILlmService.StreamingNoProgressTimeoutSecondsKey]));
         Assert.Equal(OpenAILlmService.DefaultMaxConcurrentRequests, schema.Properties[OpenAILlmService.MaxConcurrentRequestsKey].Default);
         Assert.Equal(OpenAILlmService.DefaultRetryMaxAttempts, schema.Properties[OpenAILlmService.RetryMaxAttemptsKey].Default);
         Assert.Equal("Inference.Options.MaxConcurrentRequests", LlmProviderSchema.PathOf(schema.Properties[OpenAILlmService.MaxConcurrentRequestsKey]));
         Assert.Equal("Inference.Temperature", LlmProviderSchema.PathOf(schema.Properties["Temperature"]));
         // The gate is created once per base URL and model: not a step's to change.
-        Assert.Equal(LlmProviderSchema.ProviderAndRole, LlmProviderSchema.ScopesOf(schema.Properties[OpenAILlmService.MaxConcurrentRequestsKey]));
+        Assert.Equal(LlmProviderSchema.ProviderAndProfile, LlmProviderSchema.ScopesOf(schema.Properties[OpenAILlmService.MaxConcurrentRequestsKey]));
         Assert.Equal(LlmProviderSchema.AllScopes, LlmProviderSchema.ScopesOf(schema.Properties[OpenAILlmService.RetryMaxAttemptsKey]));
         // Unknown options are forwarded to the API, not ignored.
         Assert.True(schema.AllowAdditionalProperties);

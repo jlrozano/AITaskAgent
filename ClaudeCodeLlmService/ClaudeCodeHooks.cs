@@ -60,6 +60,12 @@ public delegate Task<JObject?> ClaudeCodeHookCallback(JObject input, Cancellatio
 /// </remarks>
 public sealed class ClaudeCodeHook
 {
+    /// <summary>Creates a hook for an event, with an optional matcher and the callback that runs when it fires.</summary>
+    /// <param name="hookEvent">The event name (see <see cref="ClaudeCodeHookEvent"/>).</param>
+    /// <param name="callback">The callback that runs when the hook fires.</param>
+    /// <param name="matcher">The matcher (see Remarks); null matches every tool.</param>
+    /// <exception cref="ArgumentException"><paramref name="hookEvent"/> is empty or white space.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="hookEvent"/> or <paramref name="callback"/> is null.</exception>
     public ClaudeCodeHook(string hookEvent, ClaudeCodeHookCallback callback, string? matcher = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hookEvent);
@@ -72,8 +78,10 @@ public sealed class ClaudeCodeHook
     /// <summary>The event, as Claude Code names it (<see cref="ClaudeCodeHookEvent"/>); an unknown name is passed through.</summary>
     public string Event { get; }
 
+    /// <summary>The matcher, in Claude Code's syntax (see Remarks); null matches every tool.</summary>
     public string? Matcher { get; }
 
+    /// <summary>The callback that runs when the hook fires.</summary>
     public ClaudeCodeHookCallback Callback { get; }
 }
 
@@ -136,8 +144,10 @@ public sealed class ClaudeCodeBeforeTool
         UpdatedInput = input;
     }
 
+    /// <summary>The reason given to the model when the call is denied; null when it is not denied.</summary>
     public string? DenyReason { get; }
 
+    /// <summary>The input the tool runs with instead of the original; null when the input is not changed.</summary>
     public JObject? UpdatedInput { get; }
 
     /// <summary>The tool does not run; the model gets an error result <c>PreToolUse:&lt;tool&gt; hook error: &lt;reason&gt;</c> (2.1.325).</summary>
@@ -175,8 +185,10 @@ public sealed class ClaudeCodeAfterTool
         AdditionalContext = context;
     }
 
+    /// <summary>The output the model sees instead of the tool's output; null when the output is not replaced.</summary>
     public JToken? ReplacedOutput { get; }
 
+    /// <summary>Text added to the model's context next to the tool result; null or empty adds nothing.</summary>
     public string? AdditionalContext { get; }
 
     /// <summary>
@@ -222,10 +234,12 @@ public sealed class ClaudeCodeHooks
     /// <summary>Key of <c>ConversationContext.Metadata</c> that carries the hooks of the call (an instance of this class).</summary>
     public const string Key = "claude-code.hooks";
 
+    /// <summary>The time a hook callback may take by default, before it is answered with "no opinion": 60 seconds.</summary>
     public static readonly TimeSpan DefaultCallbackTimeout = TimeSpan.FromSeconds(60);
 
     private readonly List<ClaudeCodeHook> _hooks = [];
 
+    /// <summary>The hooks of this instance, in the order they were added.</summary>
     public IReadOnlyList<ClaudeCodeHook> Hooks => _hooks;
 
     /// <summary>
@@ -234,6 +248,10 @@ public sealed class ClaudeCodeHooks
     /// </summary>
     public TimeSpan CallbackTimeout { get; init; } = DefaultCallbackTimeout;
 
+    /// <summary>Adds a hook and returns this instance, so calls can be chained.</summary>
+    /// <param name="hook">The hook to add.</param>
+    /// <returns>This instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hook"/> is null.</exception>
     public ClaudeCodeHooks Add(ClaudeCodeHook hook)
     {
         ArgumentNullException.ThrowIfNull(hook);
@@ -241,6 +259,13 @@ public sealed class ClaudeCodeHooks
         return this;
     }
 
+    /// <summary>Adds a hook for an event, with an optional matcher and its callback.</summary>
+    /// <param name="hookEvent">The event name (see <see cref="ClaudeCodeHookEvent"/>); an unknown name is passed through.</param>
+    /// <param name="matcher">The matcher (see <see cref="ClaudeCodeHook"/>); null matches every tool.</param>
+    /// <param name="callback">The callback that runs when the hook fires.</param>
+    /// <returns>This instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="hookEvent"/> is empty or white space.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="hookEvent"/> or <paramref name="callback"/> is null.</exception>
     public ClaudeCodeHooks Add(string hookEvent, string? matcher, ClaudeCodeHookCallback callback) => Add(new ClaudeCodeHook(hookEvent, callback, matcher));
 
     /// <summary>A <c>PreToolUse</c> hook: deny the call, change its input, or (null) let it go on.</summary>

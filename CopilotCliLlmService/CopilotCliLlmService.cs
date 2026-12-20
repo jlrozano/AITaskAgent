@@ -33,6 +33,7 @@ namespace AITaskAgent.CopilotCli;
 /// </remarks>
 public class CopilotCliLlmService : ILlmService
 {
+    /// <summary>Provider name of this service, the <c>ServiceType</c> value <c>copilot-cli</c>.</summary>
     public const string ServiceName = "copilot-cli";
 
     /// <summary>Default per-attempt limit in seconds (a one-line prompt takes about 11 s; start-up dominates).</summary>
@@ -58,6 +59,8 @@ public class CopilotCliLlmService : ILlmService
     private readonly ILogger _logger;
     private readonly Func<string, string?> _getEnvironmentVariable;
 
+    /// <summary>Creates the service; its calls write their log messages to <paramref name="logger"/>.</summary>
+    /// <param name="logger">Receives the service's log messages.</param>
     public CopilotCliLlmService(ILogger<CopilotCliLlmService> logger)
         : this((ILogger)logger, null)
     {
@@ -69,13 +72,16 @@ public class CopilotCliLlmService : ILlmService
         _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
     }
 
+    /// <inheritdoc />
     public virtual string Name => ServiceName;
 
     /// <summary>What the calls of this instance that reached the model consumed (AI credits are the spend unit of Copilot; there is no USD price).</summary>
     public CopilotCliUsageMeter Meter { get; } = new();
 
+    /// <inheritdoc />
     public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
 
+    /// <inheritdoc />
     public int GetMaxContextTokens(string? model = null) => AssumedContextTokens;
 
     /// <summary>
@@ -84,7 +90,7 @@ public class CopilotCliLlmService : ILlmService
     /// </summary>
     public virtual LlmProviderDescription Describe()
     {
-        IReadOnlyList<string> shared = LlmProviderSchema.ProviderAndRole;
+        IReadOnlyList<string> shared = LlmProviderSchema.ProviderAndProfile;
         JsonSchema schema = LlmProviderSchema.Create(
                 "GitHub Copilot CLI used as a program (copilot -p): no endpoint and no API key, the stored login of the installed program is used. " +
                 "Every tool kind is denied and each call runs in a fresh empty folder. Any Inference.Options key not listed here is ignored.",
@@ -116,6 +122,7 @@ public class CopilotCliLlmService : ILlmService
         return new LlmProviderDescription(schema, CanListModels: false, AllowsCustomModel: true);
     }
 
+    /// <inheritdoc />
     public async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(LlmRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // The CLI is run with --stream off: one final chunk with the whole answer (the custom provider guide allows it).
@@ -137,6 +144,7 @@ public class CopilotCliLlmService : ILlmService
         };
     }
 
+    /// <inheritdoc />
     public async Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -473,12 +481,16 @@ public sealed class CopilotCliUsageMeter
     private decimal? _lastAiCredits;
     private string? _lastModel;
 
+    /// <summary>Number of calls recorded: those that reached the model and returned an answer.</summary>
     public int Calls { get { lock (_gate) { return _calls; } } }
 
+    /// <summary>Total AI credits of the recorded calls; a call without a usage file adds nothing.</summary>
     public decimal AiCredits { get { lock (_gate) { return _aiCredits; } } }
 
+    /// <summary>Total input tokens of the recorded calls that reported them.</summary>
     public long PromptTokens { get { lock (_gate) { return _promptTokens; } } }
 
+    /// <summary>Total output tokens of the recorded calls that reported them.</summary>
     public long CompletionTokens { get { lock (_gate) { return _completionTokens; } } }
 
     /// <summary>AI credits reported by the most recent successful call; null when none yet or when its usage file was missing.</summary>

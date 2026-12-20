@@ -54,7 +54,7 @@ public sealed class SelectConversationHookTests
     }
 
     /// <summary>A plain <see cref="BaseLlmStep"/>: the base <c>GetConversationContext</c> (the context's conversation).</summary>
-    private sealed class PlainLlmStep(LlmRole role) : BaseLlmStep("Plain", role, typeof(IStepResult), typeof(LlmStringStepResult), "ping");
+    private sealed class PlainLlmStep(LlmAgent agent) : BaseLlmStep("Plain", agent, typeof(IStepResult), typeof(LlmStringStepResult), "ping");
 
     private static LlmPipelineContext Seeded()
     {
@@ -66,12 +66,13 @@ public sealed class SelectConversationHookTests
 
     private static (YamlPipelineFactory Factory, HookRegistry Hooks) Kit(ILlmService llm, ILlmService? fallback = null)
     {
-        LlmEnvironment environment = new() { DefaultRole = "default" };
-        environment.Roles["default"] = new LlmRole
+        LlmEnvironment environment = new() { DefaultProfile = "default" };
+        environment.Profiles["default"] = new LlmProfile
         {
+            Name = "default",
             Provider = new LlmProvider { Service = llm },
             Model = "primary",
-            Fallbacks = fallback == null ? null : [new LlmFallback("secondary", new LlmProvider { Service = fallback })],
+            Fallbacks = fallback == null ? [] : [new LlmFallback("secondary", new LlmProvider { Service = fallback })],
         };
         StepRegistry registry = new();
         registry.AddFromAssembly(typeof(StepRegistry).Assembly);
@@ -147,7 +148,7 @@ public sealed class SelectConversationHookTests
     public async Task A_plain_BaseLlmStep_defaults_to_the_history_and_follows_the_hook(bool decision)
     {
         ConversationProbeLlm llm = new();
-        PlainLlmStep step = new(new LlmRole { Provider = new LlmProvider { Service = llm }, Model = "m" });
+        PlainLlmStep step = new(LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" }));
         bool? seenDefault = null;
         step.Hooks = new LlmStepHooks
         {
@@ -174,7 +175,7 @@ public sealed class SelectConversationHookTests
     {
         ConversationProbeLlm llm = new();
         StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult> step = new(
-            "Stateless", new LlmRole { Provider = new LlmProvider { Service = llm }, Model = "m" }, templateProvider: null, promtTemplateString: "{{Input}}");
+            "Stateless", LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" }), templateProvider: null, promtTemplateString: "{{Input}}");
         bool? seenDefault = null;
         step.Hooks = new LlmStepHooks { SelectConversation = a => { seenDefault = a.UseHistory; a.UseHistory = true; return Task.CompletedTask; } };
         LlmPipelineContext context = Seeded();

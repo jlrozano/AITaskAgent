@@ -10,6 +10,9 @@ namespace AITaskAgent.Core.Steps;
 /// </summary>
 public class BreakStepResult : StepResult<object>
 {
+    /// <summary>Creates a break result carrying the value that leaves the loop.</summary>
+    /// <param name="step">Step that produced the result.</param>
+    /// <param name="value">Value passed out of the loop, or null.</param>
     public BreakStepResult(IStep step, object? value = null) : base(step, value)
     {
     }
@@ -24,10 +27,13 @@ public class BreakStepResult : StepResult<object>
 [StepTag("BreakStep")]
 public class BreakStep : StepBase
 {
+    /// <summary>Creates a break step named <c>Break</c>.</summary>
     public BreakStep() : base("Break", typeof(IStepResult), typeof(BreakStepResult))
     {
     }
 
+    /// <summary>Creates a break step with the given name.</summary>
+    /// <param name="name">Name of the step.</param>
     public BreakStep(string name = "Break") : base(name, typeof(IStepResult), typeof(BreakStepResult))
     {
     }
@@ -59,6 +65,14 @@ public class BreakStep : StepBase
 
     private string? _when;
 
+    /// <summary>
+    /// Breaks the loop with the input value, or passes the input through when the condition does not hold.
+    /// </summary>
+    /// <param name="input">Input of the step.</param>
+    /// <param name="context">Pipeline context.</param>
+    /// <param name="attempt">Attempt number.</param>
+    /// <param name="lastStepResult">Result of the previous attempt, or null.</param>
+    /// <param name="cancellationToken">Token of the step.</param>
     protected override Task<IStepResult> ExecuteAsync(IStepResult input, Models.PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
         if (When != null && !TemplateExpression.IsTruthy(TemplateExpression.Evaluate(When, input, context)))

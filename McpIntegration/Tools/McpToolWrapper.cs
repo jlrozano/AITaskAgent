@@ -80,6 +80,7 @@ public sealed class McpToolWrapper(
         await context.SendEventAsync(new ToolStartedEvent
         {
             StepName = stepName,
+            StepPath = context.CurrentStepPath,
             CorrelationId = context.CorrelationId,
             Timestamp = DateTimeOffset.UtcNow,
             ToolName = Name,
@@ -147,6 +148,7 @@ public sealed class McpToolWrapper(
             await context.SendEventAsync(new ToolCompletedEvent
             {
                 StepName = stepName,
+                StepPath = context.CurrentStepPath,
                 CorrelationId = context.CorrelationId,
                 Timestamp = DateTimeOffset.UtcNow,
                 ToolName = Name,
@@ -183,6 +185,7 @@ public sealed class McpToolWrapper(
             await context.SendEventAsync(new ToolCompletedEvent
             {
                 StepName = stepName,
+                StepPath = context.CurrentStepPath,
                 CorrelationId = context.CorrelationId,
                 Timestamp = DateTimeOffset.UtcNow,
                 ToolName = Name,
@@ -260,7 +263,7 @@ public sealed class McpToolWrapper(
             // backward compatibility, but not all of them do. Fall back to the structured
             // payload so a well-formed, structured-only result (or error) isn't silently
             // reported as empty.
-            return result.StructuredContent?.ToJsonString() ?? string.Empty;
+            return result.StructuredContent?.GetRawText() ?? string.Empty;
         }
 
         // Collect all text content blocks
@@ -284,10 +287,14 @@ public sealed class McpToolWrapper(
         return string.Join("\n", textParts);
     }
 
-    /// <summary>The text that stands for a binary content block: its kind, media type and decoded size.</summary>
-    internal static string Omitted(string kind, string? mimeType, string? base64)
+    /// <summary>
+    /// The text that stands for a binary content block: its kind, media type and decoded size. The SDK keeps the payload as
+    /// the UTF-8 bytes of its base64 text; the size is computed from them without decoding.
+    /// </summary>
+    internal static string Omitted(string kind, string? mimeType, ReadOnlyMemory<byte> base64)
     {
-        long bytes = string.IsNullOrEmpty(base64) ? 0 : base64.Length / 4L * 3 - (base64.EndsWith("==", StringComparison.Ordinal) ? 2 : base64.EndsWith('=') ? 1 : 0);
+        ReadOnlySpan<byte> text = base64.Span;
+        long bytes = text.IsEmpty ? 0 : text.Length / 4L * 3 - (text.EndsWith("=="u8) ? 2 : text.EndsWith("="u8) ? 1 : 0);
         return $"[{kind} omitted: {mimeType ?? "unknown type"}, {bytes} bytes]";
     }
 

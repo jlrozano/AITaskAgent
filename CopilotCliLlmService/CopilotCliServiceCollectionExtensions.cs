@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AITaskAgent.CopilotCli;
 
+/// <summary>Extension methods that register the Copilot CLI provider in an <see cref="IServiceCollection"/>.</summary>
 public static class CopilotCliServiceCollectionExtensions
 {
     /// <summary>

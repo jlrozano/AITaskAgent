@@ -36,7 +36,10 @@ public static class HookSlots
     public static Type HooksTypeFor(Type stepType)
         => stepType.GetCustomAttribute<HooksTypeAttribute>(inherit: true)?.HooksType ?? typeof(StepHooks);
 
-    /// <summary>Slots a step type accepts under <c>hooks:</c>. Empty for types that do not derive from <see cref="StepBase"/>.</summary>
+    /// <summary>
+    /// Slots a step type accepts under <c>hooks:</c>. Empty for types that do not derive from <see cref="StepBase"/>. A slot set from
+    /// code only (<see cref="HookCodeOnlyAttribute"/>) is not one of them.
+    /// </summary>
     public static IReadOnlyList<HookSlot> For(Type stepType)
     {
         if (!typeof(StepBase).IsAssignableFrom(stepType))
@@ -45,7 +48,7 @@ public static class HookSlots
         }
 
         return [.. HooksTypeFor(stepType).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => typeof(Delegate).IsAssignableFrom(p.PropertyType))
+            .Where(p => typeof(Delegate).IsAssignableFrom(p.PropertyType) && p.GetCustomAttribute<HookCodeOnlyAttribute>() == null)
             .Select(p =>
             {
                 Type? after = HookForms.AfterTypeOf(p.PropertyType);

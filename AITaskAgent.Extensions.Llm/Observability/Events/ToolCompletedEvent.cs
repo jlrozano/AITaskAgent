@@ -8,6 +8,12 @@ public sealed record ToolCompletedEvent : ProgressEventBase
     /// <inheritdoc />
     public override string EventType => AITaskAgent.Core.AITaskAgentConstants.EventTypes.ToolCompleted;
 
+    /// <summary>
+    /// Path of the step execution that ran the tool (<c>PipelineContext.CurrentStepPath</c>), or null when the sender
+    /// did not set it. Tells apart two executions of the same step at once (the same agent in two processes).
+    /// </summary>
+    public string? StepPath { get; init; }
+
     /// <summary>Name of the tool that was executed.</summary>
     public required string ToolName { get; init; }
 

@@ -22,6 +22,10 @@ public class PipelineContextFactory
     private readonly IServiceProvider _serviceProvider;
     private readonly IPipelineContextStorage _storage;
     private static PipelineContextFactory? _instance;
+    /// <summary>Creates the factory and makes it the instance that the static <c>Create</c> uses.</summary>
+    /// <param name="eventChannel">Event channel of the contexts it creates, or null.</param>
+    /// <param name="serviceProvider">Service provider the factory resolves services from.</param>
+    /// <param name="storage">Storage that <c>CreateFromId</c> loads contexts from.</param>
     public PipelineContextFactory(IEventChannel? eventChannel, IServiceProvider serviceProvider, IPipelineContextStorage storage)
     {
         _eventChannel = eventChannel;
@@ -107,6 +111,11 @@ public class PipelineContextFactory
         _serviceProvider
             .GetService<Microsoft.Extensions.Options.IOptions<AITaskAgent.Configuration.AITaskAgentOptions>>()?.Value;
 
+    /// <summary>Loads the stored context with the given correlation ID.</summary>
+    /// <param name="id">Correlation ID of the stored context.</param>
+    /// <returns>The stored context.</returns>
+    /// <exception cref="InvalidOperationException">The factory has not been built yet.</exception>
+    /// <exception cref="KeyNotFoundException">No context is stored under the ID.</exception>
     public static async Task<PipelineContext> CreateFromId(string id)
     {
         return _instance == null

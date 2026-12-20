@@ -16,7 +16,7 @@ public sealed class EndpointTests
         await using TestHostKit with = await TestHostKit.StartAsync();
         var (status, body, _) = await with.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal("llm-config-protocol/1", (string)body!["protocol"]!);
+        Assert.Equal("llm-config-protocol/2", (string)body!["protocol"]!);
         Assert.True((bool)body["features"]!["templates"]!);
 
         await using TestHostKit without = await TestHostKit.StartAsync(templates: false);
@@ -102,7 +102,7 @@ public sealed class EndpointTests
         // Secrets of another service are found through ITS schema, at provider and at role level.
         Assert.Equal("********", (string)body["Providers"]!["Cli"]!["Inference"]!["Options"]!["Token"]!);
         Assert.Equal("high", (string)body["Providers"]!["Cli"]!["Inference"]!["Options"]!["Effort"]!);
-        Assert.Equal("********", (string)body["Roles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("********", (string)body["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
         Assert.True((bool)body["Custom"]!["keep"]!);
         Assert.DoesNotContain("sk-real-main", body.ToJsonString());
         Assert.DoesNotContain("tok-real", body.ToJsonString());
@@ -116,7 +116,7 @@ public sealed class EndpointTests
         var (status, body, _) = await host.GetAsync("/environment");
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Empty((JsonObject)body!["Providers"]!);
-        Assert.Empty((JsonObject)body["Roles"]!);
+        Assert.Empty((JsonObject)body["Profiles"]!);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class EndpointTests
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
         env["Providers"]!["FromEnv"]!["ApiKey"] = "sk-new-from-user";
         env["Providers"]!["Main"]!["BaseUrl"] = "http://changed.test";
-        ((JsonObject)env["Roles"]!)["extra"] = Obj("""{ "Provider": "Main", "Model": "m-big" }""");
+        ((JsonObject)env["Profiles"]!)["extra"] = Obj("""{ "Provider": "Main", "Model": "m-big" }""");
 
         var (status, body, _) = await host.PutAsync("/environment", env);
         Assert.Equal(HttpStatusCode.OK, status);
@@ -140,9 +140,9 @@ public sealed class EndpointTests
         Assert.Equal("http://changed.test", (string)stored["Providers"]!["Main"]!["BaseUrl"]!);
         Assert.Equal("sk-new-from-user", (string)stored["Providers"]!["FromEnv"]!["ApiKey"]!);
         Assert.Equal("tok-real", (string)stored["Providers"]!["Cli"]!["Inference"]!["Options"]!["Token"]!);
-        Assert.Equal("role-tok", (string)stored["Roles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("role-tok", (string)stored["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
         Assert.True((bool)stored["Custom"]!["keep"]!);
-        Assert.Equal("m-big", (string)stored["Roles"]!["extra"]!["Model"]!);
+        Assert.Equal("m-big", (string)stored["Profiles"]!["extra"]!["Model"]!);
         Assert.Empty(Directory.GetFiles(host.Dir, "*.tmp"));
     }
 
@@ -165,8 +165,8 @@ public sealed class EndpointTests
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
         env["Providers"]!["Renamed"] = env["Providers"]!["Main"]!.DeepClone();
         ((JsonObject)env["Providers"]!).Remove("Main");
-        ((JsonObject)env["Roles"]!).Remove("default");
-        ((JsonObject)env["Roles"]!)["default"] = Obj("""{ "Provider": "Renamed", "Model": "m-small" }""");
+        ((JsonObject)env["Profiles"]!).Remove("default");
+        ((JsonObject)env["Profiles"]!)["default"] = Obj("""{ "Provider": "Renamed", "Model": "m-small" }""");
 
         var (status, body, _) = await host.PutAsync("/environment", env);
         Assert.Equal(HttpStatusCode.BadRequest, status);
@@ -222,16 +222,16 @@ public sealed class EndpointTests
                 "Ok": { "ServiceType": "fake-key", "BaseUrl": "http://ok", "ApiKey": "k" },
                 "Closed": { "ServiceType": "fake-cli", "Models": [ { "Name": "only" } ], "Inference": { "Options": { "Effort": "low", "Bogus": 1 } } }
               },
-              "Roles": {
+              "Profiles": {
                 "a": { "Provider": "Missing", "Model": "m" },
                 "b": { "Provider": "Ok" },
                 "c": { "Provider": "CliNoEffort", "Model": "m" },
                 "d": { "Provider": "Closed", "Model": "other" },
                 "e": { "Provider": "Ok", "Model": "x", "Fallbacks": [ { "Provider": "Ghost", "Model": "z" } ] }
               },
-              "DefaultRole": "nobody",
+              "DefaultProfile": "nobody",
               "FallbackProviders": [ { "Provider": "Ok" } ],
-              "RoleDefaults": { "Inference": { "MaxTokens": "many", "Whatever": 1 }, "Other": 1 }
+              "ProfileDefaults": { "Inference": { "MaxTokens": "many", "Whatever": 1 }, "Other": 1 }
             }
             """);
 
@@ -245,39 +245,39 @@ public sealed class EndpointTests
         Assert.Contains(errors, e => e.Contains("LLM provider 'Unknown'") && e.Contains("nope") && e.Contains("fake-cli"));
         Assert.DoesNotContain(errors, e => e.Contains("provider 'Ok' has no"));
         Assert.DoesNotContain(errors, e => e.Contains("has no BaseUrl") && e.Contains("CliNoEffort"));
-        // Required Inference property left to the roles: provider has none, role c has none.
-        Assert.Contains(errors, e => e.Contains("LLM provider 'CliNoEffort' has no Inference.Options.Effort") && e.Contains("role 'c'"));
-        Assert.Contains(errors, e => e.Contains("LLM role 'a'") && e.Contains("'Missing'") && e.Contains("not configured"));
-        Assert.Contains(errors, e => e.Contains("LLM role 'b' does not declare a Model"));
-        Assert.Contains(errors, e => e.Contains("LLM role 'd' uses model 'other'") && e.Contains("only"));
-        Assert.Contains(errors, e => e.Contains("Fallback in role 'e'") && e.Contains("'Ghost'"));
+        // Required Inference property left to the profiles: provider has none, profile c has none.
+        Assert.Contains(errors, e => e.Contains("LLM provider 'CliNoEffort' has no Inference.Options.Effort") && e.Contains("profile 'c'"));
+        Assert.Contains(errors, e => e.Contains("LLM profile 'a'") && e.Contains("'Missing'") && e.Contains("not configured"));
+        Assert.Contains(errors, e => e.Contains("LLM profile 'b' does not declare a Model"));
+        Assert.Contains(errors, e => e.Contains("LLM profile 'd' uses model 'other'") && e.Contains("only"));
+        Assert.Contains(errors, e => e.Contains("Fallback in profile 'e'") && e.Contains("'Ghost'"));
         Assert.Contains(errors, e => e.Contains("Fallback in FallbackProviders does not declare a Model") || e.Contains("Fallback in FallbackProviders") && e.Contains("Model"));
-        Assert.Contains(errors, e => e.Contains("Default LLM role 'nobody'"));
-        Assert.Contains(errors, e => e.Contains("RoleDefaults.Inference.MaxTokens must be a whole number"));
-        Assert.Contains(errors, e => e.Contains("RoleDefaults.Inference.Whatever is not a typed inference setting"));
-        Assert.Contains(errors, e => e.Contains("RoleDefaults.Other is not a known setting"));
+        Assert.Contains(errors, e => e.Contains("Default LLM profile 'nobody'"));
+        Assert.Contains(errors, e => e.Contains("ProfileDefaults.Inference.MaxTokens must be a whole number"));
+        Assert.Contains(errors, e => e.Contains("ProfileDefaults.Inference.Whatever is not a typed inference setting"));
+        Assert.Contains(errors, e => e.Contains("ProfileDefaults.Other is not a known setting"));
         Assert.Contains(warnings, w => w.Contains("LLM provider 'Closed'") && w.Contains("Bogus") && w.Contains("ignored"));
         Assert.Equal(before, File.ReadAllText(host.ConfigFile));
     }
 
     [Fact]
-    public async Task A_required_inference_property_may_come_from_RoleDefaults_or_the_role()
+    public async Task A_required_inference_property_may_come_from_ProfileDefaults_or_the_profile()
     {
         await using TestHostKit host = await TestHostKit.StartAsync();
         JsonObject env = Obj("""
             {
               "Providers": { "Cli": { "ServiceType": "fake-cli" } },
-              "Roles": { "default": { "Provider": "Cli", "Model": "m" } },
-              "DefaultRole": "default"
+              "Profiles": { "default": { "Provider": "Cli", "Model": "m" } },
+              "DefaultProfile": "default"
             }
             """);
         Assert.NotEmpty(Strings((await host.PostAsync("/environment/validate", env)).Body!["errors"]));
 
-        env["RoleDefaults"] = Obj("""{ "Inference": { "Options": { "Effort": "medium" } } }""");
+        env["ProfileDefaults"] = Obj("""{ "Inference": { "Options": { "Effort": "medium" } } }""");
         Assert.Empty(Strings((await host.PostAsync("/environment/validate", env)).Body!["errors"]));
 
-        env.Remove("RoleDefaults");
-        env["Roles"]!["default"]!["Inference"] = Obj("""{ "Options": { "Effort": "low" } }""");
+        env.Remove("ProfileDefaults");
+        env["Profiles"]!["default"]!["Inference"] = Obj("""{ "Options": { "Effort": "low" } }""");
         Assert.Empty(Strings((await host.PostAsync("/environment/validate", env)).Body!["errors"]));
     }
 
@@ -288,8 +288,8 @@ public sealed class EndpointTests
         JsonObject env = Obj("""
             {
               "Providers": { "Main": { "ServiceType": "fake-key", "BaseUrl": "${LLM_TEST_UNSET_URL}", "ApiKey": "${LLM_TEST_UNSET_KEY}", "Inference": { "MaxTokens": "${LLM_TEST_UNSET_MAX}" } } },
-              "Roles": { "default": { "Provider": "Main", "Model": "m", "Inference": { "Temperature": "${LLM_TEST_UNSET_T}" } } },
-              "RoleDefaults": { "Inference": { "MaxTokens": "${LLM_TEST_UNSET_MAX}" } }
+              "Profiles": { "default": { "Provider": "Main", "Model": "m", "Inference": { "Temperature": "${LLM_TEST_UNSET_T}" } } },
+              "ProfileDefaults": { "Inference": { "MaxTokens": "${LLM_TEST_UNSET_MAX}" } }
             }
             """);
         var (_, body, _) = await host.PostAsync("/environment/validate", env);
@@ -307,7 +307,7 @@ public sealed class EndpointTests
         JsonObject env = Obj("""
             {
               "Providers": { "Main": { "ServiceType": "fake-key", "BaseUrl": "http://m", "ApiKey": "k", "Models": [ { "Name": "m1" } ] } },
-              "Roles": { "default": { "Provider": "Main", "Model": "m2" } }
+              "Profiles": { "default": { "Provider": "Main", "Model": "m2" } }
             }
             """);
         var (_, body, _) = await host.PostAsync("/environment/validate", env);
@@ -321,7 +321,7 @@ public sealed class EndpointTests
         await using TestHostKit host = await TestHostKit.StartAsync();
         string before = File.ReadAllText(host.ConfigFile);
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
-        env["Roles"]!["default"]!["Provider"] = "Nope";
+        env["Profiles"]!["default"]!["Provider"] = "Nope";
         var (status, body, _) = await host.PutAsync("/environment", env);
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.NotEmpty(Strings(body!["errors"]));
@@ -546,10 +546,10 @@ public sealed class EndpointTests
         // The role now points at another provider: its masked token must not be taken from the old one.
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
         ((JsonObject)env["Providers"]!)["Cli2"] = Obj("""{ "ServiceType": "fake-cli", "Inference": { "Options": { "Effort": "low", "Token": "tok-two" } } }""");
-        env["Roles"]!["cli"]!["Provider"] = "Cli2";
+        env["Profiles"]!["cli"]!["Provider"] = "Cli2";
         var role = await host.PutAsync("/environment", env);
         Assert.Equal(HttpStatusCode.BadRequest, role.Status);
-        Assert.Contains(Strings(role.Body!["errors"]), e => e.Contains("Roles.cli", StringComparison.Ordinal) && e.Contains("provider changed", StringComparison.Ordinal));
+        Assert.Contains(Strings(role.Body!["errors"]), e => e.Contains("Profiles.cli", StringComparison.Ordinal) && e.Contains("provider changed", StringComparison.Ordinal));
 
         // The provider changes its service: the masked ApiKey is not carried over.
         env = (JsonObject)(await host.GetAsync("/environment")).Body!;
@@ -580,7 +580,7 @@ public sealed class EndpointTests
         // A JSON configuration file cannot hold both spellings, so the section comes from a store of the host.
         MemoryStore store = new(Obj("""
             { "Providers": { "Main": { "ServiceType": "fake-key", "BaseUrl": "http://main.test", "ApiKey": "sk-one", "apiKey": "sk-two" } },
-              "Roles": { "default": { "Provider": "Main", "Model": "m-small" } } }
+              "Profiles": { "default": { "Provider": "Main", "Model": "m-small" } } }
             """));
         await using TestHostKit host = await TestHostKit.StartAsync(services: s => s.AddSingleton<ILlmEnvironmentStore>(store));
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
@@ -594,17 +594,17 @@ public sealed class EndpointTests
     }
 
     [Fact]
-    public async Task An_empty_DefaultRole_is_a_validation_error()
+    public async Task An_empty_DefaultProfile_is_a_validation_error()
     {
         await using TestHostKit host = await TestHostKit.StartAsync();
         JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
-        env["DefaultRole"] = "";
+        env["DefaultProfile"] = "";
 
         var validate = await host.PostAsync("/environment/validate", env);
-        Assert.Contains(Strings(validate.Body!["errors"]), e => e.Contains("DefaultRole is empty", StringComparison.Ordinal));
+        Assert.Contains(Strings(validate.Body!["errors"]), e => e.Contains("DefaultProfile is empty", StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.BadRequest, (await host.PutAsync("/environment", env)).Status);
 
-        env.Remove("DefaultRole");
+        env.Remove("DefaultProfile");
         Assert.Equal(HttpStatusCode.OK, (await host.PutAsync("/environment", env)).Status);
     }
 
@@ -626,5 +626,72 @@ public sealed class EndpointTests
         // The next GET carries the etag of what was saved.
         var again = await host.GetAsync("/environment");
         Assert.Equal((string)put.Body["etag"]!, (string)again.Body!["etag"]!);
+    }
+
+    private const string Legacy = """
+        {
+          "AITaskAgent": {
+            "LlmProviders": {
+              "Providers": {
+                "Main": { "ServiceType": "fake-key", "BaseUrl": "http://main.test", "ApiKey": "sk-real-main" },
+                "Cli": { "ServiceType": "fake-cli", "Inference": { "Options": { "Token": "tok-real", "Effort": "high" } } }
+              },
+              "Roles": {
+                "default": { "Provider": "Main", "Model": "m-small" },
+                "cli": { "Provider": "Cli", "Model": "c1", "Inference": { "Options": { "Token": "role-tok" } } }
+              },
+              "DefaultRole": "default",
+              "RoleDefaults": { "Inference": { "Options": { "Token": "defaults-tok" } } }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public async Task A_file_with_the_former_keys_is_shown_with_the_new_ones_and_its_secrets_survive_a_save_that_migrates_it()
+    {
+        await using TestHostKit host = await TestHostKit.StartAsync(initial: Legacy);
+        JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
+        Assert.Null(env["Roles"]);
+        Assert.Null(env["DefaultRole"]);
+        Assert.Null(env["RoleDefaults"]);
+        Assert.Equal("default", (string)env["DefaultProfile"]!);
+        Assert.Equal("********", (string)env["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("********", (string)env["ProfileDefaults"]!["Inference"]!["Options"]!["Token"]!);
+
+        // The client sends Profiles with masks; the file on disk still says Roles: the stored values are restored.
+        var (status, body, _) = await host.PutAsync("/environment", env);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("********", (string)body!["environment"]!["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+
+        JsonObject stored = host.StoredSection();
+        Assert.Null(stored["Roles"]);
+        Assert.Null(stored["DefaultRole"]);
+        Assert.Null(stored["RoleDefaults"]);
+        Assert.Equal("default", (string)stored["DefaultProfile"]!);
+        Assert.Equal("role-tok", (string)stored["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("defaults-tok", (string)stored["ProfileDefaults"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("sk-real-main", (string)stored["Providers"]!["Main"]!["ApiKey"]!);
+    }
+
+    [Fact]
+    public async Task A_body_with_the_former_keys_is_migrated_before_it_is_validated_and_saved()
+    {
+        await using TestHostKit host = await TestHostKit.StartAsync();
+        JsonObject env = (JsonObject)(await host.GetAsync("/environment")).Body!;
+        JsonNode profiles = env["Profiles"]!;
+        env.Remove("Profiles");
+        env["Roles"] = profiles;
+        env.Remove("DefaultProfile");
+        env["DefaultRole"] = "default";
+
+        var validate = await host.PostAsync("/environment/validate", env.DeepClone());
+        Assert.Empty((JsonArray)validate.Body!["errors"]!);
+
+        Assert.Equal(HttpStatusCode.OK, (await host.PutAsync("/environment", env)).Status);
+        JsonObject stored = host.StoredSection();
+        Assert.Null(stored["Roles"]);
+        Assert.Equal("role-tok", (string)stored["Profiles"]!["cli"]!["Inference"]!["Options"]!["Token"]!);
+        Assert.Equal("default", (string)stored["DefaultProfile"]!);
     }
 }

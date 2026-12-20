@@ -22,6 +22,7 @@ namespace AITaskAgent.ClaudeCode.Mcp;
 /// </remarks>
 public sealed class ToolMcpServer
 {
+    /// <summary>The protocol version answered when the client asks for one this server does not support: <c>2025-06-18</c>.</summary>
     public const string LatestProtocolVersion = "2025-06-18";
 
     private static readonly string[] SupportedVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -35,6 +36,14 @@ public sealed class ToolMcpServer
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _inFlight = new();
     private readonly Lock _writeLock = new();
 
+    /// <summary>Creates a server that serves the given tools. Tools that are not read-only are skipped unless <paramref name="allowWriteTools"/> is true.</summary>
+    /// <param name="serverName">The server name, sent in the <c>initialize</c> answer and passed to each tool call.</param>
+    /// <param name="tools">The framework tools to serve.</param>
+    /// <param name="contextFactory">Creates the pipeline context of each tool call.</param>
+    /// <param name="logger">The logger; null for none.</param>
+    /// <param name="allowWriteTools">Whether tools that are not read-only are served too.</param>
+    /// <param name="maxResultChars">The maximum length of a tool result in characters (at least 1,000); longer results are cut.</param>
+    /// <param name="version">The version sent in the <c>initialize</c> answer.</param>
     public ToolMcpServer(
         string serverName, IEnumerable<ITool> tools, Func<PipelineContext> contextFactory,
         ILogger? logger = null, bool allowWriteTools = false, int maxResultChars = 120_000, string version = "1.0.0")
@@ -57,6 +66,7 @@ public sealed class ToolMcpServer
         }
     }
 
+    /// <summary>The names of the tools this server serves.</summary>
     public IReadOnlyCollection<string> ToolNames => _tools.Keys;
 
     /// <summary>Serves requests until the input ends or <paramref name="cancellationToken"/> is cancelled.</summary>

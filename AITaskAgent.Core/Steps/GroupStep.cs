@@ -59,6 +59,10 @@ public class GroupStep : StepBase
 public sealed class GroupStep<TIn> : GroupStep
     where TIn : IStepResult
 {
+    /// <summary>Creates a sequential group over the given steps.</summary>
+    /// <param name="name">Name of the step.</param>
+    /// <param name="steps">Steps to run in order.</param>
+    /// <exception cref="ArgumentException">The first step does not accept <typeparamref name="TIn"/>.</exception>
     public GroupStep(string name, IReadOnlyList<IStep> steps) : base(name, steps)
     {
         InputType = typeof(TIn);

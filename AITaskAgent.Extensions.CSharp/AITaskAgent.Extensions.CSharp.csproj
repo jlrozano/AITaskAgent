@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.CSharp</PackageId>
+    <Description>AITaskAgent CSharpStep: C# code declared in YAML pipelines, compiled with Roslyn and run in the host process.</Description>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -14,7 +14,7 @@ internal static class LlmProviderSchemaBinder
     /// <param name="BaseUrl">Effective <c>BaseUrl</c>.</param>
     /// <param name="ApiKey">Effective <c>ApiKey</c>.</param>
     /// <param name="ApiVersion">Effective <c>ApiVersion</c>.</param>
-    /// <param name="PendingInference">Paths of the required <c>Inference</c> properties the provider left to its roles.</param>
+    /// <param name="PendingInference">Paths of the required <c>Inference</c> properties the provider left to its profiles.</param>
     /// <param name="InferenceKeys">Keys of the <c>Inference</c> properties the service declares (typed and free), ignoring case.</param>
     internal sealed record Resolved(
         string? BaseUrl,
@@ -29,8 +29,8 @@ internal static class LlmProviderSchemaBinder
     /// </summary>
     /// <returns>
     /// The effective <c>BaseUrl</c>, <c>ApiKey</c> and <c>ApiVersion</c>, and the paths of the required
-    /// <c>Inference</c> properties that a role may set and the provider does not (<see cref="RequireInference"/>
-    /// checks them against each role and fallback that uses the provider).
+    /// <c>Inference</c> properties that a profile may set and the provider does not (<see cref="RequireInference(string, string?, IReadOnlyList{string}?, LlmInferenceSettings?)"/>
+    /// checks them against each profile and fallback that uses the provider).
     /// </returns>
     /// <exception cref="InvalidOperationException">A required property is missing; the message names provider and property.</exception>
     public static Resolved Resolve(
@@ -75,11 +75,11 @@ internal static class LlmProviderSchemaBinder
             {
                 inferenceKeys.Add(LlmProviderSchema.KeyOf(path));
 
-                // Defaults of Inference properties are the service's to apply, per request, after the role's values are
-                // merged over the provider's: written here, an array default would be united with a role's array.
+                // Defaults of Inference properties are the service's to apply, per request, after the profile's values are
+                // merged over the provider's: written here, an array default would be united with a profile's array.
                 if (required && !HasInference(inference, path))
                 {
-                    if (LlmProviderSchema.ScopesOf(property).Contains(LlmProviderSchema.RoleScope, StringComparer.OrdinalIgnoreCase))
+                    if (LlmProviderSchema.ScopesOf(property).Contains(LlmProviderSchema.ProfileScope, StringComparer.OrdinalIgnoreCase))
                     {
                         pending.Add(path);
                     }
@@ -148,14 +148,14 @@ internal static class LlmProviderSchemaBinder
     }
 
     /// <summary>
-    /// The <c>Inference</c> of a role (or a fallback) with the environment's role defaults under it: the keys of
+    /// The <c>Inference</c> of a profile (or a fallback) with the environment's profile defaults under it: the keys of
     /// <paramref name="defaults"/> that the provider's service declares (<paramref name="honoured"/>), then
     /// <paramref name="own"/> over them, key by key, with arrays united - the same merge <c>BaseLlmStep</c> applies to the
-    /// provider's and the role's options. A default the service does not declare is left out instead of being sent to a
+    /// provider's and the profile's options. A default the service does not declare is left out instead of being sent to a
     /// provider that would not know it.
     /// </summary>
     /// <returns><paramref name="own"/> itself, untouched, when no default applies.</returns>
-    public static LlmInferenceSettings? WithRoleDefaults(LlmInferenceSettings? defaults, LlmInferenceSettings? own, IReadOnlySet<string> honoured)
+    public static LlmInferenceSettings? WithProfileDefaults(LlmInferenceSettings? defaults, LlmInferenceSettings? own, IReadOnlySet<string> honoured)
     {
         if (defaults == null)
         {
@@ -178,8 +178,8 @@ internal static class LlmProviderSchemaBinder
 
         if (own != null)
         {
-            // Every reader of the options ignores case, so a role's "temperature" must replace a default's "Temperature"
-            // instead of living next to it: the default takes the role's spelling before the merge.
+            // Every reader of the options ignores case, so a profile's "temperature" must replace a default's "Temperature"
+            // instead of living next to it: the default takes the profile's spelling before the merge.
             foreach (JProperty property in own.Options.Properties())
             {
                 if (merged.Property(property.Name, StringComparison.OrdinalIgnoreCase) is { } same && same.Name != property.Name)
@@ -195,12 +195,12 @@ internal static class LlmProviderSchemaBinder
     }
 
     /// <summary>
-    /// Checks that the <c>Inference</c> of a role or a fallback supplies the required properties its provider left out.
+    /// Checks that the <c>Inference</c> of a profile or a fallback supplies the required properties its provider left out.
     /// </summary>
-    /// <param name="origin">Who uses the provider, for the message: <c>role 'x'</c>, <c>FallbackProviders</c>.</param>
+    /// <param name="origin">Who uses the provider, for the message: <c>profile 'x'</c>, <c>FallbackProviders</c>.</param>
     /// <param name="providerName">Name of the provider.</param>
-    /// <param name="pending">The paths the provider left to its roles (<see cref="Resolved.PendingInference"/>).</param>
-    /// <param name="inference">The role's or the fallback's own <c>Inference</c>.</param>
+    /// <param name="pending">The paths the provider left to its profiles (<see cref="Resolved.PendingInference"/>).</param>
+    /// <param name="inference">The profile's or the fallback's own <c>Inference</c>.</param>
     public static void RequireInference(string origin, string? providerName, IReadOnlyList<string>? pending, LlmInferenceSettings? inference)
         => RequireInference(origin, string.Empty, providerName, pending, inference, LlmEnvironmentBinder.ThrowOnError);
 

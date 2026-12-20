@@ -9,11 +9,14 @@ namespace AITaskAgent.FileTools.Tools;
 /// </summary>
 public sealed class ViewFileTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "view_file";
 
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
+    /// <inheritdoc />
     public override string Description => "View the contents of a text file from the local filesystem.\n- The lines of the file are 1-indexed\n- The output is the file contents from StartLine to EndLine (inclusive), after a header with the total number of lines and the range shown\n- You can view at most 800 lines at a time; without StartLine or EndLine the tool shows the first 800 lines\n- Lines longer than 2000 characters are cut, and the cut is marked\n- Binary files (images, videos, executables) are not displayed";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Use to read file contents. For file structure overview, use view_file_outline first.";
 
     private const int MaxLines = 800;
@@ -21,6 +24,7 @@ public sealed class ViewFileTool : BaseFileTool
     /// <summary>Characters shown of each line: a minified file has lines of hundreds of kilobytes.</summary>
     public const int MaxLineChars = 2000;
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -52,6 +56,7 @@ public sealed class ViewFileTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

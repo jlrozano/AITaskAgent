@@ -22,15 +22,16 @@ namespace OpenAILLmService;
 public sealed class AzureOpenAILlmService(ILogger<AzureOpenAILlmService> logger, RetryPolicy? retryPolicy = null)
     : OpenAILlmService(logger, retryPolicy)
 {
+    /// <inheritdoc />
     public override string Name => "azure-openai";
 
     /// <summary>
     /// The properties of an Azure OpenAI provider: <c>BaseUrl</c> (the resource endpoint) and <c>ApiVersion</c> are
-    /// required, as <see cref="GetEndpoint"/> demands, and the key travels in the <c>api-key</c> header. A role's
+    /// required, as <see cref="GetEndpoint"/> demands, and the key travels in the <c>api-key</c> header. A profile's
     /// <c>Model</c> is a deployment name; the listing returns the resource's deployments.
     /// </summary>
     public override LlmProviderDescription Describe() => new(
-        OpenAIProviderSchemas.Create("Azure OpenAI chat completions API. A role's Model is the deployment name.")
+        OpenAIProviderSchemas.Create("Azure OpenAI chat completions API. A profile's Model is the deployment name.")
             .WithTitle("Azure OpenAI Chat Completions")
             .AddBaseUrl("Endpoint of the Azure OpenAI resource (the service appends /openai/deployments/{deployment}/chat/completions).")
             .AddApiKey("Key of the resource, sent in the api-key header.")
@@ -44,6 +45,7 @@ public sealed class AzureOpenAILlmService(ILogger<AzureOpenAILlmService> logger,
     public override Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken cancellationToken = default)
         => AzureDeploymentList.ListAsync(request, Name, cancellationToken);
 
+    /// <inheritdoc />
     protected internal override string GetEndpoint(LlmRequest request)
     {
         var baseUrl = request.BaseUrl?.TrimEnd('/')
@@ -65,6 +67,7 @@ public sealed class AzureOpenAILlmService(ILogger<AzureOpenAILlmService> logger,
                $"?api-version={Uri.EscapeDataString(request.ApiVersion)}";
     }
 
+    /// <inheritdoc />
     protected internal override void ConfigureAuthentication(HttpClient client, LlmRequest request)
     {
         client.DefaultRequestHeaders.Authorization = null;

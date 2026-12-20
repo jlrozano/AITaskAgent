@@ -8,6 +8,7 @@ using YamlDotNet.Serialization;
 
 namespace AITaskAgent.Support.Template;
 
+/// <summary>Renders templates with <c>{{ ... }}</c> placeholders, pipe filters and file includes.</summary>
 public sealed partial class TinyTemplateRendered : ITemplateRendered
 {
     // {{ property }} / {{ object.property }} / {{ dict['Key'] }}

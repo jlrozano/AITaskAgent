@@ -11,8 +11,10 @@ namespace AITaskAgent.Core.Hooks;
 /// <remarks>An exception thrown by the delegate is wrapped in <see cref="StepHookException"/> so the retry middleware ends the step instead of retrying.</remarks>
 public sealed class DelegateValidator(string id, StepBase step, Func<ValidateArgs, Task<(bool IsValid, string? Error)>> validate) : IStepValidator
 {
+    /// <inheritdoc />
     public string Id { get; } = id;
 
+    /// <inheritdoc />
     public async Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
     {
         try
@@ -33,8 +35,10 @@ public sealed class DelegateValidator(string id, StepBase step, Func<ValidateArg
 /// <summary>An <see cref="IResultValidator"/> backed by a delegate. Exceptions are wrapped like <see cref="DelegateValidator"/>'s.</summary>
 public sealed class DelegateResultValidator(string id, string stepName, Func<ResultValidateArgs, Task<(bool IsValid, string? Error)>> validate) : IResultValidator
 {
+    /// <inheritdoc />
     public string Id { get; } = id;
 
+    /// <inheritdoc />
     public async Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
     {
         try
@@ -55,8 +59,10 @@ public sealed class DelegateResultValidator(string id, string stepName, Func<Res
 /// <summary>Built-in result validator <c>schema:name</c>: the value must satisfy a registered JSON schema.</summary>
 public sealed class SchemaResultValidator(string id, JsonSchema schema) : IResultValidator
 {
+    /// <inheritdoc />
     public string Id { get; } = id;
 
+    /// <inheritdoc />
     public Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
     {
         JToken? value = result.Value switch

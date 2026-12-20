@@ -35,7 +35,7 @@ Everything below describes the code in `ClaudeCodeLlmService/`. Where a behaviou
 
 ## 1. When to use it
 
-Use this provider when a role should run on a Claude Code subscription instead of an API key: text generation, analysis of local files with Claude Code's own tools, or a tool loop driven by the framework. Do not use it when you need per-token billing control, sampling parameters (`Temperature`, `TopP`, `Stop`) or low latency: every call starts a process, and the provider adds a few seconds of start-up per call.
+Use this provider when a profile should run on a Claude Code subscription instead of an API key: text generation, analysis of local files with Claude Code's own tools, or a tool loop driven by the framework. Do not use it when you need per-token billing control, sampling parameters (`Temperature`, `TopP`, `Stop`) or low latency: every call starts a process, and the provider adds a few seconds of start-up per call.
 
 Requirements:
 
@@ -54,7 +54,7 @@ services.AddClaudeCodeLlmService();
 
 `AddClaudeCodeLlmService()` (`ClaudeCodeServiceCollectionExtensions.cs`) registers `ClaudeCodeLlmService` as a singleton and inserts its `ILlmService` registration **at the head** of the collection. The last `ILlmService` registered is the one `GetService<ILlmService>()` returns, and a subscription provider must not become the default by registration order. The call is idempotent.
 
-Declare a provider and a role in `appsettings.json`:
+Declare a provider and a profile in `appsettings.json`:
 
 ```json
 {
@@ -69,15 +69,15 @@ Declare a provider and a role in `appsettings.json`:
           }
         }
       },
-      "Roles": {
-        "Writer": { "Provider": "ClaudeCode", "Model": "sonnet", "SystemPrompt": "writer_system" }
+      "Profiles": {
+        "Writer": { "Provider": "ClaudeCode", "Model": "sonnet" }
       }
     }
   }
 }
 ```
 
-`BaseUrl` is omitted here: the provider then looks `claude` up in `PATH`. `Tools: ""` leaves Claude Code without built-in tools: text in, text out. See [docs/guides/configuration.md](../docs/guides/configuration.md) for the general shape of providers and roles, and [docs/guides/llm-steps.md](../docs/guides/llm-steps.md) for the steps that use a role.
+`BaseUrl` is omitted here: the provider then looks `claude` up in `PATH`. `Tools: ""` leaves Claude Code without built-in tools: text in, text out. See [docs/guides/configuration.md](../docs/guides/configuration.md) for the general shape of providers and profiles, and [docs/guides/llm-steps.md](../docs/guides/llm-steps.md) for the steps that use a profile.
 
 ## 3. How it maps onto the framework
 
@@ -88,16 +88,16 @@ The provider receives an `LlmRequest` like any other and reinterprets some of it
 | `ServiceType` | `claude-code` (`ClaudeCodeLlmService.ServiceName`). |
 | `BaseUrl` of the provider | Optional **path of the `claude` executable**. `Describe()` declares `BaseUrl` as not required, with default `claude` (`ClaudeCodeProviderSchema.cs`). A bare name is looked up in `PATH` (with `.exe` on Windows). Scripts (`.cmd`, `.bat`, `.ps1`, `.sh`, `.vbs`, `.js`) are rejected because their arguments would go through a shell. The `CliPath` option wins over `BaseUrl`. |
 | `ApiKey`, `ApiVersion` | Not used; the schema does not declare them. |
-| `Model` of the role | An alias (`sonnet`, `opus`, `haiku`) or a full model id, passed as `--model` when not empty. `ListModelsAsync` returns the three aliases as a fixed list; a full id can be typed by hand (`AllowsCustomModel: true`). |
-| `Inference.Options` | All the settings of section 20. `BaseLlmStep` merges provider and role options (scalars: the role wins; **arrays are united**, so a role cannot shorten a provider list). |
+| `Model` of the profile | An alias (`sonnet`, `opus`, `haiku`) or a full model id, passed as `--model` when not empty. `ListModelsAsync` returns the three aliases as a fixed list; a full id can be typed by hand (`AllowsCustomModel: true`). |
+| `Inference.Options` | All the settings of section 20. `BaseLlmStep` merges provider and profile options (scalars: the profile wins; **arrays are united**, so a profile cannot shorten a provider list). |
 | `RequestTimeoutSeconds` | Limit per attempt. Absent: 600 s. `0` or negative: no limit. Above 86,400: no limit. |
 | `MaxTokens` | Only with `PassMaxTokens: true`, as `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. |
 | JSON `ResponseFormat` | An instruction at the end of the system prompt, with the JSON Schema when there is one. |
 | `Message.Attachments` | Temporary files that Claude Code reads with its `Read` tool (section 5.1). |
-| `UseStreaming` of the role | The framework calls `InvokeStreamingAsync`, which yields text as it arrives (section 18). |
+| `UseStreaming` of the profile | The framework calls `InvokeStreamingAsync`, which yields text as it arrives (section 18). |
 | `Tools` | Depends on `ToolMode` (section 6): ignored or rejected in `Native`, a text catalog in `Tags`, native tools served from the host process in `InProcess`. In the last two the provider returns `ToolCalls` and the framework loop runs them. |
 | `Conversation.Metadata` | Session state (`claude-code.session`), the key of a live `InProcess` turn (`claude-code.live-turn`), the activity observer (`claude-code.activity-observer`) and the hooks (`claude-code.hooks`). |
-| `LlmRole.Fallbacks` | Failures are typed `LlmProviderException`s, so the step moves to its fallback provider as with any other provider. |
+| `LlmProfile.Fallbacks` | Failures are typed `LlmProviderException`s, so the step moves to its fallback provider as with any other provider. |
 
 `Temperature`, `TopP`, `Stop` and the framework's reasoning effort have no equivalent in `claude -p` and are not read; Claude Code's own effort is set with the `Effort` option (`--effort`). The schema published by `Describe()` does not declare them either and has `additionalProperties: false`: a key in `Inference.Options` that is not in the schema is ignored.
 
@@ -171,7 +171,7 @@ The prompt travels as text, so an image or PDF cannot go inside it. With `Attach
 
 The original name appears only as sanitized text (last segment; letters, digits, space and `. - _ ( )`; everything else becomes `_`; at most 80 characters), so it cannot forge another `[Attached file: ...]` line.
 
-**Permissions.** The folder goes in `--add-dir`. If the role has no `Read`, only `Read` is added to `--tools` and `--allowedTools` (with an Information line); this also applies in `Tags` and `InProcess`. `DenyReadPaths` and `DisallowedTools` are not relaxed. A call with attachments counts as a call with file tools, so `Isolation: Auto` picks `--restricted`. When `Read` was added only for the attachments, the provider also denies `Read` on the working directory and on every `AddDirs` folder that does not contain the attachment folder, so that `Read` opens the attachments and nothing else.
+**Permissions.** The folder goes in `--add-dir`. If the profile has no `Read`, only `Read` is added to `--tools` and `--allowedTools` (with an Information line); this also applies in `Tags` and `InProcess`. `DenyReadPaths` and `DisallowedTools` are not relaxed. A call with attachments counts as a call with file tools, so `Isolation: Auto` picks `--restricted`. When `Read` was added only for the attachments, the provider also denies `Read` on the working directory and on every `AddDirs` folder that does not contain the attachment folder, so that `Read` opens the attachments and nothing else.
 
 **Session and clean-up.** With `SessionMode: Conversation` only the attachments of the part of the history that is sent are written; if the resume falls back to a new session, all are written. The folder is deleted when the call ends, also on failure; in `InProcess` it lives as long as the live turn.
 
@@ -258,7 +258,7 @@ sequenceDiagram
 
 ### 7.2 The live turn and how to retire it
 
-`ClaudeCodeLiveTurns` is a static registry shared by all service instances, because the framework creates one service per role and a conversation can go through any of them. A turn keeps everything from its **first invocation**: the hooks and the activity observer are installed when the process starts, so changing them in the metadata between invocations has no effect on that turn. From later invocations only `RequestTimeoutSeconds` and `InProcessIdleTimeoutSeconds` are honoured.
+`ClaudeCodeLiveTurns` is a static registry shared by all service instances, because the framework creates one service per profile and a conversation can go through any of them. A turn keeps everything from its **first invocation**: the hooks and the activity observer are installed when the process starts, so changing them in the metadata between invocations has no effect on that turn. From later invocations only `RequestTimeoutSeconds` and `InProcessIdleTimeoutSeconds` are honoured.
 
 A turn ends through one of these paths:
 
@@ -484,7 +484,7 @@ With `OnMaxTurns: Fail` (default), a call that exceeds `MaxTurns` fails with `Ma
 
 ## 12. Isolation, permissions, writing and allowed commands
 
-Each call combines two independent barriers: the **isolation mode**, which decides how much of the user's Claude Code configuration enters the session and how far file tools reach, and the **permission rules**, which say which tool may act on what. In addition the provider always passes `--strict-mcp-config` (only the MCP servers of the role's configuration load, plus the in-process server), `--permission-mode` (`dontAsk` by default: whatever no rule allows is denied; `bypassPermissions` is rejected) and `--permission-prompts none`.
+Each call combines two independent barriers: the **isolation mode**, which decides how much of the user's Claude Code configuration enters the session and how far file tools reach, and the **permission rules**, which say which tool may act on what. In addition the provider always passes `--strict-mcp-config` (only the MCP servers of the profile's configuration load, plus the in-process server), `--permission-mode` (`dontAsk` by default: whatever no rule allows is denied; `bypassPermissions` is rejected) and `--permission-prompts none`.
 
 ### 12.1 What each mode isolates
 
@@ -582,7 +582,7 @@ If `Env` or `PassEnv` already carry `DISABLE_PROMPT_CACHING` or `CLAUDE_CODE_PRO
 
 ## 15. Concurrency, quota and retries
 
-**Concurrency.** The framework builds one service per role, but they all draw on the same subscription, so the limit is per executable and shared between instances: one gate per **resolved path** of the executable (`claude` in `PATH` and its absolute path share limit and cool-down). **The limit of whoever creates the gate first wins.** `MaxConcurrentRequests` (2 by default) is the number of `claude` processes read at the same time.
+**Concurrency.** The framework builds one service per profile, but they all draw on the same subscription, so the limit is per executable and shared between instances: one gate per **resolved path** of the executable (`claude` in `PATH` and its absolute path share limit and cool-down). **The limit of whoever creates the gate first wins.** `MaxConcurrentRequests` (2 by default) is the number of `claude` processes read at the same time.
 
 **Quota.** The stream carries `rate_limit_event` lines with the utilization of the subscription's windows. The monitor keeps the fullest window and stops the call if the status does not start with `allowed`, or if utilization reaches `QuotaStopUtilization` (0.95 by default; `0` disables the threshold, not the stop on refusal). An `allowed_warning` status lets the call continue with a warning. That stop, and any failure classified as `QuotaExhausted` from its text, starts the gate's cool-down: for `QuotaCooldownSeconds` (300 by default; `0` disables it) every call on that executable fails immediately with `QuotaExhausted`, without starting a process. Quota monitoring needs `OutputMode: Stream`.
 
@@ -636,7 +636,7 @@ Classification order: turn or budget `subtype`, quota pattern, authentication pa
 
 ## 18. Streaming and reasoning
 
-`InvokeStreamingAsync` yields the answer while Claude Code writes it. It runs the same core as `InvokeAsync` (settings, session, live turn, hooks, attachments, retries, gate, quota, interpretation) and adds `--include-partial-messages`. The provider has no option of its own: set `UseStreaming: true` in the role's or provider's `Inference`, with `OutputMode: Stream` (the default). See [docs/guides/llm-steps.md](../docs/guides/llm-steps.md#streaming) for how the step consumes chunks.
+`InvokeStreamingAsync` yields the answer while Claude Code writes it. It runs the same core as `InvokeAsync` (settings, session, live turn, hooks, attachments, retries, gate, quota, interpretation) and adds `--include-partial-messages`. The provider has no option of its own: set `UseStreaming: true` in the profile's or provider's `Inference`, with `OutputMode: Stream` (the default). See [docs/guides/llm-steps.md](../docs/guides/llm-steps.md#streaming) for how the step consumes chunks.
 
 **The content rule.** Only text that is certainly the beginning of the final `Content` is emitted as content; the final chunk carries the rest. So the concatenation of the non-`IsThinking` deltas equals the `Content` that `InvokeAsync` would return. If emitted text were ever not a prefix of the final content, the final chunk adds nothing and a warning is logged, because what was delivered cannot be taken back.
 
@@ -662,7 +662,7 @@ The final chunk carries `IsComplete`, `FinishReason`, `RawFinishReason`, the tok
 
 ## 19. MCP server for framework tools (ToolMcpServer)
 
-With `InProcess` (section 7) framework tools are served from the host process and run by the step's loop. `AITaskAgent.ClaudeCode.Mcp.ToolMcpServer` is the alternative when the tools must live in **another process**, for example for a `Native` role with a console host of its own: a small hand-written stdio server (line-delimited JSON-RPC 2.0) that publishes a list of `ITool`. Unlike in-process mode, Claude Code runs these calls through the server: they do not go through `MaxToolIterations`, the repetition detector, the step's events or the conversation history.
+With `InProcess` (section 7) framework tools are served from the host process and run by the step's loop. `AITaskAgent.ClaudeCode.Mcp.ToolMcpServer` is the alternative when the tools must live in **another process**, for example for a `Native` profile with a console host of its own: a small hand-written stdio server (line-delimited JSON-RPC 2.0) that publishes a list of `ITool`. Unlike in-process mode, Claude Code runs these calls through the server: they do not go through `MaxToolIterations`, the repetition detector, the step's events or the conversation history.
 
 A console host builds the server and runs it on stdin/stdout:
 
@@ -682,7 +682,7 @@ var server = new ToolMcpServer(
 await server.RunAsync(Console.In, Console.Out);
 ```
 
-`contextFactory` returns the `PipelineContext` each tool call runs with; `PipelineContextFactory.Create()` uses the last `PipelineContextFactory` built in the process, so the host must have built one. Then declare the host in the role's options; Claude Code starts it through the generated `--mcp-config`:
+`contextFactory` returns the `PipelineContext` each tool call runs with; `PipelineContextFactory.Create()` uses the last `PipelineContextFactory` built in the process, so the host must have built one. Then declare the host in the profile's options; Claude Code starts it through the generated `--mcp-config`:
 
 ```json
 "Options": {
@@ -759,7 +759,7 @@ All options are read by `ClaudeCodeSettings.From` from `LlmRequest.Options` (key
 | `ContextTokens` | 200,000 | Context window reported to the framework until the CLI reports one (section 17). |
 | `TracePrompt` | `false` | Writes the prompt to the Trace log. |
 
-Not options: the interactive transport's internal waits (3 s for `idle`, 10 s to exit, 5 s to drain, 60 s for the hooks' `initialize` answer) and the in-process refusal cap of 10. Hooks are not configured in `Options` either: they go in the conversation metadata (section 8), with their timeout in `ClaudeCodeHooks.CallbackTimeout`. Streaming is enabled by the role's `UseStreaming` (section 18).
+Not options: the interactive transport's internal waits (3 s for `idle`, 10 s to exit, 5 s to drain, 60 s for the hooks' `initialize` answer) and the in-process refusal cap of 10. Hooks are not configured in `Options` either: they go in the conversation metadata (section 8), with their timeout in `ClaudeCodeHooks.CallbackTimeout`. Streaming is enabled by the profile's `UseStreaming` (section 18).
 
 ## 21. What stays on disk
 
@@ -788,11 +788,11 @@ Session files contain the prompts and the full content of what tools read (inclu
 - **Built-in PowerShell read-only commands** pass without a rule when `AllowedCommands` is set, and command paths with spaces are rejected (section 12.5).
 - **Session per conversation**: in-process lock only, incompatible with parallel branches, the session grows with all tool traffic, and the system prompt must be stable (section 10).
 - **Cost** is list price, not subscription consumption, and is under-reported with `ResumeForAnswer` (section 17).
-- **Role fallbacks in configuration overlays**: an array in `IConfiguration` is not emptied by an overlay but overwritten by index, so an overlay that moves a role to this provider must also replace `Fallbacks:0`.
+- **Profile fallbacks in configuration overlays**: an array in `IConfiguration` is not emptied by an overlay but overwritten by index, so an overlay that moves a profile to this provider must also replace `Fallbacks:0`.
 - **`GetMaxContextTokens` with aliases**: each request stores `ContextTokens` under the requested alias (`sonnet`) and the reported window under the full model id the CLI returns, so `GetMaxContextTokens("sonnet")` returns `ContextTokens`, not the reported window.
 - **`ToolNameHints` without tools**: the mapping table is added even when the call has no tools, also in `Tags`; the other parts of the hints paragraph require tools.
 - **Observer in `Tags`**: the observer is installed in any `ToolMode`, so `OnAssistantText` is called in `Tags` too (and, with attachments, the activity of `Read`).
-- **Retention 0**: with `SessionRetentionHours: 0` sessions are not indexed, and `ClaudeCodeSessions.Forget` then deletes using the host's `CLAUDE_CONFIG_DIR`, not the one set in the role's `Env`.
+- **Retention 0**: with `SessionRetentionHours: 0` sessions are not indexed, and `ClaudeCodeSessions.Forget` then deletes using the host's `CLAUDE_CONFIG_DIR`, not the one set in the profile's `Env`.
 
 ## 23. Not implemented
 
@@ -805,7 +805,7 @@ Session files contain the prompts and the full content of what tools read (inclu
 
 ## 24. See also
 
-- [LLM steps](../docs/guides/llm-steps.md): roles, the tool loop, `onToolLimit`, streaming.
+- [LLM steps](../docs/guides/llm-steps.md): profiles, the tool loop, `onToolLimit`, streaming.
 - [Tag handlers](../docs/guides/tag-handlers.md): tags in the final text, processed as with any provider.
 - [Attachments](../docs/guides/attachments.md): how images and PDFs are added to a conversation.
 - [Custom LLM providers](../docs/extensibility/custom-llm-providers.md): the `ILlmService` contract this provider implements.

@@ -23,9 +23,18 @@ public sealed record ResponseFormatOptions
 
 }
 
+/// <summary>
+/// Output format requested from the model.
+/// </summary>
 public enum ResponseFormatType
 {
+    /// <summary>
+    /// Plain text.
+    /// </summary>
     Text,
+    /// <summary>
+    /// A JSON object.
+    /// </summary>
     JsonObject
 }
 

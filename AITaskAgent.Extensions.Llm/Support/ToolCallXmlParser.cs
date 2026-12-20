@@ -43,6 +43,12 @@ public static class ToolCallXmlParser
         @"<tool_call>\s*(\{[\s\S]*?\}|\[[\s\S]*?\])\s*</tool_call>",
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>
+    /// Parses the tool calls the model wrote as text in its reply, keeping only the names in <paramref name="toolNames"/>. Tries the GLM format, then the JSON wrapper, then XML tags.
+    /// </summary>
+    /// <param name="content">Text of the model's reply.</param>
+    /// <param name="toolNames">Names of the tools that may be called.</param>
+    /// <returns>The tool calls found. Empty when there are none.</returns>
     public static List<ToolCall> ParseToolCalls(string content, HashSet<string> toolNames)
     {
         List<ToolCall> toolCalls = [];
@@ -299,6 +305,12 @@ public static class ToolCallXmlParser
         return null;
     }
 
+    /// <summary>
+    /// Removes the tool-call markup of the tools in <paramref name="toolNames"/> from the text.
+    /// </summary>
+    /// <param name="content">Text of the model's reply.</param>
+    /// <param name="toolNames">Names of the tools whose markup is removed.</param>
+    /// <returns>The text without that markup.</returns>
     public static string RemoveToolCallTags(string content, HashSet<string> toolNames)
     {
         content = GlmWrapperRegex.Replace(content, m =>

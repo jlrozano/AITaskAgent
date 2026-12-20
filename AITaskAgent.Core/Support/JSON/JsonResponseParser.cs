@@ -15,6 +15,9 @@ public sealed partial class JsonResponseParser
     private readonly ILogger<JsonResponseParser> _logger;
     private readonly JsonSerializerSettings _jsonSettings;
 
+    /// <summary>Creates a parser that logs through the given logger.</summary>
+    /// <param name="logger">Logger of the parser.</param>
+    /// <param name="jsonSettings">Serializer settings, or null for camelCase property names, null values ignored and missing members ignored.</param>
     public JsonResponseParser(ILogger<JsonResponseParser> logger, JsonSerializerSettings? jsonSettings = null)
     {
         _logger = logger;

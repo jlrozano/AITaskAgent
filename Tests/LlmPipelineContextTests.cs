@@ -72,8 +72,8 @@ public class LlmPipelineContextTests
     private static (IStep Step, CountingService Service) LlmStep(string name = "Ask")
     {
         var service = new CountingService();
-        var role = new LlmRole { Provider = new LlmProvider { Service = service }, Model = "test-model" };
-        return (new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(name, role, "Say hi"), service);
+        var agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "test-model" });
+        return (new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(name, agent, "Say hi"), service);
     }
 
     private static StepResult<string> Seed() => new(new EmptyStep("Seed"), "seed");

@@ -22,6 +22,9 @@ namespace OpenAILLmService;
 /// </summary>
 public class OpenAIResponsesLlmService : OpenAILlmService
 {
+    /// <summary>Creates the service, logging through <paramref name="logger"/>.</summary>
+    /// <param name="logger">Logger of the service.</param>
+    /// <param name="retryPolicy">Retry policy of the calls; <c>null</c> for the default policy of the base class.</param>
     public OpenAIResponsesLlmService(ILogger<OpenAIResponsesLlmService> logger, RetryPolicy? retryPolicy = null)
         : base((ILogger)logger, retryPolicy)
     {
@@ -33,6 +36,7 @@ public class OpenAIResponsesLlmService : OpenAILlmService
     {
     }
 
+    /// <inheritdoc />
     public override string Name => "openai-responses";
 
     /// <summary>
@@ -47,6 +51,7 @@ public class OpenAIResponsesLlmService : OpenAILlmService
             .AddResponses(),
         CanListModels: true);
 
+    /// <inheritdoc />
     protected internal override string GetEndpoint(LlmRequest request)
     {
         var baseUrl = request.BaseUrl?.TrimEnd('/') ?? DefaultBaseUrl;
@@ -378,13 +383,14 @@ public class OpenAIResponsesLlmService : OpenAILlmService
     // Streaming
     // -------------------------------------------------------------------------
 
+    /// <inheritdoc />
     public override async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(
         LlmRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // Held for the whole stream and released by the iterator's disposal (see OpenAILlmService).
         var gate = GateOf(request);
-        using var slot = await gate.EnterAsync(cancellationToken);
+        using var slot = await EnterGateAsync(gate, request, cancellationToken);
 
         var client = GetOrCreateClient(request);
         var endpoint = GetEndpoint(request);
@@ -393,35 +399,27 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         if (Logger.IsEnabled(LogLevel.Debug))
             Logger.LogDebug("Invoking {Model} ({Provider}) to {Endpoint} (streaming) with body: {Body}",
                 request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
+        else if (Logger.IsEnabled(LogLevel.Information))
+            Logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint} (streaming)", request.Model, Name, endpoint);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json")
         };
 
-        var inactivityLimit = StreamingInactivityTimeoutOf(request);
-        using var activity = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        void Arm() { if (inactivityLimit is { } limit) activity.CancelAfter(limit); }
-        void Disarm() { if (inactivityLimit != null) activity.CancelAfter(Timeout.InfiniteTimeSpan); }
-        bool Stalled() => activity.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
-        TimeoutException StalledError(string phase)
-        {
-            var ex = new TimeoutException(
-                $"The stream from model '{request.Model}' sent nothing for {FormatSeconds(inactivityLimit!.Value)} s {phase} " +
-                "(StreamingInactivityTimeoutSeconds); raise it or set 0 to remove it.");
-            Logger.LogError(ex, "Streaming call stalled for model {Model}", request.Model);
-            return ex;
-        }
+        // Inactivity and no-progress limits (see StreamWatchdog and OpenAILlmService's streaming path).
+        using var watch = new StreamWatchdog(
+            StreamingInactivityTimeoutOf(request), StreamingNoProgressTimeoutOf(request), Logger, request.Model, cancellationToken);
 
         HttpResponseMessage httpResponse;
-        Arm();
+        watch.ArmInactivity();
         try
         {
-            httpResponse = await client.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, activity.Token);
+            httpResponse = await client.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, watch.Token);
         }
-        catch (Exception) when (Stalled())
+        catch (Exception) when (watch.Stalled)
         {
-            throw StalledError("before the response headers arrived");
+            throw watch.StalledError("before the response headers arrived");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -430,14 +428,16 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         }
         finally
         {
-            Disarm();
+            watch.Disarm();
         }
 
+        watch.HeadersReceived((int)httpResponse.StatusCode);
         using var response = httpResponse;
         if (!response.IsSuccessStatusCode)
         {
             ReportThrottle(gate, (int)response.StatusCode, RetryAfterOf(response, DateTimeOffset.UtcNow));
-            var errBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var errBody = await ReadErrorBodyAsync(response, watch);
+            watch.Outcome = $"failed with HTTP {(int)response.StatusCode}";
             Logger.LogError("Streaming API error {Status}: {Body}", (int)response.StatusCode, errBody);
             throw new HttpRequestException(
                 $"Provider returned HTTP {(int)response.StatusCode}: {errBody}", null, response.StatusCode);
@@ -453,41 +453,46 @@ public class OpenAIResponsesLlmService : OpenAILlmService
             (fromItem ? ev["item"]?["id"] : ev["item_id"])?.Value<string>()
             ?? $"output_{ev["output_index"]?.Value<int>() ?? 0}";
 
-        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var stream = await OpenBodyAsync(response, watch);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
         while (!cancellationToken.IsCancellationRequested)
         {
             string? line;
-            Arm();
+            watch.ArmLine();
             try
             {
-                line = await reader.ReadLineAsync(activity.Token);
+                line = await reader.ReadLineAsync(watch.Token);
                 if (line == null) break;
             }
-            catch (Exception) when (Stalled())
+            catch (Exception) when (watch.Stalled)
             {
-                throw StalledError("while waiting for the next chunk");
+                throw watch.StalledError("while waiting for the next chunk");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Logger.LogError(ex, "Error reading SSE stream");
+                watch.Outcome = "ended by a read error";
                 break;
             }
             finally
             {
-                Disarm();
+                watch.Disarm();
             }
+            watch.LineRead();
 
             if (string.IsNullOrEmpty(line) || !line.StartsWith("data:")) continue;
             var data = line["data:".Length..].TrimStart();
-            if (data == "[DONE]") break;
+            if (data == "[DONE]") { watch.Progress(); break; }
 
             JObject ev;
             try { ev = JObject.Parse(data); }
             catch { continue; }
 
-            switch (ev["type"]?.Value<string>())
+            var eventType = ev["type"]?.Value<string>();
+            if (IsResponsesProgressEvent(eventType)) watch.Progress();
+
+            switch (eventType)
             {
                 case "response.output_text.delta":
                 case "response.refusal.delta":
@@ -607,6 +612,7 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        watch.Outcome ??= "completed";
 
         if (!finished)
         {
@@ -627,6 +633,25 @@ public class OpenAIResponsesLlmService : OpenAILlmService
             Logger.LogWarning("Streaming completed without yielding any text or tool call for model {Model}", request.Model);
         }
     }
+
+    /// <summary>
+    /// Whether a Responses stream event shows progress: a delta (text, refusal, reasoning, tool-call arguments), an output
+    /// item, content part or reasoning summary part that starts or ends, or a terminal event. Status events
+    /// (<c>response.created</c>, <c>response.queued</c>, <c>response.in_progress</c>) and unknown ones do not: a provider
+    /// can repeat them for minutes without writing anything.
+    /// </summary>
+    internal static bool IsResponsesProgressEvent(string? type) => type switch
+    {
+        null => false,
+        "response.completed" or "response.incomplete" or "response.failed" or "error" => true,
+        _ when type.EndsWith(".delta", StringComparison.Ordinal) => true,
+        _ when type.StartsWith("response.output_item.", StringComparison.Ordinal)
+            || type.StartsWith("response.content_part.", StringComparison.Ordinal)
+            || type.StartsWith("response.reasoning_summary_part.", StringComparison.Ordinal)
+            || type.EndsWith("_text.done", StringComparison.Ordinal)
+            || type == "response.function_call_arguments.done" => true,
+        _ => false
+    };
 
     private static LlmStreamChunk ToolUpdate(int index, string? id, string? name, string? args) => new()
     {

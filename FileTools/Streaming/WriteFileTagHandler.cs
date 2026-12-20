@@ -22,14 +22,17 @@ using System.Text;
 /// </remarks>
 public sealed class WriteFileTagHandler(ILogger<WriteFileTagHandler> logger) : TagHandlerBase
 {
+    /// <inheritdoc />
     public override string TagName => "write_file";
 
+    /// <inheritdoc />
     protected override ILogger Logger => logger;
 
     // Concrete on purpose: the model reads this once in the system prompt and again as a tool
     // result whenever it calls the tag as a tool. Abstract wording ("use this tag to write files")
     // did not stop reasoning models from reaching for tool_call; an exact right/wrong pair and a
     // full worked example is what it has to imitate.
+    /// <inheritdoc />
     public override string GetInstructions()
     {
         return """
@@ -69,6 +72,7 @@ public sealed class WriteFileTagHandler(ILogger<WriteFileTagHandler> logger) : T
             """;
     }
 
+    /// <inheritdoc />
     protected override async Task<string?> InternalOnCompleteTagAsync(
         Dictionary<string, string> attributes,
         string content,
@@ -115,6 +119,7 @@ public sealed class WriteFileTagHandler(ILogger<WriteFileTagHandler> logger) : T
         return GeneratePlaceholder(attributes, bytesWritten);
     }
 
+    /// <inheritdoc />
     protected override TagCompletedEvent EnrichCompletedEvent(
         TagCompletedEvent baseEvent,
         Dictionary<string, string> attributes,

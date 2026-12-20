@@ -50,7 +50,7 @@ public enum LlmEnvironmentProblemSeverity
 /// <param name="Severity">Error or warning.</param>
 /// <param name="Path">
 /// Where, relative to the environment section, in configuration form (<c>Providers:Main:BaseUrl</c>,
-/// <c>Roles:writer:Fallbacks:0</c>); empty for the section itself.
+/// <c>Profiles:writer:Fallbacks:0</c>); empty for the section itself.
 /// </param>
 /// <param name="Message">What is wrong, in English; for an error, the message the startup throws when it is the first one.</param>
 public sealed record LlmEnvironmentProblem(LlmEnvironmentProblemSeverity Severity, string Path, string Message)

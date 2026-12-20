@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AITaskAgent.ClaudeCode;
 
+/// <summary>Registration helpers for the Claude Code provider.</summary>
 public static class ClaudeCodeServiceCollectionExtensions
 {
     /// <summary>

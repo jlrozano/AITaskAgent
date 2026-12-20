@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AITaskAgent.Extensions.Llm.CopilotCli</PackageId>
     <RootNamespace>AITaskAgent.CopilotCli</RootNamespace>
     <Description>AITaskAgent LLM provider backed by the GitHub Copilot CLI.</Description>
   </PropertyGroup>

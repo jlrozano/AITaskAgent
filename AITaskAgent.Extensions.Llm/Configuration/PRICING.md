@@ -37,7 +37,7 @@ Each entry in `Models` (`LlmModelSettings`) accepts:
           ]
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "Google",
           "Model": "gemini-2.5-flash",
@@ -49,7 +49,7 @@ Each entry in `Models` (`LlmModelSettings`) accepts:
           "Inference": { "Temperature": 0.5, "MaxTokens": 16000, "JsonSupport": false }
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }

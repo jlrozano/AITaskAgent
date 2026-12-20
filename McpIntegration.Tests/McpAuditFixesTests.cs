@@ -45,6 +45,18 @@ public sealed class McpAuditFixesTests
                 return;
             }
 
+            // Like a server older than the 2026-07-28 revision: the client's server/discover probe gets MethodNotFound and
+            // the client falls back to the initialize handshake (ModelContextProtocol 2.x).
+            if (request.Method == RequestMethods.ServerDiscover)
+            {
+                _channel.Writer.TryWrite(new JsonRpcError
+                {
+                    Id = request.Id,
+                    Error = new JsonRpcErrorDetail { Code = (int)McpErrorCode.MethodNotFound, Message = "Method not found" }
+                });
+                return;
+            }
+
             JsonNode? result;
             if (request.Method == RequestMethods.Initialize)
             {
@@ -189,8 +201,8 @@ public sealed class McpAuditFixesTests
             Content =
             [
                 new TextContentBlock { Text = "chart:" },
-                new ImageContentBlock { Data = image, MimeType = "image/png" },
-                new EmbeddedResourceBlock { Resource = new BlobResourceContents { Uri = "file:///r.bin", MimeType = "application/octet-stream", Blob = Convert.ToBase64String(new byte[10]) } },
+                new ImageContentBlock { Data = System.Text.Encoding.UTF8.GetBytes(image), MimeType = "image/png" },
+                new EmbeddedResourceBlock { Resource = new BlobResourceContents { Uri = "file:///r.bin", MimeType = "application/octet-stream", Blob = System.Text.Encoding.UTF8.GetBytes(Convert.ToBase64String(new byte[10])) } },
                 new EmbeddedResourceBlock { Resource = new TextResourceContents { Uri = "file:///r.txt", Text = "inline text" } },
             ]
         };

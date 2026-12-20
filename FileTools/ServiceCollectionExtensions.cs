@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AITaskAgent.FileTools;
 
+/// <summary>Extension methods that register the file tools in the service collection.</summary>
 public static class ServiceCollectionExtensions
 {
     /// <summary>Configuration section the file tools bind to.</summary>
@@ -15,11 +16,10 @@ public static class ServiceCollectionExtensions
     /// Registers all file tools into the service collection.
     /// </summary>
     /// <remarks>
-    /// Leaves <see cref="FileToolsConfiguration"/> untouched, so paths resolve against the
-    /// executable's directory unless a root is configured elsewhere. Prefer one of the overloads
-    /// that state the root explicitly.
+    /// Sugar for <c>services.AddExtension(new FileToolsExtension())</c>. Leaves <see cref="FileToolsConfiguration"/>
+    /// untouched, so paths resolve against a <c>workspace</c> subdirectory of the process's current working directory
+    /// unless a root is configured elsewhere. Prefer one of the overloads that state the root explicitly.
     /// </remarks>
-    /// <remarks>Sugar for <c>services.AddExtension(new FileToolsExtension())</c>.</remarks>
     public static IServiceCollection AddFileTools(this IServiceCollection services)
         => services.AddExtension(new FileToolsExtension());
 

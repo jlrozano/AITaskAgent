@@ -23,17 +23,17 @@ namespace AITaskAgent.LLM.Steps;
 /// <typeparam name="TOut">Output LLM result type</typeparam>
 public class StatelessTemplateLlmStep<TIn, TOut>(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
     string? promtTemplateString = null,
     string? systemTemplateString = null
-) : TemplateLlmStep<TIn, TOut>(name, role, templateProvider, tools, promtTemplateString, systemTemplateString)
+) : TemplateLlmStep<TIn, TOut>(name, agent, templateProvider, tools, promtTemplateString, systemTemplateString)
 
     where TIn : IStepResult
     where TOut : ILlmStepResult
 {
-    private readonly int? _roleMaxTokens = role.Inference?.MaxTokens;
+    private readonly int? _roleMaxTokens = agent.InferenceOverrides?.MaxTokens ?? agent.Profile.Inference?.MaxTokens;
 
     /// <summary>
     /// A clean conversation for every invocation. A resumed turn does not come through here: the base

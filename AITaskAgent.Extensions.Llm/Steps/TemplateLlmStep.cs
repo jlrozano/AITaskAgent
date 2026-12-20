@@ -23,9 +23,21 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
     private readonly ITemplateProvider? _templateProvider;
     private readonly Dictionary<string, object?> _variables = [];
 
+    /// <summary>
+    /// Creates a step whose prompts are templates. Without explicit templates they are named after the step.
+    /// </summary>
+    /// <param name="name">Name of the step.</param>
+    /// <param name="agent">The agent the step runs as: its profile, instructions, tools and skills (see <see cref="LlmAgent"/>).</param>
+    /// <param name="templateProvider">Provider that resolves template names, if any.</param>
+    /// <param name="tools">Names of the step's own tools, added to the agent's. Unknown names are reported and skipped.</param>
+    /// <param name="promtTemplateString">Template of the user prompt, or its name. Defaults to the agent's <see cref="LlmAgent.PromptTemplate"/>, else the step name plus <c>_prompt.md</c>.</param>
+    /// <param name="systemTemplateString">
+    /// The step's part of the system prompt (a template or its name), after the agent's. Null: only the agent's, or, when
+    /// the agent has none, the step name plus <c>_system.md</c>.
+    /// </param>
     public TemplateLlmStep(
         string name,
-        LlmRole role,
+        LlmAgent agent,
         ITemplateProvider? templateProvider = null,
         IList<string>? tools = null,
         string? promtTemplateString = null,
@@ -33,13 +45,13 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
 
     ) : base(
             name,
-            role,
-            string.IsNullOrWhiteSpace(promtTemplateString) ? $"{name}_prompt.md" : promtTemplateString,
-            string.IsNullOrEmpty(systemTemplateString) ? (role.SystemPrompt ?? $"{name}_system.md") : systemTemplateString)
+            agent,
+            string.IsNullOrWhiteSpace(promtTemplateString) ? (agent.PromptTemplate ?? $"{name}_prompt.md") : promtTemplateString,
+            !string.IsNullOrEmpty(systemTemplateString) ? systemTemplateString
+                : string.IsNullOrWhiteSpace(agent.SystemPrompt) ? $"{name}_system.md" : null)
     {
-        // No names keeps the role's tools (BaseLlmStep's default), as YamlLlmStep does; replacing them with an empty
-        // list silently dropped them. A name not in the registry is reported (a warning on the first run: the logger
-        // only exists then) instead of vanishing.
+        // The step's own tools, added to the agent's (BaseLlmStep composes them). A name not in the registry is reported
+        // (a warning on the first run: the logger only exists then) instead of vanishing.
         if (tools != null)
         {
             var found = AvailableTools.Instance.GetTools([.. tools]);
@@ -54,26 +66,44 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
 
     private int _missingToolsWarned;
 
+    /// <summary>
+    /// Reads a template variable. Keys are case-insensitive.
+    /// </summary>
+    /// <param name="key">Name of the variable.</param>
+    /// <returns>The value, or null when the variable is not set.</returns>
     public object? GetVariable(string key)
     {
         return _variables.TryGetValue(key.ToLowerInvariant(), out var value) ? value : null;
     }
 
+    /// <summary>
+    /// Sets a template variable, used when the prompts are rendered. Keys are case-insensitive.
+    /// </summary>
+    /// <param name="key">Name of the variable.</param>
+    /// <param name="value">Value of the variable.</param>
     public void SetVariable(string key, object? value)
     {
         _variables[key.ToLowerInvariant()] = value;
     }
 
+    /// <summary>
+    /// Removes a template variable.
+    /// </summary>
+    /// <param name="key">Name of the variable.</param>
     public void RemoveVariable(string key)
     {
         _variables.Remove(key.ToLowerInvariant());
     }
 
+    /// <summary>
+    /// Removes all template variables.
+    /// </summary>
     public void ClearVariables()
     {
         _variables.Clear();
     }
 
+    /// <inheritdoc />
     protected override async Task<string?> BuildUserMessageAsync(IStepResult input, PipelineContext context)
     {
         if (_missingToolNames.Count > 0 && Interlocked.Exchange(ref _missingToolsWarned, 1) == 0)
@@ -88,12 +118,16 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
     }
 
 
-    protected override async Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context)
-    {
+    /// <summary>
+    /// The system message: the agent's system prompt and the step's, each rendered as a template (looked up by name in
+    /// <see cref="SystemTemplateProvider"/> first), the agent's first (<see cref="LlmAgent.ComposeSystemPrompt"/>).
+    /// </summary>
+    protected override Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context)
+        => DispatchSystemMessageHook(input, context, () => Task.FromResult(LlmAgent.ComposeSystemPrompt(
+            Render(Agent.SystemPrompt, input, context), Render(SystemPrompt, input, context))));
 
-        var rawSystemPrompt = await base.BuildSystemMessageAsync(input, context);
-        return PromptTemplateResolver.Resolve(rawSystemPrompt, input, context, SystemTemplateProvider, _variables);
-    }
+    private string? Render(string? template, IStepResult input, PipelineContext context) =>
+        string.IsNullOrWhiteSpace(template) ? null : PromptTemplateResolver.Resolve(template, input, context, SystemTemplateProvider, _variables);
 
     /// <summary>
     /// The provider used to resolve the system prompt as a template <b>name</b>. Defaults to the

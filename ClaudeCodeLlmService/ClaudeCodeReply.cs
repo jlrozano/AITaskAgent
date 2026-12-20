@@ -5,15 +5,25 @@ using Newtonsoft.Json.Linq;
 namespace AITaskAgent.ClaudeCode;
 
 /// <summary>Token usage of one call, as Claude Code reports it. <see cref="Input"/> is only the part not served from the cache.</summary>
+/// <param name="Input">Tokens that were not served from the cache.</param>
+/// <param name="CacheCreation">Tokens written to the cache.</param>
+/// <param name="CacheRead">Tokens read from the cache.</param>
+/// <param name="Output">Output tokens.</param>
 public sealed record ClaudeCodeUsage(int Input, int CacheCreation, int CacheRead, int Output)
 {
     /// <summary>The framework's prompt tokens: everything sent to the model, cached or not.</summary>
     public int Prompt => Input + CacheCreation + CacheRead;
 
+    /// <summary>All the tokens of the call: prompt plus output.</summary>
     public int Total => Prompt + Output;
 
+    /// <summary>A usage with every count at zero: the start of a sum.</summary>
     public static ClaudeCodeUsage Zero { get; } = new(0, 0, 0, 0);
 
+    /// <summary>Adds two usages, field by field.</summary>
+    /// <param name="a">The first usage.</param>
+    /// <param name="b">The second usage.</param>
+    /// <returns>The sum.</returns>
     public static ClaudeCodeUsage operator +(ClaudeCodeUsage a, ClaudeCodeUsage b) =>
         new(a.Input + b.Input, a.CacheCreation + b.CacheCreation, a.CacheRead + b.CacheRead, a.Output + b.Output);
 }
@@ -21,20 +31,35 @@ public sealed record ClaudeCodeUsage(int Input, int CacheCreation, int CacheRead
 /// <summary>The kinds of failure of a call, written at the head of the message of the <c>LlmProviderException</c> as <c>[claude-code:kind]</c>.</summary>
 public enum ClaudeCodeErrorKind
 {
+    /// <summary>The Claude Code executable was not found.</summary>
     CliNotFound,
+    /// <summary>The process could not be started, or its temporary files could not be written.</summary>
     StartFailed,
+    /// <summary>A configured MCP server did not connect, so the call was stopped.</summary>
     McpUnavailable,
+    /// <summary>The settings of the provider are not valid.</summary>
     InvalidSettings,
+    /// <summary>The request uses an option that this provider does not support.</summary>
     NotSupported,
+    /// <summary>The call ran past its time limit.</summary>
     Timeout,
+    /// <summary>The process exited with an error and no more specific kind applies.</summary>
     ExitCode,
+    /// <summary>The output had no usable result object.</summary>
     InvalidOutput,
+    /// <summary>The subscription's usage limit or credit is exhausted; not retriable.</summary>
     QuotaExhausted,
+    /// <summary>The login or API key is missing or was refused.</summary>
     AuthRequired,
+    /// <summary>A temporary failure (overload, network, rate limit); retriable.</summary>
     Transient,
+    /// <summary>The call stopped at its turn limit.</summary>
     MaxTurns,
+    /// <summary>The call stopped at its budget limit in USD.</summary>
     BudgetExceeded,
+    /// <summary>Claude Code failed while it was executing the call.</summary>
     ExecutionError,
+    /// <summary>Any other failure.</summary>
     Error,
 
     /// <summary>The call had hooks and Claude Code did not register them (<c>initialize</c> refused, <c>hooks_applied: false</c> or no answer).</summary>

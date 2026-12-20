@@ -26,11 +26,14 @@ namespace AITaskAgent.FileTools.Tools;
 /// </remarks>
 public sealed class GrepSearchTool : BaseFileTool
 {
+    /// <inheritdoc />
     public override string Name => "grep_search";
 
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
+    /// <inheritdoc />
     public override string Description => "Use this tool to find exact pattern matches within files or directories. Results returned in JSON format including Filename, LineNumber, and LineContent. Total results capped at 50; a last element with Truncated=true says the cap was reached.";
+    /// <inheritdoc />
     public override string? UsageGuidelines => "Use to find text patterns or code references across files. Supports regex. Narrow large searches with SearchPath or Includes globs (e.g. '**/*.java', '**/*.xml').";
 
     /// <summary>Upper bound on a single regex match, to defend against catastrophic backtracking.</summary>
@@ -52,6 +55,7 @@ public sealed class GrepSearchTool : BaseFileTool
     /// </summary>
     public static IReadOnlyCollection<string> ExcludedDirectoryNames { get; } = [".git", "bin", "obj", "node_modules"];
 
+    /// <inheritdoc />
     public override ToolDefinition GetDefinition()
     {
         return new ToolDefinition
@@ -93,6 +97,7 @@ public sealed class GrepSearchTool : BaseFileTool
         };
     }
 
+    /// <inheritdoc />
     protected override async Task<string> ExecuteInternalAsync(
         string argumentsJson,
         PipelineContext context,

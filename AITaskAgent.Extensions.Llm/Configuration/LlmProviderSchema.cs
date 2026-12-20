@@ -16,7 +16,7 @@ namespace AITaskAgent.LLM.Configuration;
 /// <param name="CanListModels">Whether <c>ILlmService.ListModelsAsync</c> is implemented.</param>
 /// <param name="AllowsCustomModel">
 /// Whether a model that is not in the list of <c>ILlmService.ListModelsAsync</c> may be used (a provider's
-/// <c>Models</c>, a role's <c>Model</c>, a step's model): true when the service passes whatever name it is given to
+/// <c>Models</c>, a profile's <c>Model</c>, a step's model): true when the service passes whatever name it is given to
 /// the provider, which is then the one that accepts or rejects it, so a host offers the list with free entry; false
 /// when the service only works with the models it lists, so a host offers a closed list. It says nothing when
 /// <paramref name="CanListModels"/> is false: there is no list, and the model is typed.
@@ -41,18 +41,19 @@ public sealed record LlmProviderDescription(JsonSchema Schema, bool CanListModel
 /// <item><see cref="PathKeyword"/> (<c>x-path</c>, a string): where the value lives, dot-separated and relative to the
 /// provider entry: <c>BaseUrl</c>, <c>ApiKey</c>, <c>ApiVersion</c>, <c>Inference.&lt;Property&gt;</c> for a typed
 /// property of <see cref="LlmInferenceSettings"/> and <c>Inference.Options.&lt;Key&gt;</c> for a key of its free bag.
-/// At role level the <c>Inference...</c> paths are relative to the role entry. The typed properties live in the same
+/// At profile level the <c>Inference...</c> paths are relative to the profile entry. The typed properties live in the same
 /// bag as the free keys, so both forms name the same slot and a key is unique whatever its form.</item>
 /// <item><see cref="ScopeKeyword"/> (<c>x-scope</c>, an array of strings): the levels where the property may be set,
-/// among <see cref="ProviderScope"/>, <see cref="RoleScope"/> and <see cref="StepScope"/>. A role's
-/// <c>Inference</c> overrides the provider's key by key (arrays are united, see <c>BaseLlmStep.MergeOptions</c>);
-/// <see cref="RoleScope"/> also covers the defaults of every role (<see cref="LlmRoleDefaults"/>), which sit between
-/// the two and reach a role only for the keys the schema of its provider's service declares;
+/// among <see cref="ProviderScope"/>, <see cref="ProfileScope"/> and <see cref="StepScope"/> (a schema written before 0.1
+/// may say <c>"role"</c>, read as <see cref="ProfileScope"/>). A profile's <c>Inference</c> overrides the provider's key by
+/// key (arrays are united, see <c>BaseLlmStep.MergeOptions</c>); <see cref="ProfileScope"/> also covers the defaults of
+/// every profile (<see cref="LlmProfileDefaults"/>), which sit between the two and reach a profile only for the keys the
+/// schema of its provider's service declares;
 /// <see cref="StepScope"/> means the value is read from the request of each call, so a step can change it through its
 /// <c>configureRequest</c> hook (the framework has no declarative per-step inference).</item>
 /// <item><see cref="ReasoningKeyword"/> (<c>x-reasoning</c>, <c>true</c> or an array of strings): the one option that controls
 /// how much the model reasons with this service (<c>reasoning_effort</c>, <c>Effort</c>, <c>EnableThinking</c>...), so a host can
-/// offer it apart from the rest (a role editor, a per-turn selector in a chat). The array lists the suggested levels from least
+/// offer it apart from the rest (a profile editor, a per-turn selector in a chat). The array lists the suggested levels from least
 /// to most reasoning; when the set is closed the property also has <c>enum</c>. Set it with <see cref="MarkReasoning"/>.</item>
 /// <item><see cref="SecretKeyword"/> (<c>x-secret</c>, <c>true</c>): the value is a secret; such a property also has
 /// format <c>password</c>, the convention of <c>TypeSchemaBuilder</c>.</item>
@@ -60,7 +61,7 @@ public sealed record LlmProviderDescription(JsonSchema Schema, bool CanListModel
 /// <para><c>required</c> lists the mandatory properties and <c>default</c> is the value used when the property is
 /// absent. The framework writes the default of a provider-level property (<c>BaseUrl</c>, <c>ApiKey</c>,
 /// <c>ApiVersion</c>) into the bound <see cref="LlmProvider"/>; the default of an <c>Inference</c> property is
-/// informative: the service applies it itself to each request, after the provider's and the role's values are merged.
+/// informative: the service applies it itself to each request, after the provider's and the profile's values are merged.
 /// <c>additionalProperties: false</c> on the root means the service ignores every <c>Inference.Options</c> key the
 /// schema does not list; otherwise other keys are accepted (the OpenAI-compatible services forward them to the API).</para>
 /// </remarks>
@@ -81,7 +82,14 @@ public static class LlmProviderSchema
     /// <summary>Scope: the provider entry.</summary>
     public const string ProviderScope = "provider";
 
-    /// <summary>Scope: a role's <c>Inference</c>.</summary>
+    /// <summary>Scope: a profile's <c>Inference</c> (and the defaults of every profile).</summary>
+    public const string ProfileScope = "profile";
+
+    /// <summary>
+    /// The former name of <see cref="ProfileScope"/>, as a schema written before 0.1 may still say it: <see cref="ScopesOf"/>
+    /// reads it as <see cref="ProfileScope"/>. Do not write it.
+    /// </summary>
+    [Obsolete("Use ProfileScope. ScopesOf reads \"role\" as \"profile\" until 1.0.", DiagnosticId = "AITASK001")]
     public const string RoleScope = "role";
 
     /// <summary>Scope: one step, through its <c>configureRequest</c> hook.</summary>
@@ -90,11 +98,15 @@ public static class LlmProviderSchema
     /// <summary>Only the provider entry.</summary>
     public static IReadOnlyList<string> ProviderOnly { get; } = [ProviderScope];
 
-    /// <summary>The provider entry and a role's <c>Inference</c>.</summary>
-    public static IReadOnlyList<string> ProviderAndRole { get; } = [ProviderScope, RoleScope];
+    /// <summary>The provider entry and a profile's <c>Inference</c>.</summary>
+    public static IReadOnlyList<string> ProviderAndProfile { get; } = [ProviderScope, ProfileScope];
 
-    /// <summary>The provider entry, a role's <c>Inference</c> and a step.</summary>
-    public static IReadOnlyList<string> AllScopes { get; } = [ProviderScope, RoleScope, StepScope];
+    /// <summary>The provider entry and a profile's <c>Inference</c> (<see cref="ProviderAndProfile"/>), under its former name.</summary>
+    [Obsolete("Use ProviderAndProfile. It is removed in 1.0.", DiagnosticId = "AITASK001")]
+    public static IReadOnlyList<string> ProviderAndRole => ProviderAndProfile;
+
+    /// <summary>The provider entry, a profile's <c>Inference</c> and a step.</summary>
+    public static IReadOnlyList<string> AllScopes { get; } = [ProviderScope, ProfileScope, StepScope];
 
     /// <summary>Path of the provider's <c>BaseUrl</c>.</summary>
     public const string BaseUrlPath = "BaseUrl";
@@ -115,7 +127,7 @@ public static class LlmProviderSchema
 
     // Scopes: Temperature, TopP and MaxTokens are members of the configureRequest hook's data; the others marked for a
     // step are read from the request by BaseLlmStep or by the service after that hook ran. JsonSupport is resolved from
-    // the role's and the provider's Inference, not from the request, so a step cannot change it; nothing reads ToolSupport.
+    // the profile's and the provider's Inference, not from the request, so a step cannot change it; nothing reads ToolSupport.
     private static readonly Dictionary<string, Facade> FacadeProperties = new(StringComparer.OrdinalIgnoreCase)
     {
         [nameof(LlmInferenceSettings.Temperature)] = new(JsonObjectType.Number, null, AllScopes, "Sampling temperature."),
@@ -123,9 +135,9 @@ public static class LlmProviderSchema
         [nameof(LlmInferenceSettings.MaxTokens)] = new(JsonObjectType.Integer, null, AllScopes, "Maximum number of tokens of the answer."),
         [nameof(LlmInferenceSettings.UseStreaming)] = new(JsonObjectType.Boolean, false, AllScopes,
             "Call the service in streaming mode, so the answer is delivered while it is written."),
-        [nameof(LlmInferenceSettings.JsonSupport)] = new(JsonObjectType.Boolean, false, ProviderAndRole,
+        [nameof(LlmInferenceSettings.JsonSupport)] = new(JsonObjectType.Boolean, false, ProviderAndProfile,
             "The model supports native structured output: a step with a result schema sends it as the response format. Off: the schema is written into the system prompt."),
-        [nameof(LlmInferenceSettings.ToolSupport)] = new(JsonObjectType.Boolean, true, ProviderAndRole,
+        [nameof(LlmInferenceSettings.ToolSupport)] = new(JsonObjectType.Boolean, true, ProviderAndProfile,
             "Whether the model supports tool calls. Declared by the framework; neither the framework nor its bundled services read it."),
         [nameof(LlmInferenceSettings.Stop)] = new(JsonObjectType.Array, null, AllScopes, "Stop sequences."),
         [nameof(LlmInferenceSettings.UseMaxCompletionTokens)] = new(JsonObjectType.Boolean, false, AllScopes,
@@ -289,7 +301,7 @@ public static class LlmProviderSchema
     /// <param name="key">The key, as the service reads it.</param>
     /// <param name="type">JSON type.</param>
     /// <param name="description">What the option does, in English.</param>
-    /// <param name="scope">Levels where it may be set; null: provider and role.</param>
+    /// <param name="scope">Levels where it may be set; null: provider and profile.</param>
     /// <param name="defaultValue">Value the service uses when the key is absent; null when there is none or it is computed.</param>
     /// <param name="values">The accepted values, for an option with a closed set.</param>
     public static JsonSchemaProperty AddOption(
@@ -301,7 +313,7 @@ public static class LlmProviderSchema
         object? defaultValue = null,
         IEnumerable<string>? values = null)
     {
-        JsonSchemaProperty property = schema.AddProperty(OptionsPrefix + key, type, description, scope ?? ProviderAndRole, defaultValue);
+        JsonSchemaProperty property = schema.AddProperty(OptionsPrefix + key, type, description, scope ?? ProviderAndProfile, defaultValue);
         foreach (string value in values ?? [])
         {
             property.Enumeration.Add(value);
@@ -420,16 +432,20 @@ public static class LlmProviderSchema
         };
     }
 
-    /// <summary>The levels where a property may be set (<see cref="ScopeKeyword"/>); empty when it declares none.</summary>
+    /// <summary>
+    /// The levels where a property may be set (<see cref="ScopeKeyword"/>); empty when it declares none. The former name of
+    /// <see cref="ProfileScope"/> (<c>"role"</c>) is read as <see cref="ProfileScope"/>.
+    /// </summary>
     public static IReadOnlyList<string> ScopesOf(JsonSchema property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        return Extension(property, ScopeKeyword) switch
+        IEnumerable<string> scopes = Extension(property, ScopeKeyword) switch
         {
             string text => [text],
-            IEnumerable items => [.. items.Cast<object?>().Select(i => i?.ToString()).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!)],
+            IEnumerable items => items.Cast<object?>().Select(i => i?.ToString()).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!),
             _ => []
         };
+        return [.. scopes.Select(s => string.Equals(s, "role", StringComparison.OrdinalIgnoreCase) ? ProfileScope : s).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>Whether a property is a secret: <see cref="SecretKeyword"/> or format <c>password</c>.</summary>

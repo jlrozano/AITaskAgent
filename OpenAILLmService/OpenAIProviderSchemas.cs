@@ -96,9 +96,13 @@ internal static class OpenAIProviderSchemas
             .AddInference(nameof(LlmInferenceSettings.StreamingInactivityTimeoutSeconds), (int)OpenAILlmService.DefaultStreamingInactivityTimeout.TotalSeconds,
                 "Longest wait, in seconds, for the next line of a stream; 0 or less: no limit.");
 
+        schema.AddOption(OpenAILlmService.StreamingNoProgressTimeoutSecondsKey, JsonObjectType.Integer,
+            "Longest provider time, in seconds, without a useful event of a stream (text, reasoning or tool-call delta, output item, completion); keep-alives and status events do not restart it. 0 or less: no limit.",
+            LlmProviderSchema.AllScopes, (int)OpenAILlmService.DefaultStreamingNoProgressTimeout.TotalSeconds);
+
         schema.AddOption(OpenAILlmService.MaxConcurrentRequestsKey, JsonObjectType.Integer,
-            "Most calls in flight at once per base URL and model; 0 or less: no limit. The gate is shared by every role on the same base URL and model, and the value of the first call that creates it wins.",
-            LlmProviderSchema.ProviderAndRole, OpenAILlmService.DefaultMaxConcurrentRequests);
+            "Most calls in flight at once per base URL and model; 0 or less: no limit. The gate is shared by every profile on the same base URL and model, and the value of the first call that creates it wins.",
+            LlmProviderSchema.ProviderAndProfile, OpenAILlmService.DefaultMaxConcurrentRequests);
         schema.AddOption(OpenAILlmService.RetryMaxAttemptsKey, JsonObjectType.Integer,
             "Attempts per call, the first one included. The default is the one of the service's retry policy, which a host can replace when it creates the service.",
             LlmProviderSchema.AllScopes, OpenAILlmService.DefaultRetryMaxAttempts);

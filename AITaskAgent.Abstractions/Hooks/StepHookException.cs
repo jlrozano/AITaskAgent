@@ -8,7 +8,9 @@ namespace AITaskAgent.Core.Hooks;
 public sealed class StepHookException(string hook, string stepName, Exception inner)
     : Exception($"Hook '{hook}' of step '{stepName}' failed: {inner.Message}", inner)
 {
+    /// <summary>Name of the hook or validator that threw.</summary>
     public string Hook { get; } = hook;
 
+    /// <summary>Name of the step the hook is bound to.</summary>
     public string StepName { get; } = stepName;
 }

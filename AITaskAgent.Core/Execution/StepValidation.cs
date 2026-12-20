@@ -4,8 +4,18 @@ using AITaskAgent.Core.Steps;
 
 namespace AITaskAgent.Core.Execution;
 
+/// <summary>Validates step names and required contexts before a pipeline runs.</summary>
 public static class StepValidation
 {
+    /// <summary>
+    /// Throws when a step reuses a name already taken in its scope. Group, parallel and loop children are checked
+    /// against the names seen so far around them too (enclosing steps and earlier siblings); each case and the default of
+    /// a declarative switch step start an empty scope of their own.
+    /// </summary>
+    /// <param name="steps">Steps of one scope.</param>
+    /// <param name="pipelineName">Pipeline name used in the error message.</param>
+    /// <param name="existingNames">Names already used in the enclosing scope, or null to start a new one.</param>
+    /// <exception cref="InvalidOperationException">A step name is used twice in the same scope.</exception>
     public static void ValidateUniqueStepNames(IReadOnlyList<IStep> steps, string pipelineName, Dictionary<string, string>? existingNames = null)
     {
         existingNames ??= [];

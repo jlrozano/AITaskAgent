@@ -56,6 +56,24 @@ public sealed record FinalizeArgs(StepBase Step, IStepResult Result, PipelineCon
     ];
 }
 
+/// <summary>
+/// Arguments of <see cref="StepHooks.OnTimeout"/>: the step's own time limit has expired and the step has not been cancelled yet.
+/// </summary>
+/// <param name="Step">The step, still running.</param>
+/// <param name="Context">The context it runs on.</param>
+/// <param name="Timeout">The limit that expired.</param>
+/// <param name="CancellationToken">The run's token, not the step's: the hook is cut when the pipeline times out or is cancelled.</param>
+public sealed record TimeoutArgs(StepBase Step, PipelineContext Context, TimeSpan Timeout, CancellationToken CancellationToken)
+    : IHookData<TimeoutArgs>
+{
+    /// <inheritdoc/>
+    public static IReadOnlyList<HookDataMember<TimeoutArgs>> DataMembers { get; } =
+    [
+        new("step", "object", a => new JObject { ["name"] = a.Step.Name }, properties: HookData.StepProperties),
+        new("timeoutMs", "number", a => a.Timeout.TotalMilliseconds),
+    ];
+}
+
 /// <summary>Arguments of the activity enrichment hooks. <see cref="Input"/> is set before execution, <see cref="Result"/> after.</summary>
 /// <remarks>
 /// The data view (a JavaScript hook, architecture §18.8; added 2026-10-24) exposes the activity as data: its ids read-only, <c>displayName</c> and
@@ -373,6 +391,17 @@ public record StepHooks
     [Description("Once, after the last attempt (success or error).")]
     public Func<FinalizeArgs, Task>? OnFinalize { get; init; }
 
+    /// <summary>
+    /// When the step's own time limit expires, <b>before</b> the step is cancelled (its token is still alive). It returns whether the
+    /// step is going to end by itself: <c>true</c>, it is not cancelled and what it returns is its result; <c>false</c>, it is
+    /// cancelled when the hook returns and reported as timed out. The limit is put off while the hook runs; the run's is not. An
+    /// exception is logged and counts as <c>false</c>. Set from code only: it is not a <c>hooks:</c> key (<see cref="HookCodeOnlyAttribute"/>).
+    /// </summary>
+    [Description("When the step's time limit expires, before it is cancelled: return true if the step ends by itself.")]
+    [HookVirtual("OnTimeoutAsync")]
+    [HookCodeOnly]
+    public Func<TimeoutArgs, Task<bool>>? OnTimeout { get; init; }
+
     /// <summary>Adds activity tags before execution. Exceptions are logged and swallowed.</summary>
     [Description("Adds OpenTelemetry tags before execution.")]
     [HookVirtual("EnrichActivityBefore")]
@@ -398,8 +427,16 @@ public record StepHooks
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class HookVirtualAttribute(string methodName) : Attribute
 {
+    /// <summary>Name of the step's virtual method that dispatches the hook slot.</summary>
     public string MethodName { get; } = methodName;
 }
+
+/// <summary>
+/// Marks a hook slot that is set from code only: <see cref="HookSlots.For"/> does not list it, so it is not a YAML <c>hooks:</c> key,
+/// nor a slot of the designer or of a JavaScript hook.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class HookCodeOnlyAttribute : Attribute;
 
 /// <summary>
 /// Declares the <see cref="StepHooks"/> subtype a step type binds its <c>hooks:</c> to. The most derived
@@ -408,5 +445,6 @@ public sealed class HookVirtualAttribute(string methodName) : Attribute
 [AttributeUsage(AttributeTargets.Class, Inherited = true)]
 public sealed class HooksTypeAttribute(Type hooksType) : Attribute
 {
+    /// <summary>The <see cref="StepHooks"/> subtype the step binds its hooks to.</summary>
     public Type HooksType { get; } = hooksType;
 }

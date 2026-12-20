@@ -1,5 +1,8 @@
 namespace AITaskAgent.LLM.Constants;
 
+/// <summary>
+/// Constants of the LLM layer, such as the message roles.
+/// </summary>
 public static partial class LlmConstants
 {
     /// <summary>

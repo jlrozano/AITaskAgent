@@ -25,6 +25,7 @@ public sealed class DeclarativeSwitchStep : StepBase
     private readonly Dictionary<string, GroupStep> _targets = new(StringComparer.Ordinal);
     private readonly Lock _targetsLock = new();
 
+    /// <summary>Parameterless constructor for YAML deserialization.</summary>
     public DeclarativeSwitchStep() : base("SwitchStep", typeof(IStepResult), typeof(IStepResult))
     {
         MaxRetries = 1;
