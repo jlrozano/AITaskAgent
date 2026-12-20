@@ -110,8 +110,8 @@ internal sealed class SecretHost : IDisposable
                 [provider] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = apiKey },
                 ["vars"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:2", ["ApiKey"] = "${SOME_VARIABLE}" }
             },
-            ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "m" } },
-            ["DefaultRole"] = "default"
+            ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "m" } },
+            ["DefaultProfile"] = "default"
         };
         if (mcpHeader != null)
         {

@@ -24,7 +24,7 @@ describe('createHttpApi: paquetes (§9.2)', () => {
     await api.saveWorkflow('id1', { document: { name: 'n', steps: [] }, layout: { version: 1, positions: {} } });
     await api.validate('id1', { name: 'n', steps: [] });
     await api.getConfig('id1');
-    await api.saveConfig('id1', { Providers: {}, Roles: {} });
+    await api.saveConfig('id1', { Providers: {}, Profiles: {} });
     await api.listSchemas('id1');
     await api.getSchema('id1', 'S');
     await api.saveSchema('id1', 'S', { type: 'object' });

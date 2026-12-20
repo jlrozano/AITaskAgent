@@ -97,7 +97,7 @@ public sealed class ValidationTests : IAsyncLifetime
 
         WorkflowError schema = Assert.Single(result.Errors, e => e.Message.Contains("inputSchema 'Nope'"));
         Assert.Equal(map.LineOf("ask", "inputSchema"), schema.Line);
-        WorkflowError role = Assert.Single(result.Errors, e => e.Message.Contains("role 'ghost'"));
+        WorkflowError role = Assert.Single(result.Errors, e => e.Message.Contains("profile 'ghost'"));
         Assert.Equal(map.LineOf("ask", "profileName"), role.Line);
         Assert.Equal("ask", role.StepId);
         Assert.Equal(0, _ws.Llm.Calls);

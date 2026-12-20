@@ -138,9 +138,9 @@ public sealed class SessionEndpointTests : IClassFixture<WebTestFactory>
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/packages/{packageId}/open", null)).StatusCode);
         var zip = Pkg.ZipPath(_factory.Workspace, "memo");
         var config = """
-            { "DefaultRole": "default",
+            { "DefaultProfile": "default",
               "Providers": { "p": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${TURN_KEY_ONE}" } },
-              "Roles": { "default": { "Provider": "p", "Model": "m" } } }
+              "Profiles": { "default": { "Provider": "p", "Model": "m" } } }
             """;
 
         Http.AssertConfigSaved(await _client.PutJsonAsync($"/api/packages/{packageId}/config", config));

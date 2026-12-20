@@ -18,7 +18,7 @@ const slotIds = (probe: Probe, slot: SlotRef) => stepsInSlot(probe.workflow.docu
 const insertButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Insertar' });
 
 async function fillCuento(user: ReturnType<typeof renderDesigner>['user'], dialog: HTMLElement) {
-  await user.selectOptions(within(dialog).getByLabelText('rol *'), 'Writer');
+  await user.selectOptions(within(dialog).getByLabelText('perfil *'), 'Writer');
   await user.selectOptions(within(dialog).getByLabelText('Plantilla de promptSistema'), 'classify');
 }
 
@@ -39,16 +39,16 @@ describe('Insertar una plantilla desde la paleta', () => {
   it('los obligatorios sin valor bloquean «Insertar»; con ellos rellenos se inserta al final, con un solo paso de deshacer, y se copian los recursos', async () => {
     const { user, probe } = renderDesigner({ show: palette });
     const dialog = await openTemplate(user, 'ConCuentoActual');
-    expect(await within(dialog).findByLabelText('rol *')).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText('perfil *')).toBeInTheDocument();
     expect(within(dialog).getByText('Antepone el último cuento a la petición, llama a un LLM y guarda la respuesta en la memoria.')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Requisitos')).toHaveTextContent(/Schemas.*Veredicto.*Prompts.*reviewer_prompt/);
     expect(insertButton(dialog)).toBeDisabled();
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Faltan parámetros obligatorios: rol, promptSistema.');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Faltan parámetros obligatorios: perfil, promptSistema.');
 
-    // El selector de rol ofrece los roles del paquete abierto.
-    const roles = within(within(dialog).getByLabelText('rol *')).getAllByRole('option').map((o) => o.textContent);
-    expect(roles).toEqual(['(rol por defecto)', 'Classifier', 'Writer']);
-    await user.selectOptions(within(dialog).getByLabelText('rol *'), 'Writer');
+    // El selector de perfil ofrece los perfiles del paquete abierto.
+    const profiles = within(within(dialog).getByLabelText('perfil *')).getAllByRole('option').map((o) => o.textContent);
+    expect(profiles).toEqual(['(perfil por defecto)', 'Classifier', 'Writer']);
+    await user.selectOptions(within(dialog).getByLabelText('perfil *'), 'Writer');
     expect(insertButton(dialog)).toBeDisabled();
     await user.selectOptions(within(dialog).getByLabelText('Plantilla de promptSistema'), 'classify');
     expect(insertButton(dialog)).toBeEnabled();
@@ -134,13 +134,13 @@ describe('Insertar una plantilla desde la paleta', () => {
     expect(rootIds(probe).slice(6)).toEqual(['contexto', 'contexto_2', 'responder_2', 'guardar_2', 'responder', 'guardar']);
   });
 
-  it('los avisos del servidor (un rol que el paquete no tiene) se muestran sin bloquear la inserción', async () => {
+  it('los avisos del servidor (un perfil que el paquete no tiene) se muestran sin bloquear la inserción', async () => {
     const { user, probe, api } = renderDesigner({ show: palette });
     await api.saveTemplate('solo-script', { steps: [{ id: 'pedir', type: 'LlmStep', properties: { profileName: 'Inexistente' } }], schemas: {}, prompts: {} });
     const dialog = await openTemplate(user, 'solo-script');
     await user.click(insertButton(dialog));
     await waitFor(() => expect(rootIds(probe).at(-1)).toBe('pedir'));
-    expect(await screen.findByText(/El rol «Inexistente» no existe en la configuración del paquete/)).toBeInTheDocument();
+    expect(await screen.findByText(/El perfil «Inexistente» no existe en la configuración del paquete/)).toBeInTheDocument();
   });
 
   it('un rechazo del servidor por un parámetro se pinta en el diálogo y no inserta nada', async () => {

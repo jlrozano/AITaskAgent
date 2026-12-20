@@ -113,7 +113,7 @@ export function useEnvironmentEditor(environment: EnvironmentDto, { standalone =
         await api.saveEnvironment(toWire(normalized));
         const saved = maskTypedSecrets(normalized);
         env.commit(saved);
-        // Un proveedor nuevo (o con otra clave o servicio) sin modelos declarados: se consultan y se guardan ya, para que los roles
+        // Un proveedor nuevo (o con otra clave o servicio) sin modelos declarados: se consultan y se guardan ya, para que los perfiles
         // puedan elegir. Un fallo aquí no es un fallo del guardado: se avisa y la lista se puede rellenar a mano.
         try {
           await fillModels(fromWire(environment), saved);

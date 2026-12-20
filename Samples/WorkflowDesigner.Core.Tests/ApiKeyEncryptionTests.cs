@@ -21,13 +21,13 @@ public sealed class ApiKeyEncryptionTests
 
     private static JsonObject Environment(string apiKey, string provider = "Fake") => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject
         {
             [provider] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = apiKey },
             ["Env"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:2", ["ApiKey"] = "${SOME_VARIABLE}" }
         },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "fake-model" } }
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "fake-model" } }
     };
 
     private static string StoredKey(TestWorkspace ws, string provider = "Fake")
@@ -95,7 +95,7 @@ public sealed class ApiKeyEncryptionTests
         string before = StoredKey(ws.Value);
 
         JsonObject edited = ws.Value.Environment.Read();
-        edited["Roles"]!["default"]!["Model"] = "other-model";
+        edited["Profiles"]!["default"]!["Model"] = "other-model";
         ws.Value.Environment.Save(edited);
 
         Assert.Equal(before, StoredKey(ws.Value));

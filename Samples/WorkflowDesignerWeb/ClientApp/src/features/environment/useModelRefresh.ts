@@ -1,5 +1,5 @@
 // «Actualizar modelos» de un proveedor: pregunta al servidor (que usa la clave guardada del paquete) y fusiona el resultado en
-// el borrador sin perder nada de lo que ya hay (precios, modelos escritos a mano, modelos que usa algún rol).
+// el borrador sin perder nada de lo que ya hay (precios, modelos escritos a mano, modelos que usa algún perfil).
 import { useCallback, useRef, useState } from 'react';
 import { errorMessage, useEnvironment } from '../../state';
 import { mergeProviderModels } from './model/environmentOps';

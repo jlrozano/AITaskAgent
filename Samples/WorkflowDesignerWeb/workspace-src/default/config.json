@@ -1,5 +1,5 @@
 {
-  "DefaultRole": "IntentionAnalyzer",
+  "DefaultProfile": "IntentionAnalyzer",
   "Providers": {
     "GoogleBase": {
       "ServiceType": "gemini",
@@ -41,11 +41,10 @@
       "Model": "openai/gpt-oss-20b"
     }
   ],
-  "Roles": {
+  "Profiles": {
     "IntentionAnalyzer": {
       "Provider": "GoogleBase",
       "Model": "gemini-3.5-flash",
-      "SystemPrompt": "Eres un experto en análisis de intenciones. Tu tarea es clasificar la petición del usuario en una de las categorías disponibles y proporcionar un prompt optimizado para el siguiente paso.",
       "Inference": {
         "Temperature": 0.3,
         "MaxTokens": 2000,
@@ -55,7 +54,6 @@
     "Outliner": {
       "Provider": "OpenRouterBase",
       "Model": "nvidia/nemotron-3.5-lightning:free",
-      "SystemPrompt": "Eres un guionista experto. Tu tarea es crear un esquema detallado para un cuento basado en la idea del usuario.",
       "Inference": {
         "Temperature": 0.7,
         "MaxTokens": 4000
@@ -64,7 +62,6 @@
     "Writers": {
       "Provider": "OpenRouterBase",
       "Model": "z-ai/glm-5.2:free",
-      "SystemPrompt": "Eres un escritor creativo de cuentos. Tu tarea es desarrollar una sección del cuento siguiendo el esquema proporcionado.",
       "Inference": {
         "Temperature": 0.8,
         "MaxTokens": 8000
@@ -73,7 +70,6 @@
     "Critic": {
       "Provider": "OpenRouterBase",
       "Model": "nvidia/nemotron-3.5-lightning:free",
-      "SystemPrompt": "Eres un editor literario exigente. Tu tarea es revisar los borradores y proporcionar críticas constructivas para mejorar la coherencia, el ritmo y el estilo.",
       "Inference": {
         "Temperature": 0.2,
         "MaxTokens": 4000,
@@ -83,7 +79,6 @@
     "Rewriter": {
       "Provider": "OpenRouterBase",
       "Model": "z-ai/glm-5.2:free",
-      "SystemPrompt": "Eres un corrector de estilo. Tu tarea es reescribir el cuento integrando las críticas recibidas para lograr una versión final pulida.",
       "Inference": {
         "Temperature": 0.5,
         "MaxTokens": 12000
@@ -92,7 +87,6 @@
     "Publisher": {
       "Provider": "OpenRouterBase",
       "Model": "nvidia/nemotron-3.5-lightning:free",
-      "SystemPrompt": "Eres un editor jefe. Tu tarea es dar el formato final al cuento y asegurar que esté listo para su publicación.",
       "Inference": {
         "Temperature": 0.3,
         "MaxTokens": 16000
@@ -101,7 +95,6 @@
     "StoryReviewer": {
       "Provider": "OpenRouterBase",
       "Model": "z-ai/glm-5.2:free",
-      "SystemPrompt": "Eres un crítico literario. Tu tarea es analizar un cuento existente y sugerir mejoras o responder dudas sobre el mismo.",
       "Inference": {
         "Temperature": 0.5,
         "MaxTokens": 4000
@@ -110,7 +103,6 @@
     "QuestionsAssistant": {
       "Provider": "OpenRouterBase",
       "Model": "nvidia/nemotron-3.5-lightning:free",
-      "SystemPrompt": "Eres un asistente amable experto en literatura. Tu tarea es responder cualquier duda del usuario sobre el proceso creativo o el cuento actual.",
       "Inference": {
         "Temperature": 0.6,
         "MaxTokens": 2000

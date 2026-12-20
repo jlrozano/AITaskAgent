@@ -1,5 +1,5 @@
 // «Guardar como plantilla…» (RF-23, §7.6): Mayús+clic sobre hermanos consecutivos, menú contextual, botón de la barra y el diálogo
-// con los candidatos a parámetro del servidor (marcados solo los roles).
+// con los candidatos a parámetro del servidor (marcados solo los perfiles).
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { StepNodeDto, WorkflowDocumentDto } from '../../api/types';
@@ -105,18 +105,18 @@ describe('Diálogo «Guardar como plantilla»', () => {
   }
   const saveButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Guardar plantilla' });
 
-  it('propone los candidatos: marcados solo los roles; se llevan los schemas y prompts que los steps nombran', async () => {
+  it('propone los candidatos: marcados solo los perfiles; se llevan los schemas y prompts que los steps nombran', async () => {
     const { dialog } = await open(['a', 'b', 'c']);
     expect(dialog).toHaveTextContent('el schema Classification, el prompt classify');
     const checks = within(dialog).getAllByRole('checkbox');
     expect(checks.map((c) => [c.closest('label')?.textContent, (c as HTMLInputElement).checked])).toEqual([
       ['Clave de contexto: draft1', false],
-      ['Rol de b: Classifier', true],
+      ['Perfil de b: Classifier', true],
       ['Prompt de b: classify', false],
       ['Vueltas máximas de c: 4', false],
     ]);
     // Solo el marcado enseña los campos del parámetro, con el nombre propuesto.
-    expect(within(dialog).getByLabelText('Nombre del parámetro (profileName:b)')).toHaveValue('rol');
+    expect(within(dialog).getByLabelText('Nombre del parámetro (profileName:b)')).toHaveValue('perfil');
     expect(within(dialog).queryByLabelText('Nombre del parámetro (contextKey:draft1)')).not.toBeInTheDocument();
     expect(saveButton(dialog)).toBeDisabled();
   });
@@ -138,10 +138,10 @@ describe('Diálogo «Guardar como plantilla»', () => {
     const saved = await api.getTemplate('mi-plantilla');
     expect(saved.template.description).toBe('Guarda el borrador');
     expect(saved.template.steps[0]!.properties.script).toContain('context.set("${{ params.clave }}"');
-    expect(saved.template.steps[1]!.properties.profileName).toBe('${{ params.rol }}');
+    expect(saved.template.steps[1]!.properties.profileName).toBe('${{ params.perfil }}');
     expect(saved.parameters?.properties).toMatchObject({
       clave: { type: 'string', default: 'draft1', description: 'Dónde se guarda' },
-      rol: { default: 'Classifier', 'x-editor': 'role' },
+      perfil: { default: 'Classifier', 'x-editor': 'profile' },
     });
     // La paleta (y la biblioteca) se relee.
     expect(await screen.findByRole('button', { name: 'mi-plantilla' })).toBeInTheDocument();

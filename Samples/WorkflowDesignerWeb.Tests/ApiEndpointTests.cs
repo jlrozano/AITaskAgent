@@ -279,7 +279,7 @@ public sealed class ApiEndpointTests : IClassFixture<WebTestFactory>
         var id = await Pkg.OpenAsync(_client, "hello-script");
         var node = (await (await _client.GetAsync($"/api/packages/{id}/config")).ReadJsonAsync())!;
         Assert.Equal("${OPENAI_API_KEY}", node["Providers"]!["openai"]!["ApiKey"]!.GetValue<string>());
-        Assert.Equal("openai", node["Roles"]!["default"]!["Provider"]!.GetValue<string>());
+        Assert.Equal("openai", node["Profiles"]!["default"]!["Provider"]!.GetValue<string>());
         Assert.Equal("contexts", node["Storage"]!["Context"]!["Directory"]!.GetValue<string>());
         Assert.Equal("conversations", node["Storage"]!["Conversation"]!["Directory"]!.GetValue<string>());
     }
@@ -292,8 +292,8 @@ public sealed class ApiEndpointTests : IClassFixture<WebTestFactory>
         var config = new JsonObject
         {
             ["Providers"] = new JsonObject { ["p"] = new JsonObject { ["ServiceType"] = "openai", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = secret } },
-            ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "p", ["Model"] = "m" } },
-            ["DefaultRole"] = "default"
+            ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "p", ["Model"] = "m" } },
+            ["DefaultProfile"] = "default"
         };
 
         Http.AssertConfigSaved(await _client.PutJsonAsync($"/api/packages/{id}/config", config.ToJsonString()));
@@ -319,7 +319,7 @@ public sealed class ApiEndpointTests : IClassFixture<WebTestFactory>
     public async Task Config_with_a_role_on_a_missing_provider_is_422_with_messages()
     {
         var id = await Pkg.CreateOpenAsync(_client, "bad-role");
-        const string config = """{ "Providers": {}, "Roles": { "default": { "Provider": "ghost", "Model": "m" } }, "DefaultRole": "default" }""";
+        const string config = """{ "Providers": {}, "Profiles": { "default": { "Provider": "ghost", "Model": "m" } }, "DefaultProfile": "default" }""";
         var response = await _client.PutJsonAsync($"/api/packages/{id}/config", config);
         Assert.Equal((HttpStatusCode)422, response.StatusCode);
         var node = (await response.ReadJsonAsync())!;

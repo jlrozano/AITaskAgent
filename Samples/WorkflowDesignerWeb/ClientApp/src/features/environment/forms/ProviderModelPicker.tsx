@@ -27,7 +27,7 @@ function providerOptions(values: string[], current: string): { value: string; la
  * Proveedor (select de los existentes) + modelo. El modelo se elige entre los que el proveedor declara más los del último listado
  * consultado (combobox filtrable: pueden ser cientos). Si el servicio admite modelos propios (`allowsCustomModel`) también se
  * puede escribir uno; si no, solo se elige de la lista. Elegir un modelo que el proveedor aún no declara lo declara (con los
- * precios del listado), porque el motor exige que el modelo de un rol esté en `Models`. Un valor guardado que no esté en la
+ * precios del listado), porque el motor exige que el modelo de un perfil esté en `Models`. Un valor guardado que no esté en la
  * lista se conserva y se avisa. Sin ningún modelo conocido, el modelo se escribe a mano.
  */
 export function ProviderModelPicker({ model, value, onChange, labels, errors }: ProviderModelPickerProps) {

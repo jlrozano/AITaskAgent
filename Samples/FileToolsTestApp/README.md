@@ -25,7 +25,7 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
   - The system prompt (in Spanish) gives the model the main directory and the other allowed directories, refreshed after every `/setMainPath` or `/addFolder`; relative paths resolve against the main directory only.
   - It answers in Spanish and uses the available tools to help the user. `MaxToolIterations` is 500.
 - **User Interaction**:
-  - The user types commands in the console, and the agent answers with the LLM role chosen at startup: the one passed as an argument, or the one picked from a menu if there are several roles (Enter = `DefaultRole`).
+  - The user types commands in the console, and the agent answers with the LLM profile chosen at startup: the one passed as an argument, or the one picked from a menu if there are several profiles (Enter = `DefaultProfile`).
   - Examples of requests: listing or searching files, reading them, editing them, writing new files.
   - Console commands: `/setMainPath <path>` (`FileToolsConfiguration.SetRootDirectory`; the previous root stays allowed), `/addFolder <path>` (`FileToolsConfiguration.AddAllowedDirectory`), `/folders` (lists the allowed directories), `salir` / `exit`.
   - The step is called directly (`IStep.ExecuteAsync` followed by `FinalizeAsync`), not through `IPipeline`, so `RetryMiddleware` does not run.
@@ -38,7 +38,7 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
 
 1. **Initialization**:
    - Configures logs, loads settings and registers services.
-   - Chooses the LLM role.
+   - Chooses the LLM profile.
 2. **Interaction Loop**:
    - The user types commands in the console.
    - The agent processes the command using the AI model and the available tools.
@@ -49,7 +49,7 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
 ## Configuration Files
 
 - **`appsettings.json`**:
-  - Defines three providers (`OpenRouterBase`, `Gemini`, `AzureOpenAI`) and three roles (`default` → OpenRouter `nvidia/nemotron-3-super-120b-a12b:free`, `gemini` → `gemini-2.5-flash`, `azure` → `gpt-5.4`), with `DefaultRole: azure` and parameters such as `Temperature` and `MaxTokens`.
+  - Defines three providers (`OpenRouterBase`, `Gemini`, `AzureOpenAI`) and three profiles (`default` → OpenRouter `nvidia/nemotron-3-super-120b-a12b:free`, `gemini` → `gemini-2.5-flash`, `azure` → `gpt-5.4`), with `DefaultProfile: azure` and parameters such as `Temperature` and `MaxTokens`.
 - **`appsettings.Development.json`** (local, excluded from git):
   - Overrides the API keys (and the Azure endpoint) for the development environment.
 
@@ -71,7 +71,7 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
 ## Notes
 
 - The comment in `Program.cs` that says the tools would otherwise "fall back to the executable's directory" is out of date: without a root, `FileToolsConfiguration.RootDirectory` is `<current working directory>/workspace`.
-- When neither the requested role nor `DefaultRole` exists, the sample falls back to the first provider with a hard-coded `gpt-4o` model. Do not copy that fallback.
+- When neither the requested profile nor `DefaultProfile` exists, the sample falls back to the first provider with a hard-coded `gpt-4o` model. Do not copy that fallback.
 
 ## See also
 

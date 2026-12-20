@@ -142,9 +142,9 @@ public sealed class WorkspaceMigrationTests
         File.WriteAllText(Path.Combine(root, "prompts", "unused.md"), "never referenced");
         File.WriteAllText(Path.Combine(root, "environment.json"), """
             {
-              "DefaultRole": "default",
+              "DefaultProfile": "default",
               "Providers": { "P": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "enc:v1:AAAA" } },
-              "Roles": { "default": { "Provider": "P", "Model": "m" } },
+              "Profiles": { "default": { "Provider": "P", "Model": "m" } },
               "Storage": { "Context": { "Type": "file", "Directory": "ctx" } }
             }
             """);

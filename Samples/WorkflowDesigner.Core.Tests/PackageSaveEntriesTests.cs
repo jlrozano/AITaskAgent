@@ -24,9 +24,9 @@ public sealed class PackageSaveEntriesTests
 
     private static JsonObject Config(string key) => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject { ["Fake"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = key } },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "fake-model" } }
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "fake-model" } }
     };
 
     private static async Task<TestWorkspace> SavedWorkspaceAsync()

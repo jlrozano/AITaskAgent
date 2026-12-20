@@ -11,8 +11,8 @@ import type {
   ModelRow,
   OptionRow,
   ProviderModel,
-  RoleDefaultsModel,
-  RoleModel,
+  ProfileDefaultsModel,
+  ProfileModel,
   SecretRow,
   StorageModel,
   StoreModel,
@@ -25,10 +25,10 @@ export const KEY_STYLE: KeyStyle = 'Pascal';
 /** Claves lógicas (en Pascal); `wireKey` las adapta al estilo. */
 const K = {
   providers: 'Providers',
-  roles: 'Roles',
-  defaultRole: 'DefaultRole',
+  profiles: 'Profiles',
+  defaultProfile: 'DefaultProfile',
   fallbackProviders: 'FallbackProviders',
-  roleDefaults: 'RoleDefaults',
+  profileDefaults: 'ProfileDefaults',
   serviceType: 'ServiceType',
   baseUrl: 'BaseUrl',
   apiVersion: 'ApiVersion',
@@ -41,7 +41,6 @@ const K = {
   cachedInputPrice: 'CachedInputPricePerMillion',
   provider: 'Provider',
   model: 'Model',
-  systemPrompt: 'SystemPrompt',
   fallbacks: 'Fallbacks',
   temperature: 'Temperature',
   topP: 'TopP',
@@ -77,6 +76,16 @@ const K = {
   steps: 'Steps',
 } as const;
 
+/**
+ * Nombres de antes de 0.1 que se leen como alias de las claves nuevas (el backend ya devuelve el entorno migrado; esto cubre un
+ * fichero o una respuesta antiguos). Si están las dos, gana la nueva y la antigua se descarta. Al escribir van siempre las nuevas.
+ */
+const LEGACY_KEYS: Record<string, string> = {
+  [K.profiles]: 'Roles',
+  [K.defaultProfile]: 'DefaultRole',
+  [K.profileDefaults]: 'RoleDefaults',
+};
+
 export function wireKey(logical: string, style: KeyStyle = KEY_STYLE): string {
   return style === 'Pascal' ? logical : logical.charAt(0).toLowerCase() + logical.slice(1);
 }
@@ -89,6 +98,16 @@ class Reader {
   private readonly used = new Set<string>();
   constructor(private readonly source: Obj) {}
   get(logical: string): JsonValue | undefined {
+    const legacy = LEGACY_KEYS[logical];
+    if (legacy !== undefined) {
+      // Las dos se marcan como leídas: la antigua no vuelve como `extra` (se escribiría junto a la nueva).
+      const current = this.find(logical);
+      const old = this.find(legacy);
+      return current !== undefined ? current : old;
+    }
+    return this.find(logical);
+  }
+  private find(logical: string): JsonValue | undefined {
     const wanted = logical.toLowerCase();
     for (const key of Object.keys(this.source)) {
       if (key.toLowerCase() === wanted) {
@@ -211,21 +230,20 @@ function readProvider(name: string, raw: JsonValue): ProviderModel {
   };
 }
 
-function readRole(name: string, raw: JsonValue): RoleModel {
+function readProfile(name: string, raw: JsonValue): ProfileModel {
   const r = new Reader(isObj(raw) ? raw : {});
   return {
-    uid: newUid('role'),
+    uid: newUid('profile'),
     name,
     provider: r.str(K.provider),
     model: r.str(K.model),
-    systemPrompt: r.str(K.systemPrompt),
     inference: readInference(r.get(K.inference)),
     fallbacks: r.list(K.fallbacks).map(readFallback),
     extra: r.extra(),
   };
 }
 
-function readRoleDefaults(raw: JsonValue | undefined): RoleDefaultsModel {
+function readProfileDefaults(raw: JsonValue | undefined): ProfileDefaultsModel {
   const r = new Reader(isObj(raw) ? raw : {});
   return { inference: readInference(r.get(K.inference)), extra: r.extra() };
 }
@@ -289,10 +307,10 @@ export function fromWire(dto: EnvironmentDto | null | undefined): EnvModel {
   const entries = (logical: string) => Object.entries(r.object(logical) ?? {});
   return {
     providers: entries(K.providers).map(([name, raw]) => readProvider(name, raw)),
-    roles: entries(K.roles).map(([name, raw]) => readRole(name, raw)),
-    defaultRole: r.str(K.defaultRole),
+    profiles: entries(K.profiles).map(([name, raw]) => readProfile(name, raw)),
+    defaultProfile: r.str(K.defaultProfile),
     fallbackProviders: r.list(K.fallbackProviders).map(readFallback),
-    roleDefaults: readRoleDefaults(r.get(K.roleDefaults)),
+    profileDefaults: readProfileDefaults(r.get(K.profileDefaults)),
     storage: readStorage(r.get(K.storage)),
     fileTools: readFileTools(r.get(K.fileTools)),
     mcp: r.list(K.mcp).map(readMcpServer),
@@ -359,15 +377,14 @@ function writeProvider(p: ProviderModel, w: Writer): Obj {
   return out;
 }
 
-function writeRole(r: RoleModel, w: Writer): Obj {
+function writeProfile(r: ProfileModel, w: Writer): Obj {
   const out: Obj = { ...r.extra, [w(K.provider)]: r.provider, [w(K.model)]: r.model };
-  if (r.systemPrompt !== '') out[w(K.systemPrompt)] = r.systemPrompt;
   put(out, w(K.inference), writeInference(r.inference, w));
   if (r.fallbacks.length > 0) out[w(K.fallbacks)] = r.fallbacks.map((f) => writeFallback(f, w));
   return out;
 }
 
-function writeRoleDefaults(m: RoleDefaultsModel, w: Writer): Obj | undefined {
+function writeProfileDefaults(m: ProfileDefaultsModel, w: Writer): Obj | undefined {
   const out: Obj = { ...m.extra };
   put(out, w(K.inference), writeInference(m.inference, w));
   return Object.keys(out).length > 0 ? out : undefined;
@@ -432,12 +449,12 @@ export function toWire(model: EnvModel, style: KeyStyle = KEY_STYLE): Environmen
   const w: Writer = (logical) => wireKey(logical, style);
   const providers: Obj = {};
   for (const p of model.providers) providers[p.name] = writeProvider(p, w);
-  const roles: Obj = {};
-  for (const r of model.roles) roles[r.name] = writeRole(r, w);
-  const out: Obj = { ...model.extra, [w(K.providers)]: providers, [w(K.roles)]: roles };
-  if (model.defaultRole !== '') out[w(K.defaultRole)] = model.defaultRole;
+  const profiles: Obj = {};
+  for (const r of model.profiles) profiles[r.name] = writeProfile(r, w);
+  const out: Obj = { ...model.extra, [w(K.providers)]: providers, [w(K.profiles)]: profiles };
+  if (model.defaultProfile !== '') out[w(K.defaultProfile)] = model.defaultProfile;
   if (model.fallbackProviders.length > 0) out[w(K.fallbackProviders)] = model.fallbackProviders.map((f) => writeFallback(f, w));
-  put(out, w(K.roleDefaults), writeRoleDefaults(model.roleDefaults, w));
+  put(out, w(K.profileDefaults), writeProfileDefaults(model.profileDefaults, w));
   put(out, w(K.storage), writeStorage(model.storage, w));
   put(out, w(K.fileTools), writeFileTools(model.fileTools, w));
   if (model.mcp.length > 0) out[w(K.mcp)] = model.mcp.map((s) => writeMcpServer(s, w));

@@ -8,7 +8,7 @@ dotnet run --no-restore --project Samples/WorkflowDesigner.Cli -- <command> ...
 ```
 
 A **package** is a single `.zip`:
-`manifest.json`, `workflow.yaml`, `config.json` (providers, roles, `Storage`, `FileTools`, `Mcp`), `schemas/*.json`,
+`manifest.json`, `workflow.yaml`, `config.json` (providers, LLM profiles, `Storage`, `FileTools`, `Mcp`), `schemas/*.json`,
 `prompts/*.md`. A zip that breaks the container rules (disallowed entries, zip-slip, size limits, no
 manifest…) is **rejected as a whole** with exit code 2 and the name of the entry; nothing is run or written.
 
@@ -54,7 +54,7 @@ workflow-designer session turn <id> --data ./data --input-json '{ "message": "Ma
 workflow-designer session delete <id> --data ./data [--conversation]
 
 # Inspects and manipulates the zip without running anything
-workflow-designer package info order.zip [--json]            # manifest, entries, providers, roles, Storage,
+workflow-designer package info order.zip [--json]            # manifest, entries, providers, profiles, Storage,
                                                               # FileTools folders, MCP servers (Stdio = local process) and ExecStep commands
 workflow-designer package unpack order.zip -o folder        # leaves the zip's structure; the folder must be empty
 workflow-designer package pack folder -o order.zip          # deterministic: the same folder gives the same bytes
@@ -125,7 +125,7 @@ and never write one in plain text) and replace the original zip atomically; they
   `string` parameter receives the text as is; an `integer`, `boolean`, list or object is read as
   JSON). `--prefix` prepends an instance prefix to the ids; colliding ids get `_2`, `_3`… The template's schemas and prompts are
   copied into the package, reused if an identical one already exists, or copied as `<name>_2` if there is a different one
-  (stdout reports it). A value that does not match the parameters (exit code 2) writes nothing. Warnings (a role the package
+  (stdout reports it). A value that does not match the parameters (exit code 2) writes nothing. Warnings (a profile the package
   does not have, a resulting workflow that does not validate) go to stderr and do not change the exit code. If the package has `layout.json`, the
   new steps are placed below the existing ones (when the template includes positions); if not, none is created. The origin is noted
   in `manifest.templates`.
@@ -134,8 +134,8 @@ and never write one in plain text) and replace the original zip atomically; they
   are not kept).
 - **`config save [name] --from <zip>`** saves the package's `config.json` as `library/configs/<name>.zip` (by default, the
   file's name); `--strip` removes the keys (variables via stdout), `--overwrite` replaces an existing one.
-  **`config apply <name> --package <zip>`**: `replace` (the default) leaves the package's configuration equal to the library's; `merge` adds the providers, roles and MCP servers that are missing and keeps the package's own in a conflict (it reports the count via stdout). The `enc:v2` keys are copied as they are (they open with the same password), and those that do not decrypt here are warned about on stderr.
-  **`config import --source <other.zip> --package <zip>`**: the same as `config apply` but the source is the `config.json` of another package zip (providers, roles, Timeouts, Storage...), without going through the library; `merge` is the default. Keys are copied as stored (never in plaintext); the `enc:v2` ones open with the same master password. `--sections providers,roles,mcp,timeouts,storage,filetools,plugins:<Name>` imports only those sections (also on `config apply`; with `replace`, the rest of the package stays as it is; an unknown section is exit code 2) and `--list-sections` prints what the source has (`id<TAB>count<TAB>names`) and needs no `--package`.
+  **`config apply <name> --package <zip>`**: `replace` (the default) leaves the package's configuration equal to the library's; `merge` adds the providers, profiles and MCP servers that are missing and keeps the package's own in a conflict (it reports the count via stdout). The `enc:v2` keys are copied as they are (they open with the same password), and those that do not decrypt here are warned about on stderr.
+  **`config import --source <other.zip> --package <zip>`**: the same as `config apply` but the source is the `config.json` of another package zip (providers, profiles, Timeouts, Storage...), without going through the library; `merge` is the default. Keys are copied as stored (never in plaintext); the `enc:v2` ones open with the same master password. `--sections providers,profiles,mcp,timeouts,storage,filetools,plugins:<Name>` imports only those sections (the former `roles` is read as `profiles`) (also on `config apply`; with `replace`, the rest of the package stays as it is; an unknown section is exit code 2) and `--list-sections` prints what the source has (`id<TAB>count<TAB>names`) and needs no `--package`.
 
 ### Data, workspace and temporary folders
 

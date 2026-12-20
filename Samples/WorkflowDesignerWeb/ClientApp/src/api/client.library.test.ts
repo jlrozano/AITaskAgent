@@ -46,9 +46,9 @@ describe('createHttpApi: claves', () => {
     expect(await withWarnings.savePackage('p')).toEqual({ warnings: ['Recifrado a v2'] });
     expect(await without.savePackage('p')).toEqual({ warnings: [] });
     const config = createHttpApi((async () => new Response(null, { status: 204 })) as unknown as typeof fetch);
-    expect(await config.saveConfig('p', { Providers: {}, Roles: {} })).toEqual([]);
+    expect(await config.saveConfig('p', { Providers: {}, Profiles: {} })).toEqual([]);
     const configWarn = createHttpApi((async () => ok({ warnings: ['Sin contraseña'] })) as unknown as typeof fetch);
-    expect(await configWarn.saveConfig('p', { Providers: {}, Roles: {} })).toEqual(['Sin contraseña']);
+    expect(await configWarn.saveConfig('p', { Providers: {}, Profiles: {} })).toEqual(['Sin contraseña']);
   });
 });
 
@@ -58,7 +58,7 @@ describe('createHttpApi: biblioteca de configuraciones', () => {
     const api = createHttpApi(fetchImpl as unknown as typeof fetch);
     await api.listLibraryConfigs();
     await api.getLibraryConfig('mi-config');
-    await api.saveLibraryConfig('default', { Providers: {}, Roles: {} });
+    await api.saveLibraryConfig('default', { Providers: {}, Profiles: {} });
     await api.deleteLibraryConfig('default');
     await api.createLibraryConfig({ name: 'nueva', fromPackage: 'id1', secrets: 'strip' });
     const applied = await api.applyLibraryConfig('default', { package: 'id1', mode: 'merge' });
@@ -116,7 +116,7 @@ describe('createHttpApi: secciones de la importación (§20.1) y ajustes NuGet (
     await api.getPackageConfigSections('a'.repeat(32));
     await api.importConfigFromPackage({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:Acme.Analysis'] });
     await api.importConfigFromPackage({ package: 'p', fromPackage: 'q', mode: 'merge' });
-    await api.applyLibraryConfig('team', { package: 'p', mode: 'replace', sections: ['roles'] });
+    await api.applyLibraryConfig('team', { package: 'p', mode: 'replace', sections: ['profiles'] });
 
     const all = calls(fetchImpl);
     expect(all.map(route)).toEqual([
@@ -128,7 +128,7 @@ describe('createHttpApi: secciones de la importación (§20.1) y ajustes NuGet (
     ]);
     expect(JSON.parse(all[2]![1].body as string)).toEqual({ package: 'p', fromPackage: 'q', mode: 'merge', sections: ['providers', 'plugins:Acme.Analysis'] });
     expect(JSON.parse(all[3]![1].body as string)).toEqual({ package: 'p', fromPackage: 'q', mode: 'merge' });
-    expect(JSON.parse(all[4]![1].body as string)).toEqual({ package: 'p', mode: 'replace', sections: ['roles'] });
+    expect(JSON.parse(all[4]![1].body as string)).toEqual({ package: 'p', mode: 'replace', sections: ['profiles'] });
   });
 
   it('los ajustes NuGet usan sus rutas y el 400 trae los problemas', async () => {

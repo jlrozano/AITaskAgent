@@ -285,7 +285,7 @@ public sealed class RunCommandTests : IDisposable
     [Fact]
     public async Task The_mcp_stdio_servers_of_a_package_are_announced_on_stderr_before_it_runs()
     {
-        var config = """{ "Providers": {}, "Roles": {}, "Mcp": [ { "Name": "files", "TransportType": "Stdio", "Command": "node", "Arguments": [ "server.js" ] } ] }""";
+        var config = """{ "Providers": {}, "Profiles": {}, "Mcp": [ { "Name": "files", "TransportType": "Stdio", "Command": "node", "Arguments": [ "server.js" ] } ] }""";
         var zip = _sandbox.Zip("double.zip", Yaml.Double, config);
 
         var result = await Run("run", zip, "--input-json", """{ "n": 1 }""", "--events", "none");

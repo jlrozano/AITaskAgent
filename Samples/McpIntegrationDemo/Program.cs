@@ -153,7 +153,7 @@ public static class Program
         Console.WriteLine($"═══════════════════════════════════════════════════════════════");
 
         var env = sp.GetRequiredService<IOptions<LlmEnvironment>>().Value;
-        if (!env.Roles.TryGetValue(roleName, out var role))
+        if (!env.TryGetProfile(roleName, out var role))
         {
             Console.WriteLine($"❌ Role {roleName} not found!");
             return;

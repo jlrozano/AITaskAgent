@@ -54,7 +54,7 @@ export function LibraryConfigEditor({ name, ConfigPanel, onSaved }: { name: stri
       environment,
       schemas: [],
       prompts: [],
-      roles: environment ? Object.keys(environment.Roles ?? {}) : [],
+      profiles: environment ? Object.keys(environment.Profiles ?? {}) : [],
       loading,
       error,
       reload,

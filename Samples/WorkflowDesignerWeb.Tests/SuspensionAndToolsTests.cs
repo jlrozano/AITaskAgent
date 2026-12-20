@@ -27,7 +27,7 @@ public sealed class SuspensionAndToolsTests : IClassFixture<WebTestFactory>
         """;
 
     private const string FileStorage = """
-        { "Providers": {}, "Roles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }
+        { "Providers": {}, "Profiles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }
         """;
 
     private const string ApprovalSchema = """{ "type": "object", "properties": { "approved": { "type": "boolean" } }, "required": ["approved"] }""";

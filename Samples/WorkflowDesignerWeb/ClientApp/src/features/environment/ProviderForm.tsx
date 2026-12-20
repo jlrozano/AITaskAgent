@@ -18,7 +18,7 @@ export interface ProviderFormProps {
   /** `ServiceType` que el motor registra (de `GET /api/catalog`). Vacío: el servidor no los da y el campo es de texto libre. */
   serviceTypes: ServiceTypeDto[];
   onChange: (patch: Partial<ProviderModel>) => void;
-  /** Renombra arrastrando las referencias de roles y fallbacks. */
+  /** Renombra arrastrando las referencias de perfiles y fallbacks. */
   onRename: (name: string) => void;
   onDelete: () => void;
   /** «Actualizar modelos»; ausente si la fuente de la configuración no es un paquete (biblioteca). */
@@ -59,7 +59,7 @@ export function ProviderForm({ provider, issues, serviceTypes, onChange, onRenam
         </Button>
       </div>
       <div className="env-grid">
-        <Field label="Nombre" required error={at('name')} hint="Los roles lo referencian por este nombre; al renombrar se actualizan.">
+        <Field label="Nombre" required error={at('name')} hint="Los perfiles lo referencian por este nombre; al renombrar se actualizan.">
           {(c) => <input {...c} value={provider.name} onChange={(e) => onRename(e.target.value)} />}
         </Field>
         <Field
@@ -119,7 +119,7 @@ export function ProviderForm({ provider, issues, serviceTypes, onChange, onRenam
           errorOf={at}
           allowFreeOptions={allowsFreeOptions(schema)}
           ownerLabel="este servicio"
-          help="Valores del proveedor: los roles los heredan salvo que «Por defecto (todos los roles)» o el propio rol den otro. Precedencia: proveedor < por defecto < rol."
+          help="Valores del proveedor: los perfiles los heredan salvo que «Por defecto (todos los perfiles)» o el propio perfil den otro. Precedencia: proveedor < por defecto < perfil."
         />
       ) : (
         <InferenceEditor

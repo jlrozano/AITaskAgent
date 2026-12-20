@@ -1,5 +1,5 @@
 // Formulario de los parámetros de una plantilla (§7.1, RF-22): los mismos campos que el inspector, generados desde el JSON Schema
-// `parameters` de la plantilla con `schemaToFields`. Los `x-editor: role|prompt` ofrecen los roles y prompts del paquete abierto.
+// `parameters` de la plantilla con `schemaToFields`. Los `x-editor: profile|prompt` ofrecen los perfiles y prompts del paquete abierto.
 import { useMemo } from 'react';
 import type { JsonSchema, JsonValue } from '../../api/types';
 import { useEnvironment, useTools } from '../../state';
@@ -17,10 +17,10 @@ export interface ParametersFormProps {
 }
 
 export function ParametersForm({ parameters, values, onChange }: ParametersFormProps) {
-  const { roles, prompts } = useEnvironment();
+  const { profiles, prompts } = useEnvironment();
   const { tools } = useTools();
   const toolsTrust = useToolsTrust();
-  const context = useMemo(() => ({ roles, prompts, tools, ...(toolsTrust ? { toolsTrust } : {}) }), [roles, prompts, tools, toolsTrust]);
+  const context = useMemo(() => ({ profiles, prompts, tools, ...(toolsTrust ? { toolsTrust } : {}) }), [profiles, prompts, tools, toolsTrust]);
   const fields = useMemo(() => schemaToFields(parameters), [parameters]);
   if (fields.length === 0) return <p className="muted">Esta plantilla no tiene parámetros.</p>;
   return (

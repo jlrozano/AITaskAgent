@@ -59,7 +59,7 @@ internal sealed record ConfigSummary(
     bool FileToolsEnabled, string? FileToolsRoot, IReadOnlyList<string> FileToolsFolders,
     IReadOnlyList<McpServerSummary> Mcp,
     IReadOnlyList<(string Name, string ServiceType, string KeyKind)> Providers,
-    IReadOnlyList<string> Roles)
+    IReadOnlyList<string> Profiles)
 {
     public static ConfigSummary Of(JsonObject? config)
     {
@@ -104,7 +104,7 @@ internal sealed record ConfigSummary(
             ConfigJson.Texts(fileTools, "AdditionalAllowedDirectories"),
             mcp,
             providers,
-            ConfigJson.Object(config, "Roles")?.Select(kv => kv.Key).ToList() ?? []);
+            [.. ConfigStore.ProfileNames(config)]);
     }
 
     /// <summary>How a key is stored, never its value: <c>none</c>, <c>variable</c> (<c>${VAR}</c>), <c>enc:v1</c>, <c>enc:v2</c> or <c>literal</c>.</summary>

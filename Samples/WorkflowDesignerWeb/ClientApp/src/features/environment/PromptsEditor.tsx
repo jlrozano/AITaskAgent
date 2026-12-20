@@ -1,15 +1,13 @@
 import { useMemo } from 'react';
 import { useTemplateCompletion } from '../../state';
-import { sameName } from './model/environmentOps';
 import { scanTemplate } from './model/resourceChecks';
 import { PluginPromptsSection } from './PluginPromptsSection';
 import { ResourceEditor } from './ResourceEditor';
 import { usePluginPrompts } from './usePluginPrompts';
-import type { EnvModel } from './model/types';
 import type { ResourceDrafts } from './useResourceDrafts';
 
 /** Plantillas de prompt: texto libre; se listan las expresiones `{{ ... }}` que el motor interpolará. */
-export function PromptsEditor({ drafts, model }: { drafts: ResourceDrafts; model: EnvModel }) {
+export function PromptsEditor({ drafts }: { drafts: ResourceDrafts }) {
   const plugins = usePluginPrompts();
   const templates = useTemplateCompletion();
   const completions = useMemo(() => [templates], [templates]);
@@ -21,7 +19,6 @@ export function PromptsEditor({ drafts, model }: { drafts: ResourceDrafts; model
         monospace={false}
         language="text"
         completions={completions}
-        usageOf={(name) => model.roles.filter((r) => sameName(r.systemPrompt, name)).map((r) => `Rol «${r.name}» (SystemPrompt)`)}
         notes={(text) => {
           const { variables, unbalanced } = scanTemplate(text);
           return (

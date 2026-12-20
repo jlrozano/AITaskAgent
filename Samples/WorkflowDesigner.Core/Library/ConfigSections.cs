@@ -14,8 +14,11 @@ public static class ConfigSections
     /// <summary><c>Providers</c> and <c>FallbackProviders</c>.</summary>
     public const string Providers = "providers";
 
-    /// <summary><c>Roles</c>, <c>DefaultRole</c> and <c>RoleDefaults</c> (the defaults of every role).</summary>
-    public const string Roles = "roles";
+    /// <summary><c>Profiles</c>, <c>DefaultProfile</c> and <c>ProfileDefaults</c> (the defaults of every profile).</summary>
+    public const string Profiles = "profiles";
+
+    /// <summary>The former id of <see cref="Profiles"/> (<c>roles</c>), accepted by <see cref="Normalize"/> as <see cref="Profiles"/>.</summary>
+    public const string LegacyRoles = "roles";
 
     /// <summary>The <c>Timeouts</c> section.</summary>
     public const string Timeouts = "timeouts";
@@ -36,17 +39,20 @@ public static class ConfigSections
     public const string LegacyExtensionPrefix = "extensions:";
 
     /// <summary>The ids that do not depend on the content, in the order the form shows them.</summary>
-    public static IReadOnlyList<string> Fixed { get; } = [Providers, Roles, Mcp, Timeouts, Storage, FileTools];
+    public static IReadOnlyList<string> Fixed { get; } = [Providers, Profiles, Mcp, Timeouts, Storage, FileTools];
 
     /// <summary>
     /// What a configuration contains, section by section (only the sections it has): the form lists these with their count and names.
+    /// A configuration written with the former keys (<c>Roles</c>, <c>Extensions</c>...) is described as if it had the current ones.
     /// </summary>
     public static IReadOnlyList<ConfigSectionInfo> Describe(JsonObject config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        config = (JsonObject)config.DeepClone();
+        ConfigStore.Migrate(config);
         List<ConfigSectionInfo> result = [];
         Add(result, Providers, "Proveedores", Names(EnvironmentJson.GetObject(config, "Providers")));
-        Add(result, Roles, "Roles", Names(EnvironmentJson.GetObject(config, "Roles")));
+        Add(result, Profiles, "Perfiles", Names(EnvironmentJson.GetObject(config, AITaskAgent.LLM.Configuration.LlmEnvironmentMigrator.ProfilesKey)));
         if (EnvironmentJson.Get(config, EnvironmentSections.Mcp) is JsonArray servers)
         {
             Add(result, Mcp, "Servidores MCP", servers.OfType<JsonObject>().Select(s => EnvironmentJson.GetString(s, "Name")?.Trim() ?? "?").ToList());
@@ -55,9 +61,7 @@ public static class ConfigSections
         AddWhole(result, config, Timeouts, "Límites de tiempo", EnvironmentSections.Timeouts);
         AddWhole(result, config, Storage, "Almacenamiento", EnvironmentSections.Storage);
         AddWhole(result, config, FileTools, "Herramientas de ficheros", EnvironmentSections.FileTools);
-        JsonObject migrated = (JsonObject)config.DeepClone();
-        WorkflowDesigner.Core.Plugins.PluginConfigMigration.Migrate(migrated);
-        if (EnvironmentJson.GetObject(migrated, EnvironmentSections.Plugins) is { } plugins)
+        if (EnvironmentJson.GetObject(config, EnvironmentSections.Plugins) is { } plugins)
         {
             foreach (string name in plugins.Select(p => p.Key).Order(StringComparer.OrdinalIgnoreCase))
             {
@@ -69,8 +73,8 @@ public static class ConfigSections
     }
 
     /// <summary>
-    /// Checks the ids and returns them normalized (lower case, except the plugin's id), or <c>null</c> when none were given
-    /// (= everything, the behaviour before sections existed).
+    /// Checks the ids and returns them normalized (lower case, except the plugin's id; the former <c>roles</c> as
+    /// <see cref="Profiles"/>), or <c>null</c> when none were given (= everything, the behaviour before sections existed).
     /// </summary>
     /// <exception cref="ArgumentException">An unknown id, or an empty list.</exception>
     public static IReadOnlyList<string>? Normalize(IEnumerable<string>? sections)
@@ -95,9 +99,14 @@ public static class ConfigSections
             else
             {
                 id = id.ToLowerInvariant();
+                if (id == LegacyRoles)
+                {
+                    id = Profiles;
+                }
+
                 if (!Fixed.Contains(id))
                 {
-                    throw new ArgumentException($"Unknown section '{raw}' (providers, roles, mcp, timeouts, storage, filetools, plugins:<id>).");
+                    throw new ArgumentException($"Unknown section '{raw}' (providers, profiles, mcp, timeouts, storage, filetools, plugins:<id>).");
                 }
             }
 
@@ -132,7 +141,7 @@ public static class ConfigSections
 /// <summary>A section of a configuration: what the import form shows as one checkbox.</summary>
 /// <param name="Id">The value of <c>sections</c> (see <see cref="ConfigSections"/>).</param>
 /// <param name="Label">Spanish text of the checkbox.</param>
-/// <param name="Count">How many items it has (providers, roles, servers; 1 for a whole section).</param>
+/// <param name="Count">How many items it has (providers, profiles, servers; 1 for a whole section).</param>
 /// <param name="Names">The names of the items, when it has some.</param>
 public sealed record ConfigSectionInfo(
     [property: JsonPropertyName("id")] string Id,

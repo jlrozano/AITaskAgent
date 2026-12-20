@@ -12,13 +12,16 @@ namespace WorkflowDesigner.Core.Library;
 /// <summary>What a template needs from the package it is inserted into, derived from its content (specification §7.5).</summary>
 public sealed record TemplateRequirements
 {
-    /// <summary>Roles named literally by a step's <c>profileName</c>.</summary>
-    [System.Text.Json.Serialization.JsonPropertyName("roles")]
-    public IReadOnlyList<string> Roles { get; init; } = [];
+    /// <summary>LLM profiles named literally by a step's <c>profileName</c>.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("profiles")]
+    public IReadOnlyList<string> Profiles { get; init; } = [];
 
-    /// <summary>Parameters that take a role (<c>x-editor: role</c>): the form offers the package's roles.</summary>
-    [System.Text.Json.Serialization.JsonPropertyName("roleParameters")]
-    public IReadOnlyList<string> RoleParameters { get; init; } = [];
+    /// <summary>
+    /// Parameters that take an LLM profile (<c>x-editor: profile</c>, or the former <c>x-editor: role</c>): the form offers the
+    /// package's profiles.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("profileParameters")]
+    public IReadOnlyList<string> ProfileParameters { get; init; } = [];
 
     /// <summary>Schemas named literally by <c>inputSchema</c> / <c>outputSchema</c> (copied from the template when it carries them).</summary>
     [System.Text.Json.Serialization.JsonPropertyName("schemas")]
@@ -419,15 +422,15 @@ internal static partial class TemplateEngine
     /// <summary>What the template needs from the package, derived from its content.</summary>
     public static TemplateRequirements Requirements(TemplateDocument template, IReadOnlyCollection<string> bundledPrompts)
     {
-        SortedSet<string> roles = new(StringComparer.Ordinal);
+        SortedSet<string> profiles = new(StringComparer.Ordinal);
         SortedSet<string> schemas = new(StringComparer.Ordinal);
         SortedSet<string> prompts = new(StringComparer.Ordinal);
         SortedSet<string> tools = new(StringComparer.Ordinal);
         foreach (StepNode step in template.AllSteps())
         {
-            if (StringProperty(step, "profileName") is { } role && !HasReference(role))
+            if (StringProperty(step, "profileName") is { } profile && !HasReference(profile))
             {
-                roles.Add(role);
+                profiles.Add(profile);
             }
 
             foreach (string? schema in new[] { step.InputSchema, step.OutputSchema })
@@ -458,13 +461,13 @@ internal static partial class TemplateEngine
             }
         }
 
-        List<string> roleParameters = [];
+        List<string> profileParameters = [];
         if (template.Parameters?["properties"] is JsonObject properties)
         {
-            roleParameters = [.. properties.Where(p => p.Value is JsonObject o && EnvironmentJsonGet(o, "x-editor") == "role").Select(p => p.Key)];
+            profileParameters = [.. properties.Where(p => p.Value is JsonObject o && EnvironmentJsonGet(o, "x-editor") is "profile" or "role").Select(p => p.Key)];
         }
 
-        return new TemplateRequirements { Roles = [.. roles], RoleParameters = roleParameters, Schemas = [.. schemas], Prompts = [.. prompts], Tools = [.. tools] };
+        return new TemplateRequirements { Profiles = [.. profiles], ProfileParameters = profileParameters, Schemas = [.. schemas], Prompts = [.. prompts], Tools = [.. tools] };
     }
 
     private static bool HasReference(string text) => text.Contains("${{", StringComparison.Ordinal);

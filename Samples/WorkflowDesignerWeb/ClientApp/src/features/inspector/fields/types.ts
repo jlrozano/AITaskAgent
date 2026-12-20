@@ -12,7 +12,7 @@ export interface ToolsTrust {
 
 /** Listas del entorno que alimentan los desplegables de algunos campos. */
 export interface FieldContext {
-  roles: string[];
+  profiles: string[];
   prompts: string[];
   /** Tools que ofrece el entorno actual (GET /api/tools). */
   tools: ToolDto[];

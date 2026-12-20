@@ -156,7 +156,7 @@ describe('ScriptNamesField', () => {
           onChange={setValue}
           control={{ id: name }}
           context={{
-            roles: [],
+            profiles: [],
             prompts: [],
             tools: [],
             scriptLibraries: ['text'],

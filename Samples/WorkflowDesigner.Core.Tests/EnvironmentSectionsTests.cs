@@ -13,7 +13,7 @@ public sealed class EnvironmentSectionsTests
     private static JsonObject WithMcp(string headers, string environment = "{}") => new()
     {
         ["Providers"] = new JsonObject { ["P"] = new JsonObject { ["BaseUrl"] = "http://x", ["ApiKey"] = "sk-provider-secret" } },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "P", ["Model"] = "m" } },
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "P", ["Model"] = "m" } },
         ["Mcp"] = new JsonArray(new JsonObject
         {
             ["Name"] = "docs",

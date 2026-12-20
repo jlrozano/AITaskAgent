@@ -30,7 +30,7 @@ function Harness({
         descriptor={descriptor}
         value={value}
         onChange={setValue}
-        context={{ roles: ['Classifier', 'Writer'], prompts: ['classify', 'summarize'], tools: [] }}
+        context={{ profiles: ['Classifier', 'Writer'], prompts: ['classify', 'summarize'], tools: [] }}
       />
       <output data-testid="value">{value === undefined ? '<absent>' : JSON.stringify(value)}</output>
     </>
@@ -175,7 +175,7 @@ describe('campos', () => {
     expect(value()).toBe('"Di hola"');
   });
 
-  it('Rol de LlmStep: selector de roles del entorno; conserva un rol inexistente', async () => {
+  it('Perfil de LlmStep: selector de perfiles del entorno; conserva un perfil inexistente', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<Harness schema={{ type: 'string' }} name="profileName" tag="LlmStep" />);
     await user.selectOptions(screen.getByLabelText('profileName'), 'Writer');

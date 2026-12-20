@@ -41,7 +41,7 @@ public sealed class WorkflowValidationException(IReadOnlyList<WorkflowError> err
 }
 
 /// <summary>
-/// Checks a workflow without running anything: the designer's own checks (ids, package schemas, LLM roles), then the
+/// Checks a workflow without running anything: the designer's own checks (ids, package schemas, LLM profiles), then the
 /// real <c>YamlPipelineFactory</c> in a throw-away service provider with the package's schemas and configuration. LLM
 /// services are stand-ins that refuse every call, so no provider is ever contacted.
 /// </summary>

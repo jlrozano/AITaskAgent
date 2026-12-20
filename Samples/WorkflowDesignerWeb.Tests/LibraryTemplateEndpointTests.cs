@@ -63,7 +63,7 @@ public sealed class LibraryTemplateEndpointTests : IClassFixture<WebTestFactory>
         parameters:
           type: object
           properties:
-            rol: { type: string, description: LLM role, x-editor: role }
+            rol: { type: string, description: LLM profile, x-editor: profile }
             tone: { type: string, default: calm }
           required: [rol]
           additionalProperties: false
@@ -282,7 +282,7 @@ public sealed class LibraryTemplateEndpointTests : IClassFixture<WebTestFactory>
 
         // A role that exists is no warning.
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutJsonAsync($"/api/packages/{same}/config",
-            """{ "Providers": { "p": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${LIB_TEST_KEY}" } }, "Roles": { "writer": { "Provider": "p", "Model": "m" } }, "DefaultRole": "writer" }""")).StatusCode);
+            """{ "Providers": { "p": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${LIB_TEST_KEY}" } }, "Profiles": { "writer": { "Provider": "p", "Model": "m" } }, "DefaultProfile": "writer" }""")).StatusCode);
         var (_, known) = await InstantiateAsync("tpl-prompt", new { package = same, @params = new { rol = "writer" }, existingIds = Ids(reused) });
         Assert.DoesNotContain("writer", known["warnings"]!.ToJsonString());
     }
@@ -304,7 +304,7 @@ public sealed class LibraryTemplateEndpointTests : IClassFixture<WebTestFactory>
         var config = new JsonObject
         {
             ["Providers"] = new JsonObject(),
-            ["Roles"] = new JsonObject(),
+            ["Profiles"] = new JsonObject(),
             ["Mcp"] = new JsonArray(new JsonObject { ["Name"] = "files", ["TransportType"] = "Stdio", ["Command"] = "definitely-not-installed-mcp" })
         }.ToJsonString();
         var foreign = Pkg.WriteZip(_factory.Workspace, "inst-tools-foreign", Pkg.EmptyWorkflow, config);
@@ -343,7 +343,7 @@ public sealed class LibraryTemplateEndpointTests : IClassFixture<WebTestFactory>
         var info = (await suggest.ReadJsonAsync())!;
         Assert.Equal(["draft", "write"], info["stepIds"]!.AsArray().Select(s => s!.GetValue<string>()));
         var candidates = info["candidates"]!.AsArray();
-        var role = candidates.Single(c => c!["kind"]!.GetValue<string>() == "role")!;
+        var role = candidates.Single(c => c!["kind"]!.GetValue<string>() == "profile")!;
         Assert.Equal("profileName:write", role["key"]!.GetValue<string>());
         Assert.True(role["selected"]!.GetValue<bool>());
         Assert.Equal("writer", role["value"]!.GetValue<string>());
@@ -377,7 +377,7 @@ public sealed class LibraryTemplateEndpointTests : IClassFixture<WebTestFactory>
         Assert.Equal("${{ params.rol }}", detail["template"]!["steps"]![1]!["properties"]!["profileName"]!.GetValue<string>());
         Assert.Equal("writer", detail["parameters"]!["properties"]!["rol"]!["default"]!.GetValue<string>());
         Assert.Equal("draft1", detail["parameters"]!["properties"]!["clave"]!["default"]!.GetValue<string>());
-        Assert.Equal(["rol"], detail["requires"]!["roleParameters"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(["rol"], detail["requires"]!["profileParameters"]!.AsArray().Select(p => p!.GetValue<string>()));
         Assert.Equal(["tpl_sys"], detail["prompts"]!.AsArray().Select(p => p!.GetValue<string>()));
         Assert.False(string.IsNullOrEmpty(detail["sha256"]!.GetValue<string>()));
         Assert.NotNull(detail["manifest"]);

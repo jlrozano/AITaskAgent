@@ -212,7 +212,7 @@ public sealed class PluginEngineTests : IDisposable
         CfgPlugin(roots);
         await using TestWorkspace ws = await WorkspaceAsync(roots);
         ws.Store.SaveWorkflow(CfgYaml);
-        File.WriteAllText(ws.Store.ConfigPath, """{ "Providers": {}, "Roles": {}, "Extensions": { "Cfg": { "Suffix": "?" } } }""");
+        File.WriteAllText(ws.Store.ConfigPath, """{ "Providers": {}, "Profiles": {}, "Extensions": { "Cfg": { "Suffix": "?" } } }""");
 
         JsonObject read = ws.Environment.Read();
         Assert.Null(read["Extensions"]);

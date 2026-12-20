@@ -1,4 +1,4 @@
-// Validación local del entorno (cruzada: rol → proveedor → modelo). Las reglas replican las de arranque de
+// Validación local del entorno (cruzada: perfil → proveedor → modelo). Las reglas replican las de arranque de
 // docs/guides/configuration.md («Startup validation»); el backend vuelve a validar al guardar.
 import type { ServiceTypeDto } from '../../../api/types';
 import { findProvider, sameName } from './environmentOps';
@@ -19,8 +19,8 @@ export type IssueCode =
   | 'provider-unknown'
   | 'model-missing'
   | 'model-unknown'
-  | 'default-role-unknown'
-  | 'default-role-unset'
+  | 'default-profile-unknown'
+  | 'default-profile-unset'
   | 'storage-type-invalid'
   | 'storage-directory-missing'
   | 'mcp-name-empty'
@@ -36,7 +36,7 @@ export type IssueCode =
 export interface EnvIssue {
   severity: IssueSeverity;
   code: IssueCode;
-  /** uid del proveedor o del rol; `null` para lo global (DefaultRole, FallbackProviders). */
+  /** uid del proveedor o del perfil; `null` para lo global (DefaultProfile, FallbackProviders). */
   uid: string | null;
   /** `name`, `baseUrl`, `apiKey`, `models.0.name`, `inference.temperature`, `provider`, `fallbacks.1.model`… */
   field: string;
@@ -222,25 +222,25 @@ export function validateEnvironment(model: EnvModel, ctx: ValidationContext = {}
     inferenceIssues(p.inference, add);
   });
 
-  model.roles.forEach((r, index) => {
+  model.profiles.forEach((r, index) => {
     const add = emit(r.uid);
-    if (r.name.trim() === '') add('name-empty', 'name', 'El rol necesita un nombre.');
-    else if (model.roles.findIndex((o) => sameName(o.name, r.name)) !== index) add('name-duplicate', 'name', `Ya hay un rol llamado «${r.name}».`);
-    checkTarget(model, r, '', add, `El rol «${r.name}»`);
+    if (r.name.trim() === '') add('name-empty', 'name', 'El perfil necesita un nombre.');
+    else if (model.profiles.findIndex((o) => sameName(o.name, r.name)) !== index) add('name-duplicate', 'name', `Ya hay un perfil llamado «${r.name}».`);
+    checkTarget(model, r, '', add, `El perfil «${r.name}»`);
     r.fallbacks.forEach((f, i) => checkTarget(model, f, `fallbacks.${i}.`, add, `El fallback ${i + 1} de «${r.name}»`));
     inferenceIssues(r.inference, add);
   });
 
-  inferenceIssues(model.roleDefaults.inference, emit(null), 'roleDefaults.');
+  inferenceIssues(model.profileDefaults.inference, emit(null), 'profileDefaults.');
 
   const addGlobal = emit(null);
   model.fallbackProviders.forEach((f, i) => checkTarget(model, f, `fallbackProviders.${i}.`, addGlobal, `El fallback global ${i + 1}`));
-  if (model.defaultRole !== '' && !model.roles.some((r) => sameName(r.name, model.defaultRole))) {
-    // Una configuración sin roles (la de un paquete recién creado lleva `DefaultRole: default`) no puede apuntar mal: es un aviso, no
+  if (model.defaultProfile !== '' && !model.profiles.some((r) => sameName(r.name, model.defaultProfile))) {
+    // Una configuración sin perfiles (la de un paquete recién creado lleva `DefaultProfile: default`) no puede apuntar mal: es un aviso, no
     // un error que impida guardar sin decir qué falla.
-    emit(null, model.roles.length === 0 ? 'warning' : 'error')('default-role-unknown', 'defaultRole', `El DefaultRole «${model.defaultRole}» no es un rol definido.`);
-  } else if (model.defaultRole === '' && model.roles.length > 0) {
-    emit(null, 'warning')('default-role-unset', 'defaultRole', 'Sin DefaultRole el motor busca un rol llamado «default».');
+    emit(null, model.profiles.length === 0 ? 'warning' : 'error')('default-profile-unknown', 'defaultProfile', `El DefaultProfile «${model.defaultProfile}» no es un perfil definido.`);
+  } else if (model.defaultProfile === '' && model.profiles.length > 0) {
+    emit(null, 'warning')('default-profile-unset', 'defaultProfile', 'Sin DefaultProfile el motor busca un perfil llamado «default».');
   }
   storageIssues(model, addGlobal);
   mcpIssues(model, emit);

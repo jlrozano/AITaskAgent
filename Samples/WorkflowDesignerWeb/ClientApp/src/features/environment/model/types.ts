@@ -51,15 +51,14 @@ export interface FallbackRow {
   extra: Record<string, JsonValue>;
 }
 
-export interface RoleModel {
+export interface ProfileModel {
   uid: string;
   name: string;
   provider: string;
   model: string;
-  /** Nombre de plantilla o texto. */
-  systemPrompt: string;
   inference: InferenceModel;
   fallbacks: FallbackRow[];
+  /** Claves que el editor no conoce, entre ellas `SystemPrompt`/`Skills` de una configuración antigua: se conservan tal cual. */
   extra: Record<string, JsonValue>;
 }
 
@@ -126,19 +125,19 @@ export interface TimeoutsModel {
   extra: Record<string, JsonValue>;
 }
 
-/** `RoleDefaults`: la inferencia que heredan todos los roles. Sin proveedor ni modelo. */
-export interface RoleDefaultsModel {
+/** `ProfileDefaults`: la inferencia que heredan todos los perfiles. Sin proveedor ni modelo. */
+export interface ProfileDefaultsModel {
   inference: InferenceModel;
-  /** Claves de `RoleDefaults` que el editor no conoce: se conservan tal cual. */
+  /** Claves de `ProfileDefaults` que el editor no conoce: se conservan tal cual. */
   extra: Record<string, JsonValue>;
 }
 
 export interface EnvModel {
   providers: ProviderModel[];
-  roles: RoleModel[];
-  defaultRole: string;
+  profiles: ProfileModel[];
+  defaultProfile: string;
   fallbackProviders: FallbackRow[];
-  roleDefaults: RoleDefaultsModel;
+  profileDefaults: ProfileDefaultsModel;
   storage: StorageModel;
   fileTools: FileToolsModel;
   mcp: McpServerModel[];

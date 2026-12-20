@@ -73,7 +73,7 @@ describe('describeSlot', () => {
 
 describe('reglas de nombres', () => {
   it('un nombre de parámetro sigue las del Core: identificador, sin id, type ni steps', () => {
-    expect(parameterNameError('rol')).toBeNull();
+    expect(parameterNameError('perfil')).toBeNull();
     expect(parameterNameError('_clave2')).toBeNull();
     expect(parameterNameError('')).toMatch(/Escribe/);
     expect(parameterNameError('2x')).toMatch(/letras/);
@@ -94,14 +94,14 @@ describe('reglas de nombres', () => {
 describe('missingRequiredParameters', () => {
   const schema = {
     type: 'object' as const,
-    properties: { rol: { type: 'string' as const }, texto: { type: 'string' as const, default: 'x' }, n: { type: 'integer' as const } },
-    required: ['rol', 'texto', 'n'],
+    properties: { perfil: { type: 'string' as const }, texto: { type: 'string' as const, default: 'x' }, n: { type: 'integer' as const } },
+    required: ['perfil', 'texto', 'n'],
   };
 
   it('los obligatorios sin valor ni defecto faltan; un texto vacío cuenta como sin valor', () => {
-    expect(missingRequiredParameters(schema, {})).toEqual(['rol', 'n']);
-    expect(missingRequiredParameters(schema, { rol: '' , n: 0 })).toEqual(['rol']);
-    expect(missingRequiredParameters(schema, { rol: 'R', n: 3 })).toEqual([]);
+    expect(missingRequiredParameters(schema, {})).toEqual(['perfil', 'n']);
+    expect(missingRequiredParameters(schema, { perfil: '' , n: 0 })).toEqual(['perfil']);
+    expect(missingRequiredParameters(schema, { perfil: 'R', n: 3 })).toEqual([]);
     expect(missingRequiredParameters(undefined, {})).toEqual([]);
   });
 });

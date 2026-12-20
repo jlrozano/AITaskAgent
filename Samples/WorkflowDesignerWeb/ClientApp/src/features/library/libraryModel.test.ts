@@ -8,11 +8,11 @@ describe('libraryModel', () => {
     expect(
       referencedVariables({
         Providers: { A: { ServiceType: 'openai', BaseUrl: 'x', ApiKey: '${WD_A_APIKEY}' }, B: { ServiceType: 'openai', BaseUrl: 'x', ApiKey: '${WD_A_APIKEY}' }, C: { ServiceType: 'openai', BaseUrl: 'x', ApiKey: '********' } },
-        Roles: {},
+        Profiles: {},
         Mcp: [{ Name: 's', Headers: { Authorization: 'Bearer ${WD_S_TOKEN}' } }],
       }),
     ).toEqual(['WD_A_APIKEY', 'WD_S_TOKEN']);
-    expect(referencedVariables({ Providers: {}, Roles: {} })).toEqual([]);
+    expect(referencedVariables({ Providers: {}, Profiles: {} })).toEqual([]);
   });
 
   it('conflictLabel pone el tipo en castellano y deja uno desconocido tal cual', () => {

@@ -6,7 +6,7 @@ export type FieldKind =
   | 'text'
   | 'code'
   | 'prompt'
-  | 'role'
+  | 'profile'
   | 'number'
   | 'boolean'
   | 'enum'
@@ -50,12 +50,12 @@ function typesOf(schema: JsonSchema): JsonSchemaType[] {
 type KindInfo = Pick<FieldDescriptor, 'kind' | 'integer' | 'language' | 'options'>;
 
 function kindOf(name: string, schema: JsonSchema, stepTag: string | undefined): KindInfo {
-  if (stepTag === 'LlmStep' && name === 'profileName') return { kind: 'role' };
+  if (stepTag === 'LlmStep' && name === 'profileName') return { kind: 'profile' };
   if (schema['x-editor'] === 'tools') return { kind: 'tools' };
   // `uses` y `allow` de un ScriptStep (§18): nombres de librerías del paquete y de funciones del host.
   if (schema['x-editor'] === 'script-libraries' || schema['x-editor'] === 'script-host') return { kind: 'scriptNames' };
-  // Parámetros de una plantilla (§7.1): `x-editor: role|prompt` elige un rol o un prompt del paquete.
-  if (schema['x-editor'] === 'role') return { kind: 'role' };
+  // Parámetros de una plantilla (§7.1): `x-editor: profile|prompt` elige un perfil o un prompt del paquete (`role`, el nombre de antes de 0.1, vale como `profile`).
+  if (schema['x-editor'] === 'profile' || schema['x-editor'] === 'role') return { kind: 'profile' };
   if (schema['x-editor'] === 'prompt') return { kind: 'prompt' };
   if (Array.isArray(schema.enum) && schema.enum.length > 0) return { kind: 'enum', options: schema.enum };
   const types = typesOf(schema);

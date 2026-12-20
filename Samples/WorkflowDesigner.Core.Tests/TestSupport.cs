@@ -185,12 +185,12 @@ internal sealed class TestWorkspace : IAsyncDisposable
 
         package.Config.Save(new JsonObject
         {
-            ["DefaultRole"] = "default",
+            ["DefaultProfile"] = "default",
             ["Providers"] = new JsonObject
             {
                 ["Fake"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = "${FAKE_KEY}" }
             },
-            ["Roles"] = roles
+            ["Profiles"] = roles
         });
     }
 

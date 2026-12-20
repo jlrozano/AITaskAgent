@@ -4,7 +4,7 @@ import { Panel, Tabs, tabPanelProps } from '../../shared/ui';
 import { usePackages } from '../../state';
 import { PromptsEditor } from './PromptsEditor';
 import { ProvidersEditor } from './ProvidersEditor';
-import { RolesEditor } from './RolesEditor';
+import { ProfilesEditor } from './ProfilesEditor';
 import { SaveBar } from './SaveBar';
 import { SchemasEditor } from './SchemasEditor';
 import { StorageEditor } from './StorageEditor';
@@ -13,10 +13,10 @@ import { ToolsEditor } from './ToolsEditor';
 import { useEnvironmentEditor } from './useEnvironmentEditor';
 import { ProviderListingsProvider } from './useProviderListings';
 
-type TabId = 'providers' | 'roles' | 'schemas' | 'prompts' | 'storage' | 'timeouts' | 'tools';
+type TabId = 'providers' | 'profiles' | 'schemas' | 'prompts' | 'storage' | 'timeouts' | 'tools';
 const TABS = [
   { id: 'providers', label: 'Proveedores' },
-  { id: 'roles', label: 'Roles' },
+  { id: 'profiles', label: 'Perfiles' },
   { id: 'schemas', label: 'Schemas' },
   { id: 'prompts', label: 'Prompts' },
   { id: 'storage', label: 'Almacenamiento' },
@@ -69,9 +69,9 @@ export function EnvironmentEditor({ environment, extraActions, library }: Enviro
       <ProviderListingsProvider dirty={editor.env.dirty} update={editor.env.update}>
         <div className="env-body" {...tabPanelProps(ID_PREFIX, tab)}>
           {tab === 'providers' && <ProvidersEditor {...tabProps} />}
-          {tab === 'roles' && <RolesEditor {...tabProps} />}
+          {tab === 'profiles' && <ProfilesEditor {...tabProps} />}
           {tab === 'schemas' && <SchemasEditor drafts={editor.schemas} />}
-          {tab === 'prompts' && <PromptsEditor drafts={editor.prompts} model={editor.env.draft} />}
+          {tab === 'prompts' && <PromptsEditor drafts={editor.prompts} />}
           {tab === 'storage' && <StorageEditor {...tabProps} />}
           {tab === 'timeouts' && <TimeoutsEditor {...tabProps} />}
           {tab === 'tools' && <ToolsEditor {...tabProps} />}

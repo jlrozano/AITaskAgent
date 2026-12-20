@@ -74,7 +74,7 @@ disconnected or disposed: keep the instance you connected for as long as you use
   `AvailableTools`.
 - MCP tool calls emit `ToolStartedEvent`/`ToolCompletedEvent` but no tool span or tool metrics (`McpToolWrapper` does
   not derive from `LlmTool`).
-- SDK: `ModelContextProtocol` `0.5.0-preview.1`.
+- SDK: `ModelContextProtocol.Core` `2.5.0` (client only).
 
 ## See also
 

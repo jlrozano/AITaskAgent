@@ -32,14 +32,14 @@ export const countSteps = (steps: StepNodeDto[]): number => {
 };
 
 export function requirementsOf(steps: StepNodeDto[], parameters: JsonSchema | undefined, carriedPrompts: string[]): TemplateRequirementsDto {
-  const roles = new Set<string>();
+  const profiles = new Set<string>();
   const schemas = new Set<string>();
   const prompts = new Set<string>();
   const tools = new Set<string>();
   const literal = (v: JsonValue | string | undefined): v is string => typeof v === 'string' && v !== '' && !v.includes('${{');
   walk(steps, (step) => {
-    const role = step.properties.profileName;
-    if (literal(role)) roles.add(role);
+    const profile = step.properties.profileName;
+    if (literal(profile)) profiles.add(profile);
     for (const s of [step.inputSchema, step.outputSchema]) if (literal(s)) schemas.add(s);
     for (const key of ['systemPrompt', 'userPrompt']) {
       const p = step.properties[key];
@@ -48,10 +48,10 @@ export function requirementsOf(steps: StepNodeDto[], parameters: JsonSchema | un
     const t = step.properties.tools;
     if (Array.isArray(t)) for (const name of t) if (typeof name === 'string') tools.add(name);
   });
-  const roleParameters = Object.entries(parameters?.properties ?? {})
-    .filter(([, schema]) => schema['x-editor'] === 'role')
+  const profileParameters = Object.entries(parameters?.properties ?? {})
+    .filter(([, schema]) => schema['x-editor'] === 'profile' || schema['x-editor'] === 'role')
     .map(([name]) => name);
-  return { roles: [...roles], roleParameters, schemas: [...schemas], prompts: [...prompts], tools: [...tools] };
+  return { profiles: [...profiles], profileParameters, schemas: [...schemas], prompts: [...prompts], tools: [...tools] };
 }
 
 /** Hash del contenido (sin el nombre): renombrar no cambia nada; editar descripción, steps, parámetros, layout o recursos, sí. */
@@ -212,7 +212,7 @@ export function renameIds(steps: StepNodeDto[], ids: Map<string, string>): StepN
 
 const CONTEXT_KEY = /context\.(?:set|get)\(\s*["']([^"']+)["']/g;
 
-/** Candidatos a parámetro de una selección (§7.6): roles marcados; prompts, `maxIterations` y claves de contexto sin marcar. */
+/** Candidatos a parámetro de una selección (§7.6): perfiles marcados; prompts, `maxIterations` y claves de contexto sin marcar. */
 export function candidatesOf(steps: StepNodeDto[], promptNames: string[]): ParameterCandidateDto[] {
   const out: ParameterCandidateDto[] = [];
   const names = new Set<string>();
@@ -224,9 +224,9 @@ export function candidatesOf(steps: StepNodeDto[], promptNames: string[]): Param
   };
   const sanitize = (text: string) => text.replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1');
   walk(steps, (step) => {
-    const role = step.properties.profileName;
-    if (typeof role === 'string' && role && !role.includes('${{')) {
-      out.push({ key: `profileName:${step.id}`, kind: 'role', stepId: step.id, property: 'profileName', value: role, suggestedName: unique('rol'), selected: true });
+    const profile = step.properties.profileName;
+    if (typeof profile === 'string' && profile && !profile.includes('${{')) {
+      out.push({ key: `profileName:${step.id}`, kind: 'profile', stepId: step.id, property: 'profileName', value: profile, suggestedName: unique('perfil'), selected: true });
     }
     for (const property of ['systemPrompt', 'userPrompt']) {
       const p = step.properties[property];

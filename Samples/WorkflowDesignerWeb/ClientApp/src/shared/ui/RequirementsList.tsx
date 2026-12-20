@@ -3,8 +3,8 @@
 import type { TemplateRequirementsDto } from '../../api/types';
 
 const ROWS: { key: keyof TemplateRequirementsDto; label: string }[] = [
-  { key: 'roles', label: 'Roles' },
-  { key: 'roleParameters', label: 'Rol a elegir en' },
+  { key: 'profiles', label: 'Perfiles' },
+  { key: 'profileParameters', label: 'Perfil a elegir en' },
   { key: 'schemas', label: 'Schemas' },
   { key: 'prompts', label: 'Prompts' },
   { key: 'tools', label: 'Tools' },
@@ -12,7 +12,7 @@ const ROWS: { key: keyof TemplateRequirementsDto; label: string }[] = [
 
 export function RequirementsList({ requires }: { requires: TemplateRequirementsDto | undefined }) {
   const rows = ROWS.filter((row) => (requires?.[row.key]?.length ?? 0) > 0);
-  if (!requires || rows.length === 0) return <p className="muted">No necesita roles, schemas, prompts ni tools del paquete.</p>;
+  if (!requires || rows.length === 0) return <p className="muted">No necesita perfiles, schemas, prompts ni tools del paquete.</p>;
   return (
     <dl className="ui-requirements" aria-label="Requisitos">
       {rows.map((row) => (

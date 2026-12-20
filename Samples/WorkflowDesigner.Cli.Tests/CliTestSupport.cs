@@ -76,7 +76,7 @@ internal sealed class CliSandbox : IDisposable
     // ── Packages ─────────────────────────────────────────────────────────────
 
     /// <summary>The empty configuration the tests use unless a test needs more.</summary>
-    public const string EmptyConfig = """{ "Providers": {}, "Roles": {} }""";
+    public const string EmptyConfig = """{ "Providers": {}, "Profiles": {} }""";
 
     /// <summary>The contents of a workflow package.</summary>
     public static PackageContents Package(
@@ -120,7 +120,7 @@ internal sealed class CliSandbox : IDisposable
     /// <summary>The <c>config.json</c> of a test that needs a provider with an API key.</summary>
     public static string ProviderConfig(string apiKey, string baseUrl) => $$"""
         { "Providers": { "p": { "ServiceType": "openai", "BaseUrl": "{{baseUrl}}", "ApiKey": "{{apiKey}}" } },
-          "Roles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultRole": "default" }
+          "Profiles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultProfile": "default" }
         """;
 
     /// <summary>Entries of <c>&lt;data&gt;/work/run-*</c>: the extractions of runs that are still there.</summary>

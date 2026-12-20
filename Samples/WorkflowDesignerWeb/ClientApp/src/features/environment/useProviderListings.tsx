@@ -1,5 +1,5 @@
-// Último listado de modelos consultado de cada proveedor, compartido por las pestañas Proveedores y Roles: el selector de modelo
-// de un rol ofrece los modelos declarados más los del último listado, y «Consultar modelos» puede lanzarse desde ambas.
+// Último listado de modelos consultado de cada proveedor, compartido por las pestañas Proveedores y Perfiles: el selector de modelo
+// de un perfil ofrece los modelos declarados más los del último listado, y «Consultar modelos» puede lanzarse desde ambas.
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { errorMessage, useEnvironment } from '../../state';
 import { declareProviderModel } from './model/environmentOps';
@@ -20,7 +20,7 @@ export interface ProviderListingsValue {
   store: (uid: string, listing: ProviderListing) => void;
   /** Consulta el listado y lo guarda en memoria (no toca `Models`); `null` si falla (el error queda en `errors`). */
   query: (provider: ProviderModel) => Promise<ProviderListing | null>;
-  /** Añade un modelo a `Models` del proveedor si no estaba (para que un rol pueda usarlo). */
+  /** Añade un modelo a `Models` del proveedor si no estaba (para que un perfil pueda usarlo). */
   declareModel: (providerName: string, row: ModelRow) => void;
 }
 

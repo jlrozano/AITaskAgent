@@ -58,7 +58,7 @@ describe('Lista de plantillas', () => {
     const cuento = await item('ConCuentoActual');
     expect(cuento).toHaveTextContent('Antepone el último cuento');
     expect(cuento).toHaveTextContent('3 steps');
-    expect(cuento).toHaveTextContent('parámetros: encabezado, rol, promptSistema, claveGuardado, maxTokens');
+    expect(cuento).toHaveTextContent('parámetros: encabezado, perfil, promptSistema, claveGuardado, maxTokens');
     expect(await item('solo-script')).toHaveTextContent('sin parámetros');
     expect(screen.getByText('Elige una plantilla de la lista para ver sus parámetros y su vista previa.')).toBeInTheDocument();
   });
@@ -69,11 +69,11 @@ describe('Lista de plantillas', () => {
     expect(window.location.hash).toBe('#/library/templates/ConCuentoActual');
     const table = await screen.findByRole('table', { name: 'Parámetros' });
     expect(within(table).getAllByRole('row')).toHaveLength(6);
-    const rol = within(table).getByRole('row', { name: /rol/ });
-    expect(rol).toHaveTextContent('string (role)');
-    expect(rol).toHaveTextContent('Rol LLM');
+    const perfil = within(table).getByRole('row', { name: /perfil/ });
+    expect(perfil).toHaveTextContent('string (profile)');
+    expect(perfil).toHaveTextContent('Perfil LLM');
     expect(within(table).getByRole('row', { name: /encabezado/ })).toHaveTextContent('"Petición"');
-    expect(screen.getByLabelText('Requisitos')).toHaveTextContent(/Rol a elegir en.*rol.*Schemas.*Veredicto.*Prompts.*reviewer_prompt/);
+    expect(screen.getByLabelText('Requisitos')).toHaveTextContent(/Perfil a elegir en.*perfil.*Schemas.*Veredicto.*Prompts.*reviewer_prompt/);
     expect(screen.getByText(/Lleva consigo: schema Veredicto, prompt reviewer_prompt/)).toBeInTheDocument();
   });
 

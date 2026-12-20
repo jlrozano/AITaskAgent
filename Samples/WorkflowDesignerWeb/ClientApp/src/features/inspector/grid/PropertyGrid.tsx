@@ -7,7 +7,7 @@
 //   values          Record<string, JsonValue>[]  Propiedades de cada objeto editado (el elemento i es el objeto i); ≥ 1 elemento.
 //   onChange        (name, changes: PropertyChange[]) => void  `changes` solo trae los objetos cuyo valor cambia (`{ index, value }`;
 //                   value undefined = quitar). Con un objeto es `[{ index: 0, value }]`.
-//   context         FieldContext       Listas del entorno que usan los editores (roles, prompts, tools…).
+//   context         FieldContext       Listas del entorno que usan los editores (perfiles, prompts, tools…).
 //   editors         GridEditors        Editores propios: `byName[nombre]` > `byKind[tipo]` > `FIELD_COMPONENTS[tipo]`.
 //   errors          Record<string, string>  Error externo por propiedad; se pinta en la fila sin bloquear la navegación.
 //   label           string             Nombre accesible de la rejilla (por defecto «Propiedades»).
@@ -23,7 +23,7 @@
 // se emite al momento; Esc devuelve la fila al valor que tenía al entrar y Enter lo da por bueno. Un valor inválido no bloquea el paso a otra fila.
 //
 // Dos columnas, como el Object Inspector de Delphi: nombre | valor, una línea por fila. Los campos simples (texto de una línea, número,
-// casilla, enum, rol) se editan en la celda. Los complejos (tools, código, prompts y textos largos, listas, mapas, JSON; `usesDialog`,
+// casilla, enum, perfil) se editan en la celda. Los complejos (tools, código, prompts y textos largos, listas, mapas, JSON; `usesDialog`,
 // ./summary.ts) enseñan un resumen de solo lectura y un botón «…» que abre un diálogo (`PropertyDialog`) con el editor de siempre; el
 // doble clic en la fila hace lo mismo. En una casilla o un desplegable, el doble clic alterna / pasa al siguiente valor.
 //

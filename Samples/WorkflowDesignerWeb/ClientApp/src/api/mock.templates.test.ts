@@ -10,7 +10,7 @@ const mount = async (options: MockApiOptions = {}) => {
   await api.openPackage(PKG);
   return api;
 };
-const cuento = { rol: 'Writer', promptSistema: 'classify' };
+const cuento = { perfil: 'Writer', promptSistema: 'classify' };
 const ids = (steps: StepNodeDto[]) => steps.map((s) => s.id);
 
 describe('mock: biblioteca de plantillas', () => {
@@ -19,8 +19,8 @@ describe('mock: biblioteca de plantillas', () => {
     const list = await api.listLibraryTemplates();
     expect(list.map((t) => t.name)).toEqual(['ConCuentoActual', 'repetir-hasta', 'solo-script']);
     const cuentoItem = list[0]!;
-    expect(cuentoItem).toMatchObject({ kind: 'template', steps: 3, parameters: ['encabezado', 'rol', 'promptSistema', 'claveGuardado', 'maxTokens'] });
-    expect(cuentoItem.requires).toMatchObject({ roleParameters: ['rol'], schemas: ['Veredicto'], prompts: ['reviewer_prompt'] });
+    expect(cuentoItem).toMatchObject({ kind: 'template', steps: 3, parameters: ['encabezado', 'perfil', 'promptSistema', 'claveGuardado', 'maxTokens'] });
+    expect(cuentoItem.requires).toMatchObject({ profileParameters: ['perfil'], schemas: ['Veredicto'], prompts: ['reviewer_prompt'] });
     expect(cuentoItem.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(list[1]!.steps).toBe(3);
   });
@@ -91,7 +91,7 @@ describe('mock: insertar (instantiate)', () => {
 
   it('un obligatorio sin valor y un parámetro desconocido son 422 con la lista por parámetro y no escriben nada', async () => {
     const api = await mount();
-    const error = (await api.instantiateTemplate('ConCuentoActual', { package: PKG, params: { rol: 'Writer', nada: 1 } }).catch((e: unknown) => e)) as { errors: { parameter: string }[] };
+    const error = (await api.instantiateTemplate('ConCuentoActual', { package: PKG, params: { perfil: 'Writer', nada: 1 } }).catch((e: unknown) => e)) as { errors: { parameter: string }[] };
     expect(error.errors.map((e) => e.parameter).sort()).toEqual(['nada', 'promptSistema']);
     expect(await api.listSchemas(PKG)).not.toContain('Veredicto');
     expect(await api.getTemplateOrigins(PKG)).toEqual([]);
@@ -124,9 +124,9 @@ describe('mock: insertar (instantiate)', () => {
     expect(await api.listSchemas(PKG)).toContain('Veredicto_2');
   });
 
-  it('caso 27: un rol inexistente avisa con los roles del paquete y la inserción procede', async () => {
+  it('caso 27: un perfil inexistente avisa con los perfiles del paquete y la inserción procede', async () => {
     const api = await mount();
-    const result = await api.instantiateTemplate('ConCuentoActual', { package: PKG, params: { rol: 'Fantasma', promptSistema: 'classify' } });
+    const result = await api.instantiateTemplate('ConCuentoActual', { package: PKG, params: { perfil: 'Fantasma', promptSistema: 'classify' } });
     expect(result.warnings.join(' ')).toMatch(/«Fantasma» no existe.*Classifier, Writer/);
     expect(result.stepIds).toHaveLength(3);
   });
@@ -181,13 +181,13 @@ describe('mock: guardar como plantilla', () => {
     return { api, document };
   };
 
-  it('suggest propone roles (marcados), prompts, maxIterations y claves de contexto (sin marcar) y lo que se copiaría', async () => {
+  it('suggest propone perfiles (marcados), prompts, maxIterations y claves de contexto (sin marcar) y lo que se copiaría', async () => {
     const { api, document } = await withSteps();
     const info = await api.suggestTemplate({ package: PKG, stepIds: ['a', 'b', 'c'], document });
     expect(info.stepIds).toEqual(['a', 'b', 'c']);
     expect(info.candidates.map((c) => [c.kind, c.suggestedName, c.selected])).toEqual([
       ['contextKey', 'draft1', false],
-      ['role', 'rol', true],
+      ['profile', 'perfil', true],
       ['prompt', 'userPrompt', false],
       ['maxIterations', 'maxIterations', false],
     ]);
@@ -210,14 +210,14 @@ describe('mock: guardar como plantilla', () => {
       document,
       parameters: [
         { key: 'contextKey:draft1', name: 'clave' },
-        { key: 'profileName:b', name: 'rol', description: 'Quién responde' },
+        { key: 'profileName:b', name: 'perfil', description: 'Quién responde' },
       ],
     });
     const detail = await api.getTemplate('borrador');
     expect(detail.template.steps[0]!.properties.script).toContain('${{ params.clave }}');
-    expect(detail.template.steps[1]!.properties.profileName).toBe('${{ params.rol }}');
+    expect(detail.template.steps[1]!.properties.profileName).toBe('${{ params.perfil }}');
     expect(detail.parameters?.properties?.clave).toMatchObject({ type: 'string', default: 'draft1' });
-    expect(detail.parameters?.properties?.rol).toMatchObject({ default: 'Classifier', 'x-editor': 'role', description: 'Quién responde' });
+    expect(detail.parameters?.properties?.perfil).toMatchObject({ default: 'Classifier', 'x-editor': 'profile', description: 'Quién responde' });
     expect(detail.schemas).toEqual(['Classification']);
     expect(detail.prompts).toEqual(['classify']);
     const again = await api.instantiateTemplate('borrador', { package: PKG, prefix: 'copia' });
@@ -229,7 +229,7 @@ describe('mock: guardar como plantilla', () => {
     const { api, document } = await withSteps();
     const base = { fromPackage: PKG, stepIds: ['b'], document, parameters: [{ key: 'profileName:b', name: 'id' }] };
     await expect(api.createTemplate({ name: 'x', ...base })).rejects.toMatchObject({ status: 422, code: 'invalid_template' });
-    await expect(api.createTemplate({ name: 'x', ...base, parameters: [{ key: 'nada', name: 'rol' }] })).rejects.toMatchObject({ code: 'invalid_template' });
+    await expect(api.createTemplate({ name: 'x', ...base, parameters: [{ key: 'nada', name: 'perfil' }] })).rejects.toMatchObject({ code: 'invalid_template' });
     await expect(api.createTemplate({ name: 'ConCuentoActual', ...base, parameters: [] })).rejects.toMatchObject({ status: 409, code: 'library_name_conflict' });
     await expect(api.createTemplate({ name: 'ConCuentoActual', ...base, parameters: [], overwrite: true })).resolves.toMatchObject({ name: 'ConCuentoActual' });
     await expect(api.createTemplate({ name: '../mal', ...base, parameters: [] })).rejects.toMatchObject({ status: 400 });

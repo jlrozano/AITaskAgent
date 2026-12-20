@@ -82,7 +82,7 @@ public class Program
             if (input.StartsWith("/role ", StringComparison.OrdinalIgnoreCase))
             {
                 var newRole = input[6..].Trim();
-                if (env.Roles.ContainsKey(newRole))
+                if (env.TryGetAgent(newRole, out _))
                 {
                     currentRoleName = newRole;
                     Console.WriteLine($"[System] Switched to role: {currentRoleName}");
@@ -90,7 +90,7 @@ public class Program
                 else
                 {
                     Console.WriteLine($"[Error] Role '{newRole}' not found in configuration.");
-                    Console.WriteLine($"Available roles: {string.Join(", ", env.Roles.Keys)}");
+                    Console.WriteLine($"Available roles: {string.Join(", ", env.Names)}");
                 }
                 continue;
             }
@@ -103,7 +103,7 @@ public class Program
             }
 
             // Process message
-            if (!env.Roles.TryGetValue(currentRoleName, out var role))
+            if (!env.TryGetAgent(currentRoleName, out var role))
             {
                 Console.WriteLine($"[Error] Current role '{currentRoleName}' is missing.");
                 continue;

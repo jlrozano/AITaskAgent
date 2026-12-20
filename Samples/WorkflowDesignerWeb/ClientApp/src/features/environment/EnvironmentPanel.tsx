@@ -1,4 +1,4 @@
-// Vista completa `#/config/<paquete>`: configuración del paquete abierto (proveedores, roles, schemas, prompts, almacenes
+// Vista completa `#/config/<paquete>`: configuración del paquete abierto (proveedores, perfiles, schemas, prompts, almacenes
 // y tools), con un único guardado. Sin paquete abierto dice «Abre un paquete».
 // Contrato (lo usa src/app/App.tsx): `<EnvironmentPanel />`; todo por useEnvironment() y useCatalog(). `extraActions` pone
 // botones junto a «Guardar» (la composición de la app añade los de biblioteca). `library`: el mismo editor sobre una
@@ -20,7 +20,7 @@ export function EnvironmentPanel({ extraActions, library }: EnvironmentPanelProp
     return (
       <div className="env-message env-empty">
         <h2>Configuración</h2>
-        <p>Abre un paquete para ver y editar su configuración: proveedores, roles, schemas, prompts, almacenes y herramientas.</p>
+        <p>Abre un paquete para ver y editar su configuración: proveedores, perfiles, schemas, prompts, almacenes y herramientas.</p>
       </div>
     );
   }

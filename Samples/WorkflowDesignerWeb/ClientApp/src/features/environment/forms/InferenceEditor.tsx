@@ -4,7 +4,7 @@ import { KeyValueEditor } from './KeyValueEditor';
 import { NumberField, TriStateField } from './NumberField';
 
 export interface InferenceEditorProps {
-  /** Distingue los controles de varios editores en pantalla («Rol Writer», «Proveedor X»). */
+  /** Distingue los controles de varios editores en pantalla («Perfil Writer», «Proveedor X»). */
   scope: string;
   value: InferenceModel;
   onChange: (value: InferenceModel) => void;
@@ -12,7 +12,7 @@ export interface InferenceEditorProps {
   errorOf?: (field: string) => string | null;
 }
 
-/** Parámetros de inferencia: se aplica el de más específico a menos (rol → proveedor); vacío = heredar. */
+/** Parámetros de inferencia: se aplica el de más específico a menos (perfil → proveedor); vacío = heredar. */
 export function InferenceEditor({ scope, value, onChange, errorOf }: InferenceEditorProps) {
   const patch = (change: Partial<InferenceModel>) => onChange({ ...value, ...change });
   const err = (field: string) => errorOf?.(field) ?? null;

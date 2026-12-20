@@ -199,7 +199,7 @@ describe('confirmaciones', () => {
     const [pkg] = (await api.listPackages()).filter((p) => p.name === FIRST);
     api.controls.touchSaved(pkg!.id!);
     // Una edición que el zip no acepta (409): queda pendiente en la copia de trabajo, que el cliente no considera sin enviar.
-    await expect(api.saveConfig(pkg!.id!, { Providers: {}, Roles: {}, DefaultRole: 'x' })).rejects.toMatchObject({ status: 409 });
+    await expect(api.saveConfig(pkg!.id!, { Providers: {}, Profiles: {}, DefaultProfile: 'x' })).rejects.toMatchObject({ status: 409 });
     expect(screen.getByTestId('dirty')).toHaveTextContent('false');
 
     await user.click(await control());

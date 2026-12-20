@@ -6,6 +6,7 @@ using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
 using AITaskAgent.FileTools;
 using AITaskAgent.LLM.Abstractions;
+using AITaskAgent.LLM.Configuration;
 using AITaskAgent.Observability;
 using AITaskAgent.Script.Configuration;
 using AITaskAgent.Script.Hosting;
@@ -211,9 +212,12 @@ public sealed class OddRuntime : IDisposable
         JsonObject packageConfig = JsonNode.Parse(File.ReadAllText(Path.Combine(package, "config.json")))!.AsObject();
         JsonObject config = options.Settings.ApplyTo(packageConfig, options.LlmService?.Name);
         JsonObject section = new();
-        foreach (string key in new[] { "DefaultRole", "Providers", "Roles" })
+        foreach (string key in new[] { LlmEnvironmentMigrator.DefaultProfileKey, "Providers", LlmEnvironmentMigrator.ProfilesKey })
         {
-            section[key] = config[key]!.DeepClone();
+            if (config[key] is { } value)
+            {
+                section[key] = value.DeepClone();
+            }
         }
 
         Dictionary<string, string?> flat = [];

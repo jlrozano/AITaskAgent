@@ -59,7 +59,7 @@ function mergeDescriptors(group: FieldDescriptor[]): FieldDescriptor | null {
 /**
  * Descriptores comunes de una selección: `descriptorSets[i]` son los campos del step i. Una propiedad es común si está en todos
  * con el mismo nombre y el mismo tipo de campo (`kind`); los tipos de step pueden ser distintos. Orden: el del primer step.
- * Un `enum` solo es común con alguna opción en común (se ofrecen las comunes); el rol y demás tipos no llevan opciones propias.
+ * Un `enum` solo es común con alguna opción en común (se ofrecen las comunes); el perfil y demás tipos no llevan opciones propias.
  * Con un solo step devuelve sus descriptores tal cual; sin steps, lista vacía.
  */
 export function commonFields(descriptorSets: readonly (readonly FieldDescriptor[])[]): FieldDescriptor[] {

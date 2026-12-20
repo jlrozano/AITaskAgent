@@ -25,13 +25,13 @@ public sealed partial class SecretsV2Tests
 
     private static JsonObject Environment(string apiKey, string provider = "Fake") => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject
         {
             [provider] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = apiKey },
             ["Env"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:2", ["ApiKey"] = "${SOME_VARIABLE}" }
         },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "fake-model" } }
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = provider, ["Model"] = "fake-model" } }
     };
 
     private static JsonObject WithMcp(JsonObject env, string header)
@@ -193,7 +193,7 @@ public sealed partial class SecretsV2Tests
 
         // The mask keeps the stored value as it is.
         JsonObject edited = ws.Environment.Read();
-        edited["Roles"]!["default"]!["Model"] = "other-model";
+        edited["Profiles"]!["default"]!["Model"] = "other-model";
         ws.Environment.Save(edited);
         Assert.Equal(stored, StoredKey(ws));
         Assert.Equal(verifier, ConfigSecrets.GetVerifier(Stored(ws)));

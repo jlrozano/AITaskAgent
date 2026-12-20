@@ -3,7 +3,7 @@ import type { EnvModel, FallbackRow } from '../model/types';
 import { ProviderModelPicker } from './ProviderModelPicker';
 
 export interface FallbackListEditorProps {
-  /** Nombre del grupo («Fallbacks del rol Writer», «Fallbacks globales»). */
+  /** Nombre del grupo («Fallbacks del perfil Writer», «Fallbacks globales»). */
   label: string;
   model: EnvModel;
   rows: FallbackRow[];

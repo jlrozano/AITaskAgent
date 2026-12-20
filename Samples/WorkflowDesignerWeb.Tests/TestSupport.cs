@@ -285,7 +285,7 @@ internal static class Pkg
     {
         var contents = new WorkflowDesigner.Core.Packages.PackageContents(WorkflowDesigner.Core.Packages.PackageManifest.Create(name));
         contents.SetText("workflow.yaml", yaml);
-        contents.SetText("config.json", config ?? """{ "Providers": {}, "Roles": {} }""");
+        contents.SetText("config.json", config ?? """{ "Providers": {}, "Profiles": {} }""");
         foreach (var (schema, json) in schemas ?? [])
         {
             contents.SetText($"schemas/{schema}.json", json);

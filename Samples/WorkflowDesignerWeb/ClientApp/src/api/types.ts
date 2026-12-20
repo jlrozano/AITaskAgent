@@ -28,13 +28,13 @@ export interface JsonSchema {
   additionalProperties?: boolean | JsonSchema;
   oneOf?: JsonSchema[];
   anyOf?: JsonSchema[];
-  /** Pista de editor (extensión propia): 'multiline', 'code:javascript', 'template', 'tools'; en parámetros de plantilla, 'role' y 'prompt'. */
+  /** Pista de editor (extensión propia): 'multiline', 'code:javascript', 'template', 'tools'; en parámetros de plantilla, 'profile' y 'prompt'. */
   'x-editor'?: string;
   /** Propiedad literal (extensión propia): no admite plantillas `{{ }}` (p. ej. `ExecStep.executable`); el inspector lo avisa. */
   'x-literal'?: boolean;
   /** Esquemas de los tipos de servicio LLM: dónde se escribe el valor en la configuración (`BaseUrl`, `Inference.<Clave>`, `Inference.Options.<Clave>`). */
   'x-path'?: string;
-  /** Dónde se puede dar el valor: `provider`, `role` y/o `step`. */
+  /** Dónde se puede dar el valor: `provider`, `profile` y/o `step`. */
   'x-scope'?: string[];
   /** El valor es un secreto (se teclea como contraseña). */
   'x-secret'?: boolean;
@@ -409,16 +409,16 @@ export interface ProviderDto {
   [extra: string]: JsonValue | InferenceSettingsDto | undefined;
 }
 
-export interface RoleDto {
+/** Un perfil LLM: proveedor, modelo, inferencia y fallbacks. Sin `SystemPrompt` ni `Skills` (van en un agente). */
+export interface ProfileDto {
   Provider: string;
   Model: string;
-  SystemPrompt?: string;
   Inference?: InferenceSettingsDto;
   [extra: string]: JsonValue | InferenceSettingsDto | undefined;
 }
 
-/** `RoleDefaults`: valores que heredan todos los roles (el valor del propio rol gana, y este gana al del proveedor). */
-export interface RoleDefaultsDto {
+/** `ProfileDefaults`: valores que heredan todos los perfiles (el valor del propio perfil gana, y este gana al del proveedor). */
+export interface ProfileDefaultsDto {
   Inference?: InferenceSettingsDto;
   [extra: string]: JsonValue | InferenceSettingsDto | undefined;
 }
@@ -471,10 +471,10 @@ export interface TimeoutsDto {
 
 export interface EnvironmentDto {
   Providers: Record<string, ProviderDto>;
-  Roles: Record<string, RoleDto>;
-  DefaultRole?: string;
+  Profiles: Record<string, ProfileDto>;
+  DefaultProfile?: string;
   FallbackProviders?: FallbackProviderDto[];
-  RoleDefaults?: RoleDefaultsDto;
+  ProfileDefaults?: ProfileDefaultsDto;
   Storage?: StorageDto;
   FileTools?: FileToolsDto;
   Mcp?: McpServerDto[];
@@ -1087,9 +1087,9 @@ export interface OpenWorkspaceRequest {
 
 /** Lo que una plantilla necesita de un paquete, derivado de su contenido (§7.5). */
 export interface TemplateRequirementsDto {
-  roles: string[];
-  /** Parámetros con `x-editor: role`: el formulario ofrece los roles del paquete. */
-  roleParameters: string[];
+  profiles: string[];
+  /** Parámetros con `x-editor: profile`: el formulario ofrece los perfiles del paquete. */
+  profileParameters: string[];
   schemas: string[];
   prompts: string[];
   tools: string[];
@@ -1099,7 +1099,7 @@ export interface TemplateRequirementsDto {
 export interface TemplateDocumentDto {
   name: string;
   description?: string;
-  /** JSON Schema de los parámetros (`x-editor: role|prompt` para los selectores). */
+  /** JSON Schema de los parámetros (`x-editor: profile|prompt` para los selectores). */
   parameters?: JsonSchema;
   steps: StepNodeDto[];
 }
@@ -1162,7 +1162,7 @@ export interface TemplateOriginDto {
   status: 'unchanged' | 'changed' | 'missing';
 }
 
-export type ParameterCandidateKind = 'role' | 'prompt' | 'maxIterations' | 'contextKey';
+export type ParameterCandidateKind = 'profile' | 'prompt' | 'maxIterations' | 'contextKey';
 
 /** Un valor del que se puede hacer parámetro al guardar una selección como plantilla (§7.6). */
 export interface ParameterCandidateDto {
@@ -1172,7 +1172,7 @@ export interface ParameterCandidateDto {
   property?: string;
   value: JsonValue;
   suggestedName: string;
-  /** Solo los roles vienen marcados. */
+  /** Solo los perfiles vienen marcados. */
   selected: boolean;
 }
 
@@ -1203,11 +1203,11 @@ export interface CreateTemplateRequest {
   overwrite?: boolean;
 }
 
-/** Una sección de una configuración que se puede importar sola (§20.1): un checkbox del formulario. `id`: `providers`, `roles`, `mcp`, `timeouts`, `storage`, `filetools` o `plugins:<id>`. */
+/** Una sección de una configuración que se puede importar sola (§20.1): un checkbox del formulario. `id`: `providers`, `profiles`, `mcp`, `timeouts`, `storage`, `filetools` o `plugins:<id>`. */
 export interface ConfigSectionDto {
   id: string;
   label: string;
-  /** Cuántos elementos tiene (proveedores, roles, servidores; 1 en las secciones enteras). */
+  /** Cuántos elementos tiene (proveedores, perfiles, servidores; 1 en las secciones enteras). */
   count: number;
   names: string[];
 }

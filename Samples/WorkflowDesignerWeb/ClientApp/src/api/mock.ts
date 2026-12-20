@@ -388,7 +388,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     try {
       return pkgs.contentOf(packageId).config;
     } catch {
-      return { Providers: {}, Roles: {} };
+      return { Providers: {}, Profiles: {} };
     }
   }
 

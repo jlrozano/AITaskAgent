@@ -105,7 +105,7 @@ public sealed class ScriptCommandTests : IDisposable
     {
         var zip = Zip(
             "cfg.zip", Yaml("return host.config.get('region');", "    allow: [config.get]\n"), asks: ["config.get"], library: false,
-            config: """{ "Providers": {}, "Roles": {}, "Script": { "Config": { "region": "eu" } } }""");
+            config: """{ "Providers": {}, "Profiles": {}, "Script": { "Config": { "region": "eu" } } }""");
 
         var run = await Cli("run", zip, "--events", "none");
 

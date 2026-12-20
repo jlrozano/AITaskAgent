@@ -11,8 +11,8 @@ export interface ResourceEditorProps {
   /** «schema» o «prompt» (singular, minúsculas). */
   kind: string;
   drafts: ResourceDrafts;
-  /** Dónde se usa el recurso (frases cortas). Si hay usos, borrar pide confirmación. */
-  usageOf: (name: string) => string[];
+  /** Dónde se usa el recurso (frases cortas). Si hay usos, borrar pide confirmación. Sin él, se borra sin preguntar. */
+  usageOf?: (name: string) => string[];
   /** Botones extra de la barra del editor (p. ej. «Formatear»). */
   toolbar?: (name: string, text: string, setText: (text: string) => void) => ReactNode;
   /** Información bajo el área de texto (variables detectadas…). */
@@ -40,7 +40,7 @@ export function ResourceEditor({ kind, drafts, usageOf, toolbar, notes, error, m
   }, [current, open]);
 
   const requestDelete = (name: string) => {
-    const uses = usageOf(name);
+    const uses = usageOf?.(name) ?? [];
     if (uses.length > 0) setConfirming({ name, uses });
     else drafts.remove(name);
   };

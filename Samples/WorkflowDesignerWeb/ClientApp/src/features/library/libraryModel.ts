@@ -1,9 +1,9 @@
 // Funciones puras de la biblioteca: textos de los conflictos al combinar y nombre propuesto al importar.
 import type { ApplyConfigResultDto, ApplyMode, EnvironmentDto } from '../../api/types';
 
-const KIND_LABEL: Record<string, string> = { provider: 'Proveedor', role: 'Rol', mcp: 'Servidor MCP', fallback: 'Fallback', plugin: 'Plugin' };
+const KIND_LABEL: Record<string, string> = { provider: 'Proveedor', profile: 'Perfil', mcp: 'Servidor MCP', fallback: 'Fallback', plugin: 'Plugin' };
 
-/** «Proveedor «X»», «Rol «Y»»…: un conflicto de «Combinar» tal como se lista al usuario. */
+/** «Proveedor «X»», «Perfil «Y»»…: un conflicto de «Combinar» tal como se lista al usuario. */
 export function conflictLabel(conflict: { kind: string; name: string }): string {
   return `${KIND_LABEL[conflict.kind.toLowerCase()] ?? conflict.kind} «${conflict.name}»`;
 }
@@ -11,12 +11,12 @@ export function conflictLabel(conflict: { kind: string; name: string }): string 
 export const MODE_TEXT: Record<ApplyMode, { title: string; detail: string }> = {
   replace: {
     title: 'Reemplazar',
-    detail: 'El paquete pasa a tener exactamente la configuración elegida: se pierden sus proveedores, roles, almacenes y herramientas actuales.',
+    detail: 'El paquete pasa a tener exactamente la configuración elegida: se pierden sus proveedores, perfiles, almacenes y herramientas actuales.',
   },
   merge: {
     title: 'Combinar',
     detail:
-      'Añade los proveedores, roles, fallbacks y servidores MCP que falten (sin distinguir mayúsculas). Si ambos tienen uno con el mismo nombre se conserva el del paquete; almacenes, herramientas y rol por defecto solo se copian si el paquete no los tiene.',
+      'Añade los proveedores, perfiles, fallbacks y servidores MCP que falten (sin distinguir mayúsculas). Si ambos tienen uno con el mismo nombre se conserva el del paquete; almacenes, herramientas y perfil por defecto solo se copian si el paquete no los tiene.',
   },
 };
 

@@ -9,13 +9,13 @@ namespace WorkflowDesigner.Core.Workspace;
 
 /// <summary>
 /// The checks of the LLM part of a configuration that depend on what the LLM services say about themselves
-/// (<see cref="ILlmService.Describe"/>): what a provider must declare, and the shape of <c>RoleDefaults</c>. Nothing here
+/// (<see cref="ILlmService.Describe"/>): what a provider must declare, and the shape of <c>ProfileDefaults</c>. Nothing here
 /// knows a service type by name.
 /// </summary>
 internal static class LlmConfigValidation
 {
-    /// <summary>The section with the defaults of every role: <c>{ "Inference": { &lt;typed properties&gt;, "Options": { ... } } }</c>.</summary>
-    public const string RoleDefaults = "RoleDefaults";
+    /// <summary>The section with the defaults of every profile: <c>{ "Inference": { &lt;typed properties&gt;, "Options": { ... } } }</c>.</summary>
+    public const string ProfileDefaults = LlmEnvironmentMigrator.ProfileDefaultsKey;
 
     private const string Inference = "Inference";
     private const string Options = "Options";
@@ -31,8 +31,9 @@ internal static class LlmConfigValidation
     /// What provider <paramref name="name"/> lacks of the properties the schema of its service requires, the same the
     /// framework refuses when it binds the configuration (<c>LlmProviderSchemaBinder</c>): a provider-level property
     /// (<c>BaseUrl</c>, <c>ApiKey</c>, <c>ApiVersion</c>) that is required and has no default must be there; a required
-    /// <c>Inference</c> property must be in the provider's <c>Inference</c> or, when a role may set it, in every role and
-    /// fallback that uses the provider (their own <c>Inference</c> or <c>RoleDefaults</c>). A service type the Core does
+    /// <c>Inference</c> property must be in the provider's <c>Inference</c> or, when a profile may set it, in every profile and
+    /// fallback that uses the provider (their own <c>Inference</c> or <c>ProfileDefaults</c>). <paramref name="environment"/>
+    /// has the current keys (<see cref="ConfigStore.Validate"/> migrates a copy first). A service type the Core does
     /// not know is held to the generic schema: BaseUrl required.
     /// </summary>
     public static IEnumerable<string> MissingOfProvider(string name, JsonObject provider, JsonObject environment)
@@ -66,13 +67,13 @@ internal static class LlmConfigValidation
                 continue;
             }
 
-            if (!LlmProviderSchema.ScopesOf(definition).Contains(LlmProviderSchema.RoleScope, StringComparer.OrdinalIgnoreCase))
+            if (!LlmProviderSchema.ScopesOf(definition).Contains(LlmProviderSchema.ProfileScope, StringComparer.OrdinalIgnoreCase))
             {
                 yield return $"Provider '{name}' has no {path}{because}.";
                 continue;
             }
 
-            JsonObject? defaults = EnvironmentJson.GetObject(EnvironmentJson.GetObject(environment, RoleDefaults), Inference);
+            JsonObject? defaults = EnvironmentJson.GetObject(EnvironmentJson.GetObject(environment, ProfileDefaults), Inference);
             foreach ((string origin, JsonObject? own) in UsersOf(name, environment))
             {
                 if (!HasInference(own, key) && !HasInference(defaults, key))
@@ -84,15 +85,15 @@ internal static class LlmConfigValidation
     }
 
     /// <summary>
-    /// Problems of <c>RoleDefaults</c>: not an object, a key other than <c>Inference</c>, an <c>Inference</c> that is not an
+    /// Problems of <c>ProfileDefaults</c>: not an object, a key other than <c>Inference</c>, an <c>Inference</c> that is not an
     /// object, a typed property of the wrong JSON type, an <c>Options</c> that is not an object, or a key of
     /// <c>Inference</c> that is neither a typed property nor <c>Options</c> (the framework would ignore it without a word).
     /// A key the service of some provider does not declare is not a problem: the framework leaves it out for that
-    /// provider's roles. A text with a <c>${VARIABLE}</c> is accepted wherever a value goes: it is expanded when the engine binds it.
+    /// provider's profiles. A text with a <c>${VARIABLE}</c> is accepted wherever a value goes: it is expanded when the engine binds it.
     /// </summary>
-    public static IEnumerable<string> ValidateRoleDefaults(JsonObject environment)
+    public static IEnumerable<string> ValidateProfileDefaults(JsonObject environment)
     {
-        JsonNode? node = EnvironmentJson.Get(environment, RoleDefaults);
+        JsonNode? node = EnvironmentJson.Get(environment, ProfileDefaults);
         if (node == null)
         {
             yield break;
@@ -100,13 +101,13 @@ internal static class LlmConfigValidation
 
         if (node is not JsonObject defaults)
         {
-            yield return $"{RoleDefaults} must be an object.";
+            yield return $"{ProfileDefaults} must be an object.";
             yield break;
         }
 
         foreach (string key in defaults.Select(kv => kv.Key).Where(k => !k.Equals(Inference, StringComparison.OrdinalIgnoreCase)))
         {
-            yield return $"{RoleDefaults}.{key} is not a known setting ({Inference}).";
+            yield return $"{ProfileDefaults}.{key} is not a known setting ({Inference}).";
         }
 
         JsonNode? inferenceNode = EnvironmentJson.Get(defaults, Inference);
@@ -117,13 +118,13 @@ internal static class LlmConfigValidation
 
         if (inferenceNode is not JsonObject inference)
         {
-            yield return $"{RoleDefaults}.{Inference} must be an object.";
+            yield return $"{ProfileDefaults}.{Inference} must be an object.";
             yield break;
         }
 
         foreach ((string key, JsonNode? value) in inference)
         {
-            string label = $"{RoleDefaults}.{Inference}.{key}";
+            string label = $"{ProfileDefaults}.{Inference}.{key}";
             if (key.Equals(Options, StringComparison.OrdinalIgnoreCase))
             {
                 if (value is not (null or JsonObject))
@@ -134,7 +135,7 @@ internal static class LlmConfigValidation
             else if (!TypedInference.TryGetValue(key, out JsonObjectType type))
             {
                 yield return $"{label} is not a typed inference setting ({string.Join(", ", TypedInference.Keys)}); "
-                             + $"a provider-specific option goes under {RoleDefaults}.{Inference}.{Options}.";
+                             + $"a provider-specific option goes under {ProfileDefaults}.{Inference}.{Options}.";
             }
             else if (value != null && !IsVariableText(value) && !Matches(value, type))
             {
@@ -143,7 +144,7 @@ internal static class LlmConfigValidation
         }
     }
 
-    /// <summary>The roles and fallbacks that use provider <paramref name="name"/>, each with its own <c>Inference</c>.</summary>
+    /// <summary>The profiles and fallbacks that use provider <paramref name="name"/>, each with its own <c>Inference</c>.</summary>
     private static IEnumerable<(string Origin, JsonObject? Inference)> UsersOf(string name, JsonObject environment)
     {
         bool Uses(JsonObject? entry) => string.Equals(EnvironmentJson.GetString(entry, "Provider"), name, StringComparison.OrdinalIgnoreCase);
@@ -151,19 +152,19 @@ internal static class LlmConfigValidation
         IEnumerable<(string, JsonObject?)> Fallbacks(string origin, JsonNode? list)
             => (list as JsonArray ?? []).OfType<JsonObject>().Where(Uses).Select(f => (origin, EnvironmentJson.GetObject(f, Inference)));
 
-        foreach ((string roleName, JsonNode? node) in EnvironmentJson.GetObject(environment, "Roles") ?? [])
+        foreach ((string profileName, JsonNode? node) in EnvironmentJson.GetObject(environment, LlmEnvironmentMigrator.ProfilesKey) ?? [])
         {
-            if (node is not JsonObject role)
+            if (node is not JsonObject profile)
             {
                 continue;
             }
 
-            if (Uses(role))
+            if (Uses(profile))
             {
-                yield return ($"role '{roleName}'", EnvironmentJson.GetObject(role, Inference));
+                yield return ($"profile '{profileName}'", EnvironmentJson.GetObject(profile, Inference));
             }
 
-            foreach ((string, JsonObject?) fallback in Fallbacks($"a fallback in role '{roleName}'", EnvironmentJson.Get(role, "Fallbacks")))
+            foreach ((string, JsonObject?) fallback in Fallbacks($"a fallback in profile '{profileName}'", EnvironmentJson.Get(profile, "Fallbacks")))
             {
                 yield return fallback;
             }

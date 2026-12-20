@@ -163,14 +163,14 @@ public sealed class PipelineExecutor
     }
 
     /// <summary>
-    /// Resolves a configured role, falling back to the environment default so a missing entry
+    /// Resolves a configured agent or profile, falling back to the environment default so a missing entry
     /// degrades to the default model instead of taking the whole visualizer down.
     /// </summary>
-    private LlmRole ResolveRole(string roleName)
+    private LlmAgent ResolveRole(string roleName)
     {
-        return _llmEnvironment.Roles.TryGetValue(roleName, out var role)
-            ? role
-            : _llmEnvironment.Roles[_llmEnvironment.DefaultRole];
+        return _llmEnvironment.TryGetAgent(roleName, out var agent)
+            ? agent
+            : _llmEnvironment.GetAgent();
     }
 
     private List<IStep> BuildStoryMachinePipeline()
@@ -216,11 +216,11 @@ public sealed class PipelineExecutor
     }
 
     private GroupStep<LlmIntentionResult> CreateNewStoryPipeline(
-        LlmRole outlinerRole,
-        LlmRole writersRole,
-        LlmRole criticRole,
-        LlmRole rewriterRole,
-        LlmRole publisherRole)
+        LlmAgent outlinerRole,
+        LlmAgent writersRole,
+        LlmAgent criticRole,
+        LlmAgent rewriterRole,
+        LlmAgent publisherRole)
     {
         var outlineStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "Outliner", outlinerRole, _templateProvider,
@@ -260,7 +260,7 @@ public sealed class PipelineExecutor
             [outlineStep, writersStep, criticStep, rewriterStep, publisherStep, saveStep]);
     }
 
-    private GroupStep<LlmIntentionResult> CreateReviewPipeline(LlmRole reviewerRole)
+    private GroupStep<LlmIntentionResult> CreateReviewPipeline(LlmAgent reviewerRole)
     {
         var reviewStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "StoryReviewer", reviewerRole, _templateProvider,
@@ -277,7 +277,7 @@ public sealed class PipelineExecutor
         return new GroupStep<LlmIntentionResult>("ReviewPhase", [reviewStep, saveStep]);
     }
 
-    private GroupStep<LlmIntentionResult> CreateQuestionsPipeline(LlmRole questionsRole)
+    private GroupStep<LlmIntentionResult> CreateQuestionsPipeline(LlmAgent questionsRole)
     {
         var questionsStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "QuestionsAssistant", questionsRole, _templateProvider,
@@ -331,7 +331,7 @@ internal sealed record CriticData
 
 internal sealed class StatelessRewriterStep(
     string name,
-    LlmRole role,
+    LlmAgent role,
     ITemplateProvider templateProvider,
     string promptTemplateName,
     string? systemPromptTemplateName = null)

@@ -9,7 +9,7 @@ public sealed class SuspendResumeCommandTests : IDisposable
 
     public void Dispose() => _sandbox.Dispose();
 
-    private const string FileStorage = """{ "Providers": {}, "Roles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
+    private const string FileStorage = """{ "Providers": {}, "Profiles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
 
     private string AskPackage(string config) => _sandbox.Zip("ask.zip", Yaml.Ask, config, Yaml.Schemas);
 

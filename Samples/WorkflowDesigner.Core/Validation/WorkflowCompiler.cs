@@ -43,7 +43,7 @@ internal static partial class WorkflowCompiler
 
     /// <summary>
     /// What the factory does not see or reports one at a time: empty, repeated or <c>/</c> ids, schemas missing from the
-    /// workspace, LLM roles missing from the environment (and an invalid environment when the workflow uses an LLM step).
+    /// workspace, LLM profiles missing from the environment (and an invalid environment when the workflow uses an LLM step).
     /// </summary>
     /// <summary>True when some LLM step names tools (<c>tools: [...]</c>): only then are the tools built.</summary>
     public static bool UsesTools(WorkflowDocument document, StepCatalog catalog)
@@ -110,15 +110,16 @@ internal static partial class WorkflowCompiler
             if (catalog.Find(step.Type) is { } info && typeof(YamlLlmStep).IsAssignableFrom(info.Type))
             {
                 usesLlm = true;
-                string role = step.Properties["profileName"] is JsonValue value && value.TryGetValue(out string? named) && !string.IsNullOrWhiteSpace(named)
+                // The designer has no catalog of agents (.md): a step's profileName can only name a profile of the environment.
+                string profile = step.Properties["profileName"] is JsonValue value && value.TryGetValue(out string? named) && !string.IsNullOrWhiteSpace(named)
                     ? named
-                    : ConfigStore.DefaultRole(environment);
-                IReadOnlyCollection<string> roles = ConfigStore.RoleNames(environment);
-                if (!roles.Contains(role, StringComparer.OrdinalIgnoreCase))
+                    : ConfigStore.DefaultProfile(environment);
+                IReadOnlyCollection<string> profiles = ConfigStore.ProfileNames(environment);
+                if (!profiles.Contains(profile, StringComparer.OrdinalIgnoreCase))
                 {
-                    string available = roles.Count > 0 ? string.Join(", ", roles) : "(none configured)";
+                    string available = profiles.Count > 0 ? string.Join(", ", profiles) : "(none configured)";
                     errors.Add(new WorkflowError(
-                        $"Step '{id}': LLM role '{role}' is not configured in the environment. Available roles: {available}.",
+                        $"Step '{id}': LLM profile '{profile}' is not configured in the environment. Available profiles: {available}.",
                         map.LineOf(step, step.Properties.ContainsKey("profileName") ? "profileName" : null), StepId: id));
                 }
             }

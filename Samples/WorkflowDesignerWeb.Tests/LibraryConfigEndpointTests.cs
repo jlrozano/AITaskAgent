@@ -29,8 +29,8 @@ public sealed class LibraryConfigEndpointTests : IClassFixture<WebTestFactory>
             {
                 [provider] = new JsonObject { ["ServiceType"] = "openai", ["BaseUrl"] = baseUrl, ["ApiKey"] = secret ?? "${LIB_TEST_KEY}" }
             },
-            ["Roles"] = new JsonObject { [provider + "-role"] = new JsonObject { ["Provider"] = provider, ["Model"] = "m" } },
-            ["DefaultRole"] = provider + "-role"
+            ["Profiles"] = new JsonObject { [provider + "-role"] = new JsonObject { ["Provider"] = provider, ["Model"] = "m" } },
+            ["DefaultProfile"] = provider + "-role"
         };
         if (extraProvider != null)
         {
@@ -123,7 +123,7 @@ public sealed class LibraryConfigEndpointTests : IClassFixture<WebTestFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutJsonAsync("/api/library/configs/cfg-a", body.ToJsonString())).StatusCode);
         Assert.Equal("http://localhost:77", (await (await _client.GetAsync("/api/library/configs/cfg-a")).ReadJsonAsync())!["Providers"]!["alpha"]!["BaseUrl"]!.GetValue<string>());
         var invalid = await _client.PutJsonAsync("/api/library/configs/cfg-a",
-            """{ "Providers": {}, "Roles": { "r": { "Provider": "ghost", "Model": "m" } }, "DefaultRole": "r" }""");
+            """{ "Providers": {}, "Profiles": { "r": { "Provider": "ghost", "Model": "m" } }, "DefaultProfile": "r" }""");
         Assert.Equal((HttpStatusCode)422, invalid.StatusCode);
         Assert.Contains("ghost", (await invalid.ReadJsonAsync())!["errors"]![0]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PutJsonAsync("/api/library/configs/ghost", Config())).StatusCode);
@@ -287,7 +287,7 @@ public sealed class LibraryConfigEndpointTests : IClassFixture<WebTestFactory>
         var target = await OpenPackageAsync("sect-target", Config(baseUrl: "http://package:2", provider: "tgt"));
 
         var preview = (await (await _client.GetAsync($"/api/library/configs/from-package/{source}/sections")).ReadJsonAsync())!.AsArray();
-        Assert.Equal(new[] { "providers", "roles", "mcp" }, preview.Select(s => s!["id"]!.GetValue<string>()));
+        Assert.Equal(new[] { "providers", "profiles", "mcp" }, preview.Select(s => s!["id"]!.GetValue<string>()));
         Assert.Equal(2, preview[0]!["count"]!.GetValue<int>());
         Assert.Equal(new[] { "src", "src2" }, preview[0]!["names"]!.AsArray().Select(n => n!.GetValue<string>()));
         var libraryPreview = (await (await _client.GetAsync("/api/library/configs/lib-sect/sections")).ReadJsonAsync())!.AsArray();
@@ -301,13 +301,13 @@ public sealed class LibraryConfigEndpointTests : IClassFixture<WebTestFactory>
         Assert.Equal(new[] { "providers" }, result["sections"]!.AsArray().Select(s => s!.GetValue<string>()));
         var config = await PackageConfigAsync(target);
         Assert.Equal(new[] { "src", "src2", "tgt" }, config["Providers"]!.AsObject().Select(p => p.Key).Order());
-        Assert.Equal(new[] { "tgt-role" }, config["Roles"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(new[] { "tgt-role" }, config["Profiles"]!.AsObject().Select(p => p.Key));
         Assert.Null(config["Mcp"]);
 
         // Roles alone: the warning names the providers the target lacks, and nothing blocks.
-        var roles = await _client.PostJsonAsync("/api/library/configs/lib-sect/apply", new { package = target, mode = "merge", sections = new[] { "roles" } });
+        var roles = await _client.PostJsonAsync("/api/library/configs/lib-sect/apply", new { package = target, mode = "merge", sections = new[] { "profiles" } });
         Assert.Equal(HttpStatusCode.OK, roles.StatusCode);
-        Assert.Equal(new[] { "src-role", "tgt-role" }, (await PackageConfigAsync(target))["Roles"]!.AsObject().Select(p => p.Key).Order());
+        Assert.Equal(new[] { "src-role", "tgt-role" }, (await PackageConfigAsync(target))["Profiles"]!.AsObject().Select(p => p.Key).Order());
     }
 
     [Fact]

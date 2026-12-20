@@ -6,7 +6,7 @@ import type { CatalogDto, EnvironmentDto, HookInfoDto, JsonSchema, JsonValue, Pr
 // Esquemas de configuración de los tipos de servicio LLM (`llm.serviceTypes[].schema`): propiedades por clave de la configuración,
 // con `x-path` (dónde se escribe), `x-scope` (dónde se ofrece) y `x-secret`. Los reales traen más propiedades.
 type SchemaProp = Record<string, JsonValue>;
-const ALL_SCOPES = ['provider', 'role', 'step'];
+const ALL_SCOPES = ['provider', 'profile', 'step'];
 const prop = (key: string, path: string, type: JsonValue, description: string, scope: string[], extra: SchemaProp = {}): [string, SchemaProp] => [
   key,
   { type, description, 'x-path': path, 'x-scope': scope, ...extra },
@@ -126,13 +126,13 @@ export const mockCatalog: CatalogDto = {
     },
     {
       tag: 'LlmStep',
-      description: 'Llamada a un LLM con un rol del entorno y prompts de plantilla.',
+      description: 'Llamada a un LLM con un perfil del entorno y prompts de plantilla.',
       category: 'llm',
       parameters: {
         type: 'object',
         properties: {
-          profileName: { type: ['string', 'null'], description: 'Rol del entorno; sin él, el DefaultRole.' },
-          systemPrompt: { type: ['string', 'null'], description: 'Sin él se usa el del rol.', 'x-editor': 'multiline' },
+          profileName: { type: ['string', 'null'], description: 'Perfil LLM del entorno (o agente); sin él, el DefaultProfile.' },
+          systemPrompt: { type: ['string', 'null'], description: 'Se añade al del agente, si lo hay.', 'x-editor': 'multiline' },
           userPrompt: { type: ['string', 'null'], description: 'Sin él se envía la entrada como JSON.', 'x-editor': 'multiline' },
           useConversationHistory: { type: 'boolean', default: true, description: 'false empieza con una conversación limpia.' },
           tools: {
@@ -234,7 +234,7 @@ export const mockCatalog: CatalogDto = {
             timeoutProp(),
             inactivityProp(),
             optionProp('MaxConcurrentRequests', 'integer', 'Llamadas simultáneas como máximo a este proveedor.', ['provider']),
-            optionProp('RetryMaxAttempts', 'integer', 'Intentos como máximo ante un fallo transitorio.', ['provider', 'role']),
+            optionProp('RetryMaxAttempts', 'integer', 'Intentos como máximo ante un fallo transitorio.', ['provider', 'profile']),
           ],
           [],
           true,
@@ -284,8 +284,8 @@ export const mockCatalog: CatalogDto = {
             jsonProp(),
             timeoutProp(),
             inactivityProp(),
-            optionProp('TopK', 'integer', 'Considera solo los K tokens más probables.', ['provider', 'role']),
-            optionProp('ThinkingBudget', 'integer', 'Tokens que el modelo puede gastar razonando (0 lo desactiva).', ['provider', 'role']),
+            optionProp('TopK', 'integer', 'Considera solo los K tokens más probables.', ['provider', 'profile']),
+            optionProp('ThinkingBudget', 'integer', 'Tokens que el modelo puede gastar razonando (0 lo desactiva).', ['provider', 'profile']),
           ],
           [],
           false,
@@ -302,12 +302,12 @@ export const mockCatalog: CatalogDto = {
             streamingProp(),
             jsonProp(),
             timeoutProp(),
-            optionProp('Tools', 'array', 'Herramientas que Claude Code puede usar.', ['provider', 'role']),
-            optionProp('MaxTurns', 'integer', 'Turnos como máximo por llamada.', ['provider', 'role']),
-            optionProp('MaxBudgetUsd', 'number', 'Gasto máximo por llamada, en dólares.', ['provider', 'role']),
+            optionProp('Tools', 'array', 'Herramientas que Claude Code puede usar.', ['provider', 'profile']),
+            optionProp('MaxTurns', 'integer', 'Turnos como máximo por llamada.', ['provider', 'profile']),
+            optionProp('MaxBudgetUsd', 'number', 'Gasto máximo por llamada, en dólares.', ['provider', 'profile']),
             optionProp('MaxConcurrentRequests', 'integer', 'Procesos de Claude Code simultáneos como máximo.', ['provider']),
-            optionProp('ToolMode', 'string', 'Cómo se exponen las herramientas del framework.', ['provider', 'role'], ['native', 'tags']),
-            optionProp('SessionMode', 'string', 'Si las llamadas de un rol comparten sesión.', ['provider', 'role'], ['none', 'perRole']),
+            optionProp('ToolMode', 'string', 'Cómo se exponen las herramientas del framework.', ['provider', 'profile'], ['native', 'tags']),
+            optionProp('SessionMode', 'string', 'Si las llamadas de una conversación comparten sesión.', ['provider', 'profile'], ['none', 'conversation']),
           ],
           [],
           false,
@@ -522,7 +522,7 @@ export const mockWorkflows: Record<string, { document: WorkflowDocumentDto; layo
 export const API_KEY_SENTINEL = '********';
 
 export const mockEnvironment: EnvironmentDto = {
-  DefaultRole: 'Classifier',
+  DefaultProfile: 'Classifier',
   Providers: {
     OpenRouterBase: {
       ServiceType: 'openai',
@@ -531,11 +531,10 @@ export const mockEnvironment: EnvironmentDto = {
       Inference: { JsonSupport: true },
     },
   },
-  Roles: {
+  Profiles: {
     Classifier: {
       Provider: 'OpenRouterBase',
       Model: 'openai/gpt-oss-20b',
-      SystemPrompt: 'You classify requests.',
       Inference: { Temperature: 0.2, MaxTokens: 1000, JsonSupport: true },
     },
     Writer: {

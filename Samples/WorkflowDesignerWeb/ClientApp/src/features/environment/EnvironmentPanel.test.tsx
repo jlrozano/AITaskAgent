@@ -1,4 +1,4 @@
-// Panel de entorno sobre la API simulada: proveedores, roles, schemas, prompts y guardado único.
+// Panel de entorno sobre la API simulada: proveedores, perfiles, schemas, prompts y guardado único.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
@@ -46,7 +46,7 @@ describe('EnvironmentPanel', () => {
   it('muestra las pestañas del paquete (no los plugins, que son globales) y los proveedores del entorno', async () => {
     renderPanel();
     expect(await screen.findByRole('tab', { name: 'Proveedores' })).toBeInTheDocument();
-    for (const name of ['Roles', 'Schemas', 'Prompts']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    for (const name of ['Perfiles', 'Schemas', 'Prompts']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Plugins' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Paquetes NuGet' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Plugins instalados' })).toHaveAttribute('href', '#/installed');
@@ -57,13 +57,13 @@ describe('EnvironmentPanel', () => {
   });
 
   describe('proveedores', () => {
-    it('borrar un proveedor referenciado se bloquea y lista los roles afectados', async () => {
+    it('borrar un proveedor referenciado se bloquea y lista los perfiles afectados', async () => {
       const { user } = renderPanel();
       await user.click(await screen.findByRole('button', { name: 'Borrar proveedor' }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('No se puede borrar el proveedor')).toBeInTheDocument();
-      expect(within(dialog).getByText('Rol Classifier')).toBeInTheDocument();
-      expect(within(dialog).getByText('Rol Writer')).toBeInTheDocument();
+      expect(within(dialog).getByText('Perfil Classifier')).toBeInTheDocument();
+      expect(within(dialog).getByText('Perfil Writer')).toBeInTheDocument();
       expect(within(dialog).getByText('FallbackProviders (global)')).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Entendido' }));
       expect(within(screen.getByRole('list', { name: 'Proveedores' })).getByRole('button', { name: 'OpenRouterBase' })).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('EnvironmentPanel', () => {
 
     it('edita la inferencia y los modelos con precios', async () => {
       const { api, user } = renderPanel();
-      // Al declarar modelos, los roles deben usar uno de ellos: se declaran los dos que usan Classifier y Writer.
+      // Al declarar modelos, los perfiles deben usar uno de ellos: se declaran los dos que usan Classifier y Writer.
       await user.click(await screen.findByRole('button', { name: 'Añadir modelo' }));
       await user.type(screen.getByLabelText('Nombre del modelo 1'), 'openai/gpt-oss-20b');
       await user.click(screen.getByRole('button', { name: 'Añadir modelo' }));
@@ -106,7 +106,7 @@ describe('EnvironmentPanel', () => {
       expect(provider.Inference).toEqual({ JsonSupport: true, Temperature: 0.3 });
     });
 
-    it('renombrar un proveedor actualiza los roles que lo usan', async () => {
+    it('renombrar un proveedor actualiza los perfiles que lo usan', async () => {
       const { api, user } = renderPanel();
       const name = await screen.findByLabelText('Nombre *');
       await user.clear(name);
@@ -115,7 +115,7 @@ describe('EnvironmentPanel', () => {
       await waitFor(() => expect(status()).toHaveTextContent('Guardado'));
       const env = await api.getConfig(PKG);
       expect(Object.keys(env.Providers)).toEqual(['Router']);
-      expect(env.Roles.Classifier?.Provider).toBe('Router');
+      expect(env.Profiles.Classifier?.Provider).toBe('Router');
       expect(env.FallbackProviders?.[0]?.Provider).toBe('Router');
     });
   });
@@ -203,14 +203,14 @@ describe('EnvironmentPanel', () => {
     });
   });
 
-  describe('roles', () => {
-    it('el modelo de un rol sale del proveedor y la validación cruzada marca el que no existe', async () => {
+  describe('perfiles', () => {
+    it('el modelo de un perfil sale del proveedor y la validación cruzada marca el que no existe', async () => {
       const { user } = renderPanel();
       await user.click(await screen.findByRole('button', { name: 'Añadir modelo' }));
       await user.type(screen.getByLabelText('Nombre del modelo 1'), 'gpt-x');
-      await user.click(screen.getByRole('tab', { name: 'Roles' }));
+      await user.click(screen.getByRole('tab', { name: 'Perfiles' }));
 
-      const form = await screen.findByRole('form', { name: 'Rol Classifier' });
+      const form = await screen.findByRole('form', { name: 'Perfil Classifier' });
       expect(within(form).getByRole('alert')).toHaveTextContent('no declara');
       // Combobox: solo se elige de la lista del proveedor; el valor guardado que no está en ella se conserva y se avisa.
       const model = within(form).getByRole('combobox', { name: 'Modelo' });
@@ -223,26 +223,43 @@ describe('EnvironmentPanel', () => {
       expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('un rol con un proveedor inexistente bloquea el guardado', async () => {
+    it('un perfil con un proveedor inexistente bloquea el guardado', async () => {
       const { api, user } = renderPanel();
-      await user.click(await screen.findByRole('tab', { name: 'Roles' }));
-      await screen.findByRole('form', { name: 'Rol Classifier' });
-      await user.click(screen.getByRole('button', { name: 'Añadir rol' }));
-      expect(screen.getByRole('form', { name: 'Rol NewRole' })).toBeInTheDocument();
-      // Proveedor vaciado: error de rol → proveedor.
-      await user.selectOptions(within(screen.getByRole('form', { name: 'Rol NewRole' })).getByLabelText('Proveedor'), '');
+      await user.click(await screen.findByRole('tab', { name: 'Perfiles' }));
+      await screen.findByRole('form', { name: 'Perfil Classifier' });
+      await user.click(screen.getByRole('button', { name: 'Añadir perfil' }));
+      expect(screen.getByRole('form', { name: 'Perfil NewProfile' })).toBeInTheDocument();
+      // Proveedor vaciado: error de perfil → proveedor.
+      await user.selectOptions(within(screen.getByRole('form', { name: 'Perfil NewProfile' })).getByLabelText('Proveedor'), '');
       await save(user);
-      expect(within(screen.getByRole('form', { name: 'Rol NewRole' })).getByRole('alert')).toHaveTextContent('no tiene proveedor');
-      expect((await api.getConfig(PKG)).Roles.NewRole).toBeUndefined();
+      expect(within(screen.getByRole('form', { name: 'Perfil NewProfile' })).getByRole('alert')).toHaveTextContent('no tiene proveedor');
+      expect((await api.getConfig(PKG)).Profiles.NewProfile).toBeUndefined();
     });
 
-    it('cambia el DefaultRole y guarda', async () => {
+    it('cambia el DefaultProfile y guarda', async () => {
       const { api, user } = renderPanel();
-      await user.click(await screen.findByRole('tab', { name: 'Roles' }));
-      await user.selectOptions(await screen.findByLabelText('DefaultRole'), 'Writer');
+      await user.click(await screen.findByRole('tab', { name: 'Perfiles' }));
+      await user.selectOptions(await screen.findByLabelText('DefaultProfile'), 'Writer');
       await save(user);
       await waitFor(() => expect(status()).toHaveTextContent('Guardado'));
-      expect((await api.getConfig(PKG)).DefaultRole).toBe('Writer');
+      expect((await api.getConfig(PKG)).DefaultProfile).toBe('Writer');
+    });
+
+    it('un perfil con SystemPrompt de una configuración antigua avisa, no lo edita y lo conserva al guardar', async () => {
+      const real = createMockApi({ latencyMs: 0, eventDelayMs: 0 });
+      const legacy = { ...mockEnvironment, Profiles: { ...mockEnvironment.Profiles, Classifier: { ...mockEnvironment.Profiles.Classifier!, SystemPrompt: 'You classify.' } } };
+      const saved: EnvironmentDto[] = [];
+      const api: WorkflowApi = { ...real, getConfig: async () => legacy, saveConfig: async (_id, config) => (saved.push(config), []) };
+      const { user } = renderPanel({ api });
+      await user.click(await screen.findByRole('tab', { name: 'Perfiles' }));
+      const form = await screen.findByRole('form', { name: 'Perfil Classifier' });
+      expect(within(form).getByRole('note')).toHaveTextContent('Este perfil trae SystemPrompt de una configuración antigua');
+      expect(within(form).queryByLabelText('SystemPrompt')).not.toBeInTheDocument();
+      expect(within(form).queryByLabelText('Usar plantilla como SystemPrompt')).not.toBeInTheDocument();
+      await user.selectOptions(screen.getByLabelText('DefaultProfile'), 'Writer');
+      await save(user);
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]!.Profiles.Classifier).toMatchObject({ SystemPrompt: 'You classify.' });
     });
   });
 
@@ -395,7 +412,7 @@ describe('EnvironmentPanel', () => {
       await save(user);
       await waitFor(() => expect(status()).toHaveTextContent('Guardado'));
       const env = await api.getConfig(PKG);
-      expect(env.Roles.Writer).toEqual(mockEnvironment.Roles.Writer);
+      expect(env.Profiles.Writer).toEqual(mockEnvironment.Profiles.Writer);
       expect(env.Providers.OpenRouterBase).toMatchObject({ ServiceType: 'openai', BaseUrl: 'https://openrouter.ai/api/v1', ApiKey: '${OPENROUTER_API_KEY}' });
     });
   });

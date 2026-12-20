@@ -14,7 +14,7 @@ describe('createHttpApi: plantillas', () => {
     await api.getTemplate('Con-Cuento');
     await api.saveTemplate('t1', { description: 'd', steps: [], schemas: {}, prompts: {} });
     await api.suggestTemplate({ package: 'pkg', stepIds: ['a', 'b'] });
-    await api.createTemplate({ name: 'nueva', fromPackage: 'pkg', stepIds: ['a'], parameters: [{ key: 'profileName:a', name: 'rol' }], overwrite: true });
+    await api.createTemplate({ name: 'nueva', fromPackage: 'pkg', stepIds: ['a'], parameters: [{ key: 'profileName:a', name: 'perfil' }], overwrite: true });
     await api.instantiateTemplate('t1', { package: 'pkg', params: { n: 3 }, prefix: 'revisar', existingIds: ['x'], x: 10, y: 20 });
     await api.getTemplateOrigins('pkg');
     await api.deleteLibraryItem('templates', 't1');
@@ -45,13 +45,13 @@ describe('createHttpApi: plantillas', () => {
 
   it('un 422 invalid_parameters trae los errores por parámetro y un invalid_template, textos', async () => {
     const params = createHttpApi((async () =>
-      ok({ error: 'Falta rol', code: 'invalid_parameters', errors: [{ parameter: 'rol', message: 'Falta rol' }, { parameter: '', message: 'Objeto' }] }, { status: 422 })) as unknown as typeof fetch);
+      ok({ error: 'Falta perfil', code: 'invalid_parameters', errors: [{ parameter: 'perfil', message: 'Falta perfil' }, { parameter: '', message: 'Objeto' }] }, { status: 422 })) as unknown as typeof fetch);
     const template = createHttpApi((async () => ok({ error: 'Mala', code: 'invalid_template', errors: ['uno', 'dos'] }, { status: 422 })) as unknown as typeof fetch);
     const a = await params.instantiateTemplate('t', { package: 'p' }).catch((e: unknown) => e);
     const b = await template.saveTemplate('t', { steps: [], schemas: {}, prompts: {} }).catch((e: unknown) => e);
     expect(a).toBeInstanceOf(ApiError);
     expect(parameterErrors(a)).toEqual([
-      { parameter: 'rol', message: 'Falta rol' },
+      { parameter: 'perfil', message: 'Falta perfil' },
       { parameter: '', message: 'Objeto' },
     ]);
     expect(templateErrors(b)).toEqual(['uno', 'dos']);

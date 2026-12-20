@@ -293,7 +293,7 @@ public sealed class SessionTests
         ws.Environment.Save(new JsonObject
         {
             ["Providers"] = new JsonObject(),
-            ["Roles"] = new JsonObject(),
+            ["Profiles"] = new JsonObject(),
             ["Storage"] = JsonNode.Parse("""{ "Context": { "Type": "file", "Directory": "contexts" } }""")
         });
         ws.Store.SaveWorkflow(AskYaml);
@@ -442,9 +442,9 @@ public sealed class SessionTests
         await using TestWorkspace ws = new(respond: _ => "ok");
         ws.Environment.Save(new JsonObject
         {
-            ["DefaultRole"] = "default",
+            ["DefaultProfile"] = "default",
             ["Providers"] = new JsonObject { ["Fake"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = "${FAKE_KEY}" } },
-            ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "fake-model" } },
+            ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "fake-model" } },
             ["Storage"] = JsonNode.Parse("""{ "Conversation": { "Type": "file", "Directory": "conversations" } }""")
         });
         ws.Store.SaveWorkflow("""
@@ -479,7 +479,7 @@ public sealed class SessionTests
         ws.Environment.Save(new JsonObject
         {
             ["Providers"] = new JsonObject(),
-            ["Roles"] = new JsonObject(),
+            ["Profiles"] = new JsonObject(),
             ["Storage"] = JsonNode.Parse("""{ "Conversation": { "Type": "yaml", "Directory": "yaml" } }""")
         });
         ws.Save();

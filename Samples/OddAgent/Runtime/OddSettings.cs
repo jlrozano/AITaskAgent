@@ -1,3 +1,4 @@
+using AITaskAgent.LLM.Configuration;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -356,7 +357,8 @@ public sealed class OddSettings
 
     /// <summary>
     /// Applies the settings to the package's <c>config.json</c> (returns a copy; the file is not touched): provider, API key reference and the
-    /// models of the roles.
+    /// models of the roles (each role is the LLM profile of its name). A package written with the former keys (<c>Roles</c>, <c>DefaultRole</c>)
+    /// is migrated in the copy first (<see cref="LlmEnvironmentMigrator"/>), so the copy always uses <c>Profiles</c> and <c>DefaultProfile</c>.
     /// </summary>
     /// <param name="config">The parsed <c>config.json</c>.</param>
     /// <param name="injectedServiceType">When the host injects an <c>ILlmService</c>, its <c>Name</c>: the provider then points at it and no API key is needed.</param>
@@ -364,8 +366,9 @@ public sealed class OddSettings
     {
         Validate();
         JsonObject result = (JsonObject)config.DeepClone();
+        LlmEnvironmentMigrator.Migrate(result);
         JsonObject providers = result["Providers"]?.AsObject() ?? throw new OddConfigurationException("config.json has no Providers.");
-        JsonObject roles = result["Roles"]?.AsObject() ?? throw new OddConfigurationException("config.json has no Roles.");
+        JsonObject roles = result[LlmEnvironmentMigrator.ProfilesKey]?.AsObject() ?? throw new OddConfigurationException("config.json has no Profiles.");
 
         foreach ((string name, JsonNode? node) in providers)
         {
@@ -424,7 +427,7 @@ public sealed class OddSettings
         List<string> missing = [];
         foreach ((string role, JsonNode? node) in roles)
         {
-            JsonObject r = node?.AsObject() ?? throw new OddConfigurationException($"Role '{role}' of config.json is not an object.");
+            JsonObject r = node?.AsObject() ?? throw new OddConfigurationException($"Profile '{role}' of config.json is not an object.");
             string? model = ModelOf(role);
             if (model != null)
             {

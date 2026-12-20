@@ -1,4 +1,4 @@
-// Borrador editable de proveedores y roles. Parte de `environment` (lo que devolvió el backend), detecta cambios
+// Borrador editable de proveedores y perfiles. Parte de `environment` (lo que devolvió el backend), detecta cambios
 // por huella de contenido y se resincroniza cuando el entorno cambia y no hay nada sin guardar.
 import { useCallback, useEffect, useState } from 'react';
 import type { EnvironmentDto } from '../../api/types';

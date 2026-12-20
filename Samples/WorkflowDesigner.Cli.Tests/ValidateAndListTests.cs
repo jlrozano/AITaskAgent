@@ -95,7 +95,7 @@ public sealed class ValidateAndListTests : IDisposable
     }
 
     [Fact]
-    public async Task Validate_uses_the_schemas_and_roles_of_the_package()
+    public async Task Validate_uses_the_schemas_and_profiles_of_the_package()
     {
         var missing = _sandbox.Zip("missing.zip", Yaml.MissingSchema);
         var bad = await CliSandbox.InvokeAsync(["validate", missing]);
@@ -104,7 +104,7 @@ public sealed class ValidateAndListTests : IDisposable
 
         const string config = """
             { "Providers": { "p": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${SOME_KEY}" } },
-              "Roles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultRole": "default" }
+              "Profiles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultProfile": "default" }
             """;
         var known = _sandbox.Zip("known.zip", Yaml.MissingSchema.Replace("nope", "known"), config,
             new Dictionary<string, string> { ["known"] = """{ "type": "object" }""" });
@@ -113,20 +113,20 @@ public sealed class ValidateAndListTests : IDisposable
     }
 
     [Fact]
-    public async Task Validate_holds_a_provider_to_the_schema_of_its_service_and_takes_RoleDefaults()
+    public async Task Validate_holds_a_provider_to_the_schema_of_its_service_and_takes_ProfileDefaults()
     {
         var schemas = new Dictionary<string, string> { ["known"] = """{ "type": "object" }""" };
         var yaml = Yaml.MissingSchema.Replace("nope", "known");
 
-        // claude-code needs no BaseUrl and no ApiKey; RoleDefaults is a section of the LLM configuration, not an unknown one.
+        // claude-code needs no BaseUrl and no ApiKey; ProfileDefaults is a section of the LLM configuration, not an unknown one.
         const string config = """
             { "Providers": { "code": { "ServiceType": "claude-code" } },
-              "Roles": { "default": { "Provider": "code", "Model": "sonnet" } }, "DefaultRole": "default",
-              "RoleDefaults": { "Inference": { "MaxTokens": 4000, "Options": { "Effort": "high" } } } }
+              "Profiles": { "default": { "Provider": "code", "Model": "sonnet" } }, "DefaultProfile": "default",
+              "ProfileDefaults": { "Inference": { "MaxTokens": 4000, "Options": { "Effort": "high" } } } }
             """;
         var ok = await CliSandbox.InvokeAsync(["validate", _sandbox.Zip("code.zip", yaml, config, schemas)]);
         Assert.True(ok.ExitCode == ExitCodes.Success, ok.Err);
-        Assert.DoesNotContain("RoleDefaults", ok.Err);
+        Assert.DoesNotContain("ProfileDefaults", ok.Err);
 
         // openrouter has no default BaseUrl: the error names the provider and the property.
         var router = await CliSandbox.InvokeAsync(["validate", _sandbox.Zip("router.zip", yaml, config.Replace("claude-code", "openrouter"), schemas)]);
@@ -135,7 +135,7 @@ public sealed class ValidateAndListTests : IDisposable
 
         var defaults = await CliSandbox.InvokeAsync(["validate", _sandbox.Zip("defaults.zip", yaml, config.Replace("4000", "true"), schemas)]);
         Assert.Equal(ExitCodes.ValidationFailed, defaults.ExitCode);
-        Assert.Contains("RoleDefaults.Inference.MaxTokens must be a whole number.", defaults.Err);
+        Assert.Contains("ProfileDefaults.Inference.MaxTokens must be a whole number.", defaults.Err);
     }
 
     [Fact]

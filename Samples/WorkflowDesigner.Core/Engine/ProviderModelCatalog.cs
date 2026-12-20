@@ -12,7 +12,7 @@ using WorkflowDesigner.Core.Workspace;
 namespace WorkflowDesigner.Core.Engine;
 
 /// <summary>
-/// A model a provider reports (<c>name</c> is what a role's <c>Model</c> takes). Everything else is there only when the
+/// A model a provider reports (<c>name</c> is what a profile's <c>Model</c> takes). Everything else is there only when the
 /// provider's own API returns it (<see cref="LlmModelInfo"/>): prices are USD per million tokens.
 /// </summary>
 public sealed record ProviderModelDto(

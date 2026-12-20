@@ -124,12 +124,12 @@ describe('createMockApi', () => {
     expect((await api.getWorkflow(id)).document.name).toContain('recuperado');
   });
 
-  it('valida roles contra proveedores al guardar la configuración', async () => {
+  it('valida perfiles contra proveedores al guardar la configuración', async () => {
     const api = createMockApi({ latencyMs: 0 });
     const id = mockPackageId('classify-and-route');
     await api.openPackage(id);
     const env = await api.getConfig(id);
-    env.Roles.Bad = { Provider: 'Nope', Model: 'm' };
+    env.Profiles.Bad = { Provider: 'Nope', Model: 'm' };
     await expect(api.saveConfig(id, env)).rejects.toThrow(/Nope/);
   });
 

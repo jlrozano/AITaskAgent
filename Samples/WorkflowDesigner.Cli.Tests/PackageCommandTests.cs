@@ -22,8 +22,8 @@ public sealed class PackageCommandTests : IDisposable
             "Router": { "ServiceType": "openrouter", "BaseUrl": "https://router.test/v1", "ApiKey": "${ROUTER_KEY}" },
             "Old": { "ServiceType": "openai", "BaseUrl": "https://old.test/v1", "ApiKey": "enc:v1:AAAA" }
           },
-          "Roles": { "Writers": { "Provider": "GoogleBase", "Model": "m" } },
-          "DefaultRole": "Writers",
+          "Profiles": { "Writers": { "Provider": "GoogleBase", "Model": "m" } },
+          "DefaultProfile": "Writers",
           "Storage": { "Context": { "Type": "file", "Directory": "contexts" }, "Conversation": { "Type": "memory" } },
           "FileTools": { "Enabled": true, "RootDirectory": "", "AdditionalAllowedDirectories": [ "${HOME}/wd-files", "D:/shared" ] },
           "Mcp": [

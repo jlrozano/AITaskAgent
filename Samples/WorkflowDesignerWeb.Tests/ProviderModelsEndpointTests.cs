@@ -107,7 +107,7 @@ public sealed class ProviderModelsEndpointTests : IDisposable
             provider["ApiVersion"] = apiVersion;
         }
 
-        var config = new JsonObject { ["Providers"] = new JsonObject { ["Router"] = provider }, ["Roles"] = new JsonObject() };
+        var config = new JsonObject { ["Providers"] = new JsonObject { ["Router"] = provider }, ["Profiles"] = new JsonObject() };
         Http.AssertConfigSaved(await _client.PutJsonAsync($"/api/packages/{id}/config", config.ToJsonString()));
         return id;
     }
@@ -171,14 +171,23 @@ public sealed class ProviderModelsEndpointTests : IDisposable
     [Fact]
     public async Task What_cannot_be_asked_is_a_422_and_an_unknown_provider_a_404()
     {
+        // A service type with no model listing is refused before anything is asked.
+        var other = await PackageWithProviderAsync("models-other", serviceType: "something-else");
+        var unsupported = await _client.PostAsync($"/api/packages/{other}/providers/Router/models", null);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unsupported.StatusCode);
+        Assert.Equal("models_not_supported", (await unsupported.ReadJsonAsync())!["code"]!.GetValue<string>());
+
+        var missing = await _client.PostAsync($"/api/packages/{other}/providers/Nope/models", null);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Empty(Authorizations);
+
+        // Azure lists its deployments; a resource without the deployments API (404) is the same 422, after one call.
         var id = await PackageWithProviderAsync("models-azure", serviceType: "azure-openai", apiVersion: "2024-08-01-preview");
+        _answer = _ => Json("""{ "error": { "code": "404" } }""", HttpStatusCode.NotFound);
         var azure = await _client.PostAsync($"/api/packages/{id}/providers/Router/models", null);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, azure.StatusCode);
         Assert.Equal("models_not_supported", (await azure.ReadJsonAsync())!["code"]!.GetValue<string>());
-
-        var missing = await _client.PostAsync($"/api/packages/{id}/providers/Nope/models", null);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Empty(Authorizations);
+        Assert.Single(Authorizations);
     }
 
     [Fact]
@@ -203,7 +212,7 @@ public sealed class ProviderModelsEndpointTests : IDisposable
         var catalog = (await (await _client.GetAsync("/api/catalog")).ReadJsonAsync())!;
         var types = catalog["llm"]!["serviceTypes"]!.AsArray();
         Assert.Equal(["openai", "openrouter", "azure-openai", "gemini", "claude-code"], types.Select(t => t!["name"]!.GetValue<string>()));
-        Assert.Equal([true, true, false, true, true], types.Select(t => t!["listsModels"]!.GetValue<bool>()));
+        Assert.Equal([true, true, true, true, true], types.Select(t => t!["listsModels"]!.GetValue<bool>()));
         var timeouts = catalog["timeouts"]!;
         Assert.Equal(1800, timeouts["defaultWorkflowSeconds"]!.GetValue<int>());
         Assert.Equal(300, timeouts["defaultStepSeconds"]!.GetValue<int>());
@@ -229,7 +238,8 @@ public sealed class ProviderModelsEndpointTests : IDisposable
         Assert.Contains("BaseUrl", Required("openrouter"));
         Assert.Equal(["ApiVersion", "BaseUrl"], Required("azure-openai").Order(StringComparer.Ordinal));
         Assert.Empty(Required("claude-code"));
-        Assert.DoesNotContain("BaseUrl", Required("openai"));
+        // Chat completions speaks to many vendors: without BaseUrl a compatible provider's key would reach OpenAI.
+        Assert.Contains("BaseUrl", Required("openai"));
         var key = Type("openrouter")["schema"]!["properties"]!["ApiKey"]!;
         Assert.True(key["x-secret"]!.GetValue<bool>());
         Assert.Equal(["provider"], key["x-scope"]!.AsArray().Select(s => s!.GetValue<string>()));
@@ -268,20 +278,20 @@ public sealed class ProviderModelsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task A_provider_is_saved_as_the_schema_of_its_service_allows_and_RoleDefaults_round_trips()
+    public async Task A_provider_is_saved_as_the_schema_of_its_service_allows_and_ProfileDefaults_round_trips()
     {
         var id = await Pkg.CreateOpenAsync(_client, "schema-config");
         const string config = """
             { "Providers": { "Code": { "ServiceType": "claude-code" } },
-              "Roles": { "default": { "Provider": "Code", "Model": "sonnet" } },
-              "RoleDefaults": { "Inference": { "MaxTokens": 4000, "UseStreaming": true, "Options": { "Effort": "high" } } } }
+              "Profiles": { "default": { "Provider": "Code", "Model": "sonnet" } },
+              "ProfileDefaults": { "Inference": { "MaxTokens": 4000, "UseStreaming": true, "Options": { "Effort": "high" } } } }
             """;
 
         Http.AssertConfigSaved(await _client.PutJsonAsync($"/api/packages/{id}/config", config));
 
         var shown = (await (await _client.GetAsync($"/api/packages/{id}/config")).ReadJsonAsync())!;
         Assert.Equal(["ServiceType"], shown["Providers"]!["Code"]!.AsObject().Select(p => p.Key));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(config)!["RoleDefaults"], shown["RoleDefaults"]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(config)!["ProfileDefaults"], shown["ProfileDefaults"]));
 
         // Its models are the service's fixed list: nothing is asked.
         var listed = (await (await _client.PostAsync($"/api/packages/{id}/providers/Code/models", null)).ReadJsonAsync())!;
@@ -291,9 +301,9 @@ public sealed class ProviderModelsEndpointTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{ "Providers": { "Router": { "ServiceType": "openrouter" } }, "Roles": {} }""", "Provider 'Router' has no BaseUrl (required by service type 'openrouter').")]
-    [InlineData("""{ "Providers": {}, "Roles": {}, "RoleDefaults": { "Inference": { "Temperature": "hot" } } }""", "RoleDefaults.Inference.Temperature must be a number.")]
-    [InlineData("""{ "Providers": {}, "Roles": {}, "RoleDefaults": { "Provider": "x" } }""", "RoleDefaults.Provider is not a known setting (Inference).")]
+    [InlineData("""{ "Providers": { "Router": { "ServiceType": "openrouter" } }, "Profiles": {} }""", "Provider 'Router' has no BaseUrl (required by service type 'openrouter').")]
+    [InlineData("""{ "Providers": {}, "Profiles": {}, "ProfileDefaults": { "Inference": { "Temperature": "hot" } } }""", "ProfileDefaults.Inference.Temperature must be a number.")]
+    [InlineData("""{ "Providers": {}, "Profiles": {}, "ProfileDefaults": { "Provider": "x" } }""", "ProfileDefaults.Provider is not a known setting (Inference).")]
     public async Task A_configuration_the_engine_would_refuse_is_a_422_that_names_what_is_wrong(string config, string expected)
     {
         var id = await Pkg.CreateOpenAsync(_client, "schema-invalid-" + Guid.NewGuid().ToString("N")[..8]);
@@ -309,12 +319,12 @@ public sealed class ProviderModelsEndpointTests : IDisposable
     public async Task An_invalid_timeouts_section_is_a_422()
     {
         var id = await Pkg.CreateOpenAsync(_client, "timeouts-web");
-        var invalid = await _client.PutJsonAsync($"/api/packages/{id}/config", """{ "Providers": {}, "Roles": {}, "Timeouts": { "DefaultStepTimeout": 0 } }""");
+        var invalid = await _client.PutJsonAsync($"/api/packages/{id}/config", """{ "Providers": {}, "Profiles": {}, "Timeouts": { "DefaultStepTimeout": 0 } }""");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         Assert.Contains("Timeouts.DefaultStepTimeout", await invalid.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         Http.AssertConfigSaved(await _client.PutJsonAsync($"/api/packages/{id}/config",
-            """{ "Providers": {}, "Roles": {}, "Timeouts": { "DefaultWorkflowTimeout": 600, "Steps": { "ScriptStep": 20 } } }"""));
+            """{ "Providers": {}, "Profiles": {}, "Timeouts": { "DefaultWorkflowTimeout": 600, "Steps": { "ScriptStep": 20 } } }"""));
         var shown = (await (await _client.GetAsync($"/api/packages/{id}/config")).ReadJsonAsync())!;
         Assert.Equal(600, shown["Timeouts"]!["DefaultWorkflowTimeout"]!.GetValue<int>());
         Assert.Equal(20, shown["Timeouts"]!["Steps"]!["ScriptStep"]!.GetValue<int>());
@@ -324,7 +334,7 @@ public sealed class ProviderModelsEndpointTests : IDisposable
     public async Task A_run_cut_by_its_step_limit_reports_the_timeout_and_its_type_in_the_result_and_the_events()
     {
         const string yaml = "name: slow\nsteps:\n  - id: slow\n    type: ScriptStep\n    timeoutMs: 60000\n    script: |\n      const end = Date.now() + 8000; while (Date.now() < end) { }\n      return 1;\n";
-        var id = Pkg.Ensure(_factory.Workspace, "slow-web", yaml, """{ "Providers": {}, "Roles": {}, "Timeouts": { "Steps": { "ScriptStep": 1 } } }""");
+        var id = Pkg.Ensure(_factory.Workspace, "slow-web", yaml, """{ "Providers": {}, "Profiles": {}, "Timeouts": { "Steps": { "ScriptStep": 1 } } }""");
 
         var runId = await Http.StartRunAsync(_client, $$"""{ "package": "{{id}}", "source": "saved", "input": {} }""");
         var info = await Http.WaitRunAsync(_client, runId);

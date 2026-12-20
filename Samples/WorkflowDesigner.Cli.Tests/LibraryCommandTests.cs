@@ -53,7 +53,7 @@ public sealed class LibraryCommandTests : IDisposable
         parameters:
           type: object
           properties:
-            rol: { type: string, x-editor: role }
+            rol: { type: string, x-editor: role } # the former x-editor, read as profile
           required: [ rol ]
           additionalProperties: false
         steps:
@@ -210,13 +210,13 @@ public sealed class LibraryCommandTests : IDisposable
         var text = await Library("library", "template", "show", "Review");
         Assert.Equal(ExitCodes.Success, text.ExitCode);
         Assert.Contains("rol (string, required)", text.Out);
-        Assert.Contains("role parameters rol", text.Out);
+        Assert.Contains("profile parameters rol", text.Out);
         Assert.Contains("schemas Person", text.Out);
         Assert.Contains("prompts reviewer_prompt", text.Out);
 
         var json = JsonNode.Parse((await Library("library", "template", "show", "Review", "--json")).Out)!;
         Assert.Equal("Review", json["manifest"]!["name"]!.GetValue<string>());
-        Assert.Equal("rol", json["requires"]!["roleParameters"]![0]!.GetValue<string>());
+        Assert.Equal("rol", json["requires"]!["profileParameters"]![0]!.GetValue<string>());
         Assert.Equal(ExitCodes.Usage, (await Library("library", "template", "show", "Nope")).ExitCode);
     }
 
@@ -436,7 +436,7 @@ public sealed class LibraryCommandTests : IDisposable
     // ── Configurations ──────────────────────────────────────────────────────
 
     private static string Config(string provider, string baseUrl, string apiKey = "${KEY}", string role = "default")
-        => $$"""{ "Providers": { "{{provider}}": { "ServiceType": "openai", "BaseUrl": "{{baseUrl}}", "ApiKey": "{{apiKey}}" } }, "Roles": { "{{role}}": { "Provider": "{{provider}}", "Model": "m" } }, "DefaultRole": "{{role}}" }""";
+        => $$"""{ "Providers": { "{{provider}}": { "ServiceType": "openai", "BaseUrl": "{{baseUrl}}", "ApiKey": "{{apiKey}}" } }, "Profiles": { "{{role}}": { "Provider": "{{provider}}", "Model": "m" } }, "DefaultProfile": "{{role}}" }""";
 
     private static JsonNode ConfigOf(string zip) => JsonNode.Parse(PackageArchive.Read(zip).TryGetText("config.json")!)!;
 
@@ -540,8 +540,8 @@ public sealed class LibraryCommandTests : IDisposable
         Assert.Contains("kept the package's provider 'shared'", result.Out);
         var merged = ConfigOf(target);
         Assert.Equal("http://package.test/v1", merged["Providers"]!["shared"]!["BaseUrl"]!.GetValue<string>());
-        Assert.NotNull(merged["Roles"]!["own-role"]);
-        Assert.NotNull(merged["Roles"]!["lib-role"]);
+        Assert.NotNull(merged["Profiles"]!["own-role"]);
+        Assert.NotNull(merged["Profiles"]!["lib-role"]);
 
         Assert.Equal(ExitCodes.Usage, (await Library("library", "config", "apply", "base", "--package", target, "--mode", "union")).ExitCode);
         Assert.Equal(ExitCodes.Usage, (await Library("library", "config", "apply", "nope", "--package", target)).ExitCode);
@@ -606,8 +606,8 @@ public sealed class LibraryCommandTests : IDisposable
         Assert.Contains("kept the package's provider 'shared'", merged.Out);
         var config = ConfigOf(target);
         Assert.Equal("http://package.test/v1", config["Providers"]!["shared"]!["BaseUrl"]!.GetValue<string>());
-        Assert.NotNull(config["Roles"]!["own-role"]);
-        Assert.NotNull(config["Roles"]!["src-role"]);
+        Assert.NotNull(config["Profiles"]!["own-role"]);
+        Assert.NotNull(config["Profiles"]!["src-role"]);
 
         var replaced = await Library("library", "config", "import", "--source", source, "--package", target, "--mode", "replace");
         Assert.True(replaced.ExitCode == ExitCodes.Success, replaced.Err);
@@ -633,7 +633,7 @@ public sealed class LibraryCommandTests : IDisposable
         var listed = await Library("library", "config", "import", "--source", source, "--list-sections");
         Assert.True(listed.ExitCode == ExitCodes.Success, listed.Err);
         Assert.Contains("providers\t1\tsrc", listed.Out);
-        Assert.Contains("roles\t1\tsrc-role", listed.Out);
+        Assert.Contains("profiles\t1\tsrc-role", listed.Out);
         Assert.DoesNotContain("own", listed.Out);
 
         var imported = await Library("library", "config", "import", "--source", source, "--package", target, "--sections", "providers");
@@ -641,11 +641,11 @@ public sealed class LibraryCommandTests : IDisposable
         var config = ConfigOf(target);
         Assert.NotNull(config["Providers"]!["src"]);
         Assert.NotNull(config["Providers"]!["own"]);
-        Assert.Null(config["Roles"]!["src-role"]);
+        Assert.Null(config["Profiles"]!["src-role"]);
 
         var roles = await Library("library", "config", "import", "--source", source, "--package", target, "--sections", "roles");
         Assert.True(roles.ExitCode == ExitCodes.Success, roles.Err);
-        Assert.NotNull(ConfigOf(target)["Roles"]!["src-role"]);
+        Assert.NotNull(ConfigOf(target)["Profiles"]!["src-role"]);
 
         Assert.Equal(ExitCodes.Usage, (await Library("library", "config", "import", "--source", source, "--package", target, "--sections", "secrets")).ExitCode);
         Assert.Equal(ExitCodes.Usage, (await Library("library", "config", "import", "--source", source, "--package", target, "--sections", ",")).ExitCode);

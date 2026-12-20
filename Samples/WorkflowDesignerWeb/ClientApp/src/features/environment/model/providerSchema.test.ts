@@ -15,8 +15,8 @@ describe('schemaProps', () => {
       type: 'object',
       properties: {
         BaseUrl: { type: 'string', 'x-path': 'BaseUrl', 'x-scope': ['provider'] },
-        Temperature: { type: ['null', 'number'], 'x-path': 'Inference.Temperature', 'x-scope': ['provider', 'role'] },
-        reasoning_effort: { type: ['null', 'string'], enum: ['low', 'high'], 'x-path': 'Inference.Options.reasoning_effort', 'x-scope': ['role'] },
+        Temperature: { type: ['null', 'number'], 'x-path': 'Inference.Temperature', 'x-scope': ['provider', 'profile'] },
+        reasoning_effort: { type: ['null', 'string'], enum: ['low', 'high'], 'x-path': 'Inference.Options.reasoning_effort', 'x-scope': ['profile'] },
         McpServers: { type: ['null', 'array'], items: { type: 'object' }, 'x-path': 'Inference.Options.McpServers', 'x-scope': ['provider'] },
         Env: { type: ['null', 'object'], 'x-path': 'Inference.Options.Env', 'x-scope': ['provider'] },
         Stop: { type: 'array', items: { type: 'string' }, 'x-path': 'Inference.Stop', 'x-scope': ['provider'] },
@@ -35,7 +35,21 @@ describe('schemaProps', () => {
       ['Stop', 'stringList', 'inference'],
     ]);
     expect(props.find((p) => p.key === 'reasoning_effort')?.options).toEqual(['low', 'high']);
-    expect(schemaProps(schema, 'role').map((p) => p.key)).toEqual(['Temperature', 'reasoning_effort']);
+    expect(schemaProps(schema, 'profile').map((p) => p.key)).toEqual(['Temperature', 'reasoning_effort']);
+  });
+
+  it('`x-scope: role` (nombre de antes de 0.1) se lee como profile, sin duplicarse', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        TopK: { type: ['null', 'integer'], 'x-path': 'Inference.Options.TopK', 'x-scope': ['provider', 'role'] },
+        MaxTurns: { type: ['null', 'integer'], 'x-path': 'Inference.Options.MaxTurns', 'x-scope': ['role', 'profile'] },
+      },
+    };
+    expect(schemaProps(schema, 'profile').map((p) => [p.key, p.scopes])).toEqual([
+      ['TopK', ['provider', 'profile']],
+      ['MaxTurns', ['profile']],
+    ]);
   });
 
   it('una propiedad con valor por defecto no es obligatoria aunque esté en required', () => {
@@ -64,7 +78,7 @@ describe('schemaProps', () => {
   });
 
   it('la unión para los valores por defecto deduplica por x-path y no incluye lo solo de proveedor', () => {
-    const keys = unionProps([schemaOf('claude-code'), schemaOf('openai'), schemaOf('claude-code')], 'role').map((p) => p.key);
+    const keys = unionProps([schemaOf('claude-code'), schemaOf('openai'), schemaOf('claude-code')], 'profile').map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toEqual(expect.arrayContaining(['Temperature', 'MaxTurns', 'RetryMaxAttempts']));
     expect(keys).not.toContain('MaxConcurrentRequests');
@@ -108,44 +122,44 @@ describe('leer y escribir por x-path', () => {
   });
 
   it('una opción de texto que parece número, booleano o JSON vuelve como texto tras escribir y leer el fichero', () => {
-    const model = fromWire({ Providers: { P: { ServiceType: 'x', Inference: { Options: { Code: '123', Flag: 'true', Plain: 'fast', Quoted: '"q"' } } } }, Roles: {} } as unknown as EnvironmentDto);
+    const model = fromWire({ Providers: { P: { ServiceType: 'x', Inference: { Options: { Code: '123', Flag: 'true', Plain: 'fast', Quoted: '"q"' } } } }, Profiles: {} } as unknown as EnvironmentDto);
     expect((toWire(model).Providers.P as unknown as { Inference: { Options: unknown } }).Inference.Options).toEqual({ Code: '123', Flag: 'true', Plain: 'fast', Quoted: '"q"' });
   });
 
   it('BaseUrl, ApiVersion e Inference.* en un proveedor', () => {
-    const provider = fromWire({ Providers: { P: { ServiceType: 'x' } }, Roles: {} } as unknown as EnvironmentDto).providers[0]!;
+    const provider = fromWire({ Providers: { P: { ServiceType: 'x' } }, Profiles: {} } as unknown as EnvironmentDto).providers[0]!;
     expect(writeProviderPath(provider, 'BaseUrl', 'u')).toEqual({ baseUrl: 'u' });
     expect(writeProviderPath(provider, 'ApiVersion', undefined)).toEqual({ apiVersion: '' });
     expect(writeProviderPath(provider, 'Inference.MaxTokens', 10)).toMatchObject({ inference: { maxTokens: 10 } });
   });
 
   it('hiddenPaths: lo que hay y el esquema no cubre (las opciones libres, si se muestran, no cuentan)', () => {
-    const shown = schemaProps(schemaOf('gemini'), 'role');
+    const shown = schemaProps(schemaOf('gemini'), 'profile');
     const present = ['Inference.Temperature', 'Inference.Options.TopK', 'Inference.Options.MaxTurns', 'Inference.Custom'];
     expect(hiddenPaths(present, shown, false)).toEqual(['Inference.Options.MaxTurns', 'Inference.Custom']);
     expect(hiddenPaths(present, shown, true)).toEqual(['Inference.Custom']);
   });
 });
 
-describe('RoleDefaults en el mapeo', () => {
-  const dto = (extra: object) => ({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u' } }, Roles: {}, ...extra }) as unknown as EnvironmentDto;
+describe('ProfileDefaults en el mapeo', () => {
+  const dto = (extra: object) => ({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u' } }, Profiles: {}, ...extra }) as unknown as EnvironmentDto;
 
   it('ida y vuelta sin perder nada, incluidas las claves que el editor no conoce', () => {
-    const original = dto({ RoleDefaults: { Inference: { Temperature: 0.2, Options: { TopK: 5 }, Custom: 1 }, Other: { a: 1 } } });
+    const original = dto({ ProfileDefaults: { Inference: { Temperature: 0.2, Options: { TopK: 5 }, Custom: 1 }, Other: { a: 1 } } });
     expect(toWire(fromWire(original))).toEqual(original);
   });
 
   it('vacío no se escribe', () => {
-    expect(toWire(fromWire(dto({})))).not.toHaveProperty('RoleDefaults');
-    expect(toWire(fromWire(dto({ RoleDefaults: {} })))).not.toHaveProperty('RoleDefaults');
-    expect(toWire(fromWire(dto({ RoleDefaults: { Inference: {} } })))).not.toHaveProperty('RoleDefaults');
+    expect(toWire(fromWire(dto({})))).not.toHaveProperty('ProfileDefaults');
+    expect(toWire(fromWire(dto({ ProfileDefaults: {} })))).not.toHaveProperty('ProfileDefaults');
+    expect(toWire(fromWire(dto({ ProfileDefaults: { Inference: {} } })))).not.toHaveProperty('ProfileDefaults');
   });
 });
 
 describe('validación según el esquema', () => {
   const ctx = { serviceTypeDefs: types, serviceTypes: types.map((t) => t.name) };
   const issuesOf = (provider: object) =>
-    validateEnvironment(fromWire({ Providers: { P: provider }, Roles: {} } as unknown as EnvironmentDto), ctx).filter((i) => i.severity === 'error');
+    validateEnvironment(fromWire({ Providers: { P: provider }, Profiles: {} } as unknown as EnvironmentDto), ctx).filter((i) => i.severity === 'error');
 
   it('claude-code sin BaseUrl ni clave es válido', () => {
     expect(issuesOf({ ServiceType: 'claude-code' })).toEqual([]);
@@ -159,7 +173,7 @@ describe('validación según el esquema', () => {
 
   it('sin esquema (servidor antiguo o tipo desconocido) sigue exigiendo BaseUrl', () => {
     expect(issuesOf({ ServiceType: 'anthropic' }).map((i) => i.code)).toEqual(['base-url-missing']);
-    const bare = validateEnvironment(fromWire({ Providers: { P: { ServiceType: 'claude-code' } }, Roles: {} } as unknown as EnvironmentDto), { serviceTypes: ['claude-code'] });
+    const bare = validateEnvironment(fromWire({ Providers: { P: { ServiceType: 'claude-code' } }, Profiles: {} } as unknown as EnvironmentDto), { serviceTypes: ['claude-code'] });
     expect(bare.map((i) => i.code)).toEqual(['base-url-missing']);
   });
 });

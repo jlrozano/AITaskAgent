@@ -7,7 +7,7 @@ import { IntListField } from './IntListField';
 import { JsonField } from './JsonField';
 import { NumberField } from './NumberField';
 import { PromptField } from './PromptField';
-import { RoleField } from './RoleField';
+import { ProfileField } from './ProfileField';
 import { ScriptNamesField } from './ScriptNamesField';
 import { StringField } from './StringField';
 import { StringListField } from './StringListField';
@@ -16,7 +16,7 @@ import { ToolsField } from './ToolsField';
 import type { FieldInputProps } from './types';
 
 export type { FieldContext, FieldInputProps } from './types';
-export { BooleanField, CodeField, EnumField, IntListField, JsonField, NumberField, PromptField, RoleField, ScriptNamesField, StringField, StringListField, StringMapField, ToolsField };
+export { BooleanField, CodeField, EnumField, IntListField, JsonField, NumberField, PromptField, ProfileField, ScriptNamesField, StringField, StringListField, StringMapField, ToolsField };
 
 const MultilineField = (props: FieldInputProps) => <StringField {...props} multiline />;
 
@@ -26,7 +26,7 @@ export const FIELD_COMPONENTS: Record<FieldKind, ComponentType<FieldInputProps>>
   text: MultilineField,
   code: CodeField,
   prompt: PromptField,
-  role: RoleField,
+  profile: ProfileField,
   number: NumberField,
   boolean: BooleanField,
   enum: EnumField,

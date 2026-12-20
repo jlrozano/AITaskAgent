@@ -5,7 +5,7 @@ import { KeyValueEditor } from './KeyValueEditor';
 import { SchemaFields } from './SchemaFields';
 
 export interface SchemaInferenceFieldsetProps {
-  /** Distingue los controles de varios editores en pantalla («rol Writer», «proveedor X»). */
+  /** Distingue los controles de varios editores en pantalla («perfil Writer», «proveedor X»). */
   scope: string;
   /** Propiedades de `Inference.*` que se muestran (las de `Inference.Options.*` van aparte, con título propio). Otras secciones se ignoran. */
   props: readonly SchemaProp[];

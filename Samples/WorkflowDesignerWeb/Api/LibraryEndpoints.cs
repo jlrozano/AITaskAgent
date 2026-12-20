@@ -136,7 +136,7 @@ public static class LibraryEndpoints
         group.MapGet("/configs/from-package/{id}/sections", (string id, LibraryStore library) => Results.Json(library.DescribePackageConfigSections(id)));
 
         // «Importar de otro paquete»: the same as apply, but the source is the saved config.json of another package of the workspace
-        // (providers, roles, Timeouts, Storage...), so nothing has to be typed again. Keys travel as stored (never in plaintext).
+        // (providers, profiles, Timeouts, Storage...), so nothing has to be typed again. Keys travel as stored (never in plaintext).
         group.MapPost("/configs/from-package", async (HttpContext context, PackageStore packages, LibraryStore library) =>
         {
             var body = await RequestBody.ReadAsync<ApplyConfigFromPackageRequest>(context);

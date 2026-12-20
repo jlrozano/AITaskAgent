@@ -5,12 +5,12 @@ import { defaultError, draftErrors, fromDrafts, toDrafts, type ParamDraft } from
 const schema: JsonSchema = {
   type: 'object',
   properties: {
-    rol: { type: 'string', description: 'Rol LLM', 'x-editor': 'role' },
+    perfil: { type: 'string', description: 'Perfil LLM', 'x-editor': 'profile' },
     n: { type: 'integer', minimum: 1, default: 3 },
     activo: { type: 'boolean', default: true },
     lista: { type: 'array', items: { type: 'string' } },
   },
-  required: ['rol'],
+  required: ['perfil'],
   additionalProperties: false,
 };
 
@@ -18,7 +18,7 @@ describe('toDrafts / fromDrafts', () => {
   it('lleva el esquema a filas y de vuelta sin perder lo que no se edita (mínimos, tipos no editables, additionalProperties)', () => {
     const drafts = toDrafts(schema);
     expect(drafts.map((d) => [d.name, d.type, d.required, d.editor, d.defaultText])).toEqual([
-      ['rol', 'string', true, 'role', ''],
+      ['perfil', 'string', true, 'profile', ''],
       ['n', 'integer', false, '', '3'],
       ['activo', 'boolean', false, '', 'true'],
       ['lista', null, false, '', ''],
@@ -26,16 +26,23 @@ describe('toDrafts / fromDrafts', () => {
     expect(fromDrafts(drafts, schema)).toEqual(schema);
   });
 
+  it('`x-editor: role` se lee como profile y se guarda como profile', () => {
+    const old: JsonSchema = { type: 'object', properties: { quien: { type: 'string', 'x-editor': 'role' } } };
+    const drafts = toDrafts(old);
+    expect(drafts[0]?.editor).toBe('profile');
+    expect(fromDrafts(drafts, old)?.properties?.quien).toMatchObject({ 'x-editor': 'profile' });
+  });
+
   it('aplica la descripción, el valor por defecto con su tipo, la obligatoriedad y el selector', () => {
     const drafts = toDrafts(schema).map((d): ParamDraft => {
-      if (d.name === 'rol') return { ...d, description: 'Quién', editor: 'prompt', required: false };
+      if (d.name === 'perfil') return { ...d, description: 'Quién', editor: 'prompt', required: false };
       if (d.name === 'n') return { ...d, defaultText: '9', required: true };
       if (d.name === 'activo') return { ...d, defaultText: 'false' };
       return d;
     });
     const result = fromDrafts(drafts, schema)!;
     expect(result.properties).toMatchObject({
-      rol: { type: 'string', description: 'Quién', 'x-editor': 'prompt' },
+      perfil: { type: 'string', description: 'Quién', 'x-editor': 'prompt' },
       n: { type: 'integer', minimum: 1, default: 9 },
       activo: { type: 'boolean', default: false },
     });

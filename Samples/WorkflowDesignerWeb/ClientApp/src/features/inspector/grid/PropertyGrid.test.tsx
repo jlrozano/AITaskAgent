@@ -8,7 +8,7 @@ import type { FieldContext } from '../fields';
 import type { FieldDescriptor } from '../schemaToFields';
 import { PropertyGrid, type GridEditors, type PropertyChange, type PropertyGridProps } from './PropertyGrid';
 
-const context: FieldContext = { roles: ['analyst'], prompts: [], tools: [] };
+const context: FieldContext = { profiles: ['analyst'], prompts: [], tools: [] };
 
 const FIELDS: FieldDescriptor[] = [
   { name: 'name', kind: 'string', required: true, known: true, description: 'Nombre del objeto.' },
@@ -559,7 +559,7 @@ describe('PropertyGrid: propiedades complejas en un diálogo', () => {
     ...FIELDS,
   ];
   const ctx: FieldContext = {
-    roles: [],
+    profiles: [],
     prompts: [],
     tools: [
       { name: 'read_file', description: 'Lee.', source: 'FileTools', parameters: { type: 'object' } },

@@ -220,9 +220,9 @@ function TemplateRow({ item, active, onSelect }: { item: LibraryItemDto; active:
         <span className="lib-item__desc">
           {item.steps ?? '?'} steps · {parameters.length === 0 ? 'sin parámetros' : `parámetros: ${parameters.join(', ')}`}
         </span>
-        {item.requires && (item.requires.roles.length > 0 || item.requires.tools.length > 0) && (
+        {item.requires && (item.requires.profiles.length > 0 || item.requires.tools.length > 0) && (
           <span className="lib-item__desc">
-            Requiere: {[...item.requires.roles.map((r) => `rol ${r}`), ...item.requires.tools.map((t) => `tool ${t}`)].join(', ')}
+            Requiere: {[...item.requires.profiles.map((r) => `perfil ${r}`), ...item.requires.tools.map((t) => `tool ${t}`)].join(', ')}
           </span>
         )}
         <span className="lib-item__date">{formatUpdatedAt(item.updatedAt)}</span>

@@ -9,7 +9,7 @@ const ctx = { prompts: ['plantilla'] };
 describe('usesDialog', () => {
   it('los voluminosos van a un diálogo y los simples a la celda', () => {
     const dialog: FieldKind[] = ['text', 'code', 'prompt', 'stringList', 'intList', 'stringMap', 'tools', 'scriptNames', 'json'];
-    const simple: FieldKind[] = ['string', 'number', 'boolean', 'enum', 'role'];
+    const simple: FieldKind[] = ['string', 'number', 'boolean', 'enum', 'profile'];
     expect(dialog.every((k) => usesDialog({ kind: k }))).toBe(true);
     expect(simple.some((k) => usesDialog({ kind: k }))).toBe(false);
   });

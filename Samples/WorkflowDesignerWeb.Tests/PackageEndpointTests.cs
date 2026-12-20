@@ -230,7 +230,7 @@ public sealed class PackageEndpointTests : IClassFixture<WebTestFactory>
             var client = first.CreateClient();
             id = await Pkg.CreateOpenAsync(client, "recover-me");
             // Applying a library configuration is the one edit that is not written to the zip by itself: it stays unsaved.
-            const string gamma = """{ "DefaultRole": "default", "Providers": { "gamma": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${GAMMA_KEY}" } }, "Roles": { "default": { "Provider": "gamma", "Model": "m" } } }""";
+            const string gamma = """{ "DefaultProfile": "default", "Providers": { "gamma": { "ServiceType": "openai", "BaseUrl": "http://localhost:1", "ApiKey": "${GAMMA_KEY}" } }, "Profiles": { "default": { "Provider": "gamma", "Model": "m" } } }""";
             var source = await Pkg.CreateOpenAsync(client, "recover-src");
             Http.AssertConfigSaved(await client.PutJsonAsync($"/api/packages/{source}/config", gamma));
             Assert.Equal(HttpStatusCode.Created, (await client.PostJsonAsync("/api/library/configs", new { name = "recover-lib", fromPackage = source, secrets = "keep" })).StatusCode);
@@ -547,7 +547,7 @@ public sealed class PackageEndpointTests : IClassFixture<WebTestFactory>
         using var factory = new WebTestFactory();
         var workspace = factory.Workspace;
         Directory.CreateDirectory(Path.Combine(workspace, "workflows"));
-        File.WriteAllText(Path.Combine(workspace, "environment.json"), """{ "Providers": {}, "Roles": {} }""");
+        File.WriteAllText(Path.Combine(workspace, "environment.json"), """{ "Providers": {}, "Profiles": {} }""");
         File.WriteAllText(Path.Combine(workspace, "workflows", "legacy.yaml"),
             "name: legacy\nsteps:\n  - id: s\n    type: ScriptStep\n    script: return 1;\n");
         var client = factory.CreateClient();

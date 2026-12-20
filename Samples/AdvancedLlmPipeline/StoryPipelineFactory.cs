@@ -28,16 +28,16 @@ internal static class StoryPipelineFactory
     /// Creates the new story creation pipeline.
     /// </summary>
     public static GroupStep<UserIntentionResponse> CreateNewStoryPipeline(
-        LlmRole outlinerRole,
-        LlmRole writersRole,
-        LlmRole criticRole,
-        LlmRole rewriterRole,
-        LlmRole publisherRole,
+        LlmAgent outlinerAgent,
+        LlmAgent writersAgent,
+        LlmAgent criticAgent,
+        LlmAgent rewriterAgent,
+        LlmAgent publisherAgent,
         Action<string> onStorySaved)
     {
         var outlineStep = new CustomStatelessTemplateLlmStep<UserIntentionResponse, LlmStringStepResult>(
             name: "Outliner",
-            role: outlinerRole,
+            agent: outlinerAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "outliner_prompt",
             systemPromptTemplateName: "outliner_system"
@@ -45,7 +45,7 @@ internal static class StoryPipelineFactory
 
         var writerStep1 = new CustomStatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             name: "Writer1",
-            role: writersRole,
+            agent: writersAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "writer1_prompt",
             systemPromptTemplateName: "writer1_system"
@@ -53,7 +53,7 @@ internal static class StoryPipelineFactory
 
         var writerStep2 = new CustomStatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             name: "Writer2",
-            role: writersRole,
+            agent: writersAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "writer2_prompt",
             systemPromptTemplateName: "writer2_system"
@@ -65,7 +65,7 @@ internal static class StoryPipelineFactory
 
         var criticStep = new CustomStatelessTemplateLlmStep<ParallelResult, CriticResult>(
             name: "Critic",
-            role: criticRole,
+            agent: criticAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "critic_prompt",
             systemPromptTemplateName: "critic_system"
@@ -73,7 +73,7 @@ internal static class StoryPipelineFactory
 
         var rewriterStep = new StatelessRewriterStep(
             name: "Rewriter",
-            role: rewriterRole,
+            agent: rewriterAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "rewriter_prompt",
             systemPromptTemplateName: "rewriter_system"
@@ -81,7 +81,7 @@ internal static class StoryPipelineFactory
 
         var publisherStep = new CustomStatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             name: "Publisher",
-            role: publisherRole,
+            agent: publisherAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "publisher_prompt",
             systemPromptTemplateName: "publisher_system"
@@ -104,12 +104,12 @@ internal static class StoryPipelineFactory
     /// Creates the story review pipeline (stateless - uses self-contained optimizedPrompt).
     /// </summary>
     public static GroupStep<UserIntentionResponse> CreateReviewPipeline(
-        LlmRole storyReviewerRole,
+        LlmAgent storyReviewerAgent,
         Action<string> onStorySaved)
     {
         var reviewStep = new CustomStatelessTemplateLlmStep<UserIntentionResponse, LlmStringStepResult>(
             name: "StoryReviewer",
-            role: storyReviewerRole,
+            agent: storyReviewerAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "reviewer_prompt",
             systemPromptTemplateName: "reviewer_system"
@@ -132,11 +132,11 @@ internal static class StoryPipelineFactory
     /// Creates the questions pipeline for story-related queries.
     /// </summary>
     public static GroupStep<UserIntentionResponse> CreateQuestionsPipeline(
-        LlmRole questionsRole)
+        LlmAgent questionsAgent)
     {
         var questionsStep = new CustomStatelessTemplateLlmStep<UserIntentionResponse, LlmStringStepResult>(
             name: "QuestionsAssistant",
-            role: questionsRole,
+            agent: questionsAgent,
             templateProvider: TemplateProvider,
             promptTemplateName: "questions_prompt",
             systemPromptTemplateName: "questions_system"
@@ -176,14 +176,14 @@ internal class CustomStatelessTemplateLlmStep<TIn, TOut> : StatelessTemplateLlmS
 {
     public CustomStatelessTemplateLlmStep(
         string name,
-        LlmRole role,
+        LlmAgent agent,
         ITemplateProvider templateProvider,
         string promptTemplateName,
         string? systemPromptTemplateName = null)
         // Posicional a propósito: el parámetro base para el nombre de plantilla del prompt tiene
         // un typo pendiente de corrección en otro archivo (AITaskAgent.Extensions.Llm/Steps/TemplateLlmStep.cs);
         // nombrar el argumento aquí acoplaría esta llamada a ese nombre concreto.
-        : base(name, role, templateProvider, null, promptTemplateName, systemPromptTemplateName)
+        : base(name, agent, templateProvider, null, promptTemplateName, systemPromptTemplateName)
     {
     }
 }
@@ -193,13 +193,13 @@ internal class CustomStatelessTemplateLlmStep<TIn, TOut> : StatelessTemplateLlmS
 /// </summary>
 internal class StatelessRewriterStep(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     ITemplateProvider templateProvider,
     string promptTemplateName,
     string? systemPromptTemplateName = null)
     : CustomStatelessTemplateLlmStep<CriticResult, LlmStringStepResult>(
         name,
-        role,
+        agent,
         templateProvider,
         promptTemplateName,
         systemPromptTemplateName)

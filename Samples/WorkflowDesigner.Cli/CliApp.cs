@@ -170,7 +170,7 @@ internal static class Help
           workflow-designer library config apply <name> --package <package.zip> [--mode replace|merge] --workspace <dir>
           workflow-designer library config import --source <other.zip> --package <package.zip> [--mode merge|replace] --workspace <dir>
 
-        A package is one .zip: workflow.yaml, config.json (providers, roles, storage, FileTools, MCP), schemas/, prompts/.
+        A package is one .zip: workflow.yaml, config.json (providers, profiles, storage, FileTools, MCP), schemas/, prompts/.
         Executions of a package never leave files next to it: the zip is extracted to a temporary folder that is deleted
         when the command ends (success, failure, suspension, Ctrl+C or timeout).
 

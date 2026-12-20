@@ -24,7 +24,7 @@ function Harness({ initial }: { initial?: JsonValue }) {
   const descriptor = schemaToFields({ type: 'object', properties: { tools: toolsSchema } }, 'LlmStep')[0]!;
   return (
     <>
-      <PropertyRow descriptor={descriptor} value={value} onChange={setValue} context={{ roles: [], prompts: [], tools }} />
+      <PropertyRow descriptor={descriptor} value={value} onChange={setValue} context={{ profiles: [], prompts: [], tools }} />
       <output data-testid="value">{value === undefined ? '<absent>' : JSON.stringify(value)}</output>
     </>
   );
@@ -73,7 +73,7 @@ describe('ToolsField', () => {
   it('sin tools en el entorno lo dice y señala dónde activarlas', () => {
     function Empty() {
       const descriptor = schemaToFields({ type: 'object', properties: { tools: toolsSchema } }, 'LlmStep')[0]!;
-      return <PropertyRow descriptor={descriptor} value={undefined} onChange={() => undefined} context={{ roles: [], prompts: [], tools: [] }} />;
+      return <PropertyRow descriptor={descriptor} value={undefined} onChange={() => undefined} context={{ profiles: [], prompts: [], tools: [] }} />;
     }
     render(<Empty />);
     expect(screen.getByText(/No hay tools disponibles/)).toHaveTextContent('Configuración → Herramientas');

@@ -1,6 +1,6 @@
-// Prompts de plugins (§25.10): la sección «De plugins» de la pestaña Prompts los lista por plugin, se leen y no se pueden cambiar, y un rol
-// puede elegirlos como SystemPrompt. Sobre la API simulada con el estado de demostración (Acme.Analysis cargado, con plantillas).
-import { render, screen, waitFor, within } from '@testing-library/react';
+// Prompts de plugins (§25.10): la sección «De plugins» de la pestaña Prompts los lista por plugin, se leen y no se pueden cambiar.
+// Sobre la API simulada con el estado de demostración (Acme.Analysis cargado, con plantillas).
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createMockApi } from '../../api/mock';
@@ -62,16 +62,5 @@ describe('Prompts de plugins en la configuración', () => {
     // Nada que borrar, renombrar o guardar dentro de la sección; el panel sigue sin cambios pendientes.
     expect(within(section).queryByRole('button', { name: /borrar|renombrar|guardar/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-  });
-
-  it('un rol puede elegir un prompt de plugin como SystemPrompt desde su selector', async () => {
-    const { user } = renderPanel();
-    await user.click(await screen.findByRole('tab', { name: 'Roles' }));
-    const picker = await screen.findByLabelText('Usar plantilla como SystemPrompt');
-    await waitFor(() => expect(within(picker).getByRole('option', { name: 'report_errores_system' })).toBeInTheDocument());
-    expect(within(picker).getByRole('group', { name: 'Plugin Acme.Analysis' })).toBeInTheDocument();
-
-    await user.selectOptions(picker, 'report_errores_system');
-    expect(screen.getByLabelText('SystemPrompt')).toHaveValue('report_errores_system');
   });
 });

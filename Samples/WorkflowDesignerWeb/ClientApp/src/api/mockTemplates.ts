@@ -67,12 +67,12 @@ function seeds(): Map<string, TemplateRecord> {
       type: 'object',
       properties: {
         encabezado: { type: 'string', default: 'Petición', description: 'Título de la petición bajo el cuento' },
-        rol: { type: 'string', description: 'Rol LLM', 'x-editor': 'role' },
+        perfil: { type: 'string', description: 'Perfil LLM', 'x-editor': 'profile' },
         promptSistema: { type: 'string', description: 'Nombre del prompt de sistema', 'x-editor': 'prompt' },
         claveGuardado: { type: 'string', default: '', description: 'Clave de context.set; vacío = no guardar' },
         maxTokens: { type: 'integer', minimum: 1, description: 'Tope de tokens de la respuesta' },
       },
-      required: ['rol', 'promptSistema'],
+      required: ['perfil', 'promptSistema'],
       additionalProperties: false,
     },
     steps: [
@@ -81,7 +81,7 @@ function seeds(): Map<string, TemplateRecord> {
         id: 'responder',
         type: 'LlmStep',
         outputSchema: 'Veredicto',
-        properties: { profileName: '${{ params.rol }}', useConversationHistory: false, systemPrompt: '${{ params.promptSistema }}', userPrompt: 'reviewer_prompt', maxTokens: '${{ params.maxTokens }}' },
+        properties: { profileName: '${{ params.perfil }}', useConversationHistory: false, systemPrompt: '${{ params.promptSistema }}', userPrompt: 'reviewer_prompt', maxTokens: '${{ params.maxTokens }}' },
       },
       script('guardar', 'const key = "${{ params.claveGuardado }}";\nif (key) context.set(key, input);\nreturn input;'),
     ],
@@ -413,12 +413,12 @@ export function createMockTemplates() {
         }
       });
 
-      // Avisos: rol y tools que el paquete no tiene.
-      const roles = Object.keys(working.config.Roles);
+      // Avisos: perfil y tools que el paquete no tiene.
+      const profiles = Object.keys(working.config.Profiles);
       walk(steps, (step) => {
-        const role = step.properties.profileName;
-        if (typeof role === 'string' && role && !roles.some((r) => keyOf(r) === keyOf(role))) {
-          warnings.push(`El rol «${role}» no existe en la configuración del paquete (roles: ${roles.join(', ') || 'ninguno'}).`);
+        const profile = step.properties.profileName;
+        if (typeof profile === 'string' && profile && !profiles.some((r) => keyOf(r) === keyOf(profile))) {
+          warnings.push(`El perfil «${profile}» no existe en la configuración del paquete (perfiles: ${profiles.join(', ') || 'ninguno'}).`);
         }
         const wanted = step.properties.tools;
         if (Array.isArray(wanted) && tools) for (const t of wanted) if (typeof t === 'string' && !tools.includes(t)) warnings.push(`La tool «${t}» no está disponible (hay: ${tools.join(', ') || 'ninguna'}).`);

@@ -11,7 +11,7 @@ export interface SchemaFieldsProps {
   /** `undefined` = quitar el valor. */
   write: (path: string, value: JsonValue | undefined) => void;
   errorOf?: (prop: SchemaProp) => string | null;
-  /** Texto de «sin valor» en listas y booleanos: «Heredar» en un rol, «(por defecto)» en un proveedor. */
+  /** Texto de «sin valor» en listas y booleanos: «Heredar» en un perfil, «(por defecto)» en un proveedor. */
   unsetLabel?: string;
 }
 

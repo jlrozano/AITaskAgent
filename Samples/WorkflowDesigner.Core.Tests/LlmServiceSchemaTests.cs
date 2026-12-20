@@ -14,16 +14,16 @@ namespace WorkflowDesigner.Core.Tests;
 
 /// <summary>
 /// What the designer takes from the LLM services' own description (<c>ILlmService.Describe</c>) instead of a table per service type: the
-/// catalog's service types, what a provider must declare, and the <c>RoleDefaults</c> section of a configuration. No network, no model.
+/// catalog's service types, what a provider must declare, and the <c>ProfileDefaults</c> section of a configuration. No network, no model.
 /// </summary>
 public sealed class LlmServiceSchemaTests
 {
     private static JsonObject Config(JsonObject providers, JsonObject? roles = null, JsonObject? roleDefaults = null)
     {
-        JsonObject config = new() { ["Providers"] = providers, ["Roles"] = roles ?? [] };
+        JsonObject config = new() { ["Providers"] = providers, ["Profiles"] = roles ?? [] };
         if (roleDefaults != null)
         {
-            config["RoleDefaults"] = roleDefaults;
+            config["ProfileDefaults"] = roleDefaults;
         }
 
         return config;
@@ -73,7 +73,7 @@ public sealed class LlmServiceSchemaTests
         Assert.Equal(["provider"], key["x-scope"]!.AsArray().Select(s => s!.GetValue<string>()));
         JsonObject temperature = Schema("openai")["properties"]!["Temperature"]!.AsObject();
         Assert.Equal("Inference.Temperature", temperature["x-path"]!.GetValue<string>());
-        Assert.Equal(["provider", "role", "step"], temperature["x-scope"]!.AsArray().Select(s => s!.GetValue<string>()));
+        Assert.Equal(["provider", "profile", "step"], temperature["x-scope"]!.AsArray().Select(s => s!.GetValue<string>()));
 
         Assert.Equal([true, true, true, true, true], types.Select(t => t.ListsModels));
     }
@@ -170,7 +170,7 @@ public sealed class LlmServiceSchemaTests
         Assert.True(result.Ok, string.Join("\n", result.Errors.Select(e => e.Message)));
     }
 
-    // ── RoleDefaults ─────────────────────────────────────────────────────────
+    // ── ProfileDefaults ─────────────────────────────────────────────────────────
 
     private static JsonObject Defaults() => new()
     {
@@ -184,52 +184,52 @@ public sealed class LlmServiceSchemaTests
     };
 
     [Fact]
-    public async Task RoleDefaults_survives_a_save_and_a_read_as_it_was_written()
+    public async Task ProfileDefaults_survives_a_save_and_a_read_as_it_was_written()
     {
         await using TestWorkspace ws = new();
         JsonObject config = Config(Scripted(), new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "m" } }, Defaults());
 
         ws.Environment.Save(config);
 
-        Assert.True(JsonNode.DeepEquals(Defaults(), ws.Environment.Read()["RoleDefaults"]));
-        Assert.True(JsonNode.DeepEquals(Defaults(), JsonNode.Parse(File.ReadAllText(ws.Store.ConfigPath))!["RoleDefaults"]));
+        Assert.True(JsonNode.DeepEquals(Defaults(), ws.Environment.Read()["ProfileDefaults"]));
+        Assert.True(JsonNode.DeepEquals(Defaults(), JsonNode.Parse(File.ReadAllText(ws.Store.ConfigPath))!["ProfileDefaults"]));
 
         // Saving what was read keeps it, and the package's zip carries it.
         ws.Environment.Save(ws.Environment.Read());
         ws.Save();
         JsonObject saved = (JsonObject)JsonNode.Parse(ws.Packages.ReadSaved(ws.Id).TryGetText(PackageFormat.ConfigEntry)!)!;
-        Assert.True(JsonNode.DeepEquals(Defaults(), saved["RoleDefaults"]));
+        Assert.True(JsonNode.DeepEquals(Defaults(), saved["ProfileDefaults"]));
     }
 
     [Fact]
-    public void RoleDefaults_is_an_llm_section_and_no_check_of_the_other_sections_flags_it()
+    public void ProfileDefaults_is_an_llm_section_and_no_check_of_the_other_sections_flags_it()
     {
         JsonObject config = Config(Scripted(), roleDefaults: Defaults());
 
         Assert.Empty(ConfigStore.Validate(config));
         Assert.Empty(EnvironmentSections.Validate(config));
-        Assert.DoesNotContain("RoleDefaults", EnvironmentSections.Names);
-        Assert.True(JsonNode.DeepEquals(Defaults(), EngineSettings.LlmSection(config)["RoleDefaults"]));
+        Assert.DoesNotContain("ProfileDefaults", EnvironmentSections.Names);
+        Assert.True(JsonNode.DeepEquals(Defaults(), EngineSettings.LlmSection(config)["ProfileDefaults"]));
         // It travels with the roles when a configuration is imported by sections; it is not a section id of its own.
         Assert.Equal([ConfigSections.Providers], ConfigSections.Describe(config).Select(s => s.Id));
     }
 
     [Theory]
-    [InlineData("""5""", "RoleDefaults must be an object.")]
-    [InlineData("""{ "Inference": [] }""", "RoleDefaults.Inference must be an object.")]
-    [InlineData("""{ "Model": "m" }""", "RoleDefaults.Model is not a known setting (Inference).")]
-    [InlineData("""{ "Inference": { "Temperature": "hot" } }""", "RoleDefaults.Inference.Temperature must be a number.")]
-    [InlineData("""{ "Inference": { "MaxTokens": 1.5 } }""", "RoleDefaults.Inference.MaxTokens must be a whole number.")]
-    [InlineData("""{ "Inference": { "UseStreaming": 1 } }""", "RoleDefaults.Inference.UseStreaming must be true or false.")]
-    [InlineData("""{ "Inference": { "Stop": [ 1 ] } }""", "RoleDefaults.Inference.Stop must be a list of texts.")]
-    [InlineData("""{ "Inference": { "Options": "x" } }""", "RoleDefaults.Inference.Options must be an object.")]
-    [InlineData("""{ "Inference": { "reasoning_effort": "high" } }""", "RoleDefaults.Inference.reasoning_effort is not a typed inference setting")]
-    public async Task An_invalid_RoleDefaults_is_rejected_and_nothing_is_written(string roleDefaults, string expected)
+    [InlineData("""5""", "ProfileDefaults must be an object.")]
+    [InlineData("""{ "Inference": [] }""", "ProfileDefaults.Inference must be an object.")]
+    [InlineData("""{ "Model": "m" }""", "ProfileDefaults.Model is not a known setting (Inference).")]
+    [InlineData("""{ "Inference": { "Temperature": "hot" } }""", "ProfileDefaults.Inference.Temperature must be a number.")]
+    [InlineData("""{ "Inference": { "MaxTokens": 1.5 } }""", "ProfileDefaults.Inference.MaxTokens must be a whole number.")]
+    [InlineData("""{ "Inference": { "UseStreaming": 1 } }""", "ProfileDefaults.Inference.UseStreaming must be true or false.")]
+    [InlineData("""{ "Inference": { "Stop": [ 1 ] } }""", "ProfileDefaults.Inference.Stop must be a list of texts.")]
+    [InlineData("""{ "Inference": { "Options": "x" } }""", "ProfileDefaults.Inference.Options must be an object.")]
+    [InlineData("""{ "Inference": { "reasoning_effort": "high" } }""", "ProfileDefaults.Inference.reasoning_effort is not a typed inference setting")]
+    public async Task An_invalid_ProfileDefaults_is_rejected_and_nothing_is_written(string roleDefaults, string expected)
     {
         await using TestWorkspace ws = new();
         string before = File.ReadAllText(ws.Store.ConfigPath);
         JsonObject config = Config(Scripted());
-        config["RoleDefaults"] = JsonNode.Parse(roleDefaults);
+        config["ProfileDefaults"] = JsonNode.Parse(roleDefaults);
 
         EnvironmentValidationException ex = Assert.Throws<EnvironmentValidationException>(() => ws.Environment.Save(config));
 
@@ -238,7 +238,7 @@ public sealed class LlmServiceSchemaTests
     }
 
     [Fact]
-    public void RoleDefaults_accepts_every_typed_setting_a_variable_and_any_option()
+    public void ProfileDefaults_accepts_every_typed_setting_a_variable_and_any_option()
     {
         JsonObject config = Config(Scripted(), roleDefaults: (JsonObject)JsonNode.Parse("""
             { "inference": {
@@ -252,7 +252,7 @@ public sealed class LlmServiceSchemaTests
     }
 
     [Fact]
-    public async Task RoleDefaults_reaches_the_engine_between_the_provider_and_the_role()
+    public async Task ProfileDefaults_reaches_the_engine_between_the_provider_and_the_profile()
     {
         await using TestWorkspace ws = new();
         JsonObject providers = Scripted();
@@ -270,13 +270,13 @@ public sealed class LlmServiceSchemaTests
         await using ServiceProvider services = EngineServices.Create(ws.Options, ws.Environment.ReadForEngine(), LlmServiceMode.None).BuildServiceProvider();
         LlmEnvironment environment = services.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 
-        Assert.Equal(0.25f, environment.RoleDefaults!.Inference!.Temperature);
-        Assert.Equal("high", environment.RoleDefaults.Inference.GetOption<string>("reasoning_effort"));
+        Assert.Equal(0.25f, environment.ProfileDefaults!.Inference!.Temperature);
+        Assert.Equal("high", environment.ProfileDefaults.Inference.GetOption<string>("reasoning_effort"));
 
         // A default is under the role's own value and over nothing of the role's: MaxTokens is the role's, Temperature the default's.
-        LlmInferenceSettings own = environment.Roles["default"].Inference!;
+        LlmInferenceSettings own = environment.Profiles["default"].Inference!;
         Assert.Equal((0.25f, 100), (own.Temperature, own.MaxTokens));
-        LlmInferenceSettings plain = environment.Roles["plain"].Inference!;
+        LlmInferenceSettings plain = environment.Profiles["plain"].Inference!;
         Assert.Equal((0.25f, 50), (plain.Temperature, plain.MaxTokens));
         Assert.Equal(new[] { "END" }, plain.Stop);
         // A key the provider's service does not declare (the double is held to the generic schema) is left out for its roles.
@@ -288,33 +288,33 @@ public sealed class LlmServiceSchemaTests
     // ── Importing a configuration ────────────────────────────────────────────
 
     [Fact]
-    public async Task Importing_the_roles_of_a_configuration_brings_its_RoleDefaults()
+    public async Task Importing_the_profiles_of_a_configuration_brings_its_ProfileDefaults()
     {
         await using TestWorkspace ws = new();
         JsonObject source = Config(Scripted(), new JsonObject { ["writer"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = "m" } }, Defaults());
-        source["DefaultRole"] = "writer";
+        source["DefaultProfile"] = "writer";
 
         // Merge by sections: the roles bring it; the providers alone do not.
         PackageSession onlyProviders = ws.NewPackage("only-providers");
         ws.Library.ApplyConfigObject(source, onlyProviders, ApplyMode.Merge, [ConfigSections.Providers]);
-        Assert.Null(onlyProviders.Config.Read()["RoleDefaults"]);
+        Assert.Null(onlyProviders.Config.Read()["ProfileDefaults"]);
 
         PackageSession merged = ws.NewPackage("merged");
-        ws.Library.ApplyConfigObject(source, merged, ApplyMode.Merge, [ConfigSections.Providers, ConfigSections.Roles]);
-        Assert.True(JsonNode.DeepEquals(Defaults(), merged.Config.Read()["RoleDefaults"]));
+        ws.Library.ApplyConfigObject(source, merged, ApplyMode.Merge, [ConfigSections.Providers, ConfigSections.Profiles]);
+        Assert.True(JsonNode.DeepEquals(Defaults(), merged.Config.Read()["ProfileDefaults"]));
 
         // Merge keeps the package's own; replace takes the source's.
         JsonObject own = new() { ["Inference"] = new JsonObject { ["Temperature"] = 1 } };
         PackageSession kept = ws.NewPackage("kept");
         kept.Config.Save(Config(Scripted(), roleDefaults: (JsonObject)own.DeepClone()));
         ws.Library.ApplyConfigObject(source, kept, ApplyMode.Merge);
-        Assert.True(JsonNode.DeepEquals(own, kept.Config.Read()["RoleDefaults"]));
-        ws.Library.ApplyConfigObject(source, kept, ApplyMode.Replace, [ConfigSections.Roles]);
-        Assert.True(JsonNode.DeepEquals(Defaults(), kept.Config.Read()["RoleDefaults"]));
+        Assert.True(JsonNode.DeepEquals(own, kept.Config.Read()["ProfileDefaults"]));
+        ws.Library.ApplyConfigObject(source, kept, ApplyMode.Replace, [ConfigSections.Profiles]);
+        Assert.True(JsonNode.DeepEquals(Defaults(), kept.Config.Read()["ProfileDefaults"]));
 
         // The whole configuration, replaced: it comes with the rest.
         PackageSession whole = ws.NewPackage("whole");
         ws.Library.ApplyConfigObject(source, whole, ApplyMode.Replace);
-        Assert.True(JsonNode.DeepEquals(Defaults(), whole.Config.Read()["RoleDefaults"]));
+        Assert.True(JsonNode.DeepEquals(Defaults(), whole.Config.Read()["ProfileDefaults"]));
     }
 }

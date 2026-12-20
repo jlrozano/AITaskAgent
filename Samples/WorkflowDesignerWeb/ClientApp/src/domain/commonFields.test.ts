@@ -96,8 +96,8 @@ describe('commonFields', () => {
     expect(q!.max).toBeUndefined();
   });
 
-  it('role y otros tipos sin opciones propias son comunes entre tipos de step distintos', () => {
-    const r = commonFields([[field('profileName', { kind: 'role' })], [field('profileName', { kind: 'role', description: 'otro' })]]);
+  it('profile y otros tipos sin opciones propias son comunes entre tipos de step distintos', () => {
+    const r = commonFields([[field('profileName', { kind: 'profile' })], [field('profileName', { kind: 'profile', description: 'otro' })]]);
     expect(r).toHaveLength(1);
     expect(r[0]!.description).toBeUndefined();
   });

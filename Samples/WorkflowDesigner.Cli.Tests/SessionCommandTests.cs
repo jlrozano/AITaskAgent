@@ -17,7 +17,7 @@ public sealed class SessionCommandTests : IDisposable
               return previous === undefined ? "primera" : "antes: " + previous;
         """;
 
-    private const string FileStorage = """{ "Providers": {}, "Roles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
+    private const string FileStorage = """{ "Providers": {}, "Profiles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
 
     private readonly CliSandbox _sandbox = new();
 

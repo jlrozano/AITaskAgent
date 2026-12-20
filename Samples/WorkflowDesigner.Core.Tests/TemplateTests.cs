@@ -22,7 +22,7 @@ public sealed class TemplateTests
           type: object
           properties:
             encabezado:    { type: string, default: Petición, description: Título de la petición bajo el cuento }
-            rol:           { type: string, description: Rol LLM, x-editor: role }
+            rol:           { type: string, description: Perfil LLM, x-editor: profile }
             promptSistema: { type: string, description: Nombre del prompt de sistema, x-editor: prompt }
             claveGuardado: { type: string, default: "", description: "Clave de context.set; vacío = no guardar" }
             maxTokens:     { type: integer, minimum: 1 }
@@ -133,7 +133,7 @@ public sealed class TemplateTests
         Assert.StartsWith("Antepone el último cuento", read.Template.Description);
         Assert.Equal(["contexto", "responder", "guardar"], read.Template.Steps.Select(s => s.Id));
         Assert.Equal("${{ params.rol }}", read.Template.Steps[1].Properties["profileName"]!.GetValue<string>());
-        Assert.Equal("role", read.Template.Parameters!["properties"]!["rol"]!["x-editor"]!.GetValue<string>());
+        Assert.Equal("profile", read.Template.Parameters!["properties"]!["rol"]!["x-editor"]!.GetValue<string>());
         Assert.Equal(["rol", "promptSistema"], read.Template.Parameters["required"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal(1L, read.Template.Parameters["properties"]!["maxTokens"]!["minimum"]!.GetValue<long>());
         Assert.Equal(string.Empty, read.Template.Parameters["properties"]!["claveGuardado"]!["default"]!.GetValue<string>());
@@ -166,8 +166,8 @@ public sealed class TemplateTests
         Assert.Equal(3, summary.Steps);
         Assert.Equal(["encabezado", "rol", "promptSistema", "claveGuardado", "maxTokens"], summary.Parameters);
         Assert.Equal(["reviewer_prompt"], summary.Requires!.Prompts);
-        Assert.Equal(["rol"], summary.Requires.RoleParameters);
-        Assert.Empty(summary.Requires.Roles);
+        Assert.Equal(["rol"], summary.Requires.ProfileParameters);
+        Assert.Empty(summary.Requires.Profiles);
         Assert.Matches("^[0-9a-f]{64}$", summary.Sha256!);
 
         PackageContents zip = PackageArchive.Read(Path.Combine(ws.Root, "library", "templates", "ConCuentoActual.zip"), ws.Reader);
@@ -552,7 +552,7 @@ public sealed class TemplateTests
 
         // The requirements are derived from the content.
         LibraryItemSummary summary = ws.Library.Get(LibraryKind.Template, "Herramientas");
-        Assert.Equal(["Escritor"], summary.Requires!.Roles);
+        Assert.Equal(["Escritor"], summary.Requires!.Profiles);
         Assert.Equal(["read_file", "web_search"], summary.Requires.Tools);
     }
 
@@ -618,12 +618,12 @@ public sealed class TemplateTests
         Assert.Equal(["prepare", "ask"], ws.Library.SuggestTemplateParameters(demo, ["ask", "prepare"]).StepIds);
         Assert.Equal(["Story"], info.Schemas);
         Assert.Equal(["writer_system", "writer_prompt"], info.Prompts);
-        ParameterCandidate role = Assert.Single(info.Candidates, c => c.Kind == "role");
+        ParameterCandidate role = Assert.Single(info.Candidates, c => c.Kind == "profile");
         Assert.Equal("profileName:ask", role.Key);
         Assert.Equal("default", role.Value.GetValue<string>());
         Assert.True(role.Selected);
-        Assert.Equal("rol", role.SuggestedName);
-        Assert.All(info.Candidates.Where(c => c.Kind != "role"), c => Assert.False(c.Selected));
+        Assert.Equal("perfil", role.SuggestedName);
+        Assert.All(info.Candidates.Where(c => c.Kind != "profile"), c => Assert.False(c.Selected));
         ParameterCandidate key = Assert.Single(info.Candidates, c => c.Kind == "contextKey" && c.Key == "contextKey:draft1");
         Assert.Equal("draft1", key.Value.GetValue<string>());
         Assert.Contains(info.Candidates, c => c.Key == "contextKey:lastStory");
@@ -647,11 +647,11 @@ public sealed class TemplateTests
 
         Assert.Equal(5, saved.Steps);
         Assert.Equal(["rol", "claveBorrador", "vueltas"], saved.Parameters);
-        Assert.Equal(["rol"], saved.Requires!.RoleParameters);
+        Assert.Equal(["rol"], saved.Requires!.ProfileParameters);
         TemplateDetail template = await ws.Library.GetTemplateAsync("Redactar");
         JsonObject properties = template.Parameters!["properties"]!.AsObject();
         Assert.Equal("default", properties["rol"]!["default"]!.GetValue<string>());
-        Assert.Equal("role", properties["rol"]!["x-editor"]!.GetValue<string>());
+        Assert.Equal("profile", properties["rol"]!["x-editor"]!.GetValue<string>());
         Assert.Equal("draft1", properties["claveBorrador"]!["default"]!.GetValue<string>());
         Assert.Equal("Dónde se guarda el borrador", properties["claveBorrador"]!["description"]!.GetValue<string>());
         Assert.Equal(4L, properties["vueltas"]!["default"]!.GetValue<long>());
@@ -703,7 +703,7 @@ public sealed class TemplateTests
         TemplateSelectionInfo loop = ws.Library.SuggestTemplateParameters(demo, ["loop"]);
         Assert.Equal(["loop"], loop.StepIds);
         Assert.Contains(loop.Candidates, c => c.Key == "contextKey:draft1");
-        Assert.DoesNotContain(loop.Candidates, c => c.Kind == "role");
+        Assert.DoesNotContain(loop.Candidates, c => c.Kind == "profile");
 
         // A nested step on its own is a valid selection (the subtree of a leaf is itself).
         Assert.Equal(["inner"], ws.Library.SuggestTemplateParameters(demo, ["inner"]).StepIds);

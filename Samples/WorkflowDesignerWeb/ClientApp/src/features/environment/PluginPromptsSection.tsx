@@ -19,7 +19,7 @@ interface Selected {
 
 /**
  * «De plugins»: los prompts que traen los plugins cargados, agrupados por plugin. Se abren para leerlos y nada más: ni se editan, ni se
- * guardan, ni se renombran, ni se borran (no es del paquete). Un rol puede usar su nombre como SystemPrompt igual que uno del paquete.
+ * guardan, ni se renombran, ni se borran (no es del paquete). Se usan por su nombre igual que uno del paquete.
  */
 export function PluginPromptsSection({ groups, load, packagePrompts }: PluginPromptsSectionProps) {
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -44,7 +44,7 @@ export function PluginPromptsSection({ groups, load, packagePrompts }: PluginPro
   return (
     <section className="env-plugin-prompts" aria-label="Prompts de plugins">
       <h3>De plugins</h3>
-      <p className="muted env-hint">Solo lectura: los trae el plugin y no se pueden editar ni borrar aquí. Úsalos por su nombre (por ejemplo como SystemPrompt de un rol).</p>
+      <p className="muted env-hint">Solo lectura: los trae el plugin y no se pueden editar ni borrar aquí. Úsalos por su nombre, como los del paquete.</p>
       <div className="env-split">
         <div className="env-list">
           {groups.map((group) => (

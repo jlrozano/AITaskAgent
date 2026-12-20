@@ -146,7 +146,7 @@ public sealed class EnvironmentTests : IAsyncLifetime
 
     private static JsonObject Environment(string apiKey, string roleModel = "m1") => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject
         {
             ["Main"] = new JsonObject
@@ -158,7 +158,7 @@ public sealed class EnvironmentTests : IAsyncLifetime
             },
             ["Env"] = new JsonObject { ["BaseUrl"] = "https://example.invalid/v2", ["ApiKey"] = "${MY_KEY}" }
         },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Main", ["Model"] = roleModel } }
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Main", ["Model"] = roleModel } }
     };
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class EnvironmentTests : IAsyncLifetime
         _ws.Environment.Save(Environment("sk-secret-123"));
 
         JsonObject edited = _ws.Environment.Read();
-        edited["Roles"]!["default"]!["Model"] = "m2";
+        edited["Profiles"]!["default"]!["Model"] = "m2";
         _ws.Environment.Save(edited);
 
         string stored = File.ReadAllText(_ws.Store.ConfigPath);
@@ -203,12 +203,12 @@ public sealed class EnvironmentTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Roles_must_point_at_existing_providers_and_models()
+    public void Profiles_must_point_at_existing_providers_and_models()
     {
         JsonObject env = Environment("${K}", roleModel: "unknown-model");
-        env["Roles"]!["other"] = new JsonObject { ["Provider"] = "Missing", ["Model"] = "x" };
-        env["Roles"]!["noModel"] = new JsonObject { ["Provider"] = "Env" };
-        env["DefaultRole"] = "absent";
+        env["Profiles"]!["other"] = new JsonObject { ["Provider"] = "Missing", ["Model"] = "x" };
+        env["Profiles"]!["noModel"] = new JsonObject { ["Provider"] = "Env" };
+        env["DefaultProfile"] = "absent";
         env["Providers"]!["NoUrl"] = new JsonObject { ["ApiKey"] = "${K}" };
 
         EnvironmentValidationException ex = Assert.Throws<EnvironmentValidationException>(() => _ws.Environment.Save(env));
@@ -216,7 +216,7 @@ public sealed class EnvironmentTests : IAsyncLifetime
         Assert.Contains(ex.Errors, e => e.Contains("model 'unknown-model'"));
         Assert.Contains(ex.Errors, e => e.Contains("provider 'Missing'"));
         Assert.Contains(ex.Errors, e => e.Contains("'noModel' does not declare a Model"));
-        Assert.Contains(ex.Errors, e => e.Contains("Default role 'absent'"));
+        Assert.Contains(ex.Errors, e => e.Contains("Default LLM profile 'absent'"));
         Assert.Contains(ex.Errors, e => e.Contains("'NoUrl' has no BaseUrl"));
     }
 
@@ -243,6 +243,6 @@ public sealed class EnvironmentTests : IAsyncLifetime
     {
         JsonObject read = _ws.Environment.Read();
         Assert.Empty(read["Providers"]!.AsObject());
-        Assert.Equal("default", read["DefaultRole"]!.GetValue<string>());
+        Assert.Equal("default", read["DefaultProfile"]!.GetValue<string>());
     }
 }

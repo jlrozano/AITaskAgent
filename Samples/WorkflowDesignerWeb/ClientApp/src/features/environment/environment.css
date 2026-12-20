@@ -285,7 +285,7 @@
   font-weight: 400;
 }
 
-/* Entrada «Por defecto (todos los roles)» de la lista de roles: no es un rol, se separa y se pinta distinta. */
+/* Entrada «Por defecto (todos los perfiles)» de la lista de perfiles: no es un perfil, se separa y se pinta distinta. */
 .env-list__special {
   margin-bottom: 6px;
   padding-bottom: 6px;

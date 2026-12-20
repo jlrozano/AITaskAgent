@@ -50,7 +50,7 @@ public sealed class TemporaryFolderTests : IDisposable
         Assert.Equal(ExitCodes.ValidationFailed, rejected.ExitCode);
         Assert.Empty(_sandbox.RunExtractions());
 
-        var config = """{ "Providers": {}, "Roles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
+        var config = """{ "Providers": {}, "Profiles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""";
         var suspended = await Cli(["run", _sandbox.Zip("ask.zip", Yaml.Ask, config, Yaml.Schemas), "--input-json", """{ "order": 1 }""", "--events", "none"]);
         Assert.Equal(ExitCodes.Suspended, suspended.ExitCode);
         Assert.Empty(_sandbox.RunExtractions());
@@ -107,7 +107,7 @@ public sealed class TemporaryFolderTests : IDisposable
         var failed = await Cli(["run", _sandbox.Write("boom.yaml", Yaml.Throws), "--events", "none"], tempRoot: root);
         var rejected = await Cli(["run", _sandbox.Write("broken.yaml", Yaml.UnknownType), "--events", "none"], tempRoot: root);
         _sandbox.Write("schemas/Approval.json", Yaml.ApprovalSchema);
-        var config = _sandbox.Write("config.json", """{ "Providers": {}, "Roles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""");
+        var config = _sandbox.Write("config.json", """{ "Providers": {}, "Profiles": {}, "Storage": { "Context": { "Type": "file", "Directory": "contexts" } } }""");
         var suspended = await Cli(
             ["run", _sandbox.Write("ask.yaml", Yaml.Ask), "--config", config, "--schemas", _sandbox.PathOf("schemas"), "--input-json", """{ "order": 1 }""", "--events", "none"],
             tempRoot: root);

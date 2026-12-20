@@ -26,7 +26,7 @@ internal static class LibraryCommand
                                             [--after <stepId> | --into <stepId>[/<container>[/<case>]]] [--json]
                library config save [<name>] --from <package.zip> [--strip [--empty]] [--description <text>] [--overwrite]
                library config apply <name> --package <package.zip> [--mode replace|merge] [--sections ...]
-               library config import --source <other.zip> --package <package.zip> [--mode merge|replace] [--sections providers,roles,mcp,timeouts,storage,filetools,plugins:<Name>] (--list-sections shows what the source has)
+               library config import --source <other.zip> --package <package.zip> [--mode merge|replace] [--sections providers,profiles,mcp,timeouts,storage,filetools,plugins:<Name>] (--list-sections shows what the source has)
                (every library command needs --workspace <dir>; --data <dir> and --key-file/--key/WORKFLOW_DESIGNER_KEY are optional)
         """;
 
@@ -283,7 +283,7 @@ internal static class LibraryCommand
             text.AppendLine("  parameters:  (none)");
         }
 
-        text.AppendLine($"  needs:       roles {Join(detail.Requires.Roles)}; role parameters {Join(detail.Requires.RoleParameters)}; schemas {Join(detail.Requires.Schemas)}; prompts {Join(detail.Requires.Prompts)}; tools {Join(detail.Requires.Tools)}");
+        text.AppendLine($"  needs:       profiles {Join(detail.Requires.Profiles)}; profile parameters {Join(detail.Requires.ProfileParameters)}; schemas {Join(detail.Requires.Schemas)}; prompts {Join(detail.Requires.Prompts)}; tools {Join(detail.Requires.Tools)}");
         foreach (var warning in detail.Warnings)
         {
             text.AppendLine($"  warning: {warning}");
@@ -619,7 +619,7 @@ internal static class LibraryCommand
 
     /// <summary>
     /// Imports the <c>config.json</c> of another package zip (<c>--source</c>) into a package zip (<c>--package</c>) and saves it:
-    /// <c>merge</c> (default) adds the missing providers, roles and MCP servers; <c>replace</c> copies the whole configuration.
+    /// <c>merge</c> (default) adds the missing providers, profiles and MCP servers; <c>replace</c> copies the whole configuration.
     /// Keys are copied as stored (encrypted ones open with the same master password), never in plaintext.
     /// </summary>
     private static async Task<int> ImportConfigAsync(CliHost host, CliArguments parsed, MasterKey? key, TextWriter stdout, TextWriter stderr)
@@ -686,7 +686,7 @@ internal static class LibraryCommand
     }
 
     /// <summary>Applies a library configuration to a package zip (RF-11, RF-12) and saves it: <c>replace</c> (default) or <c>merge</c>.</summary>
-    /// <summary><c>--sections providers,roles,plugins:Name</c>: only those sections; absent = the whole configuration.</summary>
+    /// <summary><c>--sections providers,profiles,plugins:Name</c> (the former <c>roles</c> is read as <c>profiles</c>): only those sections; absent = the whole configuration.</summary>
     private static IReadOnlyList<string>? ParseSections(CliArguments parsed)
     {
         if (parsed.Get("sections") is not { } text)

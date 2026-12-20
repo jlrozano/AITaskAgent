@@ -518,7 +518,7 @@ public sealed class PackageStoreTests
         ws.Environment.Save(new JsonObject
         {
             ["Providers"] = new JsonObject { ["P"] = new JsonObject { ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = "sk-literal-key" } },
-            ["Roles"] = new JsonObject()
+            ["Profiles"] = new JsonObject()
         });
         PackageSummary other = ws.Packages.Create("other", "A description");
 
@@ -552,9 +552,9 @@ public sealed class PackageStoreTests
 
         JsonObject config = new()
         {
-            ["DefaultRole"] = "default",
+            ["DefaultProfile"] = "default",
             ["Providers"] = new JsonObject { ["P"] = new JsonObject { ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = "${K}" } },
-            ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "P", ["Model"] = "m" } }
+            ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "P", ["Model"] = "m" } }
         };
         PackageSummary seeded = ws.Packages.Create("seeded", config: config);
         Assert.Equal("${K}", JsonNode.Parse(ws.Packages.ReadSaved(seeded.Id!).TryGetText("config.json")!)!["Providers"]!["P"]!["ApiKey"]!.GetValue<string>());

@@ -28,7 +28,7 @@ public sealed class TrustTests : IClassFixture<WebTestFactory>
     private string RiskyConfig() => new JsonObject
     {
         ["Providers"] = new JsonObject(),
-        ["Roles"] = new JsonObject(),
+        ["Profiles"] = new JsonObject(),
         ["FileTools"] = new JsonObject { ["Enabled"] = true, ["RootDirectory"] = "", ["AdditionalAllowedDirectories"] = new JsonArray(_folder) },
         ["Mcp"] = new JsonArray
         {

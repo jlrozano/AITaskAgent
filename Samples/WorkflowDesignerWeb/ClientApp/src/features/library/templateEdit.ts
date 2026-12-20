@@ -15,8 +15,8 @@ export interface ParamDraft {
   /** Texto del valor por defecto; vacío = sin valor por defecto. */
   defaultText: string;
   required: boolean;
-  /** `x-editor` de una cadena: ninguno, rol o prompt. */
-  editor: '' | 'role' | 'prompt';
+  /** `x-editor` de una cadena: ninguno, perfil o prompt. */
+  editor: '' | 'profile' | 'prompt';
   /** Parámetro nuevo: su nombre aún se puede escribir. */
   added?: boolean;
 }
@@ -34,7 +34,8 @@ export function toDrafts(parameters: JsonSchema | null | undefined): ParamDraft[
     description: schema.description ?? '',
     defaultText: schema.default === undefined ? '' : typeof schema.default === 'string' ? schema.default : JSON.stringify(schema.default),
     required: required.has(name),
-    editor: schema['x-editor'] === 'role' || schema['x-editor'] === 'prompt' ? schema['x-editor'] : '',
+    // `role` es el nombre de `profile` antes de 0.1: se lee como `profile` (y se guarda así).
+    editor: schema['x-editor'] === 'profile' || schema['x-editor'] === 'role' ? 'profile' : schema['x-editor'] === 'prompt' ? 'prompt' : '',
   }));
 }
 

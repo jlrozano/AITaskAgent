@@ -100,7 +100,7 @@ export function TimeoutsEditor({ model, update, issues }: EnvTabProps) {
         <ul className="env-timers">
           <li>
             <strong>Llamadas al modelo.</strong> «Timeout (s)» (por intento, sin streaming; 600 s por defecto) y «Inactividad del streaming (s)»
-            (120 s por defecto) están en la sección «Inferencia» de cada proveedor y de cada rol; el del rol gana al del proveedor.
+            (120 s por defecto) están en la sección «Inferencia» de cada proveedor y de cada perfil; el del perfil gana al del proveedor.
           </li>
           <li>
             <strong>Servidores MCP.</strong> <code>TimeoutSeconds</code> (1-600, 30 por defecto) en la pestaña «Herramientas», por servidor:

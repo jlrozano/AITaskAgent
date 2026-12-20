@@ -1,3 +1,4 @@
+using AITaskAgent.LLM.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NJsonSchema;
@@ -448,10 +449,11 @@ public sealed partial class LibraryStore
     /// <summary>
     /// Applies a library configuration to an open package (RF-11, RF-12): the package's working copy changes and stays unsaved until
     /// <see cref="PackageStore.Save"/>. <see cref="ApplyMode.Replace"/>: its <c>config.json</c> becomes the library's.
-    /// <see cref="ApplyMode.Merge"/>: providers, roles, fallbacks and MCP servers the package lacks (by name, ignoring case) are added,
+    /// <see cref="ApplyMode.Merge"/>: providers, profiles, fallbacks and MCP servers the package lacks (by name, ignoring case) are added,
     /// what both have is kept as the package's and listed in <see cref="ConfigApplyResult.Conflicts"/> (unless identical);
-    /// <c>Storage</c> and <c>FileTools</c> are copied only when the package has no such section, and <c>DefaultRole</c> only when the
-    /// package has none or had no roles. Secrets are copied as they are (<c>enc:v2:</c> values are resealed to the package's salt at the
+    /// <c>Storage</c> and <c>FileTools</c> are copied only when the package has no such section, and <c>DefaultProfile</c> only when the
+    /// package has none or had no profiles. A source written with the former keys (<c>Roles</c>, <c>DefaultRole</c>,
+    /// <c>RoleDefaults</c>) is read with the current ones. Secrets are copied as they are (<c>enc:v2:</c> values are resealed to the package's salt at the
     /// next save); those that do not decrypt with the current password or user come back in <see cref="ConfigApplyResult.Reenter"/>.
     /// </summary>
     /// <exception cref="LibraryItemNotFoundException">No such item.</exception>
@@ -489,7 +491,7 @@ public sealed partial class LibraryStore
 
     /// <summary>
     /// Applies the saved <c>config.json</c> of another package of the workspace (by id) to an open package, with the same rules as
-    /// <see cref="ApplyConfig"/> (replace or merge; secrets travel as stored, never in plaintext). Importing providers and roles from
+    /// <see cref="ApplyConfig"/> (replace or merge; secrets travel as stored, never in plaintext). Importing providers and profiles from
     /// another zip without going through the library.
     /// </summary>
     /// <exception cref="PackageNotFoundException">No such source package.</exception>
@@ -520,9 +522,10 @@ public sealed partial class LibraryStore
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(package);
         IReadOnlyList<string>? selected = ConfigSections.Normalize(sections);
-        // A source written before plugins (Extensions.<Name>) is read as Plugins.<id>, like the package's own configuration.
+        // A source written before plugins (Extensions.<Name>) is read as Plugins.<id>, and one written before profiles (Roles,
+        // DefaultRole, RoleDefaults) with the current keys, like the package's own configuration.
         library = (JsonObject)library.DeepClone();
-        WorkflowDesigner.Core.Plugins.PluginConfigMigration.Migrate(library);
+        ConfigStore.Migrate(library);
         lock (_gate)
         {
             JsonObject current = package.Config.ReadRaw() ?? ConfigStore.DefaultConfig();
@@ -530,11 +533,11 @@ public sealed partial class LibraryStore
             HashSet<string> addedProviders = new(StringComparer.OrdinalIgnoreCase);
             HashSet<string> addedServers = new(StringComparer.OrdinalIgnoreCase);
             JsonObject result;
-            List<string> importedRoles = [];
+            List<string> importedProfiles = [];
             if (selected != null)
             {
                 result = (JsonObject)current.DeepClone();
-                ApplySections(result, library, mode, selected, conflicts, addedProviders, addedServers, importedRoles);
+                ApplySections(result, library, mode, selected, conflicts, addedProviders, addedServers, importedProfiles);
             }
             else if (mode == ApplyMode.Replace)
             {
@@ -603,18 +606,18 @@ public sealed partial class LibraryStore
                 warnings.Add($"{unchecked_} clave(s) cifrada(s) con contraseña maestra no se han podido comprobar porque no hay ninguna desbloqueada; se recifrarán al guardar si es la misma contraseña.");
             }
 
-            if (importedRoles.Count > 0)
+            if (importedProfiles.Count > 0)
             {
                 JsonObject providers = EnvironmentJson.GetObject(result, "Providers") ?? [];
-                JsonObject roles = EnvironmentJson.GetObject(result, "Roles") ?? [];
-                string[] missing = [.. importedRoles
-                    .Select(r => EnvironmentJson.FindKey(roles, r) is { } k ? EnvironmentJson.GetString(roles[k] as JsonObject, "Provider") : null)
+                JsonObject profiles = EnvironmentJson.GetObject(result, LlmEnvironmentMigrator.ProfilesKey) ?? [];
+                string[] missing = [.. importedProfiles
+                    .Select(r => EnvironmentJson.FindKey(profiles, r) is { } k ? EnvironmentJson.GetString(profiles[k] as JsonObject, "Provider") : null)
                     .Where(p => !string.IsNullOrWhiteSpace(p) && EnvironmentJson.FindKey(providers, p!) == null)
                     .Select(p => p!)
                     .Distinct(StringComparer.OrdinalIgnoreCase)];
                 if (missing.Length > 0)
                 {
-                    warnings.Add($"Los roles importados apuntan a proveedores que el paquete no tiene: {string.Join(", ", missing.Select(m => $"'{m}'"))}. Importa también los proveedores o cambia el proveedor de esos roles.");
+                    warnings.Add($"Los perfiles importados apuntan a proveedores que el paquete no tiene: {string.Join(", ", missing.Select(m => $"'{m}'"))}. Importa también los proveedores o cambia el proveedor de esos perfiles.");
                 }
             }
 
@@ -630,10 +633,10 @@ public sealed partial class LibraryStore
     /// was. Merge: the rules of <see cref="MergeConfig"/> for the selected sections, plus the selected plugins' own sections
     /// (added when the package has none by that name; kept and listed as a conflict when it has a different one).
     /// </summary>
-    private static void ApplySections(JsonObject target, JsonObject source, ApplyMode mode, IReadOnlyList<string> selected, List<ConfigConflict> conflicts, HashSet<string> addedProviders, HashSet<string> addedServers, List<string> importedRoles)
+    private static void ApplySections(JsonObject target, JsonObject source, ApplyMode mode, IReadOnlyList<string> selected, List<ConfigConflict> conflicts, HashSet<string> addedProviders, HashSet<string> addedServers, List<string> importedProfiles)
     {
         bool providers = selected.Contains(ConfigSections.Providers);
-        bool roles = selected.Contains(ConfigSections.Roles);
+        bool profiles = selected.Contains(ConfigSections.Profiles);
         bool mcp = selected.Contains(ConfigSections.Mcp);
         if (mode == ApplyMode.Merge)
         {
@@ -652,11 +655,11 @@ public sealed partial class LibraryStore
                 Take("FallbackProviders");
             }
 
-            if (roles)
+            if (profiles)
             {
-                Take("Roles");
-                Take("DefaultRole");
-                Take(LlmConfigValidation.RoleDefaults);
+                Take(LlmEnvironmentMigrator.ProfilesKey);
+                Take(LlmEnvironmentMigrator.DefaultProfileKey);
+                Take(LlmConfigValidation.ProfileDefaults);
             }
 
             if (mcp)
@@ -679,11 +682,11 @@ public sealed partial class LibraryStore
                 Take(EnvironmentSections.FileTools);
             }
 
-            JsonObject rolesBefore = (EnvironmentJson.GetObject(target, "Roles") ?? []).DeepClone() as JsonObject ?? [];
+            JsonObject profilesBefore = (EnvironmentJson.GetObject(target, LlmEnvironmentMigrator.ProfilesKey) ?? []).DeepClone() as JsonObject ?? [];
             MergeConfig(target, filtered, conflicts, addedProviders, addedServers);
-            if (roles && EnvironmentJson.GetObject(filtered, "Roles") is { } sourceRoles)
+            if (profiles && EnvironmentJson.GetObject(filtered, LlmEnvironmentMigrator.ProfilesKey) is { } sourceProfiles)
             {
-                importedRoles.AddRange(sourceRoles.Select(p => p.Key).Where(n => EnvironmentJson.FindKey(rolesBefore, n) == null));
+                importedProfiles.AddRange(sourceProfiles.Select(p => p.Key).Where(n => EnvironmentJson.FindKey(profilesBefore, n) == null));
             }
         }
         else
@@ -713,12 +716,12 @@ public sealed partial class LibraryStore
                 }
             }
 
-            if (roles)
+            if (profiles)
             {
-                Replace("Roles");
-                Replace("DefaultRole");
-                Replace(LlmConfigValidation.RoleDefaults);
-                importedRoles.AddRange((EnvironmentJson.GetObject(source, "Roles") ?? []).Select(p => p.Key));
+                Replace(LlmEnvironmentMigrator.ProfilesKey);
+                Replace(LlmEnvironmentMigrator.DefaultProfileKey);
+                Replace(LlmConfigValidation.ProfileDefaults);
+                importedProfiles.AddRange((EnvironmentJson.GetObject(source, LlmEnvironmentMigrator.ProfilesKey) ?? []).Select(p => p.Key));
             }
 
             if (mcp)
@@ -779,8 +782,8 @@ public sealed partial class LibraryStore
 
     private static void MergeConfig(JsonObject target, JsonObject library, List<ConfigConflict> conflicts, HashSet<string> addedProviders, HashSet<string> addedServers)
     {
-        bool hadRoles = (EnvironmentJson.GetObject(target, "Roles") ?? []).Count > 0;
-        (string Section, string Kind, HashSet<string>? Added)[] sections = [("Providers", "provider", addedProviders), ("Roles", "role", null)];
+        bool hadProfiles = (EnvironmentJson.GetObject(target, LlmEnvironmentMigrator.ProfilesKey) ?? []).Count > 0;
+        (string Section, string Kind, HashSet<string>? Added)[] sections = [("Providers", "provider", addedProviders), (LlmEnvironmentMigrator.ProfilesKey, "profile", null)];
         foreach ((string section, string kind, HashSet<string>? added) in sections)
         {
             if (EnvironmentJson.GetObject(library, section) is not { } source)
@@ -843,8 +846,8 @@ public sealed partial class LibraryStore
             }
         }
 
-        // Whole sections: added when the package has none; the package's own is kept as it is (RoleDefaults travels with the roles).
-        foreach (string section in new[] { EnvironmentSections.Storage, EnvironmentSections.FileTools, EnvironmentSections.Timeouts, LlmConfigValidation.RoleDefaults })
+        // Whole sections: added when the package has none; the package's own is kept as it is (ProfileDefaults travels with the profiles).
+        foreach (string section in new[] { EnvironmentSections.Storage, EnvironmentSections.FileTools, EnvironmentSections.Timeouts, LlmConfigValidation.ProfileDefaults })
         {
             if (EnvironmentJson.FindKey(target, section) == null && EnvironmentJson.Get(library, section) is { } value)
             {
@@ -852,10 +855,10 @@ public sealed partial class LibraryStore
             }
         }
 
-        if (EnvironmentJson.Get(library, "DefaultRole") is { } defaultRole
-            && (string.IsNullOrEmpty(EnvironmentJson.GetString(target, "DefaultRole")) || !hadRoles))
+        if (EnvironmentJson.Get(library, LlmEnvironmentMigrator.DefaultProfileKey) is { } defaultProfile
+            && (string.IsNullOrEmpty(EnvironmentJson.GetString(target, LlmEnvironmentMigrator.DefaultProfileKey)) || !hadProfiles))
         {
-            target[EnvironmentJson.FindKey(target, "DefaultRole") ?? "DefaultRole"] = defaultRole.DeepClone();
+            target[EnvironmentJson.FindKey(target, LlmEnvironmentMigrator.DefaultProfileKey) ?? LlmEnvironmentMigrator.DefaultProfileKey] = defaultProfile.DeepClone();
         }
     }
 
@@ -868,6 +871,7 @@ public sealed partial class LibraryStore
     public PackageSummary CreatePackage(string packageName, string configName, string? description = null)
     {
         JsonObject config = JsonNode.Parse(ReadContents(LibraryKind.Config, configName).TryGetText(PackageFormat.ConfigEntry) ?? "{}") as JsonObject ?? ConfigStore.DefaultConfig();
+        ConfigStore.Migrate(config);
         return _packages.Create(packageName, description, config);
     }
 
@@ -1183,7 +1187,7 @@ public sealed partial class LibraryStore
             JsonObject definition = [];
             switch (candidate.Kind)
             {
-                case "role":
+                case "profile":
                 case "prompt":
                     byId[candidate.StepId!].Properties[candidate.Property!] = token;
                     definition["type"] = "string";
@@ -1243,7 +1247,7 @@ public sealed partial class LibraryStore
 
     private static string DefaultDescription(ParameterCandidate candidate) => candidate.Kind switch
     {
-        "role" => $"Rol LLM del step '{candidate.StepId}'",
+        "profile" => $"Perfil LLM del step '{candidate.StepId}'",
         "prompt" => $"Nombre del prompt ({candidate.Property}) del step '{candidate.StepId}'",
         "maxIterations" => $"Máximo de iteraciones del step '{candidate.StepId}'",
         _ => $"Clave de context.set/get: «{candidate.Value}»"
@@ -1342,12 +1346,12 @@ public sealed partial class LibraryStore
         List<(string Key, string Value)> contextCandidates = [];
         foreach (StepNode step in chosen.SelectMany(s => s.SelfAndDescendants()))
         {
-            if (TemplateEngine.StringProperty(step, "profileName") is { Length: > 0 } role && !role.Contains("${{", StringComparison.Ordinal))
+            if (TemplateEngine.StringProperty(step, "profileName") is { Length: > 0 } profile && !profile.Contains("${{", StringComparison.Ordinal))
             {
                 candidates.Add(new ParameterCandidate
                 {
-                    Key = $"profileName:{step.Id}", Kind = "role", StepId = step.Id, Property = "profileName", Value = JsonValue.Create(role)!,
-                    SuggestedName = Unique("rol"), Selected = true
+                    Key = $"profileName:{step.Id}", Kind = "profile", StepId = step.Id, Property = "profileName", Value = JsonValue.Create(profile)!,
+                    SuggestedName = Unique("perfil"), Selected = true
                 });
             }
 
@@ -1704,7 +1708,7 @@ public sealed partial class LibraryStore
             return final;
         }
 
-        HashSet<string> roleNames = [.. ConfigStore.RoleNames(target.Config.ReadRaw())];
+        HashSet<string> profileNames = [.. ConfigStore.ProfileNames(target.Config.ReadRaw())];
         foreach (StepNode step in steps.SelectMany(s => s.SelfAndDescendants()))
         {
             if (step.InputSchema != null)
@@ -1731,10 +1735,10 @@ public sealed partial class LibraryStore
                 warnings.Add($"El step '{step.Id}' es de tipo '{step.Type}', que este diseñador no conoce.");
             }
 
-            if (TemplateEngine.StringProperty(step, "profileName") is { Length: > 0 } role && !roleNames.Contains(role, StringComparer.OrdinalIgnoreCase))
+            if (TemplateEngine.StringProperty(step, "profileName") is { Length: > 0 } profile && !profileNames.Contains(profile, StringComparer.OrdinalIgnoreCase))
             {
-                string available = roleNames.Count > 0 ? string.Join(", ", roleNames) : "(ninguno configurado)";
-                warnings.Add($"El rol '{role}' del step '{step.Id}' no existe en la configuración del paquete. Roles disponibles: {available}.");
+                string available = profileNames.Count > 0 ? string.Join(", ", profileNames) : "(ninguno configurado)";
+                warnings.Add($"El perfil '{profile}' del step '{step.Id}' no existe en la configuración del paquete. Perfiles disponibles: {available}.");
             }
 
             if (availableTools != null && step.Properties["tools"] is JsonArray tools)

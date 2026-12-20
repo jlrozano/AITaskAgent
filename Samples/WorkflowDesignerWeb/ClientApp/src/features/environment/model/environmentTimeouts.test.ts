@@ -10,9 +10,9 @@ import { effectiveStepSeconds, FALLBACK_TIMEOUT_DEFAULTS, formatSeconds, stepTim
 
 const base = (extra: Record<string, unknown> = {}): EnvironmentDto =>
   ({
-    DefaultRole: 'R',
+    DefaultProfile: 'R',
     Providers: { P: { ServiceType: 'openai', BaseUrl: 'https://x.test', ApiKey: '${K}' } },
-    Roles: { R: { Provider: 'P', Model: 'm1' } },
+    Profiles: { R: { Provider: 'P', Model: 'm1' } },
     ...extra,
   }) as unknown as EnvironmentDto;
 const codes = (dto: EnvironmentDto, ctx = {}) => validateEnvironment(fromWire(dto), ctx).map((i) => `${i.code}:${i.field}`);
@@ -86,7 +86,7 @@ describe('ServiceType', () => {
     expect(issue?.message).toContain('anthropic');
 
     // Sin ServiceType el motor usa el nombre del proveedor: «Corp» no es un servicio, «gemini» sí.
-    const named = { Providers: { Corp: { ServiceType: '', BaseUrl: 'u' }, gemini: { ServiceType: '', BaseUrl: 'u' } }, Roles: {} } as unknown as EnvironmentDto;
+    const named = { Providers: { Corp: { ServiceType: '', BaseUrl: 'u' }, gemini: { ServiceType: '', BaseUrl: 'u' } }, Profiles: {} } as unknown as EnvironmentDto;
     const unknown = validateEnvironment(fromWire(named), { serviceTypes: known }).filter((i) => i.code === 'service-type-unknown');
     expect(unknown).toHaveLength(1);
     expect(unknown[0]?.message).toContain('Corp');
@@ -136,30 +136,30 @@ describe('mergeProviderModels', () => {
       FallbackProviders: [{ Provider: 'P', Model: 'fb-model' }],
     });
     (dto.Providers.P as { Models?: unknown }).Models = [{ Name: 'mine', InputPricePerMillion: 1.5 }, { Name: 'a' }];
-    dto.Roles.R = { Provider: 'P', Model: 'role-model', Fallbacks: [{ Provider: 'P', Model: 'role-fb' }] } as never;
+    dto.Profiles.R = { Provider: 'P', Model: 'profile-model', Fallbacks: [{ Provider: 'P', Model: 'profile-fb' }] } as never;
     return fromWire(dto);
   };
 
-  it('añade lo que devuelve el proveedor sin perder los precios, lo escrito a mano ni lo que usa un rol o fallback', () => {
+  it('añade lo que devuelve el proveedor sin perder los precios, lo escrito a mano ni lo que usa un perfil o fallback', () => {
     const before = model();
     const uid = before.providers[0]!.uid;
     const result = mergeProviderModels(before, uid, ['a', 'b', 'c']);
     const names = result.model.providers[0]!.models.map((m) => m.name);
-    expect(names).toEqual(['a', 'b', 'c', 'mine', 'role-model', 'role-fb', 'fb-model']);
+    expect(names).toEqual(['a', 'b', 'c', 'mine', 'profile-model', 'profile-fb', 'fb-model']);
     expect(result.model.providers[0]!.models.find((m) => m.name === 'mine')?.inputPrice).toBe(1.5);
-    expect(result.keptOutside).toEqual(['mine', 'role-model', 'role-fb', 'fb-model']);
+    expect(result.keptOutside).toEqual(['mine', 'profile-model', 'profile-fb', 'fb-model']);
     expect(result.added).toBe(2 + 3);
     expect(result.total).toBe(7);
-    // Con eso el motor no rechaza el rol: su modelo sigue en la lista.
+    // Con eso el motor no rechaza el perfil: su modelo sigue en la lista.
     expect(validateEnvironment(result.model).filter((i) => i.severity === 'error')).toEqual([]);
   });
 
   it('no duplica por mayúsculas, conserva el nombre ya guardado y es idempotente', () => {
     const before = model();
     const uid = before.providers[0]!.uid;
-    const once = mergeProviderModels(before, uid, ['A', 'MINE', 'role-model', 'role-fb', 'fb-model']);
-    expect(once.model.providers[0]!.models.map((m) => m.name)).toEqual(['a', 'mine', 'role-model', 'role-fb', 'fb-model']);
-    const twice = mergeProviderModels(once.model, uid, ['A', 'MINE', 'role-model', 'role-fb', 'fb-model']);
+    const once = mergeProviderModels(before, uid, ['A', 'MINE', 'profile-model', 'profile-fb', 'fb-model']);
+    expect(once.model.providers[0]!.models.map((m) => m.name)).toEqual(['a', 'mine', 'profile-model', 'profile-fb', 'fb-model']);
+    const twice = mergeProviderModels(once.model, uid, ['A', 'MINE', 'profile-model', 'profile-fb', 'fb-model']);
     expect(twice.model.providers[0]!.models).toEqual(once.model.providers[0]!.models);
     expect(twice.added).toBe(0);
   });
@@ -173,10 +173,10 @@ describe('mergeProviderModels', () => {
 describe('providersNeedingModels', () => {
   const listing = ['openai', 'openrouter', 'gemini'];
   const model = (provider: Record<string, unknown>) =>
-    fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'https://x.test', ApiKey: '${K}', ...provider } }, Roles: {} } as unknown as EnvironmentDto);
+    fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'https://x.test', ApiKey: '${K}', ...provider } }, Profiles: {} } as unknown as EnvironmentDto);
 
   it('elige los nuevos o cambiados, sin modelos, con clave y con un servicio que sabe listar', () => {
-    const empty = fromWire({ Providers: {}, Roles: {} });
+    const empty = fromWire({ Providers: {}, Profiles: {} });
     expect(providersNeedingModels(empty, model({}), listing).map((p) => p.name)).toEqual(['P']);
     expect(providersNeedingModels(model({}), model({}), listing)).toEqual([]);
     expect(providersNeedingModels(model({}), model({ BaseUrl: 'https://y.test' }), listing).map((p) => p.name)).toEqual(['P']);
@@ -184,7 +184,7 @@ describe('providersNeedingModels', () => {
   });
 
   it('no consulta sin clave, con modelos ya declarados ni con un servicio que no lista', () => {
-    const empty = fromWire({ Providers: {}, Roles: {} });
+    const empty = fromWire({ Providers: {}, Profiles: {} });
     expect(providersNeedingModels(empty, model({ ApiKey: '' }), listing)).toEqual([]);
     expect(providersNeedingModels(empty, model({ Models: [{ Name: 'x' }] }), listing)).toEqual([]);
     expect(providersNeedingModels(empty, model({ ServiceType: 'azure-openai' }), listing)).toEqual([]);

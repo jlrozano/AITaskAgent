@@ -159,7 +159,7 @@ export interface MockPackageControls {
   setDuplicateIds(names: string[]): void;
 }
 
-export const emptyConfig = (): EnvironmentDto => ({ Providers: {}, Roles: {} });
+export const emptyConfig = (): EnvironmentDto => ({ Providers: {}, Profiles: {} });
 
 function summaryOf(p: MockPackage): PackageSummaryDto {
   const hasSecrets = configHasSecrets(p.saved.config);

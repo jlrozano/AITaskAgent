@@ -44,7 +44,7 @@ public sealed class ProviderModelCatalogTests
             provider["ApiVersion"] = apiVersion;
         }
 
-        ws.Environment.Save(new JsonObject { ["Providers"] = new JsonObject { [name] = provider }, ["Roles"] = new JsonObject() });
+        ws.Environment.Save(new JsonObject { ["Providers"] = new JsonObject { [name] = provider }, ["Profiles"] = new JsonObject() });
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class ProviderModelCatalogTests
         ws.Environment.Save(new JsonObject
         {
             ["Providers"] = new JsonObject { ["OpenRouter"] = new JsonObject { ["BaseUrl"] = "https://openrouter.ai/api/v1" } },
-            ["Roles"] = new JsonObject()
+            ["Profiles"] = new JsonObject()
         });
         FakeHandler handler = new(_ => Json("""{ "data": [ { "id": "m" } ] }"""));
         ProviderModelsResult result = await new ProviderModelCatalog(handler).ListAsync(ws.Environment, "openrouter");
@@ -263,7 +263,7 @@ public sealed class ProviderModelCatalogTests
         ws.Environment.Save(new JsonObject
         {
             ["Providers"] = new JsonObject { ["Code"] = new JsonObject { ["ServiceType"] = "claude-code" } },
-            ["Roles"] = new JsonObject()
+            ["Profiles"] = new JsonObject()
         });
         Assert.Equal(["haiku", "opus", "sonnet"], (await catalog.ListAsync(ws.Environment, "Code")).Models.Select(m => m.Name));
         Assert.Empty(handler.Requests);
@@ -311,7 +311,7 @@ public sealed class ProviderModelCatalogTests
             {
                 ["Google"] = new JsonObject { ["ServiceType"] = "gemini", ["ApiKey"] = Key }
             },
-            ["Roles"] = new JsonObject()
+            ["Profiles"] = new JsonObject()
         });
         FakeHandler handler = new(_ => Json("""{ "models": [ { "name": "models/g", "inputTokenLimit": 1000000, "supportedGenerationMethods": [ "generateContent" ] } ] }"""));
         ProviderModelCatalog catalog = new(handler);

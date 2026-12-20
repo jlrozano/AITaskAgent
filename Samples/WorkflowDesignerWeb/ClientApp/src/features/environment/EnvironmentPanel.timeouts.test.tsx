@@ -146,13 +146,13 @@ describe('ServiceType', () => {
 });
 
 describe('Actualizar modelos', () => {
-  it('rellena Models con los del proveedor sin perder los de los roles y los roles eligen de esa lista con filtro', async () => {
+  it('rellena Models con los del proveedor sin perder los de los perfiles y los perfiles eligen de esa lista con filtro', async () => {
     const { api, user } = renderPanel();
     const refresh = await screen.findByRole('button', { name: 'Actualizar modelos' });
     expect(refresh).toBeEnabled();
     await user.click(refresh);
     expect(await screen.findByText(/modelos en la lista/)).toBeInTheDocument();
-    // Los dos modelos que usan los roles ya existentes siguen ahí, aunque la lista del proveedor no los traiga todos.
+    // Los dos modelos que usan los perfiles ya existentes siguen ahí, aunque la lista del proveedor no los traiga todos.
     expect(screen.getByLabelText('Nombre del modelo 1')).toBeInTheDocument();
     expect(status()).toHaveTextContent('Cambios sin guardar');
     await save(user);
@@ -160,8 +160,8 @@ describe('Actualizar modelos', () => {
     const names = ((await configOf(api)).Providers.OpenRouterBase?.Models as { Name: string }[]).map((m) => m.Name);
     expect(names).toEqual(expect.arrayContaining(['openai/gpt-oss-20b', 'z-ai/glm-5.2:free', 'meta-llama/llama-3.3-70b-instruct:free', 'mistralai/mistral-small-3.2']));
 
-    await user.click(screen.getByRole('tab', { name: 'Roles' }));
-    const form = await screen.findByRole('form', { name: 'Rol Classifier' });
+    await user.click(screen.getByRole('tab', { name: 'Perfiles' }));
+    const form = await screen.findByRole('form', { name: 'Perfil Classifier' });
     const model = within(form).getByRole('combobox', { name: 'Modelo' });
     await user.click(model);
     await user.clear(model);

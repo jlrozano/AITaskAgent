@@ -1,5 +1,5 @@
 // Formulario de inserción de una plantilla (RF-21, RF-22): parámetros con los campos del inspector (los pasa la app), prefijo de
-// instancia opcional y destino. Los obligatorios sin valor bloquean «Insertar»; los avisos del servidor (rol o tool inexistente…)
+// instancia opcional y destino. Los obligatorios sin valor bloquean «Insertar»; los avisos del servidor (perfil o tool inexistente…)
 // se muestran después sin bloquear nada.
 import { useEffect, useMemo, useState } from 'react';
 import { parameterErrors } from '../../api/client';

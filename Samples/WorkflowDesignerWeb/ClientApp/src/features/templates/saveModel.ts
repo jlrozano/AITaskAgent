@@ -11,7 +11,7 @@ export interface CandidateRow {
 
 export type CandidateRows = Record<string, CandidateRow>;
 
-/** Una fila por candidato: marcado solo lo que el servidor marca (los roles) y con el nombre propuesto. */
+/** Una fila por candidato: marcado solo lo que el servidor marca (los perfiles) y con el nombre propuesto. */
 export function initialRows(candidates: readonly ParameterCandidateDto[]): CandidateRows {
   return Object.fromEntries(candidates.map((c) => [c.key, { selected: c.selected, name: c.suggestedName, description: '' }]));
 }
@@ -38,7 +38,7 @@ export function chosenParameters(candidates: readonly ParameterCandidateDto[], r
 }
 
 export const KIND_LABEL: Record<ParameterCandidateDto['kind'], string> = {
-  role: 'Rol',
+  profile: 'Perfil',
   prompt: 'Prompt',
   maxIterations: 'Vueltas máximas',
   contextKey: 'Clave de contexto',

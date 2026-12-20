@@ -47,7 +47,7 @@ public sealed class SuspendResumeTests
             ws.Environment.Save(new JsonObject
             {
                 ["Providers"] = new JsonObject(),
-                ["Roles"] = new JsonObject(),
+                ["Profiles"] = new JsonObject(),
                 ["Storage"] = JsonNode.Parse(contextStorage)
             });
         }

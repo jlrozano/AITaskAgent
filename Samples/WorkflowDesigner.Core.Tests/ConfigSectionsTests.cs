@@ -5,18 +5,18 @@ using WorkflowDesigner.Core.Workspace;
 
 namespace WorkflowDesigner.Core.Tests;
 
-/// <summary>Architecture §20: importing only some sections of a configuration (providers, roles, MCP, Timeouts, an extension's own section) and the user's NuGet settings.</summary>
+/// <summary>Architecture §20: importing only some sections of a configuration (providers, profiles, MCP, Timeouts, an extension's own section) and the user's NuGet settings.</summary>
 public sealed class ConfigSectionsTests
 {
     private static JsonObject Source() => new()
     {
-        ["DefaultRole"] = "analyst",
+        ["DefaultProfile"] = "analyst",
         ["Providers"] = new JsonObject
         {
             ["OpenAiBase"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = "${SOURCE_KEY}" },
             ["Azure"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:2", ["ApiKey"] = "${AZURE_KEY}" }
         },
-        ["Roles"] = new JsonObject
+        ["Profiles"] = new JsonObject
         {
             ["analyst"] = new JsonObject { ["Provider"] = "OpenAiBase", ["Model"] = "m1" },
             ["writer"] = new JsonObject { ["Provider"] = "Azure", ["Model"] = "m2" }
@@ -33,9 +33,9 @@ public sealed class ConfigSectionsTests
 
     private static JsonObject Destination() => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject { ["Mine"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:3", ["ApiKey"] = "${MY_KEY}" } },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Mine", ["Model"] = "mine-model" } }
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Mine", ["Model"] = "mine-model" } }
     };
 
     private static JsonObject Raw(TestWorkspace ws) => (JsonObject)JsonNode.Parse(File.ReadAllText(ws.Main.Workspace.ConfigPath))!;
@@ -53,7 +53,7 @@ public sealed class ConfigSectionsTests
     {
         var sections = ConfigSections.Describe(Source());
 
-        Assert.Equal(["providers", "roles", "mcp", "timeouts", "storage", "plugins:Acme.Analysis", "plugins:Other"], sections.Select(s => s.Id));
+        Assert.Equal(["providers", "profiles", "mcp", "timeouts", "storage", "plugins:Acme.Analysis", "plugins:Other"], sections.Select(s => s.Id));
         Assert.Equal(2, sections.Single(s => s.Id == "providers").Count);
         Assert.Equal(["OpenAiBase", "Azure"], sections.Single(s => s.Id == "providers").Names);
         Assert.Equal(["docs"], sections.Single(s => s.Id == "mcp").Names);
@@ -81,8 +81,8 @@ public sealed class ConfigSectionsTests
 
         JsonObject config = Raw(ws);
         Assert.Equal(["Mine", "OpenAiBase", "Azure"], config["Providers"]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["default"], config["Roles"]!.AsObject().Select(p => p.Key));
-        Assert.Equal("default", config["DefaultRole"]!.GetValue<string>());
+        Assert.Equal(["default"], config["Profiles"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("default", config["DefaultProfile"]!.GetValue<string>());
         Assert.Null(config["Mcp"]);
         Assert.Null(config["Timeouts"]);
         Assert.Null(config["Extensions"]);
@@ -91,40 +91,41 @@ public sealed class ConfigSectionsTests
     }
 
     [Fact]
-    public async Task Importing_roles_without_the_providers_they_point_to_warns_but_does_not_block()
+    public async Task Importing_profiles_without_the_providers_they_point_to_warns_but_does_not_block()
     {
         await using TestWorkspace ws = await WithDestinationAsync();
 
-        ConfigApplyResult result = ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["roles"]);
+        ConfigApplyResult result = ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["profiles"]);
 
-        Assert.Equal(["default", "analyst", "writer"], Raw(ws)["Roles"]!.AsObject().Select(p => p.Key));
-        string warning = Assert.Single(result.Warnings, w => w.StartsWith("Los roles importados apuntan", StringComparison.Ordinal));
+        Assert.Equal(["default", "analyst", "writer"], Raw(ws)["Profiles"]!.AsObject().Select(p => p.Key));
+        string warning = Assert.Single(result.Warnings, w => w.StartsWith("Los perfiles importados apuntan", StringComparison.Ordinal));
         Assert.Contains("'OpenAiBase'", warning);
         Assert.Contains("'Azure'", warning);
     }
 
     [Fact]
-    public async Task Importing_providers_and_roles_together_leaves_no_warning_about_missing_providers()
+    public async Task Importing_providers_and_profiles_together_leaves_no_warning_about_missing_providers()
     {
         await using TestWorkspace ws = await WithDestinationAsync();
 
-        ConfigApplyResult result = ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["providers", "roles"]);
+        ConfigApplyResult result = ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Merge, ["providers", "profiles"]);
 
-        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("Los roles importados apuntan", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("Los perfiles importados apuntan", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Replacing_only_the_roles_swaps_them_and_keeps_the_destination_providers()
+    public async Task Replacing_only_the_profiles_swaps_them_and_keeps_the_destination_providers()
     {
         await using TestWorkspace ws = await WithDestinationAsync();
 
+        // The former section id (roles) is read as profiles.
         ConfigApplyResult result = ws.Library.ApplyConfigObject(Source(), ws.Main, ApplyMode.Replace, ["roles"]);
 
         JsonObject config = Raw(ws);
-        Assert.Equal(["analyst", "writer"], config["Roles"]!.AsObject().Select(p => p.Key));
-        Assert.Equal("analyst", config["DefaultRole"]!.GetValue<string>());
+        Assert.Equal(["analyst", "writer"], config["Profiles"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("analyst", config["DefaultProfile"]!.GetValue<string>());
         Assert.Equal(["Mine"], config["Providers"]!.AsObject().Select(p => p.Key));
-        Assert.Contains(result.Warnings, w => w.StartsWith("Los roles importados apuntan", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, w => w.StartsWith("Los perfiles importados apuntan", StringComparison.Ordinal));
     }
 
     [Fact]

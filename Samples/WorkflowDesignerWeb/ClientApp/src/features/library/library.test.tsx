@@ -328,9 +328,9 @@ describe('Vista Configuración: guardar como y aplicar configuración', () => {
     await user.selectOptions(within(dialog).getByLabelText('Paquete de origen'), other!.id!);
     const group = await within(dialog).findByRole('group', { name: 'Qué importar' });
     const providers = within(group).getByRole('checkbox', { name: /^Proveedores/ });
-    const roles = within(group).getByRole('checkbox', { name: /^Roles/ });
+    const profiles = within(group).getByRole('checkbox', { name: /^Perfiles/ });
     expect(providers).toBeChecked();
-    expect(roles).toBeChecked();
+    expect(profiles).toBeChecked();
 
     // Todo marcado: sin `sections`.
     await user.click(within(dialog).getByRole('button', { name: 'Aplicar…' }));

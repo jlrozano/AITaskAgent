@@ -151,7 +151,7 @@ public sealed class ScriptEndpointTests : IClassFixture<WebTestFactory>
                 manifest.Requires = new ManifestRequires { HostFunctions = ["config.get"] };
                 c.SetManifest(manifest);
             },
-            config: """{ "Providers": {}, "Roles": {}, "Script": { "Config": { "region": "eu" } } }""");
+            config: """{ "Providers": {}, "Profiles": {}, "Script": { "Config": { "region": "eu" } } }""");
 
         var opened = await OpenAsync(id);
         var trust = opened["trust"]!;

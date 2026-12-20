@@ -418,7 +418,7 @@ public sealed partial class YamlReader(StepCatalog catalog)
             if (value is YamlScalarNode scalar && StepTimeout.TryGetSeconds(raw, out long seconds) && scalar.Style == ScalarStyle.Plain
                 && IntegerRegex().IsMatch(scalar.Value ?? string.Empty))
             {
-                _rewrites.Add((scalar.Start.Index, scalar.Start.Index + (scalar.Value ?? string.Empty).Length, StepTimeout.Format(seconds)));
+                _rewrites.Add(((int)scalar.Start.Index, (int)scalar.Start.Index + (scalar.Value ?? string.Empty).Length, StepTimeout.Format(seconds)));
                 Warnings.Add(new WorkflowWarning(LegacyTimeoutWarning, id));
                 return JsonValue.Create(seconds);
             }

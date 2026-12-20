@@ -160,10 +160,10 @@ class Program
             catch (Exception ex) { logger.LogError(ex, "Event loop error"); }
         });
 
-        // 8. Resolve LLM environment (providers/roles) through the framework's own mechanism.
+        // 8. Resolve LLM environment (providers/profiles) through the framework's own mechanism.
         // AddAITaskAgent() registered ConfigureLlmEnvironmentOptions, which builds LlmProvider and
-        // LlmRole - both `required init` - with Service/Provider already set at construction, and
-        // validates at startup (throws with a clear message if BaseUrl is missing, if a role names
+        // LlmProfile - both `required init` - with Service/Provider already set at construction, and
+        // validates at startup (throws with a clear message if BaseUrl is missing, if a profile names
         // a provider that does not exist, or if a provider's ServiceType matches no registered
         // ILlmService). No reflection needed to work around `init`, and no silent fallback to
         // "whichever provider happens to be first" on a name mismatch.
@@ -178,46 +178,46 @@ class Program
 
         // 11. Define Agent Step
 
-        // Lets a run be pointed at any configured role (and therefore any provider/model) without
-        // editing appsettings.json: a role name on the command line skips the prompt; otherwise,
-        // with more than one role configured, ask which to use.
-        string ChooseRoleName()
+        // Lets a run be pointed at any configured profile (and therefore any provider/model) without
+        // editing appsettings.json: a profile name on the command line skips the prompt; otherwise,
+        // with more than one profile configured, ask which to use.
+        string ChooseProfileName()
         {
             var requested = args.FirstOrDefault(a => !a.StartsWith('/'));
-            if (requested != null && llmEnv.Roles.ContainsKey(requested))
+            if (requested != null && llmEnv.TryGetAgent(requested, out _))
             {
                 return requested;
             }
 
-            if (llmEnv.Roles.Count <= 1)
+            if (llmEnv.Names.Count <= 1)
             {
-                return llmEnv.DefaultRole;
+                return llmEnv.DefaultProfile;
             }
 
-            var names = llmEnv.Roles.Keys.ToList();
+            var names = llmEnv.Names.ToList();
             Console.WriteLine("Selecciona el modelo a usar:");
             for (var i = 0; i < names.Count; i++)
             {
-                var isDefault = names[i].Equals(llmEnv.DefaultRole, StringComparison.OrdinalIgnoreCase);
+                var isDefault = names[i].Equals(llmEnv.DefaultProfile, StringComparison.OrdinalIgnoreCase);
                 Console.WriteLine($"  {i + 1}. {names[i]}{(isDefault ? " (default)" : "")}");
             }
             Console.Write($"Opción [1-{names.Count}] (Enter = default): ");
             var input = Console.ReadLine()?.Trim();
             return int.TryParse(input, out var choice) && choice >= 1 && choice <= names.Count
                 ? names[choice - 1]
-                : llmEnv.DefaultRole;
+                : llmEnv.DefaultProfile;
         }
 
         var defaultProvider = llmEnv.Providers.Values.FirstOrDefault()
             ?? new LlmProvider { Service = serviceProvider.GetRequiredService<OpenAILLmService.OpenAILlmService>() };
 
-        var role = llmEnv.Roles.GetValueOrDefault(ChooseRoleName())
-            ?? llmEnv.Roles.GetValueOrDefault(llmEnv.DefaultRole ?? string.Empty)
-            ?? new LlmRole { Provider = defaultProvider, Model = "gpt-4o" };
+        var agent = llmEnv.TryGetAgent(ChooseProfileName(), out var chosen) ? chosen
+            : llmEnv.TryGetAgent(null, out var byDefault) ? byDefault
+            : LlmAgent.FromProfile(new LlmProfile { Provider = defaultProvider, Model = "gpt-4o" });
 
         var agentStep = new TemplateLlmStep<IStepResult, LlmStringStepResult>(
             name: "FileAgent",
-            role: role,
+            agent: agent,
             templateProvider: null,
             tools: allTools.Where(t => t.Name != "write_to_file").Select(t => t.Name).ToList(),
             promtTemplateString: "{{input}}", // Property access is case-insensitive (TinyTemplateRendered.SelectTokenIgnoreCase); lowercase here just matches its own naming convention
@@ -269,7 +269,7 @@ class Program
         Console.WriteLine("    AITaskAgent Interactive Demo (TRACE)");
         Console.WriteLine("========================================");
         Console.WriteLine($"Project: {projectDir}");
-        Console.WriteLine($"Model:   {role.Model} ({role.Provider.Service.Name})");
+        Console.WriteLine($"Model:   {agent.Profile.Model} ({agent.Profile.Provider.Service.Name})");
         Console.WriteLine($"Logs:    {logFile}");
         Console.WriteLine($"Tools:   {string.Join(", ", allTools.Select(t => t.Name))}");
         Console.WriteLine("----------------------------------------");

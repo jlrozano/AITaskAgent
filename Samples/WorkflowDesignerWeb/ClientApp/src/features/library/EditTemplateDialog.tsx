@@ -97,7 +97,7 @@ export function EditTemplateDialog({ name, detail, onClose, onSaved }: EditTempl
                     {(control) => (
                       <select {...control} value={d.editor} onChange={(e) => update(i, { editor: e.target.value as ParamDraft['editor'] })}>
                         <option value="">texto</option>
-                        <option value="role">rol del paquete</option>
+                        <option value="profile">perfil del paquete</option>
                         <option value="prompt">prompt del paquete</option>
                       </select>
                     )}

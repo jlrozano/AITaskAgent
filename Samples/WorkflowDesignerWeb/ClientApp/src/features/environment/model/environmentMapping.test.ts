@@ -4,7 +4,7 @@ import type { EnvironmentDto } from '../../../api/types';
 import { fingerprint, fromWire, toWire, wireKey } from './environmentMapping';
 
 const full = {
-  DefaultRole: 'Writer',
+  DefaultProfile: 'Writer',
   Providers: {
     Gemini: {
       ServiceType: 'gemini',
@@ -16,7 +16,7 @@ const full = {
       Unknown: { a: 1 },
     },
   },
-  Roles: {
+  Profiles: {
     Writer: { Provider: 'Gemini', Model: 'flash', SystemPrompt: 'Be brief', Inference: { Temperature: 0.2 }, Fallbacks: [{ Provider: 'Gemini', Model: 'flash', Inference: { Temperature: 1 } }], Tools: ['x'] },
   },
   FallbackProviders: [{ Provider: 'Gemini', Model: 'flash' }],
@@ -37,14 +37,15 @@ describe('environmentMapping', () => {
       { key: 'Mode', value: 'fast' },
     ]);
     expect(provider.models[0]).toMatchObject({ name: 'flash', inputPrice: 0.3, outputPrice: 2.5, cachedInputPrice: 0.1 });
-    expect(model.roles[0]).toMatchObject({ name: 'Writer', provider: 'Gemini', model: 'flash', systemPrompt: 'Be brief' });
-    expect(model.defaultRole).toBe('Writer');
+    // SystemPrompt (de una configuración antigua) no es del perfil: se conserva como clave desconocida.
+    expect(model.profiles[0]).toMatchObject({ name: 'Writer', provider: 'Gemini', model: 'flash', extra: { SystemPrompt: 'Be brief', Tools: ['x'] } });
+    expect(model.defaultProfile).toBe('Writer');
     expect(model.fallbackProviders).toHaveLength(1);
   });
 
   it('el estilo de claves se cambia en un solo sitio: salida camelCase y lectura tolerante', () => {
     const camel = toWire(fromWire(full), 'camel') as unknown as Record<string, unknown>;
-    expect(Object.keys(camel).sort()).toEqual(['defaultRole', 'fallbackProviders', 'providers', 'roles']);
+    expect(Object.keys(camel).sort()).toEqual(['defaultProfile', 'fallbackProviders', 'profiles', 'providers']);
     expect(wireKey('BaseUrl', 'camel')).toBe('baseUrl');
     // Lo escrito en camelCase se lee igual y vuelve a Pascal sin cambios.
     expect(toWire(fromWire(camel as unknown as EnvironmentDto))).toEqual(full);
@@ -52,22 +53,54 @@ describe('environmentMapping', () => {
   });
 
   it('una clave guardada llega como centinela, se marca como guardada y se reenvía como «sin cambios»', () => {
-    const model = fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: '********' } }, Roles: {} });
+    const model = fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: '********' } }, Profiles: {} });
     expect(model.providers[0]!.apiKeyMasked).toBe(true);
     expect((toWire(model).Providers.P as { ApiKey?: string }).ApiKey).toBe('********');
   });
 
   it('un valor que no es referencia nunca se conserva: si el servidor lo devolviera en claro, solo queda el centinela', () => {
-    const model = fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: 'sk-fuga' } }, Roles: {} });
+    const model = fromWire({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: 'sk-fuga' } }, Profiles: {} });
     expect(model.providers[0]).toMatchObject({ apiKey: '********', apiKeyMasked: true });
     expect(JSON.stringify(model)).not.toContain('sk-fuga');
   });
 
   it('omite lo vacío al escribir y tolera un entorno nulo', () => {
-    expect(toWire(fromWire(null))).toEqual({ Providers: {}, Roles: {} });
+    expect(toWire(fromWire(null))).toEqual({ Providers: {}, Profiles: {} });
     const wire = toWire(fromWire(mockEnvironment));
     expect(wire.Providers.OpenRouterBase).not.toHaveProperty('ApiVersion');
-    expect(wire.Roles.Writer).not.toHaveProperty('Fallbacks');
+    expect(wire.Profiles.Writer).not.toHaveProperty('Fallbacks');
+  });
+
+  it('lee Roles, DefaultRole y RoleDefaults como alias y escribe siempre las claves nuevas', () => {
+    const legacy = {
+      Providers: { P: { ServiceType: 'openai' } },
+      Roles: { Old: { Provider: 'P', Model: 'm', SystemPrompt: 'Be brief', Skills: ['s'] } },
+      DefaultRole: 'Old',
+      RoleDefaults: { Inference: { Temperature: 0.3 } },
+    } as unknown as EnvironmentDto;
+    const model = fromWire(legacy);
+    expect(model.profiles.map((p) => p.name)).toEqual(['Old']);
+    expect(model.defaultProfile).toBe('Old');
+    expect(model.profileDefaults.inference.temperature).toBe(0.3);
+    expect(model.extra).toEqual({});
+    const wire = toWire(model) as unknown as Record<string, unknown>;
+    expect(Object.keys(wire).sort()).toEqual(['DefaultProfile', 'ProfileDefaults', 'Profiles', 'Providers']);
+    // SystemPrompt y Skills de una entrada antigua no se pierden al guardar.
+    expect(wire.Profiles).toEqual({ Old: { Provider: 'P', Model: 'm', SystemPrompt: 'Be brief', Skills: ['s'] } });
+  });
+
+  it('con la clave nueva y la antigua a la vez gana la nueva y la antigua se descarta', () => {
+    const both = {
+      Providers: {},
+      Profiles: { New: { Provider: 'P', Model: 'm' } },
+      Roles: { Old: { Provider: 'P', Model: 'm' } },
+      DefaultProfile: 'New',
+      DefaultRole: 'Old',
+    } as unknown as EnvironmentDto;
+    const model = fromWire(both);
+    expect(model.profiles.map((p) => p.name)).toEqual(['New']);
+    expect(model.defaultProfile).toBe('New');
+    expect(toWire(model)).toEqual({ Providers: {}, Profiles: { New: { Provider: 'P', Model: 'm' } }, DefaultProfile: 'New' });
   });
 
   it('la huella no depende de los uid (dos lecturas del mismo fichero son iguales)', () => {

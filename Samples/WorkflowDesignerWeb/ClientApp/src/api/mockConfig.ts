@@ -69,9 +69,9 @@ function maskMcpSecrets(environment: EnvironmentDto, before: EnvironmentDto): vo
  * el centinela conserva la que había en `before`. Lanza `ApiError` (400/422) sin tocar nada.
  */
 export function storeConfig(next: EnvironmentDto, before: EnvironmentDto): EnvironmentDto {
-  for (const [role, config] of Object.entries(next.Roles)) {
-    if (!next.Providers[config.Provider]) throw new ApiError(400, `El rol «${role}» usa el proveedor «${config.Provider}», que no existe.`);
-    if (!config.Model) throw new ApiError(400, `El rol «${role}» no tiene modelo.`);
+  for (const [profile, config] of Object.entries(next.Profiles)) {
+    if (!next.Providers[config.Provider]) throw new ApiError(400, `El perfil «${profile}» usa el proveedor «${config.Provider}», que no existe.`);
+    if (!config.Model) throw new ApiError(400, `El perfil «${profile}» no tiene modelo.`);
   }
   validateStorageAndTools(next);
   validateTimeouts(next);

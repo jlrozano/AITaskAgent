@@ -169,7 +169,7 @@ internal static class PackageCommand
                 {
                     ["name"] = p.Name, ["serviceType"] = p.ServiceType, ["apiKey"] = p.KeyKind
                 }).ToArray()),
-                ["roles"] = new JsonArray(config.Roles.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()),
+                ["profiles"] = new JsonArray(config.Profiles.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()),
                 ["storage"] = new JsonObject
                 {
                     ["context"] = new JsonObject { ["type"] = config.ContextStorage, ["directory"] = config.ContextDirectory },
@@ -250,7 +250,7 @@ internal static class PackageCommand
         text.AppendLine($"  schemas:     {(contents.SchemaNames.Count == 0 ? "(none)" : string.Join(", ", contents.SchemaNames))}");
         text.AppendLine($"  prompts:     {(contents.PromptNames.Count == 0 ? "(none)" : string.Join(", ", contents.PromptNames))}");
         text.AppendLine($"  providers:   {(config.Providers.Count == 0 ? "(none)" : string.Join(", ", config.Providers.Select(p => $"{p.Name} [{p.ServiceType}, key: {p.KeyKind}]")))}");
-        text.AppendLine($"  roles:       {(config.Roles.Count == 0 ? "(none)" : string.Join(", ", config.Roles))}");
+        text.AppendLine($"  profiles:    {(config.Profiles.Count == 0 ? "(none)" : string.Join(", ", config.Profiles))}");
         text.AppendLine($"  storage:     context {config.ContextStorage}{Dir(config.ContextDirectory)}, conversation {config.ConversationStorage}{Dir(config.ConversationDirectory)}");
         text.AppendLine($"  fileTools:   {(config.FileToolsEnabled ? "enabled" : "disabled")}"
                         + (config.FileToolsEnabled

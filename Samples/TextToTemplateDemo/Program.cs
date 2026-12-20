@@ -168,8 +168,8 @@ return allIntact ? 0 : 1;
 
 // ---------------------------------------------------------------------------------------------
 
-static LlmRole EchoRole(EchoLlmService service) =>
-    new() { Provider = new LlmProvider { Service = service }, Model = "echo-model" };
+static LlmAgent EchoRole(EchoLlmService service) =>
+    LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "echo-model" });
 
 static async Task<IStepResult> RunAsync(string name, IReadOnlyList<IStep> steps)
 {

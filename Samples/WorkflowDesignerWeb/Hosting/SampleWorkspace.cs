@@ -7,7 +7,7 @@ namespace WorkflowDesignerWeb.Hosting;
 /// Seeds a workspace that does not exist (or has no files) with an example, as packages: <c>workflows/hello-script.zip</c>
 /// (ScriptSteps only, runs without any LLM), <c>greet-llm.zip</c> (an LlmStep with a schema and a prompt),
 /// <c>ask-and-continue.zip</c> (a SuspendStep, no LLM) and <c>library/configs/default.zip</c> (the configuration they share:
-/// a provider and role that read the key from <c>${OPENAI_API_KEY}</c>, file storage under <c>contexts</c> and
+/// a provider and profile that read the key from <c>${OPENAI_API_KEY}</c>, file storage under <c>contexts</c> and
 /// <c>conversations</c> of the package's data folder, and the file tools on the working directory). Workflows are linear:
 /// no <c>dependsOn</c>, steps in the order they run.
 /// </summary>
@@ -46,7 +46,7 @@ public static class SampleWorkspace
             Workflow(SuspendWorkflow, "Suspends for an approval and continues with the answer (no LLM).", AskAndContinueYaml,
                 schemas: new() { ["Approval"] = ApprovalSchema }), reader);
 
-        var library = new PackageContents(PackageManifest.Create("default", PackageFormat.KindConfig, "Provider, role and storage of the examples."));
+        var library = new PackageContents(PackageManifest.Create("default", PackageFormat.KindConfig, "Provider, profile and storage of the examples."));
         library.SetText(PackageFormat.ConfigEntry, Config);
         PackageArchive.WriteFile(Path.Combine(root, "library", "configs", "default.zip"), library, reader);
         return true;
@@ -82,13 +82,13 @@ public static class SampleWorkspace
               "Models": [ { "Name": "gpt-4o-mini" } ]
             }
           },
-          "Roles": {
+          "Profiles": {
             "default": {
               "Provider": "openai",
               "Model": "gpt-4o-mini"
             }
           },
-          "DefaultRole": "default",
+          "DefaultProfile": "default",
           "Storage": {
             "Context": { "Type": "file", "Directory": "contexts" },
             "Conversation": { "Type": "file", "Directory": "conversations" }

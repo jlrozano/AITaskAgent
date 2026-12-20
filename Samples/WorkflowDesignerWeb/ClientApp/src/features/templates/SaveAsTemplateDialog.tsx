@@ -1,5 +1,5 @@
 // «Guardar como plantilla…» (RF-23, §7.6): un step con su subárbol o un rango de hermanos consecutivos. El servidor propone los
-// valores que pueden ser parámetros (marcados solo los roles); lo marcado se sustituye por `${{ params.x }}` con su valor actual
+// valores que pueden ser parámetros (marcados solo los perfiles); lo marcado se sustituye por `${{ params.x }}` con su valor actual
 // como `default`. Schemas y prompts que los steps nombran viajan con la plantilla.
 import { useEffect, useState } from 'react';
 import { ApiError, templateErrors } from '../../api/client';

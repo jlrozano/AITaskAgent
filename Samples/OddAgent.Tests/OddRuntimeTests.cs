@@ -28,14 +28,32 @@ public sealed class OddSettingsTests
         JsonObject original = PackageConfig();
         JsonObject applied = Full().ApplyTo(original, null);
 
-        Assert.Equal("strong-a", (string?)applied["Roles"]!["Coder"]!["Model"]);
-        Assert.Equal("strong-b", (string?)applied["Roles"]!["Verifier"]!["Model"]);
-        Assert.Equal("small", (string?)applied["Roles"]!["Triage"]!["Model"]);
-        Assert.Equal("MODEL_CODER", (string?)original["Roles"]!["Coder"]!["Model"]);
+        Assert.Equal("strong-a", (string?)applied["Profiles"]!["Coder"]!["Model"]);
+        Assert.Equal("strong-b", (string?)applied["Profiles"]!["Verifier"]!["Model"]);
+        Assert.Equal("small", (string?)applied["Profiles"]!["Triage"]!["Model"]);
+        Assert.Equal("MODEL_CODER", (string?)original["Profiles"]!["Coder"]!["Model"]);
         foreach (string role in OddRoles.All)
         {
-            Assert.DoesNotContain("MODEL_", (string)applied["Roles"]![role]!["Model"]!);
+            Assert.DoesNotContain("MODEL_", (string)applied["Profiles"]![role]!["Model"]!);
         }
+    }
+
+    [Fact]
+    public void A_package_written_with_the_former_keys_is_applied_with_the_current_ones()
+    {
+        JsonObject legacy = PackageConfig();
+        legacy["DefaultRole"] = legacy["DefaultProfile"]!.DeepClone();
+        legacy["Roles"] = legacy["Profiles"]!.DeepClone();
+        legacy.Remove("DefaultProfile");
+        legacy.Remove("Profiles");
+
+        JsonObject applied = Full().ApplyTo(legacy, null);
+
+        Assert.Null(applied["Roles"]);
+        Assert.Null(applied["DefaultRole"]);
+        Assert.Equal("Triage", (string?)applied["DefaultProfile"]);
+        Assert.Equal("strong-a", (string?)applied["Profiles"]!["Coder"]!["Model"]);
+        Assert.NotNull(legacy["Roles"]);
     }
 
     [Fact]
@@ -110,7 +128,7 @@ public sealed class OddSettingsTests
 
         settings.AllowSameVerifierModel = true;
         JsonObject applied = settings.ApplyTo(PackageConfig(), null);
-        Assert.Equal("STRONG-A", (string?)applied["Roles"]!["Verifier"]!["Model"]);
+        Assert.Equal("STRONG-A", (string?)applied["Profiles"]!["Verifier"]!["Model"]);
     }
 
     [Fact]

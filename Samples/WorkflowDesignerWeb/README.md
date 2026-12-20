@@ -72,7 +72,7 @@ loopback aborts startup. Equivalent environment variables: `WorkflowDesigner__Wo
 The sample workspace seeded into an empty folder (`Hosting/SampleWorkspace.cs`) contains three packages in
 `workflows/`: `hello-script.zip` (two ScriptSteps, needs no LLM), `greet-llm.zip` (an LlmStep with the `greeting` schema
 and the `greeter` prompt; this one does need `OPENAI_API_KEY`) and `ask-and-continue.zip` (a `SuspendStep`, no LLM), plus
-`library/configs/default.zip` with the configuration they share (provider and `default` role with `${OPENAI_API_KEY}`,
+`library/configs/default.zip` with the configuration they share (provider and `default` profile with `${OPENAI_API_KEY}`,
 `Storage` in files with relative directories `contexts` and `conversations`, and FileTools in the working directory).
 The workflows are linear, without `dependsOn`: the order is that of the YAML.
 

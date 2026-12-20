@@ -32,7 +32,7 @@ public sealed record LlmCatalogDto(
 /// <param name="Schema">
 /// JSON Schema of a provider that uses this service, as the framework emits it (<c>LlmProviderSchema</c>): one flat property per setting, named
 /// by its configuration key, with <c>x-path</c> (where it lives: <c>BaseUrl</c>, <c>ApiKey</c>, <c>ApiVersion</c>, <c>Inference.&lt;Typed&gt;</c>,
-/// <c>Inference.Options.&lt;Key&gt;</c>), <c>x-scope</c> (<c>provider</c> / <c>role</c> / <c>step</c>), <c>x-secret</c>, and the standard
+/// <c>Inference.Options.&lt;Key&gt;</c>), <c>x-scope</c> (<c>provider</c> / <c>profile</c> / <c>step</c>; the former <c>role</c> means <c>profile</c>), <c>x-secret</c>, and the standard
 /// <c>required</c>, <c>default</c>, <c>description</c>, <c>type</c>, <c>enum</c>; <c>additionalProperties: false</c> on the root when the service
 /// ignores the options it does not list.
 /// </param>

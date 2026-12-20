@@ -40,7 +40,7 @@ function fieldsOf(step: StepNodeDto, type: StepTypeDto | undefined): FieldDescri
 export function StepInspector({ steps }: { steps: StepNodeDto[] }) {
   const { document, errors, inspectorActions: actions } = useWorkflow();
   const { byTag } = useCatalog();
-  const { roles, prompts, schemas: packageSchemas } = useEnvironment();
+  const { profiles, prompts, schemas: packageSchemas } = useEnvironment();
   const { hooks: registered, responseTypes, scriptFunctions } = useHooks();
   const { tools } = useTools();
   const toolsTrust = useToolsTrust();
@@ -67,7 +67,7 @@ export function StepInspector({ steps }: { steps: StepNodeDto[] }) {
   const codeStepType = codeStep?.type;
   const context = useMemo(
     () => ({
-      roles,
+      profiles,
       prompts,
       tools,
       ...(toolsTrust ? { toolsTrust } : {}),
@@ -75,7 +75,7 @@ export function StepInspector({ steps }: { steps: StepNodeDto[] }) {
       scriptHostFunctions: hostFunctions,
       code: { diagnostics: codeDiagnostics, csharp, templates, ...(codeStepId && codeStepType ? { step: { id: codeStepId, type: codeStepType } } : {}) },
     }),
-    [roles, prompts, tools, toolsTrust, libraries, hostFunctions, codeDiagnostics, csharp, templates, codeStepId, codeStepType],
+    [profiles, prompts, tools, toolsTrust, libraries, hostFunctions, codeDiagnostics, csharp, templates, codeStepId, codeStepType],
   );
 
   const types = steps.map((s) => byTag[s.type ?? IMPLICIT_GROUP_TAG]);

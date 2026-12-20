@@ -11,7 +11,7 @@ export function ProvidersEditor({ model, update, issues, dirty = false }: EnvTab
   const { serviceTypes } = useCatalog();
   const models = useModelRefresh(model, update);
   const [selected, setSelected] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<{ name: string; roles: string[]; global: boolean } | null>(null);
+  const [blocked, setBlocked] = useState<{ name: string; profiles: string[]; global: boolean } | null>(null);
   const current = model.providers.find((p) => p.uid === selected) ?? model.providers[0];
 
   const add = () => {
@@ -28,7 +28,7 @@ export function ProvidersEditor({ model, update, issues, dirty = false }: EnvTab
       setSelected(null);
     } else {
       const usage = providerUsage(model, current.name);
-      setBlocked({ name: current.name, roles: usage.roles, global: usage.inGlobalFallbacks });
+      setBlocked({ name: current.name, profiles: usage.profiles, global: usage.inGlobalFallbacks });
     }
   };
 
@@ -77,8 +77,8 @@ export function ProvidersEditor({ model, update, issues, dirty = false }: EnvTab
               El proveedor «{blocked.name}» está en uso. Cambia o quita estas referencias antes de borrarlo:
             </p>
             <ul>
-              {blocked.roles.map((role) => (
-                <li key={role}>Rol {role}</li>
+              {blocked.profiles.map((profile) => (
+                <li key={profile}>Perfil {profile}</li>
               ))}
               {blocked.global && <li>FallbackProviders (global)</li>}
             </ul>

@@ -23,7 +23,7 @@ If you edit a zip from the designer, unpack it again with `package unpack` into 
 |---|---|
 | `workflows/advanced-story.zip` | `workflow.yaml`, `layout.json`, `config.json`, `schemas/{StoryRequest,UserIntention,CriticData}.json` and `prompts/*.md` (the sample's templates, using the `{{input.x}}` / `{{context.x}}` syntax) |
 | `workflows/ask-and-continue.zip` | Suspension without an LLM: `prepare` (ScriptStep) → `approve` (`SuspendStep` with `message` and `outputSchema: Approval`) → `apply` (ScriptStep with the response). Input `{ "order": "A-1", "qty": 2 }`; response `{ "approved": true, "comment": "..." }`. Minimal configuration (no providers) and `schemas/Approval.json` |
-| `library/configs/default.zip` | The configuration of `advanced-story` as a library entry (`kind: config`): providers, fallbacks and roles from the sample's `appsettings.json`. Keys such as `${GOOGLE_API_KEY}`, `${OPENROUTER_API_KEY}` and `${GROQ_API_KEY}` (no encrypted secrets) |
+| `library/configs/default.zip` | The configuration of `advanced-story` as a library entry (`kind: config`): providers, fallbacks and LLM profiles (`Profiles`, `DefaultProfile`) from the sample's `appsettings.json`. Keys such as `${GOOGLE_API_KEY}`, `${OPENROUTER_API_KEY}` and `${GROQ_API_KEY}` (no encrypted secrets) |
 
 The `config.json` of `advanced-story` also contains `Storage` (contexts and conversations in `contexts` and `conversations`, relative
 to the package's data folder; ignored by git: a suspended run survives a backend restart), `FileTools`
@@ -33,7 +33,7 @@ package asks for trust confirmation before it runs) and an empty `Mcp`. The reco
 the backend seeds them from code into an empty workspace.
 
 Example input: `{ "message": "Escribe un cuento de un dragón que tiene miedo al fuego" }` ("Write a story about a dragon
-that is afraid of fire"; the prompts and roles of this sample are in Spanish).
+that is afraid of fire"; the prompts of this sample are in Spanish).
 
 Flow: `classify` (intent with `outputSchema: UserIntention`) → `route` (`SwitchStep` over
 `input.selectedOption`) → `NewStory` (outliner → two writers in parallel → critic with
@@ -87,6 +87,6 @@ converted.
 - `Samples/WorkflowDesigner.Core.Tests/AdvancedStoryWorkspaceTests.cs`: rebuilds the flat format from `workspace-src/`, migrates it,
   does the round trip read → emit → read, and runs the four routes against the LLM double (no real LLM).
 
-## Reusing providers and roles from another package
+## Reusing providers and profiles from another package
 
-Without typing them again: open the destination package, **Configuración → «Aplicar configuración…» → «Otro paquete»** (Configuration → Apply configuration → Another package; the designer's UI is in Spanish), choose the source package and `Combinar` (Merge: adds what is missing, keeps the package's own on a name clash) or `Reemplazar` (Replace). The same from the CLI: `workflow-designer library config import --source other.zip --package destination.zip --workspace <dir>`. Encrypted keys travel as stored (never in plaintext) and open with the same master password; `${VAR}` references are copied as text. Via the library: «Guardar como configuración…» (Save as configuration) in the source and «Aplicar configuración…» in the destination. **Only some parts:** the dialog has a «Qué importar» (What to import) list of checkboxes (providers, roles, MCP servers, time limits, storage, file tools, and each extension's own section); mark only what you want (with `Reemplazar`, only the marked sections are replaced). CLI: `--sections providers,roles` (and `--list-sections` to see what the source has). Importing roles without their providers warns you which providers are missing (it does not block). NuGet sources and cache folder are not part of a package: they are set in «Ajustes» (Settings, in the header) and saved in your `settings.json`.
+Without typing them again: open the destination package, **Configuración → «Aplicar configuración…» → «Otro paquete»** (Configuration → Apply configuration → Another package; the designer's UI is in Spanish), choose the source package and `Combinar` (Merge: adds what is missing, keeps the package's own on a name clash) or `Reemplazar` (Replace). The same from the CLI: `workflow-designer library config import --source other.zip --package destination.zip --workspace <dir>`. Encrypted keys travel as stored (never in plaintext) and open with the same master password; `${VAR}` references are copied as text. Via the library: «Guardar como configuración…» (Save as configuration) in the source and «Aplicar configuración…» in the destination. **Only some parts:** the dialog has a «Qué importar» (What to import) list of checkboxes (providers, profiles, MCP servers, time limits, storage, file tools, and each extension's own section); mark only what you want (with `Reemplazar`, only the marked sections are replaced). CLI: `--sections providers,profiles` (and `--list-sections` to see what the source has). Importing profiles without their providers warns you which providers are missing (it does not block). NuGet sources and cache folder are not part of a package: they are set in «Ajustes» (Settings, in the header) and saved in your `settings.json`.

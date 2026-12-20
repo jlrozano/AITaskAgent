@@ -1,4 +1,4 @@
-// Configuración del paquete abierto: config.json (proveedores, roles, almacenes, tools) y las listas de schemas y prompts
+// Configuración del paquete abierto: config.json (proveedores, perfiles, almacenes, tools) y las listas de schemas y prompts
 // del paquete. Sin paquete abierto, `environment` es null y `hasPackage` false (la vista dice «Abre un paquete»).
 // Las operaciones de guardado devuelven promesas que rechazan con ApiError: la feature decide cómo avisar. Cada escritura
 // se aplica en el acto a la copia de trabajo del servidor, que la escribe también en el zip (solo esa entrada). Nada queda
@@ -18,8 +18,8 @@ export interface EnvironmentValue {
   schemas: string[];
   /** Nombres de prompt (sin `.md`). */
   prompts: string[];
-  /** Roles definidos, para los desplegables de `profileName`. */
-  roles: string[];
+  /** Perfiles definidos, para los desplegables de `profileName`. */
+  profiles: string[];
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -148,7 +148,7 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       environment,
       schemas,
       prompts,
-      roles: environment ? Object.keys(environment.Roles ?? {}) : [],
+      profiles: environment ? Object.keys(environment.Profiles ?? {}) : [],
       loading,
       error,
       reload,

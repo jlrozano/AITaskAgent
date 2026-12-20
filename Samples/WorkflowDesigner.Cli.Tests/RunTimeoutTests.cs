@@ -13,7 +13,7 @@ public sealed class RunTimeoutTests : IDisposable
     [Fact]
     public async Task A_step_cut_by_its_type_limit_fails_with_the_timeout_in_the_result_and_in_the_text_events()
     {
-        var zip = _sandbox.Zip("slow.zip", SlowYaml, """{ "Providers": {}, "Roles": {}, "Timeouts": { "Steps": { "ScriptStep": 1 } } }""");
+        var zip = _sandbox.Zip("slow.zip", SlowYaml, """{ "Providers": {}, "Profiles": {}, "Timeouts": { "Steps": { "ScriptStep": 1 } } }""");
 
         var result = await CliSandbox.InvokeAsync(["run", zip, "--input-json", "{}", "--data", _sandbox.Data]);
 
@@ -28,7 +28,7 @@ public sealed class RunTimeoutTests : IDisposable
     [Fact]
     public async Task An_invalid_limit_in_the_package_is_refused_before_running()
     {
-        var zip = _sandbox.Zip("bad.zip", SlowYaml, """{ "Providers": {}, "Roles": {}, "Timeouts": { "DefaultStepTimeout": 0 } }""");
+        var zip = _sandbox.Zip("bad.zip", SlowYaml, """{ "Providers": {}, "Profiles": {}, "Timeouts": { "DefaultStepTimeout": 0 } }""");
         var result = await CliSandbox.InvokeAsync(["validate", zip]);
         Assert.NotEqual(ExitCodes.Success, result.ExitCode);
         Assert.Contains("Timeouts.DefaultStepTimeout", result.Out + result.Err);

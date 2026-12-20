@@ -3,26 +3,26 @@ import { FallbackListEditor } from './forms/FallbackListEditor';
 import { issueFor } from './model/environmentValidation';
 import type { EnvTabProps } from './tabProps';
 
-/** `DefaultRole` y `FallbackProviders`: ajustes globales de la sección de proveedores y roles. */
-export function GlobalRoleSettings({ model, update, issues }: EnvTabProps) {
-  const known = model.roles.some((r) => r.name === model.defaultRole);
+/** `DefaultProfile` y `FallbackProviders`: ajustes globales de la sección de proveedores y perfiles. */
+export function GlobalProfileSettings({ model, update, issues }: EnvTabProps) {
+  const known = model.profiles.some((r) => r.name === model.defaultProfile);
   return (
     <section className="env-global" aria-label="Ajustes globales">
       <h3>Globales</h3>
       <Field
-        label="DefaultRole"
-        error={issueFor(issues, null, 'defaultRole')}
-        hint="Rol de los LlmStep sin profileName."
+        label="DefaultProfile"
+        error={issueFor(issues, null, 'defaultProfile')}
+        hint="Perfil de los LlmStep sin profileName."
       >
         {(c) => (
-          <select {...c} value={model.defaultRole} onChange={(e) => update((m) => ({ ...m, defaultRole: e.target.value }))}>
-            <option value="">(sin DefaultRole)</option>
-            {model.roles.map((r) => (
+          <select {...c} value={model.defaultProfile} onChange={(e) => update((m) => ({ ...m, defaultProfile: e.target.value }))}>
+            <option value="">(sin DefaultProfile)</option>
+            {model.profiles.map((r) => (
               <option key={r.uid} value={r.name}>
                 {r.name}
               </option>
             ))}
-            {model.defaultRole !== '' && !known && <option value={model.defaultRole}>{model.defaultRole} (no existe)</option>}
+            {model.defaultProfile !== '' && !known && <option value={model.defaultProfile}>{model.defaultProfile} (no existe)</option>}
           </select>
         )}
       </Field>

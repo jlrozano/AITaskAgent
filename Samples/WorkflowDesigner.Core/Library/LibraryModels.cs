@@ -229,7 +229,7 @@ public sealed record InstantiateResult
     [JsonPropertyName("resources")]
     public required InstantiatedResources Resources { get; init; }
 
-    /// <summary>A role or tool the package lacks, an unknown step type, an optional parameter inserted empty...: the insertion went ahead.</summary>
+    /// <summary>A profile or tool the package lacks, an unknown step type, an optional parameter inserted empty...: the insertion went ahead.</summary>
     [JsonPropertyName("warnings")]
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
@@ -269,7 +269,7 @@ public sealed record ParameterCandidate
     [JsonPropertyName("key")]
     public required string Key { get; init; }
 
-    /// <summary><c>role</c>, <c>prompt</c>, <c>maxIterations</c> or <c>contextKey</c>.</summary>
+    /// <summary><c>profile</c>, <c>prompt</c>, <c>maxIterations</c> or <c>contextKey</c>.</summary>
     [JsonPropertyName("kind")]
     public required string Kind { get; init; }
 
@@ -289,7 +289,7 @@ public sealed record ParameterCandidate
     [JsonPropertyName("suggestedName")]
     public required string SuggestedName { get; init; }
 
-    /// <summary>Whether the dialog proposes it ticked: only roles are.</summary>
+    /// <summary>Whether the dialog proposes it ticked: only profiles are.</summary>
     [JsonPropertyName("selected")]
     public bool Selected { get; init; }
 }
@@ -368,12 +368,12 @@ public enum ApplyMode
     /// <summary>The package's <c>config.json</c> becomes the library's.</summary>
     Replace,
 
-    /// <summary>Providers, roles, fallbacks and MCP servers the package lacks are added; conflicts keep the package's.</summary>
+    /// <summary>Providers, profiles, fallbacks and MCP servers the package lacks are added; conflicts keep the package's.</summary>
     Merge
 }
 
 /// <summary>An item of the library configuration that the package already had, and was kept (merge).</summary>
-/// <param name="Kind"><c>provider</c>, <c>role</c> or <c>mcp</c>.</param>
+/// <param name="Kind"><c>provider</c>, <c>profile</c> or <c>mcp</c>.</param>
 /// <param name="Name">The name both have.</param>
 public sealed record ConfigConflict(
     [property: JsonPropertyName("kind")] string Kind,

@@ -236,7 +236,7 @@ public sealed class SecretsCommandTests : IDisposable
             "p": { "ServiceType": "openai", "BaseUrl": "http://127.0.0.1:9", "ApiKey": "{{ApiKey}}" },
             "q": { "ServiceType": "openrouter", "BaseUrl": "https://router.test/v1", "ApiKey": "${Q_KEY}" }
           },
-          "Roles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultRole": "default",
+          "Profiles": { "default": { "Provider": "p", "Model": "m" } }, "DefaultProfile": "default",
           "Mcp": [
             { "Name": "local-files", "TransportType": "Stdio", "Command": "npx", "Arguments": [ "-y", "files-server" ],
               "EnvironmentVariables": { "API_TOKEN": "{{EnvSecret}}" } },

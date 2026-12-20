@@ -47,8 +47,8 @@ export function describeSections(config: EnvironmentDto): ConfigSectionDto[] {
   const result: ConfigSectionDto[] = [];
   const providers = Object.keys(config.Providers ?? {});
   if (providers.length > 0) result.push({ id: 'providers', label: 'Proveedores', count: providers.length, names: providers });
-  const roles = Object.keys(config.Roles ?? {});
-  if (roles.length > 0) result.push({ id: 'roles', label: 'Roles', count: roles.length, names: roles });
+  const profiles = Object.keys(config.Profiles ?? {});
+  if (profiles.length > 0) result.push({ id: 'profiles', label: 'Perfiles', count: profiles.length, names: profiles });
   if (config.Mcp && config.Mcp.length > 0) result.push({ id: 'mcp', label: 'Servidores MCP', count: config.Mcp.length, names: config.Mcp.map((m) => m.Name ?? '?') });
   if (config.Timeouts) result.push({ id: 'timeouts', label: 'Límites de tiempo', count: 1, names: [] });
   if (config.Storage) result.push({ id: 'storage', label: 'Almacenamiento', count: 1, names: [] });
@@ -57,16 +57,16 @@ export function describeSections(config: EnvironmentDto): ConfigSectionDto[] {
   return result;
 }
 
-/** Solo las secciones elegidas de `source` (proveedores con sus fallbacks, roles con el rol por defecto…). */
+/** Solo las secciones elegidas de `source` (proveedores con sus fallbacks, perfiles con el perfil por defecto…). */
 function onlySections(source: EnvironmentDto, sections: string[]): EnvironmentDto {
-  const out: EnvironmentDto = { Providers: {}, Roles: {} };
+  const out: EnvironmentDto = { Providers: {}, Profiles: {} };
   if (sections.includes('providers')) {
     out.Providers = source.Providers;
     if (source.FallbackProviders) out.FallbackProviders = source.FallbackProviders;
   }
-  if (sections.includes('roles')) {
-    out.Roles = source.Roles;
-    if (source.DefaultRole) out.DefaultRole = source.DefaultRole;
+  if (sections.includes('profiles')) {
+    out.Profiles = source.Profiles;
+    if (source.DefaultProfile) out.DefaultProfile = source.DefaultProfile;
   }
   if (sections.includes('mcp') && source.Mcp) out.Mcp = source.Mcp;
   if (sections.includes('timeouts') && source.Timeouts) out.Timeouts = source.Timeouts;
@@ -158,9 +158,9 @@ export function createMockLibrary() {
           if (source.FallbackProviders) target.FallbackProviders = source.FallbackProviders;
           else delete target.FallbackProviders;
         }
-        if (sections.includes('roles')) {
-          target.Roles = source.Roles;
-          if (source.DefaultRole) target.DefaultRole = source.DefaultRole;
+        if (sections.includes('profiles')) {
+          target.Profiles = source.Profiles;
+          if (source.DefaultProfile) target.DefaultProfile = source.DefaultProfile;
         }
         if (source.Mcp) target.Mcp = source.Mcp;
         if (source.Timeouts) target.Timeouts = source.Timeouts;
@@ -179,10 +179,10 @@ export function createMockLibrary() {
             copiedProviders.push(provider);
           } else if (!same(target.Providers[existing], value)) conflicts.push({ kind: 'provider', name: provider });
         }
-        for (const [role, value] of Object.entries(source.Roles)) {
-          const existing = Object.keys(target.Roles).find((n) => keyOf(n) === keyOf(role));
-          if (!existing) target.Roles[role] = value;
-          else if (!same(target.Roles[existing], value)) conflicts.push({ kind: 'role', name: role });
+        for (const [profile, value] of Object.entries(source.Profiles)) {
+          const existing = Object.keys(target.Profiles).find((n) => keyOf(n) === keyOf(profile));
+          if (!existing) target.Profiles[profile] = value;
+          else if (!same(target.Profiles[existing], value)) conflicts.push({ kind: 'profile', name: profile });
         }
         for (const fallback of source.FallbackProviders ?? []) {
           const list = (target.FallbackProviders ??= []);
@@ -202,13 +202,13 @@ export function createMockLibrary() {
         }
         if (source.Storage && !target.Storage) target.Storage = source.Storage;
         if (source.FileTools && !target.FileTools) target.FileTools = source.FileTools;
-        if (source.DefaultRole && !target.DefaultRole) target.DefaultRole = source.DefaultRole;
+        if (source.DefaultProfile && !target.DefaultProfile) target.DefaultProfile = source.DefaultProfile;
       }
       const warnings: string[] = [];
-      if (sections?.includes('roles')) {
+      if (sections?.includes('profiles')) {
         const known = new Set(Object.keys(working.config.Providers).map(keyOf));
-        const missing = [...new Set(Object.values(source.Roles).map((r) => r.Provider).filter((p): p is string => !!p && !known.has(keyOf(p))))];
-        if (missing.length > 0) warnings.push(`Los roles importados apuntan a proveedores que el paquete no tiene: ${missing.map((m) => `'${m}'`).join(', ')}. Importa también los proveedores o cambia el proveedor de esos roles.`);
+        const missing = [...new Set(Object.values(source.Profiles).map((r) => r.Provider).filter((p): p is string => !!p && !known.has(keyOf(p))))];
+        if (missing.length > 0) warnings.push(`Los perfiles importados apuntan a proveedores que el paquete no tiene: ${missing.map((m) => `'${m}'`).join(', ')}. Importa también los proveedores o cambia el proveedor de esos perfiles.`);
       }
       if (!unlocked && configHasSecrets(source)) warnings.push('La contraseña maestra está bloqueada: no se puede comprobar si las claves cifradas copiadas descifran.');
       return {
@@ -234,7 +234,7 @@ export function createMockLibrary() {
       if (size === 0) throw failure(422, 'missing-manifest', 'El fichero no es un zip válido (RN-05): falta manifest.json.');
       const finalName = name ?? 'importada';
       checkNew(finalName);
-      const record: ConfigRecord = { id: nextId(), description: 'Importada', updatedAt: new Date().toISOString(), config: { Providers: {}, Roles: {} }, undecryptable: [] };
+      const record: ConfigRecord = { id: nextId(), description: 'Importada', updatedAt: new Date().toISOString(), config: { Providers: {}, Profiles: {} }, undecryptable: [] };
       configs.set(finalName, record);
       return summary(finalName, record);
     },

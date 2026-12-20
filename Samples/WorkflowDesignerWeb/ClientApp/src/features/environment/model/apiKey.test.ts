@@ -3,7 +3,7 @@ import { classifyApiKey, maskTypedSecrets, normalizeApiKey, normalizeApiKeys, va
 import { API_KEY_SENTINEL, fromWire, toWire } from './environmentMapping';
 
 const wire = (a: string, b: string) =>
-  fromWire({ Providers: { A: { ServiceType: 's', BaseUrl: 'u', ApiKey: a }, B: { ServiceType: 's', BaseUrl: 'u', ApiKey: b } }, Roles: {} });
+  fromWire({ Providers: { A: { ServiceType: 's', BaseUrl: 'u', ApiKey: a }, B: { ServiceType: 's', BaseUrl: 'u', ApiKey: b } }, Profiles: {} });
 
 describe('apiKey', () => {
   it('clasifica vacío, referencia, clave guardada y secreto tecleado', () => {

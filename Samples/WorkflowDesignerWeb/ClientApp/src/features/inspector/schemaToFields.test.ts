@@ -7,8 +7,8 @@ const params = (tag: string) => mockCatalog.steps.find((s) => s.tag === tag)!.pa
 const kinds = (tag: string) => Object.fromEntries(schemaToFields(params(tag), tag).map((f) => [f.name, f.kind]));
 
 describe('schemaToFields con el catálogo mock', () => {
-  it('LlmStep: rol, prompts, booleano', () => {
-    expect(kinds('LlmStep')).toEqual({ profileName: 'role', systemPrompt: 'prompt', userPrompt: 'prompt', useConversationHistory: 'boolean', tools: 'tools', timeout: 'number' });
+  it('LlmStep: perfil, prompts, booleano', () => {
+    expect(kinds('LlmStep')).toEqual({ profileName: 'profile', systemPrompt: 'prompt', userPrompt: 'prompt', useConversationHistory: 'boolean', tools: 'tools', timeout: 'number' });
   });
   it('ScriptStep: código y enteros con límites', () => {
     expect(kinds('ScriptStep')).toEqual({
@@ -62,8 +62,8 @@ describe('schemaToFields: reglas', () => {
     expect(one({ type: 'string' }, 'script', 'ScriptStep').kind).toBe('code');
     expect(one({ type: 'string' }, 'script', 'OtroStep').kind).toBe('text');
   });
-  it('profileName solo es rol en LlmStep', () => {
-    expect(one({ type: 'string' }, 'profileName', 'LlmStep').kind).toBe('role');
+  it('profileName solo es perfil en LlmStep', () => {
+    expect(one({ type: 'string' }, 'profileName', 'LlmStep').kind).toBe('profile');
     expect(one({ type: 'string' }, 'profileName', 'Otro').kind).toBe('string');
   });
   it('number/integer/boolean y tipos con null', () => {
@@ -118,22 +118,26 @@ describe('schemaToFields: parámetros de plantilla (x-editor)', () => {
   const parameters: JsonSchema = {
     type: 'object',
     properties: {
-      rol: { type: 'string', description: 'Rol LLM', 'x-editor': 'role' },
+      perfil: { type: 'string', description: 'Perfil LLM', 'x-editor': 'profile' },
       promptSistema: { type: 'string', 'x-editor': 'prompt' },
       encabezado: { type: 'string', default: 'Petición' },
       maxTokens: { type: 'integer', minimum: 1 },
     },
-    required: ['rol', 'promptSistema', 'encabezado'],
+    required: ['perfil', 'promptSistema', 'encabezado'],
   };
 
-  it('`x-editor: role|prompt` da el selector de rol y de prompt sin necesitar el tag del step', () => {
+  it('`x-editor: profile|prompt` da el selector de perfil y de prompt sin necesitar el tag del step', () => {
     const fields = schemaToFields(parameters);
     expect(fields.map((f) => [f.name, f.kind, f.required])).toEqual([
-      ['rol', 'role', true],
+      ['perfil', 'profile', true],
       ['promptSistema', 'prompt', true],
       ['encabezado', 'string', false],
       ['maxTokens', 'number', false],
     ]);
     expect(fields[3]).toMatchObject({ integer: true, min: 1 });
+  });
+
+  it('`x-editor: role` (nombre de antes de 0.1) da el selector de perfil', () => {
+    expect(schemaToFields({ type: 'object', properties: { quien: { type: 'string', 'x-editor': 'role' } } })[0]?.kind).toBe('profile');
   });
 });

@@ -141,7 +141,7 @@ export function ApplyConfigDialog({ onClose }: { onClose: () => void }) {
                 }}
               />
               <span>Otro paquete</span>
-              <small>Importa proveedores, roles y el resto de la configuración de otro paquete del workspace, sin teclearlos otra vez. Las claves viajan cifradas, nunca en claro.</small>
+              <small>Importa proveedores, perfiles y el resto de la configuración de otro paquete del workspace, sin teclearlos otra vez. Las claves viajan cifradas, nunca en claro.</small>
             </label>
           </fieldset>
           {error && origin === 'library' && <p role="alert">{error}</p>}

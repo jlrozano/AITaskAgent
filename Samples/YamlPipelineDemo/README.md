@@ -24,7 +24,7 @@ A 3-step pipeline that demonstrates the YAML engine with OpenRouter integration 
 
 ### 1. Configure the OpenRouter API Key
 
-The `appsettings.json` is already preconfigured with OpenRouter (provider `OpenRouter`, `ServiceType: openai`) and the `default` role with the model `openai/gpt-oss-120b:free`.
+The `appsettings.json` is already preconfigured with OpenRouter (provider `OpenRouter`, `ServiceType: openai`) and the `default` profile with the model `openai/gpt-oss-120b:free`.
 
 You only need your OpenRouter API key (it is expanded from `${OPENROUTER_API_KEY}`):
 
@@ -36,7 +36,7 @@ set OPENROUTER_API_KEY=sk-or-v1-...
 export OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
-To use another model, change `Roles:default:Model` (or override it in `appsettings.development.json`).
+To use another model, change `Profiles:default:Model` (or override it in `appsettings.development.json`).
 
 ### 2. (Alternative) Use OpenAI Directly
 
@@ -54,13 +54,13 @@ If you prefer to use OpenAI instead of OpenRouter, create `appsettings.developme
           "Inference": { "JsonSupport": true }
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "OpenAI",
           "Model": "gpt-4o"
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -120,7 +120,7 @@ The progress lines mean: loading the JSON schemas, building the pipeline from YA
 - `schemas/*.json` - JSON Schemas for inputs and outputs
 - `examples/script-invoice.yaml` - example of a `ScriptStep` (JavaScript, no LLM); the demo does not load it (it only reads `pipelines/`) and it runs as a test in `AITaskAgent.Extensions.Script.Tests`. Full grammar in [YAML pipelines](../../docs/guides/yaml-pipelines.md)
 - `prompts/*.md` - System prompts for each step
-- `appsettings.json` - OpenRouter and `default` role configuration
+- `appsettings.json` - OpenRouter and `default` profile configuration
 - `appsettings.development.json` - Optional local override (excluded from git, not included in the repo)
 
 ## How the Event Observation Works

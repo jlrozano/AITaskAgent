@@ -120,9 +120,9 @@ describe('mock: biblioteca de configuraciones', () => {
   it('editar una configuración aplica el contrato de las claves; renombrar, borrar y exportar', async () => {
     const api = mount();
     const env = await api.getLibraryConfig('default');
-    await api.saveLibraryConfig('default', { ...env, DefaultRole: 'Writer' });
-    expect((await api.getLibraryConfig('default')).DefaultRole).toBe('Writer');
-    await expect(api.saveLibraryConfig('default', { ...env, Roles: { X: { Provider: 'NoExiste', Model: 'm' } } })).rejects.toMatchObject({ status: 400 });
+    await api.saveLibraryConfig('default', { ...env, DefaultProfile: 'Writer' });
+    expect((await api.getLibraryConfig('default')).DefaultProfile).toBe('Writer');
+    await expect(api.saveLibraryConfig('default', { ...env, Profiles: { X: { Provider: 'NoExiste', Model: 'm' } } })).rejects.toMatchObject({ status: 400 });
     await api.renameLibraryItem('configs', 'default', 'principal');
     expect((await api.listLibraryConfigs()).map((i) => i.name)).toContain('principal');
     await expect(api.getLibraryConfig('default')).rejects.toMatchObject({ status: 404 });
@@ -177,7 +177,7 @@ describe('mock: biblioteca de configuraciones', () => {
     const merged = await api.applyLibraryConfig('default', { package: empty, mode: 'merge' });
     expect(merged.conflicts).toEqual([]);
     expect(Object.keys((await api.getConfig(empty)).Providers)).toContain('OpenRouterBase');
-    expect((await api.getConfig(empty)).DefaultRole).toBe('Classifier');
+    expect((await api.getConfig(empty)).DefaultProfile).toBe('Classifier');
   });
 
   it('las claves de otro equipo salen en «reenter»; con la contraseña bloqueada hay un aviso', async () => {

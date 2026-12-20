@@ -14,13 +14,13 @@ public sealed class LibraryConfigTests
 
     private static JsonObject Environment(string apiKey, string model = "fake-model") => new()
     {
-        ["DefaultRole"] = "default",
+        ["DefaultProfile"] = "default",
         ["Providers"] = new JsonObject
         {
             ["Fake"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:1", ["ApiKey"] = apiKey },
             ["Env"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://localhost:2", ["ApiKey"] = "${SOME_VARIABLE}" }
         },
-        ["Roles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = model } },
+        ["Profiles"] = new JsonObject { ["default"] = new JsonObject { ["Provider"] = "Fake", ["Model"] = model } },
         ["Storage"] = new JsonObject { ["Context"] = new JsonObject { ["Type"] = "memory" } },
         ["Mcp"] = new JsonArray(new JsonObject
         {
@@ -31,9 +31,9 @@ public sealed class LibraryConfigTests
 
     private static JsonObject Plain(string provider, string baseUrl, string role, string model) => new()
     {
-        ["DefaultRole"] = role,
+        ["DefaultProfile"] = role,
         ["Providers"] = new JsonObject { [provider] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = baseUrl, ["ApiKey"] = "${FAKE_KEY}" } },
-        ["Roles"] = new JsonObject { [role] = new JsonObject { ["Provider"] = provider, ["Model"] = model } }
+        ["Profiles"] = new JsonObject { [role] = new JsonObject { ["Provider"] = provider, ["Model"] = model } }
     };
 
     private static JsonObject Raw(PackageSession session) => (JsonObject)JsonNode.Parse(File.ReadAllText(session.Workspace.ConfigPath))!;
@@ -156,16 +156,16 @@ public sealed class LibraryConfigTests
         ConfigApplyResult result = ws.Library.ApplyConfig("team", other, ApplyMode.Merge);
 
         Assert.Equal("merge", result.Mode);
-        Assert.Equal([("provider", "Fake"), ("role", "default")], result.Conflicts.Select(c => (c.Kind, c.Name)).OrderBy(c => c.Kind, StringComparer.Ordinal));
+        Assert.Equal([("profile", "default"), ("provider", "Fake")], result.Conflicts.Select(c => (c.Kind, c.Name)).OrderBy(c => c.Kind, StringComparer.Ordinal));
         JsonObject merged = Raw(other);
         Assert.Equal("http://own", merged["Providers"]!["Fake"]!["BaseUrl"]!.GetValue<string>());
         Assert.Equal("${FAKE_KEY}", KeyOf(merged, "Fake"));
-        Assert.Equal("m-own", merged["Roles"]!["default"]!["Model"]!.GetValue<string>());
+        Assert.Equal("m-own", merged["Profiles"]!["default"]!["Model"]!.GetValue<string>());
         Assert.Equal("${SOME_VARIABLE}", KeyOf(merged, "Env"));
         Assert.Equal("${OWN_KEY}", KeyOf(merged, "Own"));
         Assert.Equal("docs", merged["Mcp"]![0]!["Name"]!.GetValue<string>());
         Assert.Equal("memory", merged["Storage"]!["Context"]!["Type"]!.GetValue<string>());
-        Assert.Equal("default", merged["DefaultRole"]!.GetValue<string>());
+        Assert.Equal("default", merged["DefaultProfile"]!.GetValue<string>());
 
         // Merging again adds nothing new: what is there now is the same as the library's, or the package's own.
         ConfigApplyResult again = ws.Library.ApplyConfig("team", other, ApplyMode.Merge);
@@ -184,13 +184,13 @@ public sealed class LibraryConfigTests
         ws.Library.ApplyConfig("team", keeps, ApplyMode.Merge);
         JsonObject merged = Raw(keeps);
         Assert.Equal("file", merged["Storage"]!["Context"]!["Type"]!.GetValue<string>());
-        Assert.Equal("writer", merged["DefaultRole"]!.GetValue<string>());
+        Assert.Equal("writer", merged["DefaultProfile"]!.GetValue<string>());
 
         // An empty package (no roles) takes the library's default role.
         PackageSession empty = ws.NewPackage("empty");
         ws.Library.ApplyConfig("team", empty, ApplyMode.Merge);
-        Assert.Equal("default", Raw(empty)["DefaultRole"]!.GetValue<string>());
-        Assert.NotNull(Raw(empty)["Roles"]!["default"]);
+        Assert.Equal("default", Raw(empty)["DefaultProfile"]!.GetValue<string>());
+        Assert.NotNull(Raw(empty)["Profiles"]!["default"]);
     }
 
     [Fact]
@@ -214,9 +214,9 @@ public sealed class LibraryConfigTests
         other.Config.Save(Plain("Own", "http://own", "writer", "m1"));
         other.Config.Save(new JsonObject
         {
-            ["DefaultRole"] = "writer",
+            ["DefaultProfile"] = "writer",
             ["Providers"] = new JsonObject { ["Own"] = new JsonObject { ["ServiceType"] = "scripted", ["BaseUrl"] = "http://own", ["ApiKey"] = "own-secret-key" } },
-            ["Roles"] = new JsonObject { ["writer"] = new JsonObject { ["Provider"] = "Own", ["Model"] = "m1" } }
+            ["Profiles"] = new JsonObject { ["writer"] = new JsonObject { ["Provider"] = "Own", ["Model"] = "m1" } }
         });
         byte[] ownSalt = SaltOf(ConfigSecrets.GetVerifier(Raw(other))!);
 
@@ -313,20 +313,20 @@ public sealed class LibraryConfigTests
         Assert.Equal(ConfigStore.Mask, read["Mcp"]![0]!["Headers"]!["Authorization"]!.GetValue<string>());
         Assert.DoesNotContain(Secret, read.ToJsonString());
 
-        read["Roles"]!["default"]!["Model"] = "edited-model";
+        read["Profiles"]!["default"]!["Model"] = "edited-model";
         read["Providers"]!["Env"]!["ApiKey"] = "a-new-literal";
         ConfigSaveResult saved = ws.Library.SaveConfig("team", read);
 
         Assert.Empty(saved.Warnings);
         JsonObject stored = (JsonObject)JsonNode.Parse(PackageArchive.Read(LibraryFile(ws, "configs", "team"), ws.Reader).TryGetText(PackageFormat.ConfigEntry)!)!;
         Assert.Equal(before, KeyOf(stored, "Fake"));
-        Assert.Equal("edited-model", stored["Roles"]!["default"]!["Model"]!.GetValue<string>());
+        Assert.Equal("edited-model", stored["Profiles"]!["default"]!["Model"]!.GetValue<string>());
         Assert.StartsWith(ApiKeySecrets.PrefixV2, KeyOf(stored, "Env"));
         Assert.DoesNotContain("a-new-literal", File.ReadAllText(LibraryFile(ws, "configs", "team")));
 
         // An invalid edit writes nothing.
         JsonObject broken = ws.Library.ReadConfig("team");
-        broken["Roles"]!["default"]!["Provider"] = "Nowhere";
+        broken["Profiles"]!["default"]!["Provider"] = "Nowhere";
         Assert.Throws<EnvironmentValidationException>(() => ws.Library.SaveConfig("team", broken));
         Assert.Throws<LibraryItemNotFoundException>(() => ws.Library.ReadConfig("nope"));
     }

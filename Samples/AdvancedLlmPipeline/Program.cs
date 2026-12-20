@@ -171,37 +171,44 @@ if (eventChannel != null)
     });
 }
 
-// Resolver Roles
-var roles = env.Roles;
-var intentionAnalyzerRole = roles["IntentionAnalyzer"];
-var outlinerRole = roles["Outliner"];
-var writersRole = roles["Writers"];
-var criticRole = roles["Critic"];
-var rewriterRole = roles["Rewriter"];
-var publisherRole = roles["Publisher"];
-var storyReviewerRole = roles["StoryReviewer"];
-var questionsRole = roles["QuestionsAssistant"];
+// The agents of the story pipeline: a profile of the configuration (provider, model, inference, fallbacks), looked up
+// with the framework's resolver (ILlmAgentResolver). The story steps bring their whole system prompt from their own
+// templates (templates/*_system.md), so their agents carry no instructions; the intention analyzer has no template of
+// its own and puts its agent's instructions (templates/intention_analyzer_agent.md) before its built-in one.
+ILlmAgentResolver profiles = env;
+LlmAgent Agent(string profile) => LlmAgent.FromProfile(profiles.GetProfile(profile));
+var intentionAnalyzerAgent = Agent("IntentionAnalyzer") with
+{
+    SystemPrompt = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "templates", "intention_analyzer_agent.md"))
+};
+var outlinerAgent = Agent("Outliner");
+var writersAgent = Agent("Writers");
+var criticAgent = Agent("Critic");
+var rewriterAgent = Agent("Rewriter");
+var publisherAgent = Agent("Publisher");
+var storyReviewerAgent = Agent("StoryReviewer");
+var questionsAgent = Agent("QuestionsAssistant");
 
 const string USER_ID = "user_demo_001";
 string? lastStory = null;
 
 // --- CREATE PIPELINES USING FACTORY ---
 IStep newStoryProcessStep = StoryPipelineFactory.CreateNewStoryPipeline(
-    outlinerRole,
-    writersRole,
-    criticRole,
-    rewriterRole,
-    publisherRole,
+    outlinerAgent,
+    writersAgent,
+    criticAgent,
+    rewriterAgent,
+    publisherAgent,
     story => lastStory = story
 );
 
 IStep reviewProcessStep = StoryPipelineFactory.CreateReviewPipeline(
-    storyReviewerRole,
+    storyReviewerAgent,
     story => lastStory = story
 );
 
 IStep questionsProcessStep = StoryPipelineFactory.CreateQuestionsPipeline(
-    questionsRole
+    questionsAgent
 );
 
 IStep otherProcessStep = StoryPipelineFactory.CreateOtherPipeline();
@@ -217,7 +224,7 @@ var options = new List<IntentionOption>
 
 var intentionStep = new IntentionAnalyzerStep<UserInputResult>(
     name: "IntentionAnalyzer",
-    role: intentionAnalyzerRole,
+    agent: intentionAnalyzerAgent,
     options: options,
     promptTemplateName: "{{ input }}"
 );

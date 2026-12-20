@@ -8,7 +8,7 @@ import { fingerprint, fromWire, toWire } from './environmentMapping';
 import { hasErrors, validateEnvironment } from './environmentValidation';
 
 const base = (extra: Partial<EnvironmentDto> = {}): EnvironmentDto =>
-  ({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: '${K}' } }, Roles: { R: { Provider: 'P', Model: 'm' } }, DefaultRole: 'R', ...extra }) as EnvironmentDto;
+  ({ Providers: { P: { ServiceType: 'openai', BaseUrl: 'u', ApiKey: '${K}' } }, Profiles: { R: { Provider: 'P', Model: 'm' } }, DefaultProfile: 'R', ...extra }) as EnvironmentDto;
 const codes = (dto: EnvironmentDto) => validateEnvironment(fromWire(dto)).map((i) => i.code);
 
 describe('mapeo de Storage, FileTools y Mcp', () => {

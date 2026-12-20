@@ -70,11 +70,11 @@ describe('Inspector: LlmStep del catálogo mock', () => {
     const { step } = setup({ file: 'classify-and-route', select: 'classify' });
     expect(await screen.findByRole('heading', { name: 'classify' })).toBeInTheDocument();
     expect(await screen.findByText('LlmStep')).toBeInTheDocument();
-    expect(screen.getByText(/Llamada a un LLM con un rol/)).toBeInTheDocument();
+    expect(screen.getByText(/Llamada a un LLM con un perfil/)).toBeInTheDocument();
 
-    // profileName: selector de roles del entorno.
+    // profileName: selector de perfiles del entorno.
     await waitFor(() => expect(field('profileName')).toHaveValue('Classifier'));
-    expect(within(field('profileName')).getAllByRole('option').map((o) => o.textContent)).toEqual(['(rol por defecto)', 'Classifier', 'Writer']);
+    expect(within(field('profileName')).getAllByRole('option').map((o) => o.textContent)).toEqual(['(perfil por defecto)', 'Classifier', 'Writer']);
     await user.selectOptions(field('profileName'), 'Writer');
     expect(step('classify').properties.profileName).toBe('Writer');
 

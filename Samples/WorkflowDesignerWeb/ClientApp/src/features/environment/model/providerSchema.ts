@@ -1,12 +1,12 @@
 // Configuración de un tipo de servicio LLM a partir del JSON Schema que publica (`ServiceTypeDto.schema`): qué propiedades se
-// muestran en cada sitio (proveedor, rol, valores por defecto) y cómo se leen y escriben en el modelo del entorno según su `x-path`.
+// muestran en cada sitio (proveedor, perfil, valores por defecto) y cómo se leen y escriben en el modelo del entorno según su `x-path`.
 // Puro y sin React. Nada aquí conoce el nombre de un tipo de servicio: todo sale del esquema.
 import type { JsonSchema, JsonSchemaType, JsonValue, ServiceTypeDto } from '../../../api/types';
 import { optionTextToValue, optionValueToText } from './environmentMapping';
 import type { InferenceModel, OptionRow, ProviderModel } from './types';
 
-export type SchemaScope = 'provider' | 'role' | 'step';
-const ALL_SCOPES: readonly SchemaScope[] = ['provider', 'role', 'step'];
+export type SchemaScope = 'provider' | 'profile' | 'step';
+const ALL_SCOPES: readonly SchemaScope[] = ['provider', 'profile', 'step'];
 
 export type PropKind = 'string' | 'number' | 'integer' | 'boolean' | 'stringList' | 'json';
 /** `connection`: BaseUrl, ApiKey, ApiVersion; `inference`: claves tipadas de `Inference`; `options`: `Inference.Options.*`. */
@@ -61,10 +61,12 @@ function kindOf(schema: JsonSchema): PropKind {
   }
 }
 
+/** `role` es el nombre de `profile` antes de 0.1: se lee como `profile` (sin duplicarlo si están los dos). */
 function scopesOf(schema: JsonSchema): readonly SchemaScope[] {
   const raw = schema['x-scope'];
   if (!Array.isArray(raw)) return ALL_SCOPES;
-  return raw.filter((s): s is SchemaScope => (ALL_SCOPES as readonly string[]).includes(s));
+  const scopes = raw.map((s) => (s === 'role' ? 'profile' : s)).filter((s): s is SchemaScope => (ALL_SCOPES as readonly string[]).includes(s));
+  return [...new Set(scopes)];
 }
 
 /**

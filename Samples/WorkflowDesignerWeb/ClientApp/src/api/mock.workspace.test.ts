@@ -85,7 +85,7 @@ describe('mock: openWorkspace', () => {
     await api.openPackage(first!.id!);
     // El zip cambió por fuera: la siguiente edición llega a la copia de trabajo pero no al zip (409) y queda pendiente.
     api.controls.touchSaved(first!.id!);
-    expect((await failure(api.saveConfig(first!.id!, { Providers: {}, Roles: {}, DefaultRole: 'x' }))).status).toBe(409);
+    expect((await failure(api.saveConfig(first!.id!, { Providers: {}, Profiles: {}, DefaultProfile: 'x' }))).status).toBe(409);
     const refused = await failure(api.openWorkspace({ path: 'D:\\otro' }));
     expect(refused.status).toBe(409);
     expect(refused.code).toBe('unsaved_changes');
