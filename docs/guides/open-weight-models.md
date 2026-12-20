@@ -89,7 +89,7 @@ and there is no way to unregister.
   "Groq":       { "ServiceType": "openai", "BaseUrl": "https://api.groq.com/openai/v1", "ApiKey": "${GROQ_API_KEY}" },
   "Ollama":     { "ServiceType": "openai", "BaseUrl": "http://localhost:11434/v1",      "ApiKey": "ollama" }
 },
-"Roles": {
+"Profiles": {
   "thinking": {
     "Provider": "OpenRouter",
     "Model": "minimax/minimax-m2.5:free",
@@ -140,7 +140,7 @@ public override bool IsReadOnly => true;
 
 ## See also
 
-- [Configuration](configuration.md) — providers, roles and fallbacks
+- [Configuration](configuration.md) — providers, profiles and fallbacks
 - [Tools](tools.md) — defining tools
 - [OpenAILLmService README](../../OpenAILLmService/README.md) and [OllamaLlmService README](../../OllamaLlmService/README.md)
 - `Samples/SimpleChatDemo` — four providers, vendor options and a fallback chain

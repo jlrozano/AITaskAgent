@@ -303,13 +303,14 @@ public class DatabaseTool(IDbConnection db, ILogger<DatabaseTool> logger) : IToo
 Any `BaseLlmStep` exposes a settable `Tools` collection:
 
 ```csharp
-var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Assistant", role, prompt)
+var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Assistant", agent, prompt)
 {
     Tools = [new WeatherTool(), new DatabaseTool(db, logger)]
 };
 ```
 
-An `LlmRole` can also carry `Tools`, in which case a step built from it starts with those.
+An `LlmAgent` can also carry `Tools`: a step that runs as that agent offers them together with its own
+(`BaseLlmStep.EffectiveTools`; by name, the step's win).
 
 ### Via the registry
 

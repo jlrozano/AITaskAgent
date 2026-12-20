@@ -144,7 +144,7 @@ The summary comes from the tool, without an LLM: `LlmTool.SummarizeResult(argume
 Set it for every step with `AITaskAgent:Conversation:ToolResultRetention` (`"Summarize"`) or for one step:
 
 ```csharp
-var step = new TemplateLlmStep<In, Out>("Chat", role) { ToolResultRetention = ToolResultRetention.Summarize }; // per step; null takes the option
+var step = new TemplateLlmStep<In, Out>("Chat", agent) { ToolResultRetention = ToolResultRetention.Summarize }; // per step; null takes the option
 ```
 
 Summarized results are a record of what was read, not a fresh copy: a later turn that needs the data again should call the tool again.

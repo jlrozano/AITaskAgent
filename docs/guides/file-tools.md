@@ -150,7 +150,7 @@ It is a tag handler, not a tool: `AddFileTools` does **not** register it. Add it
 ```csharp
 var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "FileAgent",
-    role: role,
+    agent: agent,
     tools: ["view_file", "list_dir", "grep_search"])
 {
     TagHandlers = [new WriteFileTagHandler(provider.GetRequiredService<ILogger<WriteFileTagHandler>>())]
@@ -170,7 +170,29 @@ resolved with every registered `ICodeItemLocator`.
 
 ## Example
 
-A step that may read and search the project folder and write through the tag:
+A step that may read and search the project folder and write through the tag. Besides `FileTools` it needs an LLM
+provider (here `AITaskAgent.Extensions.Llm.OpenAI`) and `Microsoft.Extensions.Hosting`, and an `AITaskAgent:LlmProviders`
+section in `appsettings.json` with the profile the step uses; without it `env.GetAgent()` throws
+`InvalidOperationException` (`LLM profile or agent 'default' is not configured. ...`):
+
+```json
+{
+  "AITaskAgent": {
+    "LlmProviders": {
+      "Providers": {
+        "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" }
+      },
+      "Profiles": {
+        "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" }
+      },
+      "DefaultProfile": "default"
+    }
+  }
+}
+```
+
+`Host.CreateApplicationBuilder` reads `appsettings.json` from the content root, which is the current directory; see
+[Quick start](../getting-started/quick-start.md) for the rest of the LLM configuration.
 
 ```csharp
 using AITaskAgent.Configuration;
@@ -198,7 +220,7 @@ host.Services.UseAITaskAgent();   // the tools must be in AvailableTools before 
 var env = host.Services.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "FileAgent",
-    role: env.Roles[env.DefaultRole],
+    agent: env.GetAgent(),   // the default profile, as an agent
     tools: ["list_dir", "find_by_name", "grep_search", "view_file"],
     promtTemplateString: "{{input}}",
     systemTemplateString: "You work on the files under {{context.root}}. Use the tools to read; write files with the write_file tag.")

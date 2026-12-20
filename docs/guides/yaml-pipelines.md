@@ -53,7 +53,7 @@ steps:
     type: LlmStep
     inputSchema: DocumentInput          # file DocumentInput.json (case-insensitive, ".json" optional)
     outputSchema: Classification        # the response is requested and validated against this schema; if it does not comply, retry with the errors
-    profileName: default                # LlmEnvironment role; without it, DefaultRole. A non-existent role fails at build time
+    profileName: default                # LlmEnvironment profile (or agent); without it, DefaultProfile. A non-existent one fails at build time
     useConversationHistory: false
     maxRetries: 2                       # the public properties inherited from StepBase also apply
     systemPrompt: classifier            # template name (ITemplateProvider) or inline text
@@ -226,10 +226,10 @@ It is the only LLM step that YAML knows about, because the others (`TemplateLlmS
 
 | Key | Meaning |
 |---|---|
-| `profileName` | Role of `LlmEnvironment`; without it, the `DefaultRole`. The role is resolved when the registry finishes populating the step, so a non-existent role fails when the pipeline is **built**, with the list of available roles |
-| `systemPrompt` / `userPrompt` | Prompt text, resolved as described below. Without `systemPrompt` the role's is used; without `userPrompt` the input is sent serialized as JSON |
+| `profileName` | Profile of `LlmEnvironment`; without it, the `DefaultProfile`. When the environment has no profile or agent of that name, the `ILlmAgentResolver` registered in DI is asked (with `AddAgentsFromDirectory`, the agents of the catalog). The name is resolved when the registry finishes populating the step, so a non-existent one fails when the pipeline is **built**, with the list of available names |
+| `systemPrompt` / `userPrompt` | Prompt text, resolved as described below. The agent's system prompt (if any) goes first, then `systemPrompt`; without `userPrompt` the input is sent serialized as JSON |
 | `useConversationHistory` | `false` starts with a clean conversation (default `true`) |
-| `tools` | List of tool names offered to the model (`tools: [view_file, list_dir]`). They are looked up, case-insensitively, among the `ITool` instances registered in the `IServiceProvider` with which the pipeline is built, then in its `ITools`, and finally among the `ToolAlias` services (in that order, `YamlLlmStep.ResolveTools`); the bare name wins over an alias of the same name. The framework itself creates no `Source:name` aliases: a qualified name such as `Plugin:x:view_file` only exists when the host registers a `ToolAlias` for it (the workflow designer does, in `Samples/WorkflowDesigner.Core/Engine/EngineTools.cs`). Never in a static registry of another provider. A name that does not exist throws an `InvalidOperationException` when **building**, listing the available ones. Without `tools` (or empty) the role's tools are used, as before |
+| `tools` | List of tool names offered to the model (`tools: [view_file, list_dir]`). They are looked up, case-insensitively, among the `ITool` instances registered in the `IServiceProvider` with which the pipeline is built, then in its `ITools`, and finally among the `ToolAlias` services (in that order, `YamlLlmStep.ResolveTools`); the bare name wins over an alias of the same name. The framework itself creates no `Source:name` aliases: a qualified name such as `Plugin:x:view_file` only exists when the host registers a `ToolAlias` for it (the workflow designer does, in `Samples/WorkflowDesigner.Core/Engine/EngineTools.cs`). Never in a static registry of another provider. A name that does not exist throws an `InvalidOperationException` when **building**, listing the available ones. They are the step's own and are offered together with the agent's; without `tools` (or empty) only the agent's are offered |
 | `inputSchema` / `outputSchema` | See the schemas section |
 
 `LlmStep` also inherits `maxRetries`, `timeout` and `maxToolIterations` from `BaseLlmStep` and `StepBase`, and those work. The ones that are useless in YAML (`prompt`, which would be ignored because the message is `userPrompt`, and the live `Tools` property, `tagHandlers` and `enrichable`, which are live objects; the `tools` key is the list of names above, `YamlLlmStep.ToolNames`) are hidden with `[JsonIgnore]`: writing them gives the unknown-property error with the list of valid ones.
@@ -398,7 +398,7 @@ The factory refuses to build a pipeline that it knows is wrong, instead of disco
 | `Schema mismatch: step 'a' outputs schema 'X' but step 'b' expects input schema 'Y'` | Two dependent steps that declare schemas with different names |
 | `inputSchema 'X' is not registered. Registered schemas: ...` | Schema not loaded into the `SchemaRegistry` before building |
 | `does not accept 'inputSchema'/'outputSchema'` | The step type does not implement `IJsonSchemaStep` |
-| `could not be created: LLM role 'x' is not configured. Available roles: ...` | `profileName` that does not exist in `LlmEnvironment` |
+| `could not be created: LLM profile or agent 'x' is not configured. Available: ...` | `profileName` that does not exist in `LlmEnvironment` |
 | `could not be created: Tool(s) 'x' not available. Available tools: ...` | A `tools` name that is not registered in the provider |
 | `requires a LlmPipelineContext` | Pipeline with LLM steps run with a base context, also when the step is in a case or in a `SwitchStep`'s `default` |
 | `YAML alias cycle` / `expands to more than 200000 nodes` / `nested deeper than 64 levels` | Recursive alias, cascading expansion or nesting that exceeds the reading budget |
@@ -414,11 +414,11 @@ A practical warning: multi-line texts with special characters (`:`, `#`, `{`, `}
 
 ## No Secrets in YAML
 
-A step names a role, never a key or an endpoint. Credentials live in the configuration and are resolved through `LlmEnvironment`, so a pipeline file can be versioned and shared across environments. See [Configuration](configuration.md).
+A step names a profile (or an agent), never a key or an endpoint. Credentials live in the configuration and are resolved through `LlmEnvironment`, so a pipeline file can be versioned and shared across environments. See [Configuration](configuration.md).
 
 ## See Also
 
-- [Configuration](configuration.md): providers, roles and fallbacks.
+- [Configuration](configuration.md): providers, profiles and fallbacks.
 - [LLM Steps](llm-steps.md): the equivalent in code.
 - [Custom extensions](../extensibility/custom-extensions.md): how to make a custom step declarable.
 - [Hooks and validators](hooks-and-validators.md): slots, signatures and registration.

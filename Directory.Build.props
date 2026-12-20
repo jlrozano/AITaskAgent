@@ -9,13 +9,39 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
+    <!-- AITASK001 marks the role API kept as a migration facade (LlmRole, LlmEnvironment.Roles): a warning, never a broken build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);AITASK001</WarningsNotAsErrors>
+    <!-- One version for the script worker (which runs V8) and AITaskAgent.Extensions.Script (whose package brings V8 to the consumer). -->
+    <ClearScriptVersion>7.5.0</ClearScriptVersion>
   </PropertyGroup>
 
-  <!-- Package metadata for the projects that scripts/pack-local.sh packs (metadata only: no effect on the build). The version is
-       given by the script (-p:Version=0.1.0-dev.<timestamp>), and so are the embedded symbols and sources that let a consumer step
-       into framework code without the checkout. -->
+  <!-- Package metadata (no effect on the build). Only the projects that say <IsPackable>true</IsPackable> are packed: tests, samples,
+       tools and the fake CLIs are not published by default. The release version comes from the tag (the release workflow passes
+       -p:Version=<tag without v>); scripts/pack-local.sh passes 0.1.0-dev.<timestamp> plus embedded symbols and sources. See
+       docs/RELEASING.md. -->
   <PropertyGroup>
-    <Authors>AITaskAgent contributors</Authors>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+    <Authors>Juan Luis Rozano Alba, Claude (Anthropic)</Authors>
+    <Copyright>Copyright (c) 2026 Juan Luis Rozano Alba</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jlrozano/AITaskAgent</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/jlrozano/AITaskAgent.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>ai;llm;agents;pipeline;workflow;aitaskagent</PackageTags>
+    <!-- Every packable project has a short PACKAGE.md that Directory.Build.targets packs as the package README.md (the project's own
+         README.md is the long developer documentation, with links relative to the repository). -->
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Source Link (built into the .NET SDK for GitHub): repository URL and commit in the package, sources mapped in the PDB. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <!-- Reproducible paths in the PDBs on the CI server only: locally it would break debugging of the checkout. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

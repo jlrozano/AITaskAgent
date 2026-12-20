@@ -109,8 +109,8 @@ API composition: `GET /workflows/{name}` = `store.ReadWorkflow` + `reader.Read` 
   runs `A, C, B`; pinned by `DependsOnOrderTests`).
 
 Order: (1) own checks, returned all together, and then **no** compilation: empty, repeated or `/`-containing ids;
-`inputSchema`/`outputSchema` not found in `workspace/schemas`; `LlmStep` role (`profileName` or the
-`DefaultRole`) not present in `environment.json`; and, if there is any LlmStep, the environment errors. (2) Compilation
+`inputSchema`/`outputSchema` not found in `workspace/schemas`; `LlmStep` profile (`profileName` or the
+`DefaultProfile`) not present in `environment.json`; and, if there is any LlmStep, the environment errors. (2) Compilation
 with the real `YamlPipelineFactory` in a disposable `ServiceProvider`, with the workspace schemas and environment; the LLM services are stand-ins with the `Name` of each `ServiceType` that fail if called (an LLM is never called).
 The factory stops at the first error: one error per round. The `stepId` comes from the line map; if the message carries no line, from the first `Step 'x'` in the message (and that step's line, or its `dependsOn`'s line for dependency errors).
 
@@ -138,24 +138,24 @@ Names: `[A-Za-z0-9._-]+`, max. 100, no `..`, no trailing `.`, no Windows device 
 `WorkflowLayout { version, positions: { id: {x,y} }, viewport: {x,y,zoom}, collapsed: [] }`.
 
 `ConfigStore(workspace, protector)` (and `ConfigStore(workspace)`, with the current user's protector) reads and writes the
-`config.json` of the folder. `EnvironmentStore` remains as an `[Obsolete]` class that inherits from `ConfigStore` (temporary alias). New statics: `ConfigStore.DefaultConfig()` (no providers or roles). The **`Secrets`** section
+`config.json` of the folder. `EnvironmentStore` remains as an `[Obsolete]` class that inherits from `ConfigStore` (temporary alias). New statics: `ConfigStore.DefaultConfig()` (no providers or profiles). `ConfigStore.Migrate(config)` brings a configuration written with former keys to the current ones in place (`Extensions.<Name>` → `Plugins.<id>`; `Roles`/`DefaultRole`/`RoleDefaults` → `Profiles`/`DefaultProfile`/`ProfileDefaults` through `LlmEnvironmentMigrator`); every reader of a `config.json` goes through it. The **`Secrets`** section
 (master password verifier, P2) is preserved as is on save: `Save` ignores the one sent by the client and keeps the
 stored one; `Read` returns it and the engine does not see it (`EnvironmentSections.Names` includes it). What follows in this section
 (format, `Read`, `Save`, `enc:v1:` encryption) holds equally with `config.json` instead of `environment.json`:
 
 - Format of `environment.json`: **PascalCase**, the exact shape of the `AITaskAgent:LlmProviders` section
-  (`Providers`, `Roles`, `DefaultRole`, `FallbackProviders`; inside: `ServiceType`, `BaseUrl`, `ApiKey`,
-  `ApiVersion`, `Models[{Name, ...}]`, `Inference`, `Provider`, `Model`, `SystemPrompt`, `Fallbacks`). The Core passes it to the engine
+  (`Providers`, `Profiles`, `DefaultProfile`, `FallbackProviders`, `ProfileDefaults`; inside: `ServiceType`, `BaseUrl`, `ApiKey`,
+  `ApiVersion`, `Models[{Name, ...}]`, `Inference`, `Provider`, `Model`, `Fallbacks`). The Core passes it to the engine
   as that section, so the framework expands `${VAR}`. Keys are looked up case-insensitively.
 - `JsonObject Read()`: every stored key (encrypted `enc:v1:` or plain text written by hand) is replaced by `EnvironmentStore.Mask`
-  (`"********"`); `${VAR}` values and empty ones are not. It decrypts nothing. No file: `{ Providers: {}, Roles: {}, DefaultRole:
+  (`"********"`); `${VAR}` values and empty ones are not. It decrypts nothing. No file: `{ Providers: {}, Profiles: {}, DefaultProfile:
   "default" }`. Broken JSON: `InvalidDataException` (with line and position, without quoting file text).
 - `void Save(JsonObject)`: per provider, `ApiKey == Mask` keeps the stored value of the provider with the same name (if
   it was plain text, it encrypts it); `${VAR}` is written as is; `enc:v1:` is kept if it decrypts; any other text is
   encrypted (`enc:v1:<base64>`). It validates and writes atomically (readable UTF-8, accents not escaped).
-  `EnvironmentValidationException` (`ArgumentException`, with `Errors: string[]`) if: a provider without `BaseUrl`, a role without
-  `Provider`/`Model`, a role or fallback naming a non-existent provider, a model the provider does not list (only if it lists `Models`),
-  a non-existent `DefaultRole` when there are roles, a masked key without a stored key with that name (a renamed provider: the message asks to re-enter it), an `ApiKey` that is not text, or an `enc:v1:` that does not decrypt. It does not check that the `ServiceType` exists (that fails at run time).
+  `EnvironmentValidationException` (`ArgumentException`, with `Errors: string[]`) if: a provider without `BaseUrl`, a profile without
+  `Provider`/`Model`, a profile or fallback naming a non-existent provider, a model the provider does not list (only if it lists `Models`),
+  a non-existent `DefaultProfile` when there are profiles, a masked key without a stored key with that name (a renamed provider: the message asks to re-enter it), an `ApiKey` that is not text, or an `enc:v1:` that does not decrypt. It does not check that the `ServiceType` exists (that fails at run time).
 - `Storage`, `FileTools` and `Mcp` sections (architecture §10.1, detail in §7): `Save` validates them
   (`EnvironmentSections.Validate`) and treats the values of `Mcp[].Headers` and `Mcp[].EnvironmentVariables` like
   `ApiKey` (encrypted `enc:v1:`, `Read` returns `********`, `********` keeps the server's stored value with the same
@@ -164,7 +164,7 @@ stored one; `Read` returns it and the engine does not see it (`EnvironmentSectio
 - `internal ReadForEngine(bool includeMcpSecrets = true)`: the environment with the keys decrypted, **in memory only**, for the engine of a validation
   or a run (`WorkflowValidator` and `RunManager` use it through `WorkflowCompiler.EngineEnvironment`). A key that does not decrypt throws `ApiKeyDecryptionException` (clear message, without the value), which only matters if the workflow
   has LLM steps: validation returns it as an error and `RunManager.StartAsync` as `WorkflowValidationException`.
-- Statics: `Validate(env) → string[]`, `DefaultRole(env)`, `RoleNames(env)`, `IsVariable(value)`,
+- Statics: `Validate(env) → string[]`, `DefaultProfile(env)`, `ProfileNames(env)`, `IsVariable(value)`,
   `EncryptLiteralKeys(env, protector)` (encrypts in place the plain-text keys of a copy; the CLI uses it with `--env`).
 
 Encryption (`Workspace/SecretProtection.cs`): `ISecretProtector { byte[] Protect(byte[]); byte[] Unprotect(byte[]); }`;
@@ -671,9 +671,9 @@ IReadOnlyList<string> KnownVerifiers();  bool HasEncryptedSecrets();
 - **Save from package** starts from the working copy (what the user sees). `Keep` re-encrypts it to v2 in memory if there is a password (it does not touch the copy);
   `Strip` applies §5.6. Name taken → `LibraryNameConflictException` unless `overwrite` (which keeps the `id`).
 - **Apply**: writes the working copy's `config.json` as is (without blocking on validation: the result's problems come out in `warnings`) and leaves it
-  unsaved. `Replace`: the package's becomes the library's (with its `Secrets`). `Merge`: adds providers, roles, fallbacks and MCP servers
+  unsaved. `Replace`: the package's becomes the library's (with its `Secrets`). `Merge`: adds providers, profiles, fallbacks and MCP servers
   that are missing (case-insensitive); what both have is kept from the package and listed in `conflicts` (if identical it is not a conflict);
-  `Storage` and `FileTools` only if the package does not have the section; `DefaultRole` if the package has none or had no roles. `reenter`: what was copied and does not decrypt (v1 from another user; v2 if there is a password and it does not open the library's verifier or the value does not decrypt); with the password locked the v2 values cannot be checked and this is said in `warnings`. v2 values with the library's salt are re-encrypted to the package's on save (if it is the same password).
+  `Storage` and `FileTools` only if the package does not have the section; `DefaultProfile` if the package has none or had no profiles (a source written with the former keys `Roles`/`DefaultRole`/`RoleDefaults` is read with the current ones). `reenter`: what was copied and does not decrypt (v1 from another user; v2 if there is a password and it does not open the library's verifier or the value does not decrypt); with the password locked the v2 values cannot be checked and this is said in `warnings`. v2 values with the library's salt are re-encrypted to the package's on save (if it is the same password).
 - Errors: `LibraryItemNotFoundException` (404 `library_item_not_found`), `LibraryNameConflictException` (409 `library_name_conflict`),
   `InvalidPackageException` / `PackageTooLargeException` (422 / 413, as for packages), `InvalidWorkspaceNameException` (400),
   `PackageReadOnlyException` (423 `read_only`), `EnvironmentValidationException` (422 `errors[]`).
@@ -733,7 +733,7 @@ IReadOnlyList<TemplateOrigin> TemplateOrigins(PackageManifest manifest);   // { 
   `ProviderModelsResult { Models: [ProviderModelDto { Name, DisplayName?, ContextWindow?, InputPricePerMillion?, OutputPricePerMillion?, CachedInputPricePerMillion? }], Source: api|cache|builtin }` (`builtin`: the fixed list of the service, today `haiku`/`opus`/`sonnet` of `claude-code`); `ProviderModelsException.Code` ∈ `models_not_supported`, `models_no_key`,
   `models_bad_config`, `models_unauthorized`, `models_unreachable`, `models_failed`; `Supports(serviceType)` (the known service says `CanListModels`). Since 2026-11-17 it only finds the provider in the saved configuration, expands its variables, decrypts the key, caches `api` answers for a minute and delegates to `ILlmService.ListModelsAsync` (the service does the HTTP, with the framework's rules in `LlmModelListHttp`); it hands the service only the properties the service's schema declares. Never returns, logs or quotes the key.
 - **`Engine/LlmServiceDescriptions`** (internal, 2026-11-17): one instance per service of `EngineServices.KnownLlmServices` (`openai`, `openrouter`, `azure-openai`, `gemini`, `claude-code`), created on first use with a null logger; `Find(serviceType)`, `Describe(serviceType)` (a service type the Core does not know gets `LlmProviderDescription.Generic`: `BaseUrl` required, no listing). `openai-responses`, `azure-openai-responses` and `ollama` are not in `KnownLlmServices`, so the designer holds them to the generic schema.
-- **`Workspace/LlmConfigValidation`** (internal, 2026-11-17): `MissingOfProvider` (required provider properties by the service's schema: `Provider 'X' has no <path> (required by service type 'Y').`; a required property that has a `default` is not demanded) and `ValidateRoleDefaults` (shape of `RoleDefaults`: an object with only `Inference`, typed properties of the right JSON type, `Options` an object). `ConfigStore.Validate` runs both on save, so `azure-openai` without `ApiVersion` is refused (422) and a provider of a service with a default `BaseUrl` can be saved without one. `RoleDefaults` is a section of the `roles` group of the library (`Library/ConfigSections.cs:17`).
+- **`Workspace/LlmConfigValidation`** (internal, 2026-11-17): `MissingOfProvider` (required provider properties by the service's schema: `Provider 'X' has no <path> (required by service type 'Y').`; a required property that has a `default` is not demanded) and `ValidateProfileDefaults` (shape of `ProfileDefaults`: an object with only `Inference`, typed properties of the right JSON type, `Options` an object). `ConfigStore.Validate` runs both on save, so `azure-openai` without `ApiVersion` is refused (422) and a provider of a service with a default `BaseUrl` can be saved without one. `ProfileDefaults` is a section of the `profiles` group of the library (`Library/ConfigSections.cs:17`).
 
 ## 12. Workspace host and user settings (2026-10-19, architecture §13.5)
 

@@ -92,7 +92,7 @@ Three things have to line up, and the framework enforces all three at startup:
 |---|---|---|
 | `ILlmService` registration | your `Program.cs` | one `AddSingleton<ILlmService, …>` per backend, **before** `Build()` |
 | `ServiceType` | `appsettings.json`, per provider | must match the `ILlmService.Name` of a registered service |
-| `Provider` | `appsettings.json`, per role | must match a key under `Providers` |
+| `Provider` | `appsettings.json`, per profile | must match a key under `Providers` |
 
 Current `ILlmService.Name` values: `openai` (`OpenAILLmService.OpenAILlmService`),
 `openai-responses` (`OpenAILLmService.OpenAIResponsesLlmService`), `openrouter` (`OpenAILLmService.OpenRouterLlmService`),
@@ -115,10 +115,10 @@ Current `ILlmService.Name` values: `openai` (`OpenAILLmService.OpenAILlmService`
           "ApiKey": "${OPENROUTER_API_KEY}"
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini" }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -159,12 +159,12 @@ builder.Services.AddAITaskAgent();
 var host = builder.Build();
 host.Services.UseAITaskAgent();
 
-// Roles are a dictionary on the bound options. There is no resolver service.
+// Profiles are a dictionary on the bound options; LlmEnvironment is also the ILlmAgentResolver the host gets.
 var env = host.Services.GetRequiredService<IOptions<LlmEnvironment>>().Value;
-var role = env.Roles[env.DefaultRole];
+var agent = env.GetAgent();   // the default profile, as an agent
 ```
 
-`role` is what you hand to a `BaseLlmStep` — see
+`agent` is what you hand to a `BaseLlmStep` — see
 [Quick Start §2](quick-start.md) for the full LLM pipeline, and
 [LLM Steps](../guides/llm-steps.md) for prompts, tools and structured output.
 
@@ -200,10 +200,10 @@ Every sample now reads `IOptions<LlmEnvironment>` built by `AddAITaskAgent()`,
 but some keep leftovers you should not copy: `AdvancedLlmPipeline` and `McpIntegrationDemo`
 still expand `${VAR}` with their own regex before the framework sees the file, and
 `FileToolsTestApp` falls back to the first provider in the dictionary with a
-hard-coded `gpt-4o` role when the requested and default roles are missing.
+hard-coded `gpt-4o` model when the requested and default profiles are missing.
 Follow `SimpleChatDemo` or `PipelineVisualizer` instead.
 
-What hand-rolling costs you: startup validation (a typo in a role's `Provider`
+What hand-rolling costs you: startup validation (a typo in a profile's `Provider`
 silently points at the wrong backend instead of throwing), automatic `${VAR}`
 expansion, and matching by `ServiceType` instead of by whatever words happen to
 appear in a provider key.
@@ -216,8 +216,8 @@ The first three are thrown by `ConfigureLlmEnvironmentOptions` when
 | Message | Cause |
 |---|---|
 | `LLM provider 'X' requests service type 'X', but no matching ILlmService is registered. Registered services: openai.` | missing `ServiceType`, or the named service is not registered |
-| `LLM role 'X' references provider 'Y', which is not configured` | the role's `Provider` is not a key under `Providers` |
-| `Default LLM role 'X' is not configured` | `DefaultRole` names a role that does not exist |
+| `LLM profile 'X' references provider 'Y', which is not configured` | the profile's `Provider` is not a key under `Providers` |
+| `Default LLM profile 'X' is not configured` | `DefaultProfile` names a profile that does not exist |
 | `PipelineContextFactory is not initialized` | `UseAITaskAgent()` was never called |
 | `env.Providers` is empty | `appsettings.json` was not copied to the output folder |
 

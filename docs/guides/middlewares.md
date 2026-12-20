@@ -80,6 +80,34 @@ it, the middleware emits a `StepTimeoutEvent` carrying `StepName`, `StepPath` an
 
 Because Timeout wraps Retry, the timeout is **global across all retry attempts**, not per attempt.
 
+#### Telling the step before cancelling it (`ITimeoutAware`)
+
+A step that implements `ITimeoutAware` (`AITaskAgent.Core.Abstractions`; every `StepBase` does) is **told that its limit
+has expired before it is cancelled**. When the limit expires the middleware calls
+`OnTimeoutAsync(context, timeout, cancellationToken)` with the step still running and its token alive, and cancels only
+afterwards, depending on the answer:
+
+| The call | What the middleware does |
+|----------|--------------------------|
+| returns `false` (what `StepBase` answers without a hook) | Cancels the step's token when the call returns. From there everything is as described above: same `StepTimeoutEvent`, same error with a `TimeoutException` |
+| returns `true` (the step is going to end by itself) | Cancels nothing. It waits for the step, bounded only by the caller's token, and returns its result as it comes: a success, an error or a suspended result (the pipeline saves and suspends the run as for any other suspension). No `StepTimeoutEvent` |
+| throws | Logged as a warning (`The timeout hook of step X failed; the step is cancelled as if it had none`) and handled as `false` |
+
+- It is called **once per expiry**, whatever attempt `RetryMiddleware` is on: the timer belongs to the step, not to the
+  attempt.
+- The step's limit is put off for as long as the call runs; **the run's is not**. The token the call receives is the
+  caller's (the run's: pipeline timeout and the cancellation of whoever started it). When it is cancelled during the call,
+  or while the middleware waits for a step that answered `true`, the step is cancelled with it and the outcome is that of
+  any cancellation by the caller, not a step timeout.
+- If the step ends while the call is still running, its result is returned and nothing is cancelled, whatever the call
+  answers. The middleware returns only once the call has returned: the call never outlives the execution of the step.
+- With no limit (`null`) or an infinite one there is no timer and no call. A step that does not implement the interface
+  is cancelled directly when its limit expires, as before.
+
+In `StepBase` the call goes to the virtual `OnTimeoutAsync`, whose default dispatches the `StepHooks.OnTimeout` hook (see
+[Hooks and Validators](hooks-and-validators.md#the-timeout-hook-ontimeout)). `AgentCoordinatorStep` overrides it to close
+its flow in a controlled way (see [Agent coordinator](agent-coordinator.md)).
+
 ### RetryMiddleware
 
 Terminal middleware that handles retry logic:

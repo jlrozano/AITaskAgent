@@ -53,26 +53,31 @@ DI-registered `ITool` into `AvailableTools.Instance`.
 ## The LLM configuration model
 
 The old `LlmProviderConfig` / `LlmProvidersConfig` / `ILlmProviderResolver` "profiles" model is
-gone. Configuration is now a **provider × role** matrix:
+gone. Configuration is now a **provider × profile** matrix:
 
 | Type | Answers | Key members |
 |------|---------|-------------|
 | `LlmProvider` | *where* do I connect? | `BaseUrl`, `ApiKey`, `ApiVersion`, `Inference`, `Models`, `Service`, `CalculateCost(...)` |
-| `LlmRole` | *how* should this step behave? | `Provider`, `Model`, `SystemPrompt`, `Inference`, `Fallbacks`, `Tools` |
-| `LlmEnvironment` | the root section | `Providers`, `Roles`, `DefaultRole`, `FallbackProviders` |
+| `LlmProfile` | *which* model, and how is it called? | `Provider`, `Model`, `Inference`, `Fallbacks` |
+| `LlmAgent` | *what* is the model told and given, on a profile? | `Profile`, `SystemPrompt`, `PromptTemplate`, `Tools`, `Skills`, `InferenceOverrides` |
+| `LlmRole` (obsolete) | the former role: a profile and an agent in one | `Provider`, `Model`, `SystemPrompt`, `Inference`, `Fallbacks`, `Tools`, `Skills` |
+| `LlmEnvironment` | the root section | `Providers`, `Profiles`, `Agents`, `DefaultProfile`, `ProfileDefaults`, `FallbackProviders`; `Roles`, `DefaultRole`, `RoleDefaults` (obsolete) |
 | `LlmInferenceSettings` | inference parameters | typed facades + free-form `Options` |
 
-A provider is a connection target. A role is the behaviour of one step: which provider, which
-model, which system prompt, which fallbacks. Several roles can share one provider, and a role can
-fall back onto a different provider entirely.
+A provider is a connection target. A profile is which model a step calls and how: provider, model, inference settings
+and fallbacks. Several profiles can share one provider, and a profile can fall back onto a different provider entirely.
+What the model is told and given (system prompt, tools, skills) is not configuration of the profile: it belongs to an
+agent (`LlmAgent`, an agent definition `.md`, see [Agent coordinator](agent-coordinator.md)) or to the step. See
+[Profiles and agents](#profiles-and-agents) and, for configuration written with the former `Roles` keys,
+[Profiles (formerly Roles)](#profiles-formerly-roles).
 
-![The provider × role model: the configuration matrix, how a provider binds to an ILlmService, and where each inference setting comes from](../assets/images/llm-role-provider-matrix.png)
+![The provider × profile model: the configuration matrix, how a provider binds to an ILlmService, and where each inference setting comes from](../assets/images/llm-role-provider-matrix.png)
 
 <!-- Source: docs/assets/diagrams/llm-role-provider-matrix.excalidraw -->
 
 Three things in that diagram are easy to get wrong from the tables alone:
 
-- **A role holds a resolved `LlmProvider` object, not a provider name.** The name only exists while
+- **A profile holds a resolved `LlmProvider` object, not a provider name.** The name only exists while
   configuration is being bound.
 - **`ServiceType` is matched twice**, first by case-insensitive equality against `ILlmService.Name`
   and then by `Contains`, which is accepted only when it names a single registered service (and logs
@@ -142,12 +147,11 @@ Everything lives under the single `AITaskAgent` root section. `LlmProviders` is 
       "FallbackProviders": [
         { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini" }
       ],
-      "DefaultRole": "default",
-      "Roles": {
+      "DefaultProfile": "default",
+      "Profiles": {
         "default": {
           "Provider": "Gemini",
           "Model": "gemini-2.5-flash",
-          "SystemPrompt": "You are a helpful assistant.",
           "Inference": {
             "Temperature": 0.7,
             "UseStreaming": true,
@@ -200,11 +204,11 @@ configured provider, not per service.
 - `LlmProviderDescription Describe()` returns the JSON Schema of the properties a provider of that service takes, whether it can list models (`CanListModels`) and whether a model outside that list may be used (`AllowsCustomModel`). The default is `LlmProviderDescription.Generic`: `BaseUrl` required, `ApiKey` an optional secret, the typed inference properties, no listing.
 - `Task<LlmModelList> ListModelsAsync(LlmModelListRequest, CancellationToken)` lists the provider's models; the default throws `LlmModelListException` with code `models_not_supported`.
 
-The schema (`Configuration/LlmProviderSchema.cs`) is a flat NJsonSchema whose property names are the configuration keys. Extension keywords: `x-path` (where the value lives: `BaseUrl`, `ApiKey`, `ApiVersion`, `Inference.<Typed>`, `Inference.Options.<Key>`), `x-scope` (`provider`, `role`, `step`) and `x-secret`; `required` and `default` are the standard ones, and `additionalProperties: false` on the root means the service ignores every `Inference.Options` key the schema does not list. At bind time (`Configuration/LlmProviderSchemaBinder.cs`) the required properties are checked against the service's schema, and the provider-level defaults (`BaseUrl`, `ApiKey`, `ApiVersion`) are written into the bound `LlmProvider`; the default of an `Inference` property is informative, the service applies it per request.
+The schema (`Configuration/LlmProviderSchema.cs`) is a flat NJsonSchema whose property names are the configuration keys. Extension keywords: `x-path` (where the value lives: `BaseUrl`, `ApiKey`, `ApiVersion`, `Inference.<Typed>`, `Inference.Options.<Key>`), `x-scope` (`provider`, `profile`, `step`; a schema that still says `role` is read as `profile`) and `x-secret`; `required` and `default` are the standard ones, and `additionalProperties: false` on the root means the service ignores every `Inference.Options` key the schema does not list. At bind time (`Configuration/LlmProviderSchemaBinder.cs`) the required properties are checked against the service's schema, and the provider-level defaults (`BaseUrl`, `ApiKey`, `ApiVersion`) are written into the bound `LlmProvider`; the default of an `Inference` property is informative, the service applies it per request.
 
 ### Validating an environment without starting
 
-`ILlmEnvironmentValidator` (`Configuration/LlmEnvironmentValidation.cs`) checks an environment section without binding it and without throwing: `Validate(configuration.GetSection("AITaskAgent:LlmProviders"))` returns an `LlmEnvironmentValidationResult` with every `Errors` and `Warnings` entry (`LlmEnvironmentProblem`: `Severity`, `Path` such as `Providers:Main:BaseUrl`, `Message`). The rules are the startup's own (`Configuration/LlmEnvironmentBinder.cs` builds `IOptions<LlmEnvironment>` and feeds the validator), so the first error is the message the startup throws. On top of them the validator reports what the startup accepts in silence: a service type resolved by partial name, a model the provider does not list (an error when the service's `AllowsCustomModel` is false), an `Inference.Options` key the service ignores (`additionalProperties: false`), an `Inference` key that is not a typed setting, unknown keys of `RoleDefaults` (errors) and an empty `DefaultRole` (error). `AddAITaskAgentLlm()` registers it (TryAdd) over the registered `ILlmService` instances; `AddLlmEnvironmentValidator()` registers it alone. With `LlmEnvironmentValidationOptions.ExpandEnvironmentVariables = false`, `${NAME}` references stay literal, count as a value present and are not type-checked.
+`ILlmEnvironmentValidator` (`Configuration/LlmEnvironmentValidation.cs`) checks an environment section without binding it and without throwing: `Validate(configuration.GetSection("AITaskAgent:LlmProviders"))` returns an `LlmEnvironmentValidationResult` with every `Errors` and `Warnings` entry (`LlmEnvironmentProblem`: `Severity`, `Path` such as `Providers:Main:BaseUrl`, `Message`). The rules are the startup's own (`Configuration/LlmEnvironmentBinder.cs` builds `IOptions<LlmEnvironment>` and feeds the validator), so the first error is the message the startup throws. On top of them the validator reports what the startup accepts in silence: a service type resolved by partial name, a model the provider does not list (an error when the service's `AllowsCustomModel` is false), an `Inference.Options` key the service ignores (`additionalProperties: false`), an `Inference` key that is not a typed setting, unknown keys of `ProfileDefaults` (errors) and an empty `DefaultProfile` (error: `DefaultProfile is empty. Remove the key to use 'default' or name a profile.`). The problem paths use the key the file uses: `Profiles:x:Provider`, `DefaultProfile`, `ProfileDefaults:...`, or `Roles:x:...`, `DefaultRole`, `RoleDefaults` for a file written with the former keys. `AddAITaskAgentLlm()` registers it (TryAdd) over the registered `ILlmService` instances; `AddLlmEnvironmentValidator()` registers it alone. With `LlmEnvironmentValidationOptions.ExpandEnvironmentVariables = false`, `${NAME}` references stay literal, count as a value present and are not type-checked.
 
 `x-scope: step` is **not** a declarative property: the framework has no per-step inference in YAML or configuration. The only way for a step to change such a value is the `configureRequest` hook (`Steps/LlmStepHooks.cs`).
 
@@ -234,29 +238,120 @@ Listing models (`Models/LlmModelList.cs`, `Support/LlmModelListHttp.cs`): `LlmMo
 }
 ```
 
-### Role keys
+### Profile keys
 
 | Key | Type | Notes |
 |-----|------|-------|
 | `Provider` | `string` | **Required.** Must be a key under `Providers`. |
 | `Model` | `string` | **Required.** |
-| `SystemPrompt` | `string?` | Default system prompt for steps using this role. |
-| `Inference` | `LlmInferenceSettings?` | Overrides `RoleDefaults` and the provider's inference settings, key by key. |
+| `Inference` | `LlmInferenceSettings?` | Overrides `ProfileDefaults` and the provider's inference settings, key by key. |
 | `Fallbacks` | `[{ Provider, Model, Inference? }]` | When absent, the global `FallbackProviders` list is used instead. |
 
-### RoleDefaults
+A profile has no `SystemPrompt` and no `Skills`. If a `Profiles` entry declares them, startup logs a warning
+(`LLM profile 'x' declares SystemPrompt, which a profile does not have ...`) and ignores them. Instructions and skills
+go in an agent definition (`agents/<name>.md`: the body is the system prompt, `skills:` the skills; see
+[Agent coordinator](agent-coordinator.md)) or on the step.
 
-Optional `AITaskAgent:LlmProviders:RoleDefaults:Inference` (`LlmEnvironment.RoleDefaults`, `LlmRoleDefaults`) gives a default inference to every role:
+### ProfileDefaults
+
+Optional `AITaskAgent:LlmProviders:ProfileDefaults:Inference` (`LlmEnvironment.ProfileDefaults`, `LlmProfileDefaults`) gives a default inference to every profile:
 
 ```json
-"RoleDefaults": { "Inference": { "Temperature": 0.2, "Options": { "reasoning_effort": "low" } } }
+"ProfileDefaults": { "Inference": { "Temperature": 0.2, "Options": { "reasoning_effort": "low" } } }
 ```
 
-Precedence, key by key and with arrays united (the same merge `Steps/BaseLlmStep.cs` already applied to provider and role): provider < `RoleDefaults` < role < the step's `configureRequest` hook. A default reaches a role only for the keys the schema of that role's provider declares; the others are left out for that provider without error. It also reaches the roles' fallbacks, and does **not** reach roles built in code.
+Precedence, key by key and with arrays united (the same merge `Steps/BaseLlmStep.cs` applies to provider and profile): provider < `ProfileDefaults` < profile < the agent's `InferenceOverrides` < the step's `configureRequest` hook. A default reaches a profile only for the keys the schema of that profile's provider declares; the others are left out for that provider without error. It also reaches the profiles' fallbacks, and does **not** reach profiles built in code.
 
 > [!NOTE]
-> `LlmRole.Tools` exists on the object model but is **not** bound from configuration. Assign tools
-> programmatically (`step.Tools = [...]`) or through the step's `tools` constructor argument.
+> `LlmAgent.Tools` exists on the object model but is **not** bound from configuration. Give tools in code: to the agent
+> (`LlmAgent.Tools`), or to the step's own (`step.Tools = [...]`, or the `tools` constructor argument).
+
+### Profiles and agents
+
+A **profile** (`LlmProfile`) is what a step calls: the provider, the model, the inference settings and the fallbacks.
+An **agent** (`LlmAgent`) is a profile plus what the model is told and given: its system prompt, its user prompt
+template, its tools, its skills and its inference overrides. Each entry of `Profiles` gives a profile of its name
+(`LlmEnvironment.Profiles`), with the profile defaults already merged in. Agents come from agent definitions
+(`AddAgentsFromDirectory`, `AddAgentLibrary`) or from code; a step with no agent of its own runs as
+`LlmAgent.FromProfile(profile)`.
+
+**Resolving names.** `ILlmAgentResolver` looks them up by name. `LlmEnvironment` implements it, and the LLM registration
+gives the host the current configuration as an `ILlmAgentResolver` (transient and `TryAdd`: a resolver the host registers
+wins).
+
+```csharp
+ILlmAgentResolver resolver = provider.GetRequiredService<ILlmAgentResolver>();
+LlmAgent writer = resolver.GetAgent("writer");   // what a step runs as
+LlmProfile fast = resolver.GetProfile("fast");   // only the model
+```
+
+- A null or blank name is the default, `DefaultProfile`.
+- `GetAgent` and `GetProfile` throw `InvalidOperationException` when there is none, with the names there are; `TryGetAgent`
+  and `TryGetProfile` return `false` instead. `Names` lists every name that resolves.
+- `TryGetAgent` looks in `Agents`, then in `Profiles` (as an agent with nothing else), then in `Roles` (only filled by
+  code that still sets it). `TryGetProfile` looks in `Profiles`, then in the profile of an agent of that name, then in
+  `Roles`.
+- `GetAgent`/`GetProfile` with an unknown name throw `LLM profile or agent 'x' is not configured. Available: a, b.`
+
+**How a step combines its agent.** Every LLM step runs as an agent. On every turn, the step's own parts are combined with
+the agent's by three rules (see `LlmAgent`):
+
+1. **System prompt**: the agent's, a blank line, then the step's. When only one has text, that one. Steps that render
+   templates render each part first.
+2. **Tools and skills**: the common ones (`CommonTools` and `CommonSkills`, given to the agents of a catalog or a
+   coordinator), the agent's, and the step's, one per name (ignoring case). When two share a name, the more specific one
+   wins (the step's over the agent's, the agent's over a common one), in the position where the name first appeared.
+3. **Inference**: the profile's settings (or those of the fallback in use), with the agent's `InferenceOverrides` over
+   them, key by key. On a provider that declares its keys (`LlmProvider.InferenceKeys`), an override it does not declare
+   is left out, so a fallback on another provider does not receive keys it does not understand.
+
+The user prompt is the step's own; when the step has none, the agent's `PromptTemplate`.
+
+**Migrating from `LlmRole`.** `LlmRole`, `LlmEnvironment.Roles`, `DefaultRole`, `RoleDefaults`/`LlmRoleDefaults`,
+`BaseLlmStep.SetRole` and `YamlLlmStep.ResolveRole` are obsolete (diagnostic `AITASK001`). The obsolescence
+is a warning, and `Directory.Build.props` keeps it from becoming an error even with `TreatWarningsAsErrors`. `LlmRole`
+remains as a facade: `ToProfile(name)`, `ToAgent(profileName)`, and an implicit conversion to `LlmAgent`, so code that
+passes a role positionally keeps compiling. Named arguments do not convert:
+
+- A step constructor takes `agent` (an `LlmAgent`) where it took `role`: `role: role` becomes `agent: agent`.
+- `env.Roles["x"]` becomes `env.GetAgent("x")` to run a step as the agent, or `env.GetProfile("x")` when only the model is
+  needed.
+- `env.DefaultRole` becomes `env.DefaultProfile`; `env.RoleDefaults` becomes `env.ProfileDefaults` (`LlmProfileDefaults`).
+- `BaseLlmStep.SetRole(role)` becomes `SetAgent(agent)`; `YamlLlmStep.ResolveRole()` becomes `ResolveAgent()`.
+- `LlmEnvironment.Roles` is no longer filled from configuration: code that reads `env.Roles[...]` finds it empty.
+- On a step, `Tools`, `Skills` and `SystemPrompt` are now the step's own only. What the model is offered is
+  `EffectiveTools` and `EffectiveSkills`.
+
+### Profiles (formerly Roles)
+
+The configuration keys were `Roles`, `DefaultRole` and `RoleDefaults`; they are now `Profiles`, `DefaultProfile` and
+`ProfileDefaults`.
+
+- **Alias until 1.0.** The former keys are still read, as their new names, with a warning logged once per process
+  (`'Roles' in the LLM configuration is the former name of 'Profiles': it is read as such until 1.0. ...`). The
+  validator reports it as a warning at path `Roles`, `DefaultRole` or `RoleDefaults`.
+- **Both keys present.** The new one is used and the former one is ignored, with a warning
+  (`The LLM configuration has both 'Profiles' and 'Roles' (its former name): 'Profiles' is used and 'Roles' is ignored.`).
+- **`SystemPrompt` and `Skills` of a `Roles` entry.** While the file uses the former key, an entry that has them keeps
+  working as before: besides its profile, it gives an agent without a name (`LlmEnvironment.Agents`) with that system
+  prompt and those skills, so `GetAgent("x")` returns it. Under `Profiles` they are ignored with a warning: move them to
+  an agent definition (`agents/<name>.md`) that uses that profile, or to the step, before renaming the key.
+- **Migrating a file.** `LlmEnvironmentMigrator.Migrate(JsonObject)` renames the keys of an environment object (the
+  `AITaskAgent:LlmProviders` section, or the whole of an `llm.json`) in place, keeping their order, and returns
+  `LlmEnvironmentMigrationResult(Changed, Notes)`. When both names are present it removes the former one. It leaves
+  `SystemPrompt`/`Skills` inside the profile (now ignored) and lists them in `Notes`, so nothing is lost.
+  `LlmEnvironmentMigrator.IsLegacy(obj)` says whether there is anything to rename.
+- **Saving through the configuration API.** `MapLlmConfigEndpoints` (`llm-config-protocol/2`) shows the environment
+  migrated and always saves it with the new keys, whatever the file or the client says; see
+  [`AITaskAgent.Extensions.Llm.AspNetCore`](../../AITaskAgent.Extensions.Llm.AspNetCore/README.md).
+
+```csharp
+var root = JsonNode.Parse(File.ReadAllText("llm.json"))!.AsObject();
+var section = root["AITaskAgent"]!["LlmProviders"]!.AsObject();
+LlmEnvironmentMigrationResult result = LlmEnvironmentMigrator.Migrate(section);
+foreach (string note in result.Notes) Console.WriteLine(note);
+if (result.Changed) File.WriteAllText("llm.json", root.ToJsonString(new() { WriteIndented = true }));
+```
 
 ### Environment variables in `ApiKey`
 
@@ -276,12 +371,12 @@ no silent fallback to "whatever service happens to be registered".
 |---------|------------------------------|
 | `ServiceType` with no matching `ILlmService` | `LLM provider 'X' requests service type 'Y', but no matching ILlmService is registered. Registered services: ...` |
 | Provider without a property its service requires (and with no default) | `LLM provider 'X' has no <x-path> configured.` (for example `BaseUrl`, or `ApiVersion` with `azure-openai`) |
-| Role without `Provider` | `LLM role 'X' does not declare a Provider.` |
-| Role pointing at an unknown provider | `LLM role 'X' references provider 'Y', which is not configured. Available providers: ...` |
-| Role without `Model` | `LLM role 'X' does not declare a Model.` |
-| Fallback naming an unknown provider | `Fallback in role 'X' references provider 'Y', which is not configured.` |
+| Profile without `Provider` | `LLM profile 'X' does not declare a Provider.` |
+| Profile pointing at an unknown provider | `LLM profile 'X' references provider 'Y', which is not configured. Available providers: ...` |
+| Profile without `Model` | `LLM profile 'X' does not declare a Model.` |
+| Fallback naming an unknown provider | `Fallback in profile 'X' references provider 'Y', which is not configured.` |
 | Fallback without `Model` | `Fallback in FallbackProviders for provider 'Y' does not declare a Model.` |
-| `DefaultRole` not present in `Roles` | `Default LLM role 'default' is not configured. Available roles: ...` |
+| `DefaultProfile` not present in `Profiles` | `Default LLM profile 'default' is not configured. Available profiles: ...` |
 
 The rationale is deliberate: a typo in a fallback provider only shows up as an outage when the
 primary provider is already failing, and routing a prompt to a different vendor than the one
@@ -304,13 +399,16 @@ framework itself understands; every other knob goes into `Options`.
 | `ToolSupport` | `bool` | `true` |
 | `Stop` | `IList<string>?` | – |
 | `UseMaxCompletionTokens` | `bool` | `false` |
-| `RequestTimeoutSeconds` | `int?` | – (OpenAI service: 10 min; `0` disables) |
+| `RequestTimeoutSeconds` | `int?` | – (OpenAI service: 5 min; `0` disables) |
 | `StreamingInactivityTimeoutSeconds` | `int?` | – (OpenAI service: 2 min; `0` disables) |
 | `Options` | `JObject` | `{}` — the single source of truth |
 
 `ToolSupport` is declared but no framework code reads it: tools are sent whenever the step has
-any. `RequestTimeoutSeconds` and `StreamingInactivityTimeoutSeconds` are only read by the OpenAI
-service.
+any. `StreamingInactivityTimeoutSeconds` is read by the OpenAI and Ollama services (Ollama: 5 min by
+default); `RequestTimeoutSeconds` by those two and by the Claude Code and Copilot CLI services, each with its
+own default (Ollama 10 min, Claude Code 600 s, Copilot CLI 120 s). The OpenAI service also reads `Options.StreamingNoProgressTimeoutSeconds` (default 300 s; `0` disables):
+the longest a stream may go without a useful event, since keep-alives restart the inactivity limit
+but not this one.
 
 Vendor-specific parameters (Gemini's `ThinkingConfig`, a gateway's `enable_thinking`, routing
 hints, `TopK`, penalties…) live in `Options` and are read by the `ILlmService` implementation:

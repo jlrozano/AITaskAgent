@@ -358,7 +358,7 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
 {
   "AITaskAgent": {
     "LlmProviders": {
-      "DefaultRole": "default",
+      "DefaultProfile": "default",
       "Providers": {
         "MyGateway": {
           "ServiceType": "custom",
@@ -374,11 +374,10 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
           ]
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "MyGateway",
           "Model": "my-model-large",
-          "SystemPrompt": "You are a helpful assistant.",
           "Inference": {
             "Temperature": 0.7,
             "UseStreaming": true,
@@ -392,8 +391,8 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
 ```
 
 Binding fails at startup — deliberately, and loudly — when `ServiceType` matches no registered
-service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a role names an unknown provider, when a role omits
-`Model`, or when `DefaultRole` is not among the configured roles (checked only when at least one role is configured).
+service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a profile names an unknown provider, when a profile omits
+`Model`, or when `DefaultProfile` is not among the configured profiles (checked only when at least one profile is configured).
 
 ## See also
 

@@ -41,9 +41,9 @@ try
     var pipeline     = provider.GetRequiredService<IPipeline>();
     var eventChannel = provider.GetRequiredService<IEventChannel>();
 
-    // Roles come from AITaskAgent:LlmProviders:Roles - no ILlmProviderResolver involved.
-    var env  = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
-    var role = env.Roles[env.DefaultRole];
+    // Profiles come from AITaskAgent:LlmProviders:Profiles; GetAgent() runs the default one as an agent.
+    var env   = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
+    var agent = env.GetAgent();
 
     // Subscribe to events. One handler, filtering by type.
     using var subscription = eventChannel.Subscribe((evt, ct) =>
@@ -61,10 +61,10 @@ try
         return Task.CompletedTask;
     });
 
-    // Create the LLM step. The role carries provider, model, system prompt and fallbacks.
+    // Create the LLM step. The agent's profile carries provider, model and fallbacks.
     var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
         name: "Assistant",
-        role: role,
+        agent: agent,
         prompt: "What's 25 * 4? Also, what's the weather in Paris?")
     {
         Tools = [new CalculatorTool(), new WeatherTool()],
@@ -209,12 +209,12 @@ AvailableTools.Instance.Register(new CalculatorTool());
 
 var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "Assistant",
-    role: role,
+    agent: agent,
     templateProvider: new FileTemplateProvider("./prompts"),
     tools: ["calculator", "weather"]);
 ```
 
-A role can also declare its own `Tools`, which a step built from it inherits.
+An agent (`LlmAgent`) can also carry its own `Tools`, which a step that runs as it offers together with the step's.
 
 **Cost.** `LlmStringStepResult.CostUsd` is filled by `BaseLlmStep` from
 `LlmProvider.CalculateCost`, using the per-million prices declared in the provider's `Models`
@@ -229,7 +229,7 @@ becomes the answer, with `ToolLoopStopMessage` set on the result. To change what
 bound (fail, or ask the model once more for an answer without tools), set the step's `OnToolLimit`
 hook; see [LLM Steps](../guides/llm-steps.md#hooks).
 
-**Fallbacks.** If the role declares `Fallbacks` (or the environment declares
+**Fallbacks.** If the profile declares `Fallbacks` (or the environment declares
 `FallbackProviders`), an attempt that failed with a provider error (`LlmProviderException`)
 switches to the next model and rewinds the conversation to the bookmark taken before the step ran;
 other failures (tool loop, parsing) do not switch.

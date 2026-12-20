@@ -6,7 +6,7 @@
 AITaskAgent is a .NET 10 framework for LLM-driven pipelines. A pipeline is an ordered graph of steps: C# classes, YAML
 declarations, JavaScript or C# snippets, or external processes. Steps run through a middleware chain that adds timeouts,
 retries and observability, and a step can return more steps at run time, so the graph can be shaped while it executes.
-An LLM step never names a model or endpoint: it names a **role**, and a role names a **provider**. Switching vendor or
+An LLM step never names a model or endpoint: it runs as an **agent** on a **profile**, and a profile names a **provider**. Switching vendor or
 model is configuration, not code.
 
 Every run is observable through one in-process event channel, OpenTelemetry traces and metrics, and `ILogger`.
@@ -36,7 +36,7 @@ file tools and MCP are extensions that register steps and services through `IExt
 |---------|----------|
 | `AITaskAgent.Abstractions` | Contracts: `IStep`, `IStepResult`, `IStepRegistry`, `IExtension`, `IEventChannel`, `IStepValidator`, `IPipelineRunHook`, `HookRegistry`, base `PipelineContext` and base events |
 | `AITaskAgent.Core` | Engine: `Pipeline`, `StepBase`, flow-control steps, `ExecStep`, `SuspendStep`, middlewares, resilience primitives, observability |
-| `AITaskAgent.Extensions.Llm` | `LlmExtension`: LLM steps, roles and providers configuration, conversation, tools, tag handlers, `LlmPipelineContext` (`AddAITaskAgent()`) |
+| `AITaskAgent.Extensions.Llm` | `LlmExtension`: LLM steps, profiles and providers configuration, conversation, tools, tag handlers, `LlmPipelineContext` (`AddAITaskAgent()`) |
 | `AITaskAgent.Yaml` | Declarative pipelines: `YamlPipelineFactory`, `SchemaRegistry` (`AddAITaskAgentYaml()`) |
 | `AITaskAgent.Extensions.Script` | `ScriptStep`: JavaScript on V8, one worker process per run (`AddScriptExtension()`); V8 lives in `AITaskAgent.Extensions.Script.Worker` |
 | `AITaskAgent.Extensions.CSharp` | `CSharpStep`: C# compiled with Roslyn, run in the host process (`AddCSharpExtension()`) |
@@ -144,14 +144,15 @@ rejects the whole package. Adding is live; removing or updating a plugin needs a
 
 → details: [Steps, SwitchStep](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md#switchstep), [Steps, GroupStep](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md#groupstep), [Steps, NextSteps](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md#nextsteps-dynamic-routing), [NuGet loader](https://github.com/jlrozano/AITaskAgent/blob/master/AITaskAgent.NugetLoader/README.md#using-it-from-any-application)
 
-### LLM steps, roles and providers
+### LLM steps, profiles and providers
 
-`BaseLlmStep` sends its prompt through the provider of its `LlmRole`, runs the tool loop, parses the response and retries
+`BaseLlmStep` runs as an `LlmAgent` and sends its prompt through the provider of the agent's profile, runs the tool loop, parses the response and retries
 with the conversation rewound to a bookmark, so a bad answer is corrected without polluting the history. Typed results use
 native structured output when the provider supports it, or the JSON schema injected into the system prompt otherwise.
 
-Configuration is a matrix. A **provider** says where to connect (`BaseUrl`, `ApiKey`, priced models). A **role** says how a
-step behaves (provider, model, system prompt, inference, fallbacks). Several roles can share a provider.
+Configuration is a matrix. A **provider** says where to connect (`BaseUrl`, `ApiKey`, priced models). A **profile** says which
+model a step calls and how (provider, model, inference, fallbacks). Several profiles can share a provider. What the model
+is told and given (system prompt, tools, skills) is the agent's (`LlmAgent`, or an agent definition `.md`) or the step's.
 
 ```json
 "AITaskAgent": { "LlmProviders": {
@@ -159,8 +160,8 @@ step behaves (provider, model, system prompt, inference, fallbacks). Several rol
     "Gemini":     { "ServiceType": "gemini", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" },
     "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" }
   },
-  "DefaultRole": "default",
-  "Roles": {
+  "DefaultProfile": "default",
+  "Profiles": {
     "default": { "Provider": "Gemini", "Model": "gemini-2.5-flash", "Inference": { "Temperature": 0.7, "UseStreaming": true } },
     "cheap":   { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini",
                  "Fallbacks": [ { "Provider": "Gemini", "Model": "gemini-2.5-flash" } ] }
@@ -168,8 +169,9 @@ step behaves (provider, model, system prompt, inference, fallbacks). Several rol
 ```
 
 `ServiceType` is matched against the `Name` of a registered `ILlmService`. Configuration is validated at startup: an unknown
-provider in a role, a missing model or a missing required key stops the application. `RoleDefaults` sets inference
-defaults for every role; vendor parameters go in `Inference.Options` and pass through verbatim.
+provider in a profile, a missing model or a missing required key stops the application. `ProfileDefaults` sets inference
+defaults for every profile; the former keys `Roles`, `DefaultRole` and `RoleDefaults` are read until 1.0 with a warning
+([Profiles (formerly Roles)](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/configuration.md#profiles-formerly-roles)); vendor parameters go in `Inference.Options` and pass through verbatim.
 
 The schema of a typed result comes from its `Value` type. A property marked `[ExcludeFromLlmSchema]` (code fills it after the
 call) is left out of that schema but stays visible to prompt templates, which `[JsonIgnore]` would hide too. Without native
@@ -213,6 +215,17 @@ or dependencies come from an `IToolSource` (`builder.AddToolSource(...)`), creat
 ![The tool loop and its four exits: final answer, iteration cap, repetition cut and tool stop request](docs/assets/images/tool-invocation-loop.png)
 
 → details: [Tools](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/tools.md), [Tools advanced](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/tools-advanced.md), [Custom tools](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/custom-tools.md)
+
+### Commands and skills
+
+A line `/name arguments` is either a command or a skill, in one shared name space (`ISlashCatalog`, ready for a `/` menu).
+A command (`ICommand`: `DelegateCommand` for code, `StepCommand` for any step, an LLM step included) is run by the host
+through `ICommandRegistry`; the model never sees it. A skill is text for the model in the Agent Skills format (a folder with
+a `SKILL.md`): as in Claude Code, skills are indexed in the system prompt of the steps whose agent has them and loaded
+with a single `load_skill` tool; those with `disable-model-invocation: true` cost nothing until the user activates them
+for a turn (`context.ActivateSkills(...)`), and `user-invocable: false` keeps one out of the `/` menu. Skills go in the agent (`LlmAgent.Skills`, or `skills:` in an agent definition `.md`) or in the step.
+
+→ details: [Commands and skills](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/commands-and-skills.md)
 
 ### Intention routing
 
@@ -260,7 +273,7 @@ var resumed = await pipeline.ExecuteAsync("approval", steps,
 
 ### Streaming and tag handlers
 
-Streaming is a role setting (`UseStreaming`). Each chunk is an `LlmResponseEvent`, with `IsThinking` for reasoning. Action
+Streaming is a profile setting (`UseStreaming`). Each chunk is an `LlmResponseEvent`, with `IsThinking` for reasoning. Action
 tags written into response text (for example `<write_file>`) are parsed by `StreamingTagParser` and dispatched to
 `ITagHandler` implementations (`TagHandlerBase`), with `TagStartedEvent` and `TagCompletedEvent`. Every executed tag counts as
 progress for the tool loop's repetition guard; a handler whose tag can repeat without adding anything implements
@@ -305,7 +318,7 @@ var pipeline = await provider.GetRequiredService<YamlPipelineFactory>().CreateFr
 var result = await pipeline.ExecuteAsync(input, cancellationToken: ct);
 ```
 
-The reader has a fixed budget (64 levels, 200,000 expanded nodes, cyclic aliases rejected). Unknown types, roles, tools,
+The reader has a fixed budget (64 levels, 200,000 expanded nodes, cyclic aliases rejected). Unknown types, profiles, tools,
 schema mismatches and `dependsOn` cycles fail when the pipeline is built.
 
 → details: [YAML pipelines](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/yaml-pipelines.md), [ARCHITECTURE-v2, YAML v2](https://github.com/jlrozano/AITaskAgent/blob/master/docs/ARCHITECTURE-v2.md#yaml-v2)
@@ -708,7 +721,7 @@ Everything lives under the `AITaskAgent` section.
 | `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks` | History size and trimming |
 | `CircuitBreaker` | `FailureThreshold` (5), `OpenDurationSeconds` (60) | Default per LLM provider; a provider can override |
 | `Storage` | `Context:Type` (`memory`, `file`), `Conversation:Type` (`memory`, `file`, `yaml`), `Directory` | Where suspended runs and conversations live |
-| `LlmProviders` | `Providers`, `Roles`, `DefaultRole`, `FallbackProviders`, `RoleDefaults` | Provider and role matrix |
+| `LlmProviders` | `Providers`, `Profiles`, `DefaultProfile`, `FallbackProviders`, `ProfileDefaults` | Provider and profile matrix |
 
 `AITaskAgentOptions` and `PipelineOptions` are read at startup; change values through configuration sources. `RateLimit` is
 bound but not acted on by the framework.
@@ -783,7 +796,7 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
 |-----------|-------|-----------|
 | `RetryMiddleware` | Every step | Up to `MaxRetries` (3). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MiillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
 | `TimeoutMiddleware` | Every step | `step.Timeout`, else `DefaultStepTimeout`. Global across retries. Expiry yields an error result and a `StepTimeoutEvent` |
-| Provider fallback | LLM steps | A `LlmProviderException` moves the role to its next `Fallbacks` entry, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
+| Provider fallback | LLM steps | A `LlmProviderException` moves the step to the next `Fallbacks` entry of its profile, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
 | `CircuitBreaker` | Each LLM provider | Opens after `FailureThreshold` (5) consecutive failures for `OpenDurationSeconds` (60). While open, calls fail at once and the fallback chain takes over. 4xx other than 408/429 do not count |
 | `RateLimiter` | Application code | Token bucket (`WaitAsync`, `TryAcquire`). Not registered by `AddAITaskAgent()`; only `GeminiLlmService` accepts one, as an optional constructor argument |
 | `RetryPolicy` | OpenAI-compatible, Ollama and Gemini services | Transport-level retries for retriable failures inside the provider |
@@ -803,6 +816,7 @@ Runnable projects under `Samples/`. Test projects are not listed.
 | `ExamplePlugin` | Smallest folder plugin: one step and an `IExtension` |
 | `FileToolsTestApp` | Interactive console agent working on files inside authorised directories |
 | `GeminiTestApp` | Console demo of the Gemini provider through the configuration model |
+| `KitsDemo` | Showcase of the framework in the browser: a principal agent coordinating background sub-agents, plans with a live graph, slash commands and skills, and the two React kits (chat and LLM configuration). Its Agents tab runs without a model in simulated mode |
 | `McpIntegrationDemo` | Consuming MCP servers as tools, with a written walkthrough |
 | `OddAgent` (+ `.Host`, `.Cli`, `.Sim`, `.FakeTool`) | Conversational agent over a repository with per-model roles, permissions, suspended runs and cost caps. Host: minimal HTTP API with SSE; CLI: same services in process; Sim: a file bridge stands in for the model (requests written to files, responses read back) |
 | `PipelineVisualizer` | Browser view of a run: Serilog events over SSE, plus a context-snapshot middleware |
@@ -813,7 +827,7 @@ Runnable projects under `Samples/`. Test projects are not listed.
 | `WorkflowDesigner.Cli` | Validates and runs workflow packages and YAML files from the console |
 | `WorkflowDesignerWeb` | Web backend and React SPA of the visual workflow designer |
 
-→ details: [YamlPipelineDemo](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/YamlPipelineDemo/README.md), [WorkflowDesignerWeb](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/WorkflowDesignerWeb/README.md),
+→ details: [KitsDemo](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/KitsDemo/README.md), [YamlPipelineDemo](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/YamlPipelineDemo/README.md), [WorkflowDesignerWeb](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/WorkflowDesignerWeb/README.md),
 [OddAgent.Host](https://github.com/jlrozano/AITaskAgent/blob/master/Samples/OddAgent.Host/README.md)
 
 ---
@@ -853,14 +867,14 @@ Console.WriteLine(result.Value);   // HELLO
 var fetchAll = new ParallelStep("FetchAll", new FetchUsersStep(), new FetchOrdersStep());   // your own steps
 ```
 
-An LLM step needs a role from configuration (see [LLM steps, roles and providers](#llm-steps-roles-and-providers)):
+An LLM step needs a profile from configuration (see [LLM steps, profiles and providers](#llm-steps-profiles-and-providers)):
 
 ```csharp
 // also: using AITaskAgent.LLM.Configuration; using AITaskAgent.LLM.Results; using AITaskAgent.LLM.Steps; using Microsoft.Extensions.Options;
 var env = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 var analyse = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "AnalyseText",
-    role: env.Roles["default"],
+    agent: env.GetAgent("default"),
     prompt: "Analyse the sentiment of the last user message.",
     systemPrompt: "You are an analyst.")
 {
@@ -880,7 +894,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | Folder | Contents |
 |--------|----------|
 | [`docs/getting-started/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/getting-started) | Installation, new project, quick start, architecture overview |
-| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, hooks and validators, LLM, tag handlers, attachments, YAML, human-in-the-loop, open-weight models, tools, FileTools, MCP, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
+| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, hooks and validators, LLM, tag handlers, attachments, YAML, human-in-the-loop, open-weight models, tools, commands and skills, FileTools, MCP, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
 | [`docs/extensibility/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/extensibility) | Custom steps, extensions, plugins, tools, middlewares, events, LLM providers |
 | [`docs/api-reference/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/api-reference) | Namespace reference: interfaces, core, LLM, observability, extensions |
 | [`docs/examples/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/examples) | Basic pipelines, LLM with tools, custom middleware |
@@ -901,7 +915,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 
 | Package | Version | Used by | Purpose |
 |---------|---------|---------|---------|
-| Microsoft.Extensions.Logging.Abstractions, DependencyInjection.Abstractions, Options, Http | 10.0.0 | Most projects | Logging, DI, options, HTTP client factory |
+| Microsoft.Extensions.Logging.Abstractions, DependencyInjection.Abstractions, Options, Http | 10.0.0 (Logging and DependencyInjection abstractions resolve to 11.0.1 in `McpIntegration`, through ModelContextProtocol.Core 2.5.0) | Most projects | Logging, DI, options, HTTP client factory |
 | Newtonsoft.Json | 13.0.4 | Abstractions, Core, Llm, Yaml, Worker, `FileTools`, `McpIntegration` | Tolerant JSON for LLM output and results |
 | NJsonSchema | 11.6.1 | Abstractions, Core, Llm, Yaml | JSON Schema for tools and for run-time validation of YAML step inputs and outputs |
 | YamlDotNet | 13.0.1 | Core, Llm, Yaml | Declarative pipelines and the template engine |
@@ -909,10 +923,10 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | Microsoft.CodeAnalysis.CSharp | 5.0.0 | `AITaskAgent.Extensions.CSharp`, `FileTools` | Roslyn for `CSharpStep` and the C# outline; not referenced by the engine |
 | NuGet.Protocol, Packaging, Frameworks, Versioning | 7.3.1 | `AITaskAgent.NugetLoader` | Package resolution |
 | Google.GenAI | 0.10.0 | `GeminiLlmService` | Gemini API |
-| ModelContextProtocol | 0.5.0-preview.1 | `McpIntegration` | MCP client |
+| ModelContextProtocol.Core | 2.5.0 | `McpIntegration` | MCP client |
 
 The OpenAI-compatible provider talks HTTP directly, without a vendor SDK, which lets it work against any compatible endpoint
 and pass vendor parameters straight through. The framework does not reference OpenTelemetry packages; exporters are added by
 the application.
 
-**License**: [MIT](https://github.com/jlrozano/AITaskAgent/blob/master/LICENSE).
+**License**: [MIT](https://github.com/jlrozano/AITaskAgent/blob/master/LICENSE) © 2026 Juan Luis Rozano Alba. Built with Claude (Anthropic).

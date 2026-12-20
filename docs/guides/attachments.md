@@ -68,7 +68,7 @@ attachment property. There are two ways to get an attachment in front of the mod
    context.Conversation.AddUserMessage("Invoice received from the customer.", [image]);
 
    var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
-       "ReadInvoice", role, "Extract the invoice number, date and total from the attached image.");
+       "ReadInvoice", agent, "Extract the invoice number, date and total from the attached image.");
    ```
 
    A step that runs on a fresh conversation (`StatelessTemplateLlmStep`, a `YamlLlmStep` with

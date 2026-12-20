@@ -312,7 +312,7 @@ var options = new List<IntentionOption>
     new() { Id = "FAQ",     Description = "User is asking a general question" }
 };
 
-var analyzer = new IntentionAnalyzerStep<LlmStringStepResult>("Analyze", role, options);
+var analyzer = new IntentionAnalyzerStep<LlmStringStepResult>("Analyze", agent, options);
 
 var router = new RouterStep("Route", new Dictionary<string, IStep>
 {

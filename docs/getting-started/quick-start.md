@@ -54,10 +54,10 @@ else
 
 ## 2. Pipeline with LLM
 
-LLM behaviour comes from a **role** (`LlmRole`), resolved out of the bound
-`LlmEnvironment`. There is no provider resolver service: roles are a dictionary on
-`IOptions<LlmEnvironment>`, filled from the `AITaskAgent:LlmProviders` section of `appsettings.json`.
-Without that section `env.Roles` is empty and `env.Roles[env.DefaultRole]` fails, so add one first
+An LLM step runs as an **agent** (`LlmAgent`) on a **profile** (`LlmProfile`: provider, model, inference settings,
+fallbacks), resolved out of the bound `LlmEnvironment`. Profiles are filled from the `AITaskAgent:LlmProviders` section
+of `appsettings.json` into `IOptions<LlmEnvironment>`. Without that section there is no profile and `env.GetAgent()`
+throws, so add one first
 (the file must be copied to the output folder; see [Starting a New Project §1](new-project.md#1-create-the-project)):
 
 ```json
@@ -67,10 +67,10 @@ Without that section `env.Roles` is empty and `env.Roles[env.DefaultRole]` fails
       "Providers": {
         "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" }
       },
-      "Roles": {
+      "Profiles": {
         "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -102,7 +102,7 @@ host.Services.UseAITaskAgent();
 
 var pipeline = host.Services.GetRequiredService<IPipeline>();
 var env = host.Services.GetRequiredService<IOptions<LlmEnvironment>>().Value;
-var role = env.Roles[env.DefaultRole];
+var agent = env.GetAgent();   // the default profile, as an agent
 
 // A context carries the conversation, metadata and the step-result cache
 var conversation = new ConversationContext();
@@ -110,7 +110,7 @@ var context = LlmPipelineContextFactory.Create(conversation);   // an LlmPipelin
 
 var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "AskAI",
-    role: role,
+    agent: agent,
     prompt: "What is 2 + 2? Answer with just the number.");
 
 var result = await pipeline.ExecuteAsync(
@@ -146,7 +146,7 @@ Cost (USD): 0.0000125
 ## Next Steps
 
 - [Architecture](architecture.md) - Understand the framework design
-- [Configuration](../guides/configuration.md) - Providers, roles and inference settings
+- [Configuration](../guides/configuration.md) - Providers, profiles and inference settings
 - [Core Concepts](../guides/core-concepts.md) - Learn key terminology
 - [Steps](../guides/steps.md) - Explore step types
 - [Tools](../guides/tools.md) - Give a step tools, including [file tools](../guides/file-tools.md) and [MCP servers](../guides/mcp.md)

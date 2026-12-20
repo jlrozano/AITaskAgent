@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Packs the framework for a consumer repository that commits the packages it builds against (for example Software-Engineering-Studio):
-#   - .nupkg files of the engine, the LLM providers (Claude Code, Copilot CLI, OpenAI, Gemini), FileTools and the fake claude and copilot CLIs into <consumer>/packages/nuget/;
+#   - .nupkg files of the engine, the LLM providers (Claude Code, Copilot CLI, OpenAI, Gemini), FileTools, the llm-config server
+#     (Extensions.Llm.AspNetCore), the agent coordinator (Extensions.Agents) and the fake claude and copilot CLIs into
+#     <consumer>/packages/nuget/;
 #   - npm pack .tgz files of the front-end kits (Web/chat, Web/llm-config) into <consumer>/packages/npm/.
 # Every run uses ONE new version, 0.1.0-dev.<yyyyMMddHHmm>, for all packages: the NuGet cache never serves stale bits for a version it
 # has already seen, so a version must never be reused. Project references between framework projects become package dependencies with
 # that same version. Previous versions are removed from both folders, so the consumer only keeps the current one.
 # Then it points the consumer at the new version: <AITaskFrameworkVersion> in its Directory.Build.props and the file:...tgz references
 # in its tracked package.json files. Run `npm install` in those front ends afterwards to refresh their package-lock.json.
+# The package ids are the published ones (docs/RELEASING.md): the providers and tools are AITaskAgent.Extensions.Llm.* since 0.1.0. A
+# consumer that still references the old ids (ClaudeCodeLlmService, OpenAILLmService, ...) gets its tracked .csproj/.props/.targets
+# rewritten to the new ids; the fake CLIs keep their ids (test support, never published).
 #
 # Usage: scripts/pack-local.sh <consumer-repo-root>
 set -euo pipefail
@@ -32,6 +37,8 @@ projects=(
   AITaskAgent.Abstractions
   AITaskAgent.Core
   AITaskAgent.Extensions.Llm
+  AITaskAgent.Extensions.Llm.AspNetCore
+  AITaskAgent.Extensions.Agents
   AITaskAgent.Yaml
   AITaskAgent.NugetLoader
   ClaudeCodeLlmService
@@ -44,11 +51,17 @@ projects=(
 )
 
 # Same properties for restore and pack: the restore records the version of each referenced project, and pack turns it into the
-# dependency version. Embedded symbols and sources let a consumer step into framework code without the framework checkout.
+# dependency version. Embedded symbols and sources let a consumer step into framework code without the framework checkout (so no
+# separate .snupkg). PackTestSupport makes the fake CLIs packable. _IsPacking is what `dotnet pack` sets by itself; restore and build
+# need it here too because they run as separate commands (AITaskAgent.Extensions.Script uses it to keep its worker out of the
+# package dependencies).
 props=(
   "-p:Version=$version"
   "-p:DebugType=embedded"
   "-p:EmbedAllSources=true"
+  "-p:IncludeSymbols=false"
+  "-p:PackTestSupport=true"
+  "-p:_IsPacking=true"
 )
 
 echo "pack-local: version $version"
@@ -115,7 +128,28 @@ if [ -f "$props_file" ] && grep -q "<AITaskFrameworkVersion>" "$props_file"; the
   sed -i -E "s#<AITaskFrameworkVersion>[^<]*</AITaskFrameworkVersion>#<AITaskFrameworkVersion>$version</AITaskFrameworkVersion>#" "$props_file"
   echo "pack-local: updated AITaskFrameworkVersion in $props_file"
 fi
+# Old package ids (before 0.1.0) -> published ids, in the consumer's tracked MSBuild files. The closing quote keeps
+# ClaudeCodeLlmService.FakeClaude and CopilotCliLlmService.FakeCopilot out of the match.
+renamed=(
+  "ClaudeCodeLlmService=AITaskAgent.Extensions.Llm.ClaudeCode"
+  "OpenAILLmService=AITaskAgent.Extensions.Llm.OpenAI"
+  "GeminiLlmService=AITaskAgent.Extensions.Llm.Gemini"
+  "OllamaLlmService=AITaskAgent.Extensions.Llm.Ollama"
+  "CopilotCliLlmService=AITaskAgent.Extensions.Llm.CopilotCli"
+  "FileTools=AITaskAgent.Extensions.Llm.FileTools"
+  "McpIntegration=AITaskAgent.Extensions.Llm.Mcp"
+)
 if git -C "$consumer" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+  while IFS= read -r mf; do
+    for pair in "${renamed[@]}"; do
+      old="${pair%%=*}"
+      new="${pair#*=}"
+      if grep -q "PackageReference Include=\"$old\"" "$consumer/$mf"; then
+        sed -i -E "s#(PackageReference Include=\")$old\"#\1$new\"#g" "$consumer/$mf"
+        echo "pack-local: $mf: package $old -> $new"
+      fi
+    done
+  done < <(git -C "$consumer" ls-files '*.csproj' '*.props' '*.targets')
   while IFS= read -r pj; do
     if grep -q "packages/npm/aitaskagent-" "$consumer/$pj"; then
       sed -i -E "s#(packages/npm/aitaskagent-(chat|llm-config)-)[^\"]*\.tgz#\1$version.tgz#g" "$consumer/$pj"

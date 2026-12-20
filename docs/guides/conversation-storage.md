@@ -179,8 +179,8 @@ Persist around a step by overriding `FinalizeAsync`, which runs once after all r
 comes from `context.ServiceProvider`, so the step needs no constructor injection:
 
 ```csharp
-public sealed class ConversationalStep(string name, LlmRole role, string prompt)
-    : BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(name, role, prompt)
+public sealed class ConversationalStep(string name, LlmAgent agent, string prompt)
+    : BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(name, agent, prompt)
 {
     protected override async Task FinalizeAsync(
         IStepResult result, PipelineContext context, CancellationToken cancellationToken)

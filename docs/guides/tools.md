@@ -210,16 +210,16 @@ same request exists as a tag (`RequestUserInputTagHandler`); see [Tag Handlers](
 ```csharp
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "Assistant",
-    role: env.Roles["default"],
+    agent: env.GetAgent("default"),
     prompt: "{{ input }}")
 {
     Tools = [new CalculatorTool(), new WebSearchTool(), new WeatherTool()]
 };
 ```
 
-`Tools` defaults to `role.Tools ?? []`. `TemplateLlmStep` and `IntentionAnalyzerStep` also accept an
-`IList<string>` of tool **names**, resolved through `AvailableTools.Instance.GetTools(...)`; with no
-names they keep `role.Tools`. A name that is not registered is left out and `TemplateLlmStep` logs a
+`Tools` holds the step's own tools; the model is offered `EffectiveTools`: the agent's common tools, the agent's own and
+the step's, one per name (the step's win). `TemplateLlmStep` and `IntentionAnalyzerStep` also accept an
+`IList<string>` of tool **names** for the step's own, resolved through `AvailableTools.Instance.GetTools(...)`. A name that is not registered is left out and `TemplateLlmStep` logs a
 warning naming it on the step's first run.
 
 `YamlLlmStep` resolves its tool names without static state, from the service provider the step was

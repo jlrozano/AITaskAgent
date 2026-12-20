@@ -26,9 +26,11 @@ Built by `PipelineContextFactory`, which is registered in DI and also arms a sta
 `LlmPipelineContextFactory`, so the context is an `LlmPipelineContext`; LLM steps require that type
 (`IStep.RequiredContext`) and the pipeline refuses to start with a plain `PipelineContext`.
 
-### LlmRole
-The per-step LLM behaviour: provider, model, system prompt, inference settings, fallbacks. Roles
-live in `LlmEnvironment.Roles` and replace the old "provider profile" concept.
+### LlmProfile and LlmAgent
+A profile (`LlmProfile`) is which model a step calls and how: provider, model, inference settings, fallbacks. Profiles
+live in `LlmEnvironment.Profiles` (configuration key `Profiles`). An agent (`LlmAgent`) is a profile plus what the model
+is told and given: system prompt, tools, skills. Every LLM step runs as an agent (`LlmAgent.FromProfile(profile)` when it
+only needs a model). The former `LlmRole` is obsolete; see [Configuration](configuration.md#profiles-and-agents).
 
 ### Middleware
 Wraps step execution to add cross-cutting concerns (observability, retry, timeout). Registered

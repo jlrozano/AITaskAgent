@@ -1,0 +1,17 @@
+<Project>
+  <!-- Package README: the project's PACKAGE.md goes into the package as README.md. A packable project without one (the fake CLIs, which
+       are test support and are not published) packs without a README. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true' And !Exists('$(MSBuildProjectDirectory)/PACKAGE.md')">
+    <PackageReadmeFile></PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true' And Exists('$(MSBuildProjectDirectory)/PACKAGE.md')">
+    <None Include="$(MSBuildProjectDirectory)/PACKAGE.md" Pack="true" PackagePath="README.md" Visible="false" />
+  </ItemGroup>
+  <!-- Missing XML documentation (CS1591): Directory.Build.props silences it for every project; the published libraries (packable, not the
+       fake CLIs, which are executables packed only as test support) turn it back on as a warning, never as an error, so a public member
+       without documentation shows up in the build without breaking it. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true' And '$(OutputType)' != 'Exe'">
+    <NoWarn>$([System.Text.RegularExpressions.Regex]::Replace('$(NoWarn)', '(?i)(^|;)\s*(CS)?1591\s*(?=;|$)', ''))</NoWarn>
+    <WarningsNotAsErrors Condition="'$(TreatWarningsAsErrors)' == 'true'">$(WarningsNotAsErrors);CS1591</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>

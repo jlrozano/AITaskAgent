@@ -342,7 +342,7 @@ Override `SwitchToNextFallback` (`StepBase` implements `IFallbackable`) to give 
 resource. `RetryMiddleware` calls it only for **fatal** failures: when `ExecuteAsync` throws, or when it returns an error result whose
 `Error.OriginalException` is set. It is not called for a recoverable error (an error without exception, which is simply retried) nor for a failed
 validation. Returning `true` resets the attempt counter to 1 and runs again; returning `false` finalizes the step with the error.
-`BaseLlmStep` uses this to walk `LlmRole.Fallbacks`.
+`BaseLlmStep` uses this to walk the fallbacks of its profile (`LlmProfile.Fallbacks`).
 
 ```csharp
 protected override bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)

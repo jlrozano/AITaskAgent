@@ -6,15 +6,18 @@
 > registered with `LlmExtension` (`AddAITaskAgentLlm()`, or `AddAITaskAgent()` for core plus LLM). Namespaces did not change.
 > The conversation is no longer part of the base `PipelineContext`: it lives in `LlmPipelineContext` (below).
 
-## Configuration model: provider × role
+## Configuration model: provider × profile
 
 There is no `LlmProviderConfig`, no `LlmProvidersConfig` and no `ILlmProviderResolver`. LLM
 configuration is split along two axes:
 
 - **`LlmProvider`** — *where* to call: connection details plus the catalogue of models available
   there, with their prices.
-- **`LlmRole`** — *how* a step should behave: which model of which provider, the system prompt,
-  inference overrides and a fallback chain.
+- **`LlmProfile`** — *which* model of which provider, its inference settings and a fallback chain.
+
+What the model is told and given (system prompt, tools, skills) is not configuration: it is an **`LlmAgent`**, a profile
+plus those, built in code or read from agent definition files. Every LLM step runs as an agent. See
+[Configuration › Profiles and agents](../guides/configuration.md#profiles-and-agents).
 
 `LlmEnvironment` is the root object, bound from `AITaskAgent:LlmProviders` and read via
 `IOptions<LlmEnvironment>`.
@@ -22,16 +25,29 @@ configuration is split along two axes:
 ### LlmEnvironment
 
 ```csharp
-public sealed class LlmEnvironment
+public sealed class LlmEnvironment : ILlmAgentResolver
 {
     public Dictionary<string, LlmProvider> Providers { get; init; }  // case-insensitive keys
-    public Dictionary<string, LlmRole> Roles { get; init; }          // case-insensitive keys
-    public string DefaultRole { get; set; } = "default";
+    public Dictionary<string, LlmProfile> Profiles { get; init; }    // AITaskAgent:LlmProviders:Profiles
+    public Dictionary<string, LlmAgent> Agents { get; init; }        // agents of legacy Roles entries (see below)
+    public string DefaultProfile { get; set; } = "default";
     public List<FallbackProviderSettings> FallbackProviders { get; init; } = [];
-    public LlmRoleDefaults? RoleDefaults { get; set; }                // AITaskAgent:LlmProviders:RoleDefaults
+    public LlmProfileDefaults? ProfileDefaults { get; set; }          // AITaskAgent:LlmProviders:ProfileDefaults
+
+    // ILlmAgentResolver
+    public IReadOnlyList<string> Names { get; }
+    public string DefaultName { get; }                                // DefaultProfile
+    public bool TryGetProfile(string? name, out LlmProfile? profile);
+    public bool TryGetAgent(string? name, out LlmAgent? agent);
+    public LlmProfile GetProfile(string? name = null);               // throws InvalidOperationException when unknown
+    public LlmAgent GetAgent(string? name = null);
+
+    [Obsolete] public Dictionary<string, LlmRole> Roles { get; init; } // no longer filled from configuration
+    [Obsolete] public string DefaultRole { get; set; }                  // forwards to DefaultProfile
+    [Obsolete] public LlmRoleDefaults? RoleDefaults { get; set; }       // forwards to ProfileDefaults
 }
 
-public sealed class LlmRoleDefaults
+public sealed class LlmProfileDefaults
 {
     public LlmInferenceSettings? Inference { get; init; }
 }
@@ -44,12 +60,18 @@ public class FallbackProviderSettings
 }
 ```
 
-`RoleDefaults` is informative: when the configuration is bound its `Inference` is already merged into
-every role and fallback built from configuration. Precedence, lowest first: the provider's
-`Inference`, `RoleDefaults`, the role's (or active fallback's) `Inference`, and what a step's
-`ConfigureRequest` hook writes. Levels merge key by key. A default applies only when the service of
-the role's provider declares that key in its schema (`ILlmService.Describe()`); roles built in code do
+`ProfileDefaults` is informative: when the configuration is bound its `Inference` is already merged into
+every profile and fallback built from configuration. Precedence, lowest first: the provider's
+`Inference`, `ProfileDefaults`, the profile's (or active fallback's) `Inference`, the agent's `InferenceOverrides`, and
+what a step's `ConfigureRequest` hook writes. Levels merge key by key. A default applies only when the service of
+the profile's provider declares that key in its schema (`ILlmService.Describe()`); profiles built in code do
 not get the defaults.
+
+The configuration keys `Roles`, `DefaultRole` and `RoleDefaults` are read as `Profiles`, `DefaultProfile` and
+`ProfileDefaults` until 1.0, with a warning; each entry of `Roles` also gives an agent of its name in `Agents`, with
+the entry's `SystemPrompt` and `Skills` (under `Profiles` those two are ignored, with a warning). `LlmEnvironmentMigrator.Migrate(JsonObject)` rewrites a file with the new keys. See
+[Configuration › Profiles (formerly Roles)](../guides/configuration.md#profiles-formerly-roles). `LlmRole`,
+`LlmRoleDefaults` and the members marked `[Obsolete]` carry diagnostic `AITASK001`.
 
 **Source:** [LlmEnvironment.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmEnvironment.cs)
 
@@ -92,17 +114,32 @@ for this provider; see [Resilience](../guides/resilience.md).
 
 **Source:** [LlmProvider.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmProvider.cs)
 
-### LlmRole
+### LlmProfile and LlmAgent
 
 ```csharp
-public class LlmRole
+public sealed record LlmProfile
 {
+    public string? Name { get; init; }
     public required LlmProvider Provider { get; init; }
     public required string Model { get; init; }
-    public string? SystemPrompt { get; init; }
     public LlmInferenceSettings? Inference { get; init; }
-    public IList<LlmFallback>? Fallbacks { get; init; }
-    public IList<ITool>? Tools { get; init; }
+    public IReadOnlyList<LlmFallback> Fallbacks { get; init; } = [];
+}
+
+public sealed record LlmAgent
+{
+    public string? Name { get; init; }
+    public string? Description { get; init; }
+    public required LlmProfile Profile { get; init; }
+    public string? SystemPrompt { get; init; }
+    public string? PromptTemplate { get; init; }
+    public IReadOnlyList<ITool> Tools { get; init; } = [];
+    public IReadOnlyList<SkillDefinition> Skills { get; init; } = [];
+    public IReadOnlyList<ITool> CommonTools { get; init; } = [];
+    public IReadOnlyList<SkillDefinition> CommonSkills { get; init; } = [];
+    public LlmInferenceSettings? InferenceOverrides { get; init; }
+
+    public static LlmAgent FromProfile(LlmProfile profile);   // an agent that is only a model
 }
 
 public record LlmFallback(
@@ -111,13 +148,14 @@ public record LlmFallback(
     LlmInferenceSettings? Inference = null);
 ```
 
-A role's `Fallbacks` default to `LlmEnvironment.FallbackProviders` when the role declares none.
+A profile's `Fallbacks` default to `LlmEnvironment.FallbackProviders` when the profile declares none.
 `BaseLlmStep` walks the chain through `IFallbackable.SwitchToNextFallback`, rewinding the
 conversation to its initial bookmark on each switch. It only switches when the error's
 `OriginalException` is an `LlmProviderException`, and refuses a fallback whose `Model` or
 `Provider.Service` did not resolve.
 
-**Source:** [LlmRole.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmRole.cs)
+**Source:** [LlmProfile.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmProfile.cs),
+[LlmAgent.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmAgent.cs)
 
 ### LlmInferenceSettings
 
@@ -153,7 +191,7 @@ var thinkingBudget = request.GetOption<int?>("ThinkingBudget");
 Configuration mirrors that split:
 
 ```json
-"Roles": {
+"Profiles": {
   "default": {
     "Provider": "Gemini",
     "Model": "gemini-2.5-flash",
@@ -174,25 +212,29 @@ Configuration mirrors that split:
 
 ## BaseLlmStep
 
-Base class for LLM-powered steps. It is constructed from an `LlmRole`, not from an `ILlmService`
-plus a profile — the service comes from the role's provider (or from the active fallback).
+Base class for LLM-powered steps. It is constructed from an `LlmAgent`, not from an `ILlmService` — the service comes
+from the provider of the agent's profile (or from the active fallback).
 
 ```csharp
 public abstract partial class BaseLlmStep(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     Type inputType,
     Type outputType,
     string prompt,
     string? systemPrompt = null) : StepBase(name, inputType, outputType), IFallbackable
 {
     public int MaxToolIterations { get; init; } = 5;
-    public virtual IList<ITool> Tools { get; set; }
+    public LlmAgent Agent { get; }
+    public virtual IList<ITool> Tools { get; set; }                    // the step's own
+    public virtual IList<SkillDefinition> Skills { get; set; }         // the step's own
+    public IReadOnlyList<ITool> EffectiveTools { get; }                // common + agent's + step's, one per name
+    public IReadOnlyList<SkillDefinition> EffectiveSkills { get; }
     public virtual List<ITagHandler> TagHandlers { get; init; } = [];
     public string? SystemPrompt { get; set; }
     public string? Prompt { get; set; }
 
-    // Resolved for the active engine (role, or the current fallback) of this execution
+    // Resolved for the active engine (the agent's profile, or the current fallback) of this execution
     protected ILlmService GetLlmService(PipelineContext context);
     protected string GetModel(PipelineContext context);
     protected LlmProvider GetProvider(PipelineContext context);
@@ -205,30 +247,31 @@ public abstract partial class BaseLlmStep(
     protected virtual Task<LlmRequest> BuildLlmRequestAsync(...);
     protected virtual LlmRequest ConfigureLlmRequest(LlmRequest request, PipelineContext context);
     protected virtual Task<(IStepResult? Result, string? Error)> ParseLlmResponseAsync(...);
-    protected internal void SetRole(LlmRole newRole);
+    public void SetAgent(LlmAgent newAgent);
+    [Obsolete] protected internal void SetRole(LlmRole newRole);   // SetAgent(newRole.ToAgent())
 
     // Hooks (inherited from StepBase) take an LlmStepHooks: see the Hooks section below
 }
 
 public class BaseLlmStep<TIn, TOut>(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     string prompt,
     string? systemPrompt = null) : BaseLlmStep(...), IStep<TIn, TOut>
     where TIn : IStepResult
     where TOut : ILlmStepResult;
 ```
 
-`ParseLlmResponseAsync` receives the `LlmResult`, not a bare response. `SetRole` (`protected internal`)
-exists for steps built before their role is known (`YamlLlmStep` calls it once its configuration has
-been populated). It replaces the role and fills `Tools` and `SystemPrompt` from the new role only when
-they are still unset; it does not touch the fallback position of an execution in progress.
+`ParseLlmResponseAsync` receives the `LlmResult`, not a bare response. `SetAgent` exists for steps built before their
+agent is known (`YamlLlmStep` calls it once its configuration has been populated). It replaces the agent only: the step's
+`Tools`, `Skills` and `SystemPrompt` are its own and are combined with the agent's on every turn (see
+[Configuration › Profiles and agents](../guides/configuration.md#profiles-and-agents)).
 
 `BaseLlmStep` declares `RequiredContext => typeof(LlmPipelineContext)`: running it with a base `PipelineContext` fails
 before the first step runs. `GetConversationContext` reads the conversation through `context.AsLlmContext(Name)`.
 
 ```csharp
-var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", role, userPrompt)
+var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", agent, userPrompt)
 {
     Tools = [new GetTimeTool()]
 };
@@ -640,16 +683,16 @@ public sealed class ConversationContext(
 | `StatelessTemplateLlmStep<TIn, TOut>` | Same, with an isolated conversation per invocation |
 | `IntentionAnalyzerStep<TIn>` | Classifies input into one of a list of `IntentionOption` |
 | `RouterStep` | `SwitchStep<IRouterResult>` that routes by the analyzed intention |
-| `YamlLlmStep` | Declarative LLM step (tag `LlmStep`) created by the step registry from YAML; implements `IJsonSchemaStep`, resolves its role from `LlmEnvironment` (`profileName`, or the default role) after its configuration is populated and fails while the pipeline is built if the role does not exist |
+| `YamlLlmStep` | Declarative LLM step (tag `LlmStep`) created by the step registry from YAML; implements `IJsonSchemaStep`, resolves its agent (`profileName`, or the default profile) from `LlmEnvironment`, then from the `ILlmAgentResolver` registered in DI, after its configuration is populated, and fails while the pipeline is built if the name does not exist |
 
 ```csharp
 public class TemplateLlmStep<TIn, TOut>(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     ITemplateProvider? templateProvider = null,
-    IList<string>? tools = null,          // tool NAMES, resolved via AvailableTools.Instance
-    string? promtTemplateString = null,   // defaults to "{name}_prompt.md"
-    string? systemTemplateString = null)  // defaults to role.SystemPrompt ?? "{name}_system.md"
+    IList<string>? tools = null,          // the step's own tool NAMES, resolved via AvailableTools.Instance
+    string? promtTemplateString = null,   // defaults to agent.PromptTemplate ?? "{name}_prompt.md"
+    string? systemTemplateString = null)  // defaults to none when the agent has a SystemPrompt, else "{name}_system.md"
     : BaseLlmStep<TIn, TOut>(...);
 
 public sealed class RouterStep(

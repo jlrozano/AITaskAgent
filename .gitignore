@@ -115,3 +115,6 @@ Samples/DotNetEnricher*/
 # KitsDemo: SPA build output and local provider config with real keys (llm.example.json is the template)
 Samples/KitsDemo/wwwroot/
 Samples/KitsDemo/llm.json
+# KitsDemo: run-time data of the Agents tab (agent-library: one JSON per agent created with /create-agent;
+# agent-results: one JSON per agent process of each conversation)
+Samples/KitsDemo/App_Data/

@@ -1,0 +1,130 @@
+# Release: a tag v<version> (v0.1.0, v0.2.0-preview.1, ...) builds, tests and publishes that version of
+#   - the 16 NuGet packages (every project with <IsPackable>true</IsPackable>) to nuget.org, with their .snupkg symbols;
+#   - the npm kits @aitaskagent/chat (Web/chat) and @aitaskagent/llm-config (Web/llm-config) to npmjs.com.
+# The version comes from the tag only; the files keep 0.1.0. Secrets: NUGET_API_KEY and NPM_TOKEN. See docs/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Windows, like the development machine: some tests exercise Windows-only paths (job objects of ExecStep and the script worker).
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      # Directory.Build.props sets ContinuousIntegrationBuild on GitHub Actions: deterministic paths in the PDBs.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not v<major>.<minor>.<patch>[-<prerelease>]"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Releasing $version"
+
+      # Fail before building anything if a kit is still marked private: npm would refuse it after NuGet had already published.
+      - name: Check the npm kits are publishable
+        run: |
+          for kit in Web/chat Web/llm-config; do
+            if [ "$(node -p "require('./$kit/package.json').private === true")" = "true" ]; then
+              echo "::error::$kit/package.json still has \"private\": true (remove it to publish; see docs/RELEASING.md)"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # The projects target net10.0 (runtime for the tests); the SDK used is the newest installed.
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Restore
+        run: dotnet restore AITaskAgent.slnx
+
+      - name: Build
+        run: dotnet build AITaskAgent.slnx -c Release --no-restore -p:Version="$VERSION"
+
+      - name: Test (framework, agents, kits demo)
+        run: |
+          dotnet test Tests/AITaskAgent.Tests.csproj -c Release --no-build
+          dotnet test AITaskAgent.Extensions.Agents.Tests/AITaskAgent.Extensions.Agents.Tests.csproj -c Release --no-build
+          dotnet test Samples/KitsDemo.Tests/KitsDemo.Tests.csproj -c Release --no-build
+
+      - name: Test and build the npm kits
+        run: |
+          for kit in Web/chat Web/llm-config; do
+            (cd "$kit" && npm ci --no-audit --no-fund && npm test && npm run build)
+          done
+
+      # `dotnet pack` restores again with _IsPacking set (AITaskAgent.Extensions.Script relies on it to keep its worker out of the
+      # package dependencies), so no --no-restore/--no-build here.
+      - name: Pack
+        run: dotnet pack AITaskAgent.slnx -c Release -o artifacts/nuget -p:Version="$VERSION"
+
+      - name: Check the packages
+        run: |
+          shopt -s nullglob
+          packages=(artifacts/nuget/*.nupkg)
+          if [ "${#packages[@]}" -ne 16 ]; then
+            echo "::error::expected 16 packages, got ${#packages[@]}: ${packages[*]}"
+            exit 1
+          fi
+          for p in "${packages[@]}"; do
+            case "$(basename "$p")" in
+              AITaskAgent.*".$VERSION.nupkg") ;;
+              *) echo "::error::unexpected package $p"; exit 1 ;;
+            esac
+          done
+          nuspec="$(python -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(z.read([n for n in z.namelist() if n.endswith('.nuspec')][0]).decode('utf-8-sig'))" "artifacts/nuget/AITaskAgent.Extensions.Script.$VERSION.nupkg")"
+          if grep -q 'AITaskAgent.Extensions.Script.Worker' <<< "$nuspec"; then
+            echo "::error::AITaskAgent.Extensions.Script depends on the worker project, which is not published"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget-packages-${{ env.VERSION }}
+          path: artifacts/nuget
+
+      # The .snupkg next to each .nupkg is pushed to the symbol server by the same command.
+      - name: Publish to nuget.org
+        run: >
+          dotnet nuget push "artifacts/nuget/*.nupkg"
+          --api-key "${{ secrets.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # A prerelease version goes to the "next" dist-tag, so that "latest" stays on the last stable release.
+          tag=latest
+          if [[ "$VERSION" == *-* ]]; then tag=next; fi
+          for kit in Web/chat Web/llm-config; do
+            (cd "$kit" && npm pkg set "version=$VERSION" && npm publish --access public --tag "$tag")
+          done

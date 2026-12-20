@@ -232,7 +232,7 @@ public interface IFallbackable
 ```
 
 `StepBase` implements it (returning `false`), and `BaseLlmStep` gives it meaning: when the error's
-`OriginalException` is an `LlmProviderException` it advances through `role.Fallbacks` (or the global
+`OriginalException` is an `LlmProviderException` it advances through the profile's `Fallbacks` (or the global
 `FallbackProviders` list), so `GetLlmService(context)`, `GetModel(context)`, `GetProvider(context)`
 and `GetInference(context)` all point at the next entry. Other failures never switch.
 
@@ -249,7 +249,7 @@ the new provider starts from the same clean history the first one saw rather tha
 transcript of someone else's failure.
 
 ```json
-"Roles": {
+"Profiles": {
   "default": {
     "Provider": "Gemini",
     "Model": "gemini-2.5-flash",
@@ -261,7 +261,7 @@ transcript of someone else's failure.
 }
 ```
 
-A role with no `Fallbacks` inherits the environment-level `FallbackProviders` list. Both are
+A profile with no `Fallbacks` inherits the environment-level `FallbackProviders` list. Both are
 validated when `IOptions<LlmEnvironment>` is first built (an unknown provider or a missing model
 throws) — see [Configuration](configuration.md).
 
@@ -338,7 +338,7 @@ breaker per configured provider — per `LlmProvider` instance, so two providers
   of the step's own logic. A success resets the count.
 - **Open:** the provider is not called. The step fails with a non-retriable
   `LlmProviderException` wrapping `CircuitBreakerOpenException`, so `SwitchToNextFallback` moves to
-  the role's next provider at once.
+  the profile's next provider at once.
 - **Settings:** `AITaskAgent:CircuitBreaker` is the default; a provider overrides it in its own
   `CircuitBreaker` section (`LlmCircuitBreakerSettings`, see [Configuration](configuration.md)).
   `FailureThreshold` 0 or less turns it off.

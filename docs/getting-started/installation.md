@@ -108,14 +108,14 @@ Everything lives under the single `AITaskAgent` root section — **including** `
           "ApiKey": "${OPENROUTER_API_KEY}"
         }
       },
-      "Roles": {
+      "Profiles": {
         "default": {
           "Provider": "OpenRouter",
           "Model": "openai/gpt-4o-mini",
           "Inference": { "Temperature": 0.7 }
         }
       },
-      "DefaultRole": "default"
+      "DefaultProfile": "default"
     }
   }
 }
@@ -148,8 +148,8 @@ Console.WriteLine($"Pipeline executed successfully: {!result.HasError}");
 |---------|----------|
 | `PipelineContextFactory is not initialized` | Call `provider.UseAITaskAgent()` after building the provider |
 | `LLM provider 'X' requests service type 'Y', but no matching ILlmService is registered` | Register the `ILlmService` whose `Name` matches `ServiceType`, or fix `ServiceType` |
-| `LLM role 'X' references provider 'Y', which is not configured` | Fix the `Provider` key in the role; it must match a key under `Providers` |
-| `Default LLM role 'default' is not configured` | Add the role named by `DefaultRole`, or change `DefaultRole` |
+| `LLM profile 'X' references provider 'Y', which is not configured` | Fix the `Provider` key in the profile; it must match a key under `Providers` |
+| `Default LLM profile 'default' is not configured` | Add the profile named by `DefaultProfile`, or change `DefaultProfile` |
 | `Pipeline timeout` | Increase `Timeouts.DefaultPipelineTimeout` |
 
 ### Enable Debug Logging

@@ -2,8 +2,8 @@
 
 `McpIntegration` (project `McpIntegration/McpIntegration.csproj`, namespaces `McpIntegration.*`) connects to servers
 that speak the [Model Context Protocol](https://modelcontextprotocol.io) and exposes each tool they offer as an
-`ITool`, so an LLM step can call it like a local tool. It is built on the official `ModelContextProtocol` SDK
-(version `0.5.0-preview.1`).
+`ITool`, so an LLM step can call it like a local tool. It is built on the official MCP C# SDK, client
+package only (`ModelContextProtocol.Core` `2.5.0`, without the hosting and DI extensions of `ModelContextProtocol`).
 
 Use it when the tools you need already exist as an MCP server (a local process started over stdio, or a remote HTTP
 endpoint). For tools you write yourself in .NET, derive from `LlmTool` instead (see [Tools](tools.md)): you get
@@ -91,6 +91,10 @@ await provider.DisconnectAsync();                    // also done by DisposeAsyn
 - `IsConnected` is `true` from a successful `ConnectAsync` until `DisconnectAsync`. It does not notice a server that
   ends on its own; the next request fails instead.
 - The provider also disposes its client on process exit.
+- The SDK negotiates the protocol revision while connecting: it first asks `server/discover` (revision 2026-07-28) and
+  falls back to the `initialize` handshake when the server answers that the method does not exist. A server that
+  ignores the unknown request instead of answering it delays the connection by the SDK's discover probe timeout
+  (5 s) before the fallback.
 
 ## Using MCP tools from LLM steps
 
@@ -130,7 +134,7 @@ int count = await host.Services.GetRequiredService<ITools>().RegisterMcpToolsAsy
 var env = host.Services.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "Assistant",
-    role: env.Roles[env.DefaultRole],
+    agent: env.GetAgent(),
     tools: ["echo", "add"],               // the names the server reports
     promtTemplateString: "{{input}}");
 

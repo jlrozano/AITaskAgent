@@ -243,14 +243,15 @@ read through `IOptions<T>`:
 ```csharp
 var env = serviceProvider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 
-LlmRole role = env.Roles["default"];        // model + inference + fallbacks + system prompt
+LlmProfile profile = env.GetProfile("default"); // model + inference + fallbacks
+LlmAgent agent = env.GetAgent("default");       // what a step runs as: a profile + instructions, tools, skills
 LlmProvider provider = env.Providers["Gemini"];  // connection + model catalogue with prices
 ```
 
-Binding fails loudly at startup for a role without a `Provider` or pointing at an unknown provider,
+Binding fails loudly at startup for a profile without a `Provider` or pointing at an unknown provider,
 a provider whose `ServiceType` matches no registered `ILlmService.Name`, a property the provider's service requires and does not default (`BaseUrl` for most; `ApiVersion` for `azure-openai`) or a missing
-`Model`, a fallback pointing at an unknown provider or without a `Model`, or a `DefaultRole` that is
-not among the configured roles. See [LLM Namespace](llm-namespace.md).
+`Model`, a fallback pointing at an unknown provider or without a `Model`, or a `DefaultProfile` that is
+not among the configured profiles. See [LLM Namespace](llm-namespace.md).
 
 ---
 

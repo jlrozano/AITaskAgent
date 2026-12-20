@@ -116,7 +116,7 @@ an object initializer):
 var notes = new NoteTagHandler(loggerFactory.CreateLogger<NoteTagHandler>());
 
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
-    "Researcher", role, "Research the topic the user asked about and keep notes.")
+    "Researcher", agent, "Research the topic the user asked about and keep notes.")
 {
     TagHandlers = [notes]
 };
@@ -145,7 +145,7 @@ objects), so tags are configured from C#.
    closes the `TagStartedEvent`, so listeners never see an action start without an outcome.
 
 Tags are processed when each response arrives, before the step executes the tool calls of that
-response, and they are processed the same way whether the role streams or not (a batch response is
+response, and they are processed the same way whether the profile streams or not (a batch response is
 scanned as a stream with one chunk). Both the reasoning channel and the content are scanned; a tag
 cannot span the two. The placeholders of tags written in the reasoning are appended to the content,
 which is what gets persisted.

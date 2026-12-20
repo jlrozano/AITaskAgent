@@ -35,7 +35,7 @@ passed by the CLI with `--workspace`):
 
 ```
 workspace/
-  environment.json          # configuración del motor y de las extensiones (proveedores, roles)
+  environment.json          # configuración del motor y de las extensiones (proveedores, perfiles)
   schemas/<nombre>.json     # JSON Schemas; el nombre del fichero es el nombre que usa el YAML
   prompts/<nombre>.md       # plantillas de prompt (FileTemplateProvider solo carga .md)
   workflows/<nombre>.yaml   # el que ejecuta el motor
@@ -43,8 +43,10 @@ workspace/
   sessions/<id>.json        # historial de las sesiones multi-turno (§11)
 ```
 
-- `environment.json` has the shape of the `AITaskAgent:LlmProviders` section (`Providers`, `Roles`,
-  `DefaultRole`, `FallbackProviders`). An `ApiKey` is either a `${VARIABLE}` reference (stored as is and expanded by the
+- `environment.json` has the shape of the `AITaskAgent:LlmProviders` section (`Providers`, `Profiles`,
+  `DefaultProfile`, `FallbackProviders`, `ProfileDefaults`). A file with the former keys (`Roles`, `DefaultRole`,
+  `RoleDefaults`) is read with the current ones (`ConfigStore.Migrate`, over the framework's `LlmEnvironmentMigrator`)
+  and the next save writes them so. An `ApiKey` is either a `${VARIABLE}` reference (stored as is and expanded by the
   framework) or a key of its own, which the designer stores **encrypted** as `enc:v1:<base64>`: the current user's DPAPI
   on Windows; on other systems, AES-256-GCM with a random master key in `~/.config/WorkflowDesigner/secret.key` (readable
   only by the user). The API never returns the key or its encryption (sentinel `********`), and decryption happens only in
@@ -414,8 +416,8 @@ Contracts between layers (all features consume them; `state/` defines them):
   picks an editor. It is a JSON Schema extension that the backend may or may not emit.
 - **Tags with suffix**: the real tags are `GroupStep`, `LoopStep`, `ParallelStep`, `SwitchStep`, `BreakStep`,
   `LlmStep`, `ScriptStep` (`[StepTag]` attributes); the mock uses those.
-- **Keys of `environment.json` in PascalCase** (`Providers`, `Roles`, `DefaultRole`, `FallbackProviders`, and inside
-  `ServiceType`, `BaseUrl`, `ApiKey`, `Provider`, `Model`, `SystemPrompt`, `Inference`), as in the
+- **Keys of `environment.json` in PascalCase** (`Providers`, `Profiles`, `DefaultProfile`, `FallbackProviders`, and inside
+  `ServiceType`, `BaseUrl`, `ApiKey`, `Provider`, `Model`, `Inference`), as in the
   `AITaskAgent:LlmProviders` section. §6 says "JSON camelCase" for the API but "object of `environment.json`" for
   `/environment`; it has been read as the environment travelling as the file is. If the backend switches it to camelCase,
   `EnvironmentDto` in `src/api/types.ts` (and the `environment` feature) must change.
@@ -1327,7 +1329,7 @@ These are the findings of the E2E verification that affect contracts.
   `wrong_master_key`). The CLI (`validate`) and the frontend decide on the code, never on the message text.
 - **`PUT /api/library/templates/{n}`**: `schemas` and `prompts` are optional; when they are not sent the existing resources of the template
   are preserved. The frontend no longer sends them.
-- **`default-role-unknown`** is only a warning when the configuration has no roles (a new package starts with `DefaultRole` and no roles).
+- **`default-profile-unknown`** (formerly `default-role-unknown`) is only a warning when the configuration has no profiles (a new package starts with `DefaultProfile` and no profiles).
 - **`PackageStore.OpenFolder`** no longer creates `schemas/` or `prompts/` in a folder it does not own; `migrate --dry-run` leaves no empty folders.
 - **Canvas**: `fitView` is capped at 100 % zoom; a step dropped or dragged at first level is moved below the lowest first-level step
   to avoid overlaps; at ≈760 px the run panel columns stack.
@@ -1393,8 +1395,9 @@ that it was a timeout nor which limit: `RetryMiddleware` turned the cancellation
   between 1 and 86400.`). A tag that no registered step has is not an error on the server (the package may come from another build); the editor
   warns. The section is a designer section (`EnvironmentSections.Names`): it is not part of `AITaskAgent:LlmProviders`; applying a library
   configuration in Merge mode copies it only when the package has none.
-- Other timers: `RequestTimeoutSeconds` (per attempt, 600 s by default for the OpenAI-compatible service) and `StreamingInactivityTimeoutSeconds`
-  (120 s) of `Inference` (provider or role; the second one is new in the editor), MCP `TimeoutSeconds` (1-600, 30; it bounds every tool call of that server, on every transport) and the step's own `timeoutMs`
+- Other timers: `RequestTimeoutSeconds` (per attempt, 300 s by default for the OpenAI-compatible service) and `StreamingInactivityTimeoutSeconds`
+  (120 s) of `Inference` (provider or role; the second one is new in the editor), the OpenAI-compatible service's
+  `Options.StreamingNoProgressTimeoutSeconds` (300 s; it has no facade in `Inference` and the editor does not offer it), MCP `TimeoutSeconds` (1-600, 30; it bounds every tool call of that server, on every transport) and the step's own `timeoutMs`
   (`ScriptStep`, 5000) already existed and stay where they are; the tab lists them. `TimeoutOptions.DefaultToolTimeout` is
   offered (see above): `LlmTool.ExecuteAsync` reads it as an opt-in per-call limit, infinite by default, that a tool's own `ExecutionTimeout`
   overrides; MCP tools use their server's `TimeoutSeconds` instead. Not offered: `StreamingActivityTimeout` (obsolete, not read).
@@ -2277,7 +2280,7 @@ The user asked to reuse providers and roles of another zip without typing them a
 - **CLI:** `library config import --source <other.zip> --package <package.zip> [--mode merge|replace] --workspace <dir>`; exit code 2 for usage errors.
 - **Frontend:** «Aplicar configuración…» has a new first choice «De dónde viene»: «Biblioteca» (as before) or «Otro paquete» (select of the other saved packages of the workspace; `combinar` by default); `api.importConfigFromPackage`, mock `pkgs.savedContent`.
 - **Keys:** copied as stored (`${VAR}` as text, `enc:v2:` values unchanged, never plaintext, nothing printed). Encrypted values open with the same master password; those that do not decrypt come back in `reenter`; they are re-sealed to the package's salt at the next save (as with apply).
-- **Merge rules (unchanged):** providers, roles, fallbacks and MCP servers the package lacks are added; same name = the package's is kept and listed in `conflicts`; `Storage`, `FileTools`, `Timeouts` and `DefaultRole` are copied only if the package has none.
+- **Merge rules (unchanged):** providers, profiles, fallbacks and MCP servers the package lacks are added; same name = the package's is kept and listed in `conflicts`; `Storage`, `FileTools`, `Timeouts` and `DefaultProfile` are copied only if the package has none.
 - **Tests:** Web `Import_from_another_package_merges_its_saved_configuration_without_the_library`, CLI `Config_import_takes_the_configuration_of_another_package_zip_without_the_library_and_never_prints_keys`, Vitest «Otro paquete importa la configuración…».
 
 
@@ -2287,12 +2290,12 @@ Two requests of the user after phase G: (1) import only some parts of another co
 
 ### 20.1 Importing only some sections of a configuration
 
-- **Section ids** (`ConfigSections`, `Samples/WorkflowDesigner.Core/Library/ConfigSections.cs`): `providers` (`Providers` and `FallbackProviders`), `roles` (`Roles` and `DefaultRole`), `mcp`, `timeouts`, `storage`, `filetools`, and `plugins:<id>` (a plugin's own section under `Plugins`, §25.9; it was `extensions:<Name>`, still accepted as `plugins:<Name>`). `Describe(config)` lists only the sections the configuration has, with `{ id, label, count, names }`; `Normalize(ids)` lower-cases, removes repeats and throws `ArgumentException` for an unknown id or an empty list. `Secrets` (the verifier) and `Script` are not importable on their own.
+- **Section ids** (`ConfigSections`, `Samples/WorkflowDesigner.Core/Library/ConfigSections.cs`): `providers` (`Providers` and `FallbackProviders`), `profiles` (`Profiles`, `DefaultProfile` and `ProfileDefaults`; the former id `roles` is accepted as `profiles`), `mcp`, `timeouts`, `storage`, `filetools`, and `plugins:<id>` (a plugin's own section under `Plugins`, §25.9; it was `extensions:<Name>`, still accepted as `plugins:<Name>`). `Describe(config)` lists only the sections the configuration has, with `{ id, label, count, names }`; `Normalize(ids)` lower-cases, removes repeats and throws `ArgumentException` for an unknown id or an empty list. `Secrets` (the verifier) and `Script` are not importable on their own.
 - **Core:** `LibraryStore.ApplyConfig`, `ApplyConfigFromPackage` and `ApplyConfigObject` take `IEnumerable<string>? sections = null`. **`null` = the whole configuration, exactly the behaviour before sections existed.** With sections the package's configuration is the base and only the selected sections change: `merge` uses the existing merge rules over the selected sections (plus plugin sections: added when missing, `conflicts` entry of kind `plugin` (before: `extension`) when a different one exists); `replace` takes the source's value for each selected section the source has and leaves the rest of the package alone (so «Reemplazar» with a subset is not «make the package equal to the source»; with every section checked the UI sends no `sections`, which is the old, whole replacement). `ConfigApplyResult.sections` echoes what was applied (null = all).
 - **Roles without their providers:** when roles are imported, a warning (not an error) names the providers they point to that the package does not have after the import («Los roles importados apuntan a proveedores que el paquete no tiene: …»). Only roles that were added or replaced are checked.
 - **Keys:** nothing changes: `enc:v2:` values travel as stored, never in plaintext; the `reenter` list and the warnings of the existing apply cover them. Only the slots of imported providers and MCP servers are checked.
 - **API:** `sections: [...]` in the bodies of `POST /api/library/configs/from-package` and `POST /api/library/configs/{name}/apply`; unknown or empty (`[]`) → 400 and nothing changes. Preview for the form: `GET /api/library/configs/{name}/sections` and `GET /api/library/configs/from-package/{id}/sections` → `[{ id, label, count, names }]` (404 for an unknown item or package).
-- **CLI:** `library config import … --sections providers,roles,plugins:Name`, `library config apply … --sections …`, and `library config import --source <zip> --list-sections` (prints `id<TAB>count<TAB>names`, needs no `--package`). Exit code 2 for an unknown section.
+- **CLI:** `library config import … --sections providers,profiles,plugins:Name`, `library config apply … --sections …`, and `library config import --source <zip> --list-sections` (prints `id<TAB>count<TAB>names`, needs no `--package`). Exit code 2 for an unknown section.
 - **Frontend:** «Aplicar configuración…» shows a «Qué importar» group of checkboxes (all checked at first, «Todo»/«Nada», the names of the items under each) for both origins; with none checked it cannot continue; the confirmation lists the chosen sections; the result lists plugin conflicts. A server without the preview route imports everything as before. Mock: `describeSections`, `applyConfig(..., sections)`.
 
 ### 20.2 NuGet sources and cache folder of the application

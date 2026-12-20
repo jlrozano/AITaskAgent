@@ -164,6 +164,47 @@ Notes per slot:
   Returning `null` keeps the incoming event. The display text (`Display`) is rendered **after** the enrichment, so the
   template's `data` sees what you added.
 
+### The timeout hook (`OnTimeout`)
+
+`StepHooks` has one more slot, **set from C# only**: `OnTimeout`, a `Func<TimeoutArgs, Task<bool>>`. It is not a `hooks:`
+key in YAML, it does not appear in the designer and a JavaScript hook cannot fill it (the property is marked
+`[HookCodeOnly]`, which keeps it out of `HookSlots.For`).
+
+`TimeoutMiddleware` calls it when the step's own time limit expires, **before** cancelling the step: the step is still
+running and its token is alive. `TimeoutArgs` carries `Step`, `Context`, `Timeout` (the limit that expired) and
+`CancellationToken`, which is the run's token, not the step's.
+
+| It returns | Effect |
+|------------|--------|
+| `false` | The step is cancelled when the hook returns and reported as timed out (`StepTimeoutEvent`, error with a `TimeoutException`) |
+| `true` | The step is **not** cancelled: it is expected to end by itself, and whatever it returns (a success, an error, a suspension) is its result. Nothing else bounds it but the run's token |
+
+```csharp
+var step = new MyLongStep("Import")
+{
+    Timeout = TimeSpan.FromMinutes(5),
+    Hooks = new StepHooks
+    {
+        // Ask the step to wind down and let it return what it has.
+        OnTimeout = args =>
+        {
+            ((MyLongStep)args.Step).RequestStop();
+            return Task.FromResult(true);
+        }
+    }
+};
+```
+
+- It is called once per expiry, not per attempt, and never for the pipeline's timeout. The step's limit is put off while
+  it runs; the run's is not.
+- Answer `true` only when the step really ends by itself: nothing cancels it afterwards except the run's token.
+- If it throws, the middleware logs a warning and cancels the step as if there were no hook.
+- A step can also override the virtual `OnTimeoutAsync(context, timeout, cancellationToken)` of `StepBase`, whose default
+  dispatches this hook; an override that does not call `base` replaces it (`AgentCoordinatorStep` does).
+
+The full contract of the middleware is in
+[Middlewares - TimeoutMiddleware](middlewares.md#telling-the-step-before-cancelling-it-itimeoutaware).
+
 ---
 
 ## Slots of LLM steps (`LlmStepHooks`)
@@ -282,6 +323,7 @@ ObservabilityMiddleware (once per step)
 ├─ EnrichActivityBefore      override → Enrichable → hook enrichActivityBefore
 ├─ EnrichStartedEvent        override → Enrichable → hook enrichStarted → Display → send step.started (attempt 1)
 ├─ TimeoutMiddleware
+│   ├─ the step's limit expires: OnTimeoutAsync (virtual) → hook OnTimeout, then the step is cancelled unless it answered true
 │   └─ RetryMiddleware (attempt loop)
 │       ├─ attempt > 1: wait, send step.started (NOT enriched)
 │       ├─ IStep.ExecuteAsync
@@ -325,6 +367,7 @@ Consequences worth knowing:
 | A validator bound from YAML or wrapped in `DelegateValidator` / `DelegateResultValidator` | `StepHookException`: the step is finalized and ends in error without retry |
 | Any other validator (`IStepValidator`, `IResultValidator`, an override of `ValidateAsync`) | The exception is kept as the error's `OriginalException`; the step is finalized and ends in error without retry |
 | `onFinalize` | `StepHookException` escapes `RetryMiddleware`; `ObservabilityMiddleware` sends a failed `step.completed` and the pipeline turns it into an error result |
+| `OnTimeout` (or an override of `OnTimeoutAsync`) | Logged as a warning by `TimeoutMiddleware` and handled as `false`: the step is cancelled and reported as timed out |
 | A validator returns `(false, error)` / `parseResponse` sets `Error` | Not an exception: the attempt is retried while attempts remain |
 
 `OperationCanceledException` is never wrapped: `HookDispatch` lets it through.

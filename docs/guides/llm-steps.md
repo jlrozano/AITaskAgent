@@ -9,16 +9,16 @@ LLM steps interact with Large Language Models. They support:
 - Streaming
 - Provider fallback
 
-Every LLM step is configured by an `LlmRole`, not by a service instance plus a profile. The role
-carries the provider (and therefore the `ILlmService`), the model, the default system prompt, the
-inference settings and the fallback chain. See [Configuration](configuration.md).
+Every LLM step runs as an `LlmAgent`: a model profile (`LlmProfile`: the provider, which carries the
+`ILlmService`, the model, the inference settings and the fallback chain) plus what the model is told and given
+(instructions, user prompt template, tools, skills). See [Profiles and agents](configuration.md#profiles-and-agents).
 
 ## BaseLlmStep
 
 ```csharp
 public class BaseLlmStep<TIn, TOut>(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     string prompt,
     string? systemPrompt = null)
     where TIn : IStepResult
@@ -26,11 +26,11 @@ public class BaseLlmStep<TIn, TOut>(
 ```
 
 ```csharp
-var role = env.Roles["default"];
+var agent = env.GetAgent("default");
 
 var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "AnalyzeText",
-    role: role,
+    agent: agent,
     prompt: "Analyze the sentiment of the last user message.",
     systemPrompt: "You are an analyst.")
 {
@@ -45,19 +45,26 @@ var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `name` | `string` | Step identifier; also the key under which the result is cached |
-| `role` | `LlmRole` | Provider, model, inference settings, fallbacks, default system prompt |
+| `agent` | `LlmAgent` | The agent the step runs as: its profile, instructions, tools and skills (the rules are in [Profiles and agents](configuration.md#profiles-and-agents)) |
 | `prompt` | `string` | User message, sent **verbatim**: `BaseLlmStep` renders no template, so `{{ input }}` would reach the model literally. Use `TemplateLlmStep` (or override `BuildUserMessageAsync`) to render one |
-| `systemPrompt` | `string?` | Overrides `role.SystemPrompt` when supplied |
+| `systemPrompt` | `string?` | The step's own part of the system prompt, after the agent's |
 
 ### Notable properties
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `Tools` | `role.Tools ?? []` | Tools offered to the model |
+| `Tools` | `[]` | The step's own tools; the model is offered them with the agent's and the common ones (`EffectiveTools`) |
 | `MaxToolIterations` | `5` | Tool-calling round trips before aborting |
 | `TagHandlers` | `[]` | `ITagHandler` instances for in-text action tags (e.g. `<write_file>`); scanned in every response, streamed or not, reasoning or content. See [Tag Handlers](tag-handlers.md) |
 | `SystemPrompt` / `Prompt` | from ctor | Mutable after construction |
 | `MaxRetries` | `3` | Inherited from `StepBase` |
+
+### How a step combines its agent
+
+The step's own tools, skills and system prompt are combined with those of its agent on every turn: the system prompt is
+the agent's, a blank line and the step's; tools and skills are the common ones, the agent's and the step's, one per name,
+the step's winning; inference is the profile's, with the agent's overrides on top. The rules, and how to migrate from
+`LlmRole`, are in [Profiles and agents](configuration.md#profiles-and-agents).
 
 ## TemplateLlmStep
 
@@ -66,7 +73,7 @@ Renders prompts through a template engine, with step-scoped variables.
 ```csharp
 public TemplateLlmStep(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
     string? promtTemplateString = null,
@@ -76,7 +83,7 @@ public TemplateLlmStep(
 ```csharp
 var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "TemplatedAnalysis",
-    role: role,
+    agent: agent,
     tools: ["web_search"],
     promtTemplateString: "Analyze the following data: {{ input }}\nFocus on: {{ context.focus }}",
     systemTemplateString: "You are a data analyst.");
@@ -85,12 +92,12 @@ step.SetVariable("focus", "trends");
 ```
 
 When `promtTemplateString` / `systemTemplateString` are omitted they default to the template
-**names** `"{name}_prompt.md"` and `role.SystemPrompt ?? "{name}_system.md"`, resolved by the
+**names** `agent.PromptTemplate ?? "{name}_prompt.md"` and `"{name}_system.md"` (the last only when the agent has no system prompt), resolved by the
 provider. Without a `templateProvider` those defaults are rendered as inline text, so the model
 receives the literal string `"{name}_prompt.md"`: pass the template strings explicitly in that case.
 In `TemplateLlmStep` the `tools` argument is a list of tool **names**, resolved through
 `AvailableTools.Instance`; an unknown name is left out with a warning on the step's first run. Names
-replace `role.Tools`; without names (`null`) the step keeps the role's tools. `YamlLlmStep` does not use the static registry: it resolves names from the service
+are the step's own tools, offered with the agent's and the common ones; without names (`null`) the step has none of its own. `YamlLlmStep` does not use the static registry: it resolves names from the service
 provider and throws `InvalidOperationException` for an unknown one (see [Tools](tools.md)).
 
 ### The template model
@@ -180,7 +187,7 @@ Exceptions are **not** retried — they are treated as system failures. Only err
 
 `BaseLlmStep` implements `IFallbackable`. When an attempt fails with a provider error (an error
 whose `OriginalException` is an `LlmProviderException`), the step switches to the next entry of
-`role.Fallbacks` (or the global `FallbackProviders` list when the role has none). Any other failure
+the profile's `Fallbacks` (or the global `FallbackProviders` list when the profile has none). Any other failure
 — a tool-iteration limit, a parsing or template bug, a cancellation — does not switch.
 `RetryMiddleware` then **resets the attempt counter to 1**, so a fresh provider gets a full retry
 budget instead of inheriting the exhausted one.
@@ -195,7 +202,7 @@ protected LlmInferenceSettings GetInference(PipelineContext context);  // curren
 The fallback position lives in per-invocation state inside the `PipelineContext`, not in the step
 instance, which is why these take the context.
 
-These reflect the *active* fallback position, not the role's primary entry.
+These reflect the *active* fallback position, not the profile's primary entry.
 
 ## Hooks
 
@@ -224,7 +231,7 @@ using AITaskAgent.Core.Hooks;
 using AITaskAgent.LLM.Steps;
 
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
-    "Summarize", role, "Summarize the conversation so far.")
+    "Summarize", agent, "Summarize the conversation so far.")
 {
     Hooks = new LlmStepHooks
     {
@@ -276,7 +283,7 @@ Tools are executed iteratively until the LLM returns a response without tool cal
 
 ```csharp
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
-    "ResearchAgent", role, "Research the topic the user asked about.")
+    "ResearchAgent", agent, "Research the topic the user asked about.")
 {
     Tools = [new WebSearchTool(), new DatabaseQueryTool()],
     MaxToolIterations = 5
@@ -291,10 +298,11 @@ identically on consecutive iterations for the second time. See [Tools Advanced](
 
 ## Streaming
 
-Streaming is an inference setting on the role, not a flag on the request you build:
+Streaming is an inference setting on the profile (its entry in the configuration's `Profiles`), not a flag on the
+request you build:
 
 ```json
-"Roles": {
+"Profiles": {
   "default": {
     "Provider": "Gemini",
     "Model": "gemini-2.5-flash",
@@ -392,7 +400,7 @@ retried by `RetryMiddleware`, and goes to the fallback chain.
 For typed results, the step:
 
 1. Generates a JSON schema from `TOut`'s value type
-2. Uses native structured output when `Inference.JsonSupport` is `true` — the role's (or the
+2. Uses native structured output when `Inference.JsonSupport` is `true` — the profile's (or the
    active fallback's) when it sets it, else the provider's;
    otherwise it injects the schema into the system prompt (no JSON mode is requested)
 3. Deserializes the response; a parse failure is a recoverable error, retried with the parse error
@@ -416,7 +424,7 @@ public sealed class Analysis
 }
 
 var step = new BaseLlmStep<LlmStringStepResult, LlmStepResult<Analysis>>(
-    "Analyze", role, "Analyze the last user message.");
+    "Analyze", agent, "Analyze the last user message.");
 ```
 
 For open-weight models whose tool-call formatting is non-standard, see

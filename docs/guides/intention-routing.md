@@ -35,7 +35,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
 ```csharp
 public IntentionAnalyzerStep(
     string name,
-    LlmRole role,
+    LlmAgent agent,
     IList<IntentionOption> options,
     string? promptTemplateName = null,
     string? systemPromptTemplateName = null,
@@ -45,10 +45,10 @@ public IntentionAnalyzerStep(
 
 | Parameter | Notes |
 |-----------|-------|
-| `role` | The `LlmRole` that drives provider, model, inference and default system prompt |
+| `agent` | The `LlmAgent` the step runs as: its profile (provider, model, inference) and its system prompt |
 | `options` | **Required and non-empty**; throws `ArgumentException` if empty |
 | `promptTemplateName` | Template text, or a template name when `templateProvider` is supplied. Defaults to `{{ input }}` |
-| `systemPromptTemplateName` | Appended after `role.SystemPrompt`. Defaults to `"Analyze and clarify the user's intention."` |
+| `systemPromptTemplateName` | Appended after the agent's `SystemPrompt`. Defaults to `"Analyze and clarify the user's intention."` |
 | `tools` | Tool names resolved through `AvailableTools.Instance`; an unknown name is left out, with a warning logged on the step's first run |
 
 ### The option catalogue is always injected
@@ -56,7 +56,7 @@ public IntentionAnalyzerStep(
 The step builds the catalogue itself and appends it to whatever system prompt is in force:
 
 ```
-{role.SystemPrompt}
+{agent.SystemPrompt}
 
 {systemPromptTemplateName ?? "Analyze and clarify the user's intention."}
 
@@ -86,7 +86,7 @@ var options = new List<IntentionOption>
 
 var analyzer = new IntentionAnalyzerStep<LlmStringStepResult>(
     name: "AnalyzeIntent",
-    role: env.Roles["router"],
+    agent: env.GetAgent("router"),
     options: options,
     systemPromptTemplateName: "You are an expert at understanding user intentions.");
 
@@ -215,7 +215,7 @@ var router = new RouterStep(
 var result = await pipeline.ExecuteAsync(
     name: "IntentionBasedRouting",
     steps: [
-        new IntentionAnalyzerStep<LlmStringStepResult>("AnalyzeIntent", role, options),
+        new IntentionAnalyzerStep<LlmStringStepResult>("AnalyzeIntent", agent, options),
         router
     ],
     input: "How do I return an item?");
@@ -268,7 +268,7 @@ exposed to it is:
 ```csharp
 var analyzer = new IntentionAnalyzerStep<LlmStringStepResult>(
     name: "AnalyzeIntent",
-    role: role,
+    agent: agent,
     options: options,
     promptTemplateName: "User said: {{ input }}\nCustomer tier: {{ context.customertype }}");
 

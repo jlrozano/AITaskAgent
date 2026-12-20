@@ -280,7 +280,7 @@ Iteration 1:
 Prevent infinite loops by limiting iterations:
 
 ```csharp
-var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", role, prompt)
+var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", agent, prompt)
 {
     MaxToolIterations = 5  // Default: 5
 };
@@ -666,7 +666,7 @@ if (tools.GetTool("my_tool") is null)
     throw new InvalidOperationException("Tool not registered!");
 
 // 2. Verify assigned to the step
-var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", role, prompt)
+var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", agent, prompt)
 {
     Tools = [myTool]
 };
@@ -709,7 +709,7 @@ else
     return $"ERROR: {errorMessage}";
 
 // 3. Increase limit temporarily for debugging
-var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", role, prompt)
+var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", agent, prompt)
 {
     MaxToolIterations = 10
 };
