@@ -1,13 +1,23 @@
 /* Estilos mínimos del chat. Se personalizan con variables CSS (--atc-*) desde el anfitrión. */
 .atc-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; font: 14px/1.45 var(--atc-font, system-ui, sans-serif); color: var(--atc-fg, inherit); }
-.atc-messages { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-.atc-message { padding: 8px 10px; border-radius: 8px; background: var(--atc-bg-assistant, rgba(127, 127, 127, 0.1)); }
-.atc-message.atc-user { align-self: flex-end; background: var(--atc-bg-user, rgba(30, 110, 220, 0.15)); max-width: 85%; }
+.atc-messages { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: var(--atc-turn-gap, 14px); }
+/* Jerarquía del turno: la respuesta del modelo va sin caja y con el contraste normal; razonamiento, pasos y metadatos se
+   distinguen por su propio estilo (abajo). Un anfitrión que quiera la caja de antes pone --atc-bg-assistant y --atc-message-padding. */
+.atc-message { padding: var(--atc-message-padding, 2px 4px); border-radius: 8px; background: var(--atc-bg-assistant, transparent); }
+.atc-message.atc-user { align-self: flex-end; background: var(--atc-bg-user, rgba(30, 110, 220, 0.15)); max-width: 85%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; }
+/* Dos turnos del asistente seguidos (activaciones de un coordinador, avisos): una línea fina en el hueco entre los dos los
+   separa para que no se lean como uno. Está fuera de la caja, así que un anfitrión con --atc-bg-assistant conserva sus esquinas. */
+.atc-message.atc-assistant + .atc-message.atc-assistant { position: relative; margin-top: 10px; }
+.atc-message.atc-assistant + .atc-message.atc-assistant::before { content: ""; position: absolute; left: 0; right: 0; top: calc(-0.5 * (var(--atc-turn-gap, 14px) + 10px)); border-top: 1px solid var(--atc-turn-divider, rgba(127, 127, 127, 0.28)); pointer-events: none; }
 .atc-message p { margin: 0 0 4px; }
+.atc-message .atc-text.atc-md { line-height: var(--atc-answer-line-height, 1.6); }
 .atc-md > :first-child { margin-top: 0; }
 .atc-md > :last-child { margin-bottom: 0; }
 .atc-empty { padding: 12px; opacity: 0.6; }
-.atc-thinking { opacity: 0.75; font-size: 0.92em; }
+/* Razonamiento: filete lateral de color, tono atenuado y texto en cursiva; la etiqueta (summary) en redonda. Sigue plegado por defecto. */
+.atc-thinking { margin: 2px 0 8px; padding: 1px 0 1px 10px; border-left: 3px solid var(--atc-thinking-accent, rgba(139, 92, 246, 0.6)); font-size: 0.9em; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); color: var(--atc-thinking-fg, color-mix(in srgb, currentColor 68%, transparent)); }
+.atc-thinking > summary { cursor: pointer; width: fit-content; font-weight: 600; letter-spacing: 0.01em; }
+.atc-thinking > p { margin: 3px 0 2px; font-style: italic; white-space: pre-wrap; }
 .atc-tool { font-size: 0.92em; opacity: 0.85; }
 .atc-tool-error { color: var(--atc-error, #b3261e); }
 .atc-tool-summary, .atc-tool-time, .atc-tool-code { margin-left: 6px; opacity: 0.7; }
@@ -23,10 +33,11 @@
 .atc-question textarea, .atc-question input[type="text"] { display: block; width: 100%; box-sizing: border-box; font: inherit; margin-top: 4px; }
 .atc-question textarea { resize: vertical; min-height: 3.2em; }
 .atc-comment { display: block; margin-top: 8px; font-size: 0.92em; }
-.atc-usage { font-size: 0.8em; opacity: 0.6; }
+/* Metadatos del turno (modelo, tokens, coste): pie en letra pequeña tras una línea fina. */
+.atc-usage { width: fit-content; min-width: min(16em, 100%); margin: 8px 0 2px; padding-top: 3px; border-top: 1px solid var(--atc-meta-border, rgba(127, 127, 127, 0.3)); font-size: 0.78em; font-variant-numeric: tabular-nums; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); color: var(--atc-meta-fg, color-mix(in srgb, currentColor 62%, transparent)); }
 .atc-notice { font-size: 0.85em; opacity: 0.75; font-style: italic; }
 .atc-error, .atc-warn { color: var(--atc-error, #b3261e); }
-.atc-composer { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); }
+.atc-composer { position: relative; display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); }
 .atc-composer textarea { flex: 1; resize: none; min-height: 2.4em; font: inherit; }
 .atc-empty { flex: 1; }
 .atc-composer.atc-has-attachments { align-items: flex-end; }
@@ -41,9 +52,13 @@
 .atc-attach-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 1.1em; padding: 0 4px; }
 .atc-attach-error { margin: 0; color: var(--atc-error, #dc2626); font-size: 0.9em; }
 .atc-primary { font-weight: 600; }
-.atc-steps { border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 6px; margin: 4px 0; font-size: 0.92em; }
-.atc-steps-toggle { display: flex; gap: 4px; width: 100%; border: none; background: none; padding: 2px 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.atc-steps.is-open .atc-steps-body { border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); padding: 2px 6px; }
+/* Pasos y herramientas: franja técnica (fondo tenue propio, borde, letra algo menor) que se lee como andamiaje, no como respuesta. */
+.atc-steps { margin: 4px 0 8px; border: 1px solid var(--atc-steps-border, rgba(127, 127, 127, 0.3)); border-radius: 6px; background: var(--atc-bg-steps, rgba(127, 127, 127, 0.07)); font-size: 0.88em; }
+.atc-steps-toggle { display: flex; gap: 4px; width: 100%; border: none; background: none; padding: 3px 8px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.atc-steps-summary { color: var(--atc-steps-fg, color-mix(in srgb, currentColor 78%, transparent)); font-variant-numeric: tabular-nums; }
+.atc-steps.is-open .atc-steps-body { border-top: 1px solid var(--atc-steps-border, rgba(127, 127, 127, 0.3)); padding: 3px 8px 5px; }
+/* Texto del modelo dentro de un paso (la respuesta puede vivir en la caja): vuelve al tamaño normal del chat. */
+.atc-steps .atc-flow-text { font-size: calc(1em / 0.88); }
 .atc-tool-icon { display: inline-block; width: 1em; text-align: center; font-weight: 700; }
 .atc-attachments { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.9em; }
 .atc-retry { margin-left: 8px; }
@@ -195,7 +210,7 @@ span.atc-json-toggle { cursor: default; }
 .atc-node-flow { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 3px 0 0 22px; }
 .atc-node-flow > .atc-tool { opacity: 1; }
 .atc-flow-item { min-width: 0; overflow-wrap: anywhere; }
-.atc-flow-thinking { opacity: 1; font-size: 0.86em; font-style: italic; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); }
+.atc-flow-thinking { margin: 0; padding-left: 8px; border-left-width: 2px; opacity: 1; font-size: 0.86em; font-style: italic; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); }
 .atc-flow-thinking > summary { cursor: pointer; font-style: normal; }
 .atc-flow-thinking > p { margin: 2px 0 0; white-space: pre-wrap; }
 .atc-flow-text .atc-md, .atc-flow-text > p { margin: 0; }
@@ -221,3 +236,116 @@ span.atc-json-toggle { cursor: default; }
 .atc-form-item legend { font-weight: 600; padding: 0; }
 .atc-form-description { margin: 2px 0 4px; font-size: 0.92em; }
 .atc-form-item.atc-answered { opacity: 0.8; }
+
+/* Actividad en curso (ActivityStrip, `activity` de ChatView): una franja entre la lista y el cuadro de texto, una línea por
+   elemento y un alto máximo de N líneas de --atc-activity-row (2em si el anfitrión no la pone). Colores por estado en variables:
+   --atc-activity-running (por defecto --atc-accent), --atc-activity-queued, --atc-activity-waiting y --atc-activity-attention. */
+.atc-activity { margin: 2px 8px 4px; border: 1px solid var(--atc-activity-border, rgba(127, 127, 127, 0.28)); border-radius: 8px; background: var(--atc-activity-bg, rgba(127, 127, 127, 0.06)); font-size: 0.86em; overflow: hidden; animation: atc-activity-in 0.22s ease-out; }
+.atc-activity[data-leaving] { animation: atc-activity-fade 0.3s ease-in forwards; }
+.atc-activity-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.atc-activity-item {
+  --atc-activity-c: var(--atc-activity-running, var(--atc-accent, #3b82f6));
+  position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--atc-activity-row, 2em); padding: 0 10px; overflow: hidden; white-space: nowrap;
+  animation: atc-activity-row-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.atc-activity-item + .atc-activity-item { border-top: 1px solid var(--atc-activity-divider, rgba(127, 127, 127, 0.16)); }
+.atc-activity-item[data-status="queued"] { --atc-activity-c: var(--atc-activity-queued, #8b929c); }
+.atc-activity-item[data-status="waiting"] { --atc-activity-c: var(--atc-activity-waiting, #8b5cf6); }
+.atc-activity-item[data-status="attention"] { --atc-activity-c: var(--atc-activity-attention, #d97706); background: color-mix(in srgb, var(--atc-activity-c) 11%, transparent); box-shadow: inset 3px 0 0 var(--atc-activity-c); }
+.atc-activity-item[data-leaving] { animation: atc-activity-row-out 0.3s ease-in forwards; pointer-events: none; }
+/* Punto de estado: lleno con onda para lo que trabaja y para lo que espera al usuario; anillo hueco en cola; respiración lenta en espera. */
+.atc-activity-dot { position: relative; flex: none; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--atc-activity-c); }
+.atc-activity-item[data-status="running"] .atc-activity-dot::after, .atc-activity-item[data-status="attention"] .atc-activity-dot::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--atc-activity-c); border-radius: 50%; opacity: 0; animation: atc-activity-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.atc-activity-item[data-status="attention"] .atc-activity-dot::after { animation-duration: 1.1s; }
+.atc-activity-item[data-status="queued"] .atc-activity-dot { background: transparent; border: 2px solid var(--atc-activity-c); }
+.atc-activity-item[data-status="waiting"] .atc-activity-dot { animation: atc-activity-breathe 2.4s ease-in-out infinite; }
+.atc-activity-title { flex: none; font-weight: 600; }
+.atc-activity-tag { flex: none; padding: 0 5px; border-radius: 4px; background: var(--atc-bg-code, rgba(127, 127, 127, 0.15)); font: 0.9em/1.5 var(--atc-font-mono, ui-monospace, Consolas, monospace); color: var(--atc-muted, rgba(127, 127, 127, 0.95)); color: var(--atc-activity-tag-fg, color-mix(in srgb, currentColor 72%, transparent)); }
+.atc-activity-state { flex: none; padding: 0 7px; border-radius: 999px; font-size: 0.88em; line-height: 1.6; color: var(--atc-activity-c); background: color-mix(in srgb, var(--atc-activity-c) 14%, transparent); }
+.atc-activity-item[data-status="attention"] .atc-activity-state { font-weight: 600; }
+.atc-activity-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); color: var(--atc-activity-detail-fg, color-mix(in srgb, currentColor 70%, transparent)); }
+.atc-activity-item[data-status="attention"] .atc-activity-detail { color: inherit; }
+.atc-activity-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; font-size: 0.95em; color: var(--atc-muted, rgba(127, 127, 127, 0.95)); color: var(--atc-activity-detail-fg, color-mix(in srgb, currentColor 62%, transparent)); }
+/* Lo que trabaja lleva un brillo indeterminado en su borde inferior. */
+.atc-activity-item[data-status="running"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--atc-activity-c) 75%, transparent), transparent) no-repeat; background-size: 35% 100%; opacity: 0.8; animation: atc-activity-sweep 2.2s ease-in-out infinite; }
+/* Más líneas que el alto: el borde inferior se desvanece mientras queda lista por debajo (solo navegadores con scroll-timeline). */
+@property --atc-activity-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .atc-activity-list { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--atc-activity-fade)), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--atc-activity-fade)), transparent); animation: atc-activity-more linear both; animation-timeline: scroll(self); }
+}
+@keyframes atc-activity-more { from { --atc-activity-fade: 18px; } 92% { --atc-activity-fade: 18px; } to { --atc-activity-fade: 0px; } }
+@keyframes atc-activity-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes atc-activity-fade { to { opacity: 0; } }
+@keyframes atc-activity-row-in { from { height: 0; opacity: 0; transform: translateY(6px); } }
+@keyframes atc-activity-row-out { to { height: 0; opacity: 0; transform: translateX(12px); border-top-width: 0; } }
+@keyframes atc-activity-ping { 0% { transform: scale(0.5); opacity: 0.75; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes atc-activity-breathe { 50% { opacity: 0.35; } }
+@keyframes atc-activity-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .atc-activity, .atc-activity-item, .atc-activity-dot, .atc-activity-dot::after { animation: none !important; }
+  .atc-activity-item::after { display: none; }
+}
+
+/* Menú `/` del cuadro de mensaje (slashEntries, useSlashMenu): flota sobre el cuadro. Claro por defecto; oscuro como la modal.
+   El anfitrión lo tiñe con --atc-slash-bg, -fg, -muted, -border, -active, -command, -skill, -agent y -other (cualquier otra clase de
+   entrada); los valores por defecto van en variables privadas (--_atc-slash-*) para que las del anfitrión, puestas en
+   cualquier antepasado, ganen siempre. */
+.atc-slash {
+  --_atc-slash-bg: #fff; --_atc-slash-fg: #1f2328; --_atc-slash-muted: #59636e; --_atc-slash-border: rgba(127, 127, 127, 0.35);
+  --_atc-slash-command: #0550ae; --_atc-slash-skill: #8250df; --_atc-slash-agent: #1a7f37;
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% - 2px); z-index: 20;
+  display: flex; flex-direction: column; max-height: min(320px, 50vh);
+  background: var(--atc-slash-bg, var(--_atc-slash-bg)); color: var(--atc-slash-fg, var(--_atc-slash-fg));
+  border: 1px solid var(--atc-slash-border, var(--_atc-slash-border)); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); overflow: hidden; font-size: 0.92em;
+  animation: atc-slash-in 0.12s ease-out;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .atc-slash { --_atc-slash-bg: #1e2227; --_atc-slash-fg: #e6edf3; --_atc-slash-muted: #9198a1; --_atc-slash-border: rgba(160, 160, 160, 0.3); --_atc-slash-command: #79c0ff; --_atc-slash-skill: #d2a8ff; --_atc-slash-agent: #7ee787; }
+}
+:root[data-theme="dark"] .atc-slash { --_atc-slash-bg: #1e2227; --_atc-slash-fg: #e6edf3; --_atc-slash-muted: #9198a1; --_atc-slash-border: rgba(160, 160, 160, 0.3); --_atc-slash-command: #79c0ff; --_atc-slash-skill: #d2a8ff; --_atc-slash-agent: #7ee787; }
+.atc-slash-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
+.atc-slash-list:empty { display: none; }
+.atc-slash-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+.atc-slash-item.is-active { background: var(--atc-slash-active, color-mix(in srgb, var(--atc-accent, #3b82f6) 14%, transparent)); box-shadow: inset 3px 0 0 var(--atc-accent, #3b82f6); }
+.atc-slash-line { display: flex; align-items: center; gap: 8px; }
+.atc-slash-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; }
+/* Distintivo de clase: comando y skill con su color; cualquier otra clase, con --atc-slash-other (el tono atenuado por defecto). */
+.atc-slash-kind { --_atc-slash-kind: var(--atc-slash-other, var(--atc-slash-muted, var(--_atc-slash-muted))); font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 999px; color: var(--_atc-slash-kind); border: 1px solid color-mix(in srgb, var(--_atc-slash-kind) 45%, transparent); }
+.atc-slash-kind[data-kind="command"] { --_atc-slash-kind: var(--atc-slash-command, var(--_atc-slash-command)); }
+.atc-slash-kind[data-kind="skill"] { --_atc-slash-kind: var(--atc-slash-skill, var(--_atc-slash-skill)); }
+.atc-slash-section + .atc-slash-section { margin-top: 4px; }
+.atc-slash-group { list-style: none; margin: 0; padding: 0; }
+.atc-slash-header, .atc-slash-subheader { padding: 4px 10px 2px; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--atc-slash-muted, var(--_atc-slash-muted)); }
+.atc-slash-header { --_atc-slash-kind: var(--atc-slash-other, var(--atc-slash-muted, var(--_atc-slash-muted))); font-weight: 700; color: var(--_atc-slash-kind); }
+.atc-slash-header[data-kind="command"] { --_atc-slash-kind: var(--atc-slash-command, var(--_atc-slash-command)); }
+.atc-slash-header[data-kind="skill"] { --_atc-slash-kind: var(--atc-slash-skill, var(--_atc-slash-skill)); }
+.atc-slash-header[data-kind="agent"] { --_atc-slash-kind: var(--atc-slash-agent, var(--_atc-slash-agent)); }
+.atc-slash-subheader { padding-left: 16px; font-style: italic; }
+/* Fila «N más» / «Mostrar menos» al final de una sección: seleccionable con el teclado, sin el aspecto de una entrada. */
+.atc-slash-more { padding: 4px 10px; border-radius: 7px; cursor: pointer; font-size: 0.85em; color: var(--atc-slash-muted, var(--_atc-slash-muted)); }
+.atc-slash-more.is-active { background: var(--atc-slash-active, color-mix(in srgb, var(--atc-accent, #3b82f6) 14%, transparent)); box-shadow: inset 3px 0 0 var(--atc-accent, #3b82f6); }
+.atc-slash-desc { color: var(--atc-slash-muted, var(--_atc-slash-muted)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.atc-slash-usage { align-self: flex-start; font-size: 0.85em; color: var(--atc-slash-muted, var(--_atc-slash-muted)); background: color-mix(in srgb, var(--atc-slash-muted, var(--_atc-slash-muted)) 12%, transparent); padding: 0 5px; border-radius: 4px; }
+.atc-slash-hint, .atc-slash-empty { margin: 0; padding: 5px 12px; font-size: 0.8em; color: var(--atc-slash-muted, var(--_atc-slash-muted)); border-top: 1px solid var(--atc-slash-border, var(--_atc-slash-border)); }
+.atc-slash-empty { border-top: 0; padding: 10px 12px; }
+@keyframes atc-slash-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .atc-slash { animation: none; } }
+/* Visor de diagramas Excalidraw (renderers/ExcalidrawBlock.tsx, excalidrawRender.tsx). El modo oscuro invierte como Excalidraw: invert + hue-rotate. */
+.atc-exc { margin: 0.5em 0; border: 1px solid var(--atc-border, rgba(127, 127, 127, 0.4)); border-radius: 8px; overflow: hidden; }
+.atc-exc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px; border-bottom: 1px solid var(--atc-border, rgba(127, 127, 127, 0.3)); background: var(--atc-mermaid-bar, rgba(127, 127, 127, 0.07)); }
+.atc-exc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.8em var(--atc-font-mono, ui-monospace, Consolas, monospace); opacity: 0.75; }
+.atc-exc-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.atc-exc-loading { display: flex; align-items: center; min-height: 120px; padding: 0 12px; border-style: dashed; font-size: 0.9em; opacity: 0.7; }
+.atc-exc-frame { display: flex; justify-content: center; align-items: center; overflow: auto; padding: 4px; }
+.atc-exc-frame .atc-exc-svg { display: block; height: auto; max-height: inherit; }
+.atc-exc-frame[data-dark="true"], .atc-exc-stage[data-dark="true"] { filter: invert(93%) hue-rotate(180deg); }
+.atc-exc-json { margin: 0; max-height: 18rem; overflow: auto; padding: 8px 10px; border-top: 1px solid var(--atc-border, rgba(127, 127, 127, 0.3)); background: var(--atc-bg-code, rgba(127, 127, 127, 0.1)); font: 12px/1.45 var(--atc-font-mono, ui-monospace, Consolas, monospace); white-space: pre; }
+.atc-exc-modal .atc-modal-body { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 0; }
+.atc-exc-full { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.atc-exc-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--atc-modal-border, rgba(127, 127, 127, 0.4)); }
+.atc-exc-level { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }
+.atc-exc-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; outline: none; }
+.atc-exc-stage:active { cursor: grabbing; }
+.atc-exc-stage:focus-visible { outline: 2px solid var(--atc-accent, #1e6edc); outline-offset: -2px; }
+.atc-exc-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }

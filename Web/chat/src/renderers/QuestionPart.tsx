@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { defaultLabels, fmt } from "../labels.ts";
 import type { AnswerItem, QuestionItem } from "../protocol.ts";
 import type { RendererProps } from "../registry.ts";
 import type { QuestionPart as Part } from "../state.ts";
@@ -268,7 +269,7 @@ function QuestionForm({ part, ctx }: RendererProps<Part>) {
           <textarea aria-label={l.instructions} value={s.comment} disabled={disabled} onChange={(e) => set({ comment: e.target.value })} />
         </label>
         <div className="atc-actions">
-          <button type="button" className="atc-primary" disabled={!canSend} onClick={submit}>{(q.submitLabel ?? l.formSubmit) + " (" + String(ready.length) + " de " + String(open.length) + ")"}</button>
+          <button type="button" className="atc-primary" disabled={!canSend} onClick={submit}>{fmt(l.formSubmitProgress ?? defaultLabels.formSubmitProgress, { label: q.submitLabel ?? l.formSubmit, n: ready.length, m: open.length })}</button>
         </div>
       </> : null}
     </section>

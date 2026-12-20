@@ -48,19 +48,39 @@ describe("schemaProps", () => {
     expect(base.defaultValue).toBe("http://localhost:11434");
   });
 
-  it("filters by scope: connection data does not apply to a role", () => {
-    const role = schemaProps(schemaOf("openai"), "role").map((p) => p.key);
-    expect(role).toEqual(["Temperature", "MaxTokens", "UseStreaming", "reasoning_effort"]);
+  it("filters by scope: connection data does not apply to a profile", () => {
+    const profile = schemaProps(schemaOf("openai"), "profile").map((p) => p.key);
+    expect(profile).toEqual(["Temperature", "MaxTokens", "UseStreaming", "reasoning_effort"]);
     expect(schemaProps(schemaOf("openai"), "step")).toEqual([]);
   });
 
   it("accepts x-scope as a plain string and ignores properties without a known x-path", () => {
     const props = schemaProps(
-      { type: "object", properties: { A: { "x-path": "Inference.MaxTokens", "x-scope": "role" }, B: { type: "string" }, C: { "x-path": "Whatever" } } },
+      { type: "object", properties: { A: { "x-path": "Inference.MaxTokens", "x-scope": "profile" }, B: { type: "string" }, C: { "x-path": "Whatever" } } },
       undefined,
     );
     expect(props.map((p) => p.key)).toEqual(["A"]);
-    expect(props[0]!.scopes).toEqual(["role"]);
+    expect(props[0]!.scopes).toEqual(["profile"]);
+  });
+
+  it("x-scope 'role' (llm-config-protocol/1) counts as 'profile', alone or in a list", () => {
+    const schema = {
+      type: "object" as const,
+      properties: {
+        Both: { "x-path": "Inference.MaxTokens", "x-scope": ["provider", "role"] },
+        Alone: { "x-path": "Inference.TopP", "x-scope": "role" },
+        Twice: { "x-path": "Inference.Temperature", "x-scope": ["role", "profile"] },
+        ProviderOnly: { "x-path": "BaseUrl", "x-scope": ["provider"] },
+      },
+    };
+    const props = schemaProps(schema);
+    expect(props.find((p) => p.key === "Both")!.scopes).toEqual(["provider", "profile"]);
+    expect(props.find((p) => p.key === "Alone")!.scopes).toEqual(["profile"]);
+    expect(props.find((p) => p.key === "Twice")!.scopes).toEqual(["profile"]);
+    expect(schemaProps(schema, "profile").map((p) => p.key)).toEqual(["Both", "Alone", "Twice"]);
+    expect(schemaProps(schema, "provider").map((p) => p.key)).toEqual(["Both", "ProviderOnly"]);
+    // El mock publica ollama aún con "role": sus campos de inferencia salen en el perfil.
+    expect(schemaProps(schemaOf("ollama"), "profile").map((p) => p.key)).toEqual(["Temperature", "num_ctx", "keep_alive"]);
   });
 
   it("claude-code publishes neither BaseUrl nor ApiKey, and closes the door to free options", () => {
@@ -72,7 +92,7 @@ describe("schemaProps", () => {
   });
 
   it("unionProps merges by path (first wins) and never marks anything required", () => {
-    const union = unionProps([schemaOf("openai"), schemaOf("claude-code"), schemaOf("ollama")], "role");
+    const union = unionProps([schemaOf("openai"), schemaOf("claude-code"), schemaOf("ollama")], "profile");
     const keys = union.map((p) => p.key);
     expect(keys).toEqual(["Temperature", "MaxTokens", "UseStreaming", "reasoning_effort", "permission_mode", "max_turns", "num_ctx", "keep_alive"]);
     expect(union.every((p) => !p.required)).toBe(true);

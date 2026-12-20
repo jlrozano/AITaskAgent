@@ -3,11 +3,11 @@
 // (modal accesible, visor JSON plegable, texto no JSON, truncado, en curso, error y opción desactivada = comportamiento anterior).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MessageList, renderMarkdown, chatReducer, createRenderers, defaultLabels, defaultRenderers, initialState, isServerEvent, type ChatMessage, type AgentNodePart, type ChatState, type RendererContext, type RendererProps, type ServerEvent } from "../src/index.ts";
+import { MessageList, renderMarkdown, chatReducer, createRenderers, labelsEs, defaultRenderers, initialState, isServerEvent, type ChatMessage, type AgentNodePart, type ChatState, type RendererContext, type RendererProps, type ServerEvent } from "../src/index.ts";
 
 afterEach(cleanup);
 
-const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: defaultLabels, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
+const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: labelsEs, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
 const asst = (parts: ChatMessage["parts"]): ChatMessage => ({ id: "m1", role: "assistant", status: "done", parts });
 const show = (parts: ChatMessage["parts"], c = ctx(), props: { toolInspector?: boolean } = {}) => render(<MessageList messages={[asst(parts)]} ctx={c} {...props} />);
 
@@ -134,15 +134,15 @@ describe("inspector de herramienta", () => {
     show([inspectable()], ctx(), { toolInspector: true });
     expect(document.querySelector(".atc-tool-args")).toBeNull();
     const b = screen.getByTestId("tool-inspect");
-    expect(b.getAttribute("aria-label")).toBe(defaultLabels.toolInspect);
-    expect(b.getAttribute("title")).toBe(defaultLabels.toolInspect);
+    expect(b.getAttribute("aria-label")).toBe(labelsEs.toolInspect);
+    expect(b.getAttribute("title")).toBe(labelsEs.toolInspect);
     expect(b.textContent).toBe("");
     expect(b.querySelector("svg")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("también se activa por ctx.toolInspector y las etiquetas son sobreescribibles", () => {
-    show([inspectable()], ctx({ toolInspector: true, labels: { ...defaultLabels, toolInspect: "Inspect" } }));
+    show([inspectable()], ctx({ toolInspector: true, labels: { ...labelsEs, toolInspect: "Inspect" } }));
     expect(screen.getByTestId("tool-inspect").getAttribute("aria-label")).toBe("Inspect");
   });
 
@@ -324,17 +324,17 @@ describe("step.input: lo que se envía al modelo", () => {
     cleanup();
     showRun(evs, { toolInspector: true });
     const b = screen.getByTestId("step-inspect");
-    expect(b.getAttribute("aria-label")).toBe(defaultLabels.stepInspect);
+    expect(b.getAttribute("aria-label")).toBe(labelsEs.stepInspect);
     b.focus();
     fireEvent.click(b);
     const d = screen.getByTestId("step-inspector");
     expect(d.getAttribute("role")).toBe("dialog");
-    expect(within(d).getByRole("heading", { name: new RegExp(defaultLabels.stepInspectorTitle) })).toBeTruthy();
+    expect(within(d).getByRole("heading", { name: new RegExp(labelsEs.stepInspectorTitle) })).toBeTruthy();
     expect(screen.getByTestId("step-input-model").textContent).toContain("mock-model");
     expect(screen.getByTestId("step-input-tools").textContent).toContain("validate_sql");
     expect(screen.getByTestId("step-input-system").textContent).toContain("Eres un asistente.");
     expect(screen.getByTestId("step-input-user").textContent).toContain("Informe de ventas");
-    expect(screen.getByTestId("step-input-truncated").textContent).toBe(defaultLabels.stepInputTruncated);
+    expect(screen.getByTestId("step-input-truncated").textContent).toBe(labelsEs.stepInputTruncated);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(screen.queryByTestId("step-inspector")).toBeNull();
     expect(document.activeElement).toBe(b);

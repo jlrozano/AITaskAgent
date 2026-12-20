@@ -49,8 +49,8 @@ export function TextPart({ part, message, ctx }: RendererProps<Part>) {
   );
   const codeCtx = useMemo<CodeBlockContextValue>(() => {
     const langs = (md?.plugins?.renderers ?? []).flatMap((r) => (Array.isArray(r.language) ? r.language : [r.language]));
-    return { labels: ctx.labels, rendererLanguages: langs, ...(md?.prettyJson !== undefined ? { prettyJson: md.prettyJson } : {}), ...(md?.prettyXml !== undefined ? { prettyXml: md.prettyXml } : {}) };
-  }, [ctx.labels, md?.plugins?.renderers, md?.prettyJson, md?.prettyXml]);
+    return { labels: ctx.labels, dark: autoTheme === "dark", rendererLanguages: langs, ...(md?.excalidraw !== undefined ? { excalidraw: md.excalidraw } : {}), ...(md?.prettyJson !== undefined ? { prettyJson: md.prettyJson } : {}), ...(md?.prettyXml !== undefined ? { prettyXml: md.prettyXml } : {}) };
+  }, [ctx.labels, autoTheme, md?.excalidraw, md?.plugins?.renderers, md?.prettyJson, md?.prettyXml]);
   const maxH = md?.codeMaxHeight;
   const style = maxH !== undefined ? ({ "--atc-code-max-height": typeof maxH === "number" ? `${maxH}px` : maxH } as CSSProperties) : undefined;
   if (!assistant) return <p className="atc-text atc-text-user">{part.text}</p>;
@@ -63,6 +63,9 @@ export function TextPart({ part, message, ctx }: RendererProps<Part>) {
       <MermaidViewerContext.Provider value={viewerCtx}>
       <Streamdown
         isAnimating={isAnimating}
+        // Streamdown cierra los marcadores abiertos («**», «***», «`») siempre que el modo sea "streaming", aunque el turno
+        // haya terminado: un texto ya completo con un «***» literal acababa con otro «***» al final. Solo mientras llega.
+        parseIncompleteMarkdown={isAnimating}
         plugins={md?.plugins}
         components={components}
         rehypePlugins={rehypePlugins}

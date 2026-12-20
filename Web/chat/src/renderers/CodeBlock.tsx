@@ -6,12 +6,18 @@ import { createContext, isValidElement, useContext, useState, type ReactNode } f
 import { CodeBlock, defaultComponents, useIsCodeFenceIncomplete } from "streamdown";
 import { formatCode, type CodeFormatOptions } from "../codeFormat.ts";
 import { defaultLabels, type Labels } from "../labels.ts";
+import { parseScene, titleFromMeta } from "../excalidrawScene.ts";
+import { ExcalidrawBlock } from "./ExcalidrawBlock.tsx";
 import { Modal } from "./Modal.tsx";
 
 export interface CodeBlockContextValue extends CodeFormatOptions {
   labels?: Labels;
   /** Lenguajes con renderer propio (`plugins.renderers`): esos los pinta Streamdown. */
   rendererLanguages?: string[];
+  /** El chat está en modo oscuro (deducido del color del texto heredado). */
+  dark?: boolean;
+  /** `MarkdownOptions.excalidraw`: `false` desactiva el visor de diagramas. */
+  excalidraw?: boolean | { maxHeight?: number | string };
 }
 export const CodeBlockContext = createContext<CodeBlockContextValue>({});
 
@@ -29,6 +35,12 @@ function rawText(children: unknown): string {
   return "";
 }
 
+/** Cadena de información de la valla (lo que sigue al lenguaje); la lleva el nodo hast que Streamdown pasa al componente. */
+function metaOf(props: Record<string, unknown>): unknown {
+  const node = props.node as { data?: { meta?: unknown }; properties?: { metastring?: unknown; metaString?: unknown } } | undefined;
+  return node?.data?.meta ?? node?.properties?.metastring ?? node?.properties?.metaString;
+}
+
 /** Sustituye a `components.code` de Streamdown en el renderizador `text`. */
 export function KitCode(props: Record<string, unknown> & { className?: string; children?: ReactNode }) {
   const ctx = useContext(CodeBlockContext);
@@ -41,6 +53,9 @@ export function KitCode(props: Record<string, unknown> & { className?: string; c
   if (!block || lang === "mermaid" || ctx.rendererLanguages?.includes(lang)) return <DefaultCode {...props} />;
 
   const raw = rawText(props.children);
+  // Diagrama Excalidraw: solo con el bloque cerrado y una escena válida; si no, el bloque de código de siempre.
+  const excOpt = ctx.excalidraw;
+  const scene = !incomplete && excOpt !== false && (lang === "excalidraw" || lang === "json") ? parseScene(raw) : null;
   // Nunca durante el streaming: el bloque aún no está cerrado y el formato haría saltar el texto.
   const shown = incomplete ? raw : formatCode(raw, lang, ctx);
   const text = shown.replace(/\n+$/, "");
@@ -55,7 +70,7 @@ export function KitCode(props: Record<string, unknown> & { className?: string; c
     }
   };
   const body = <CodeBlock code={shown} language={lang} isIncomplete={incomplete} {...(props.className ? { className: props.className } : {})} />;
-  return (
+  const codeBlock = (
     <div className="atc-code" data-testid="code-block" data-lines={lines} data-formatted={shown !== raw ? "true" : undefined}>
       {body}
       {!incomplete && (
@@ -77,4 +92,7 @@ export function KitCode(props: Record<string, unknown> & { className?: string; c
       )}
     </div>
   );
+  if (!scene) return codeBlock;
+  const maxHeight = typeof excOpt === "object" ? excOpt.maxHeight : undefined;
+  return <ExcalidrawBlock parsed={scene} title={titleFromMeta(metaOf(props))} labels={labels} dark={!!ctx.dark} maxHeight={maxHeight ?? "36rem"} fallback={codeBlock} />;
 }

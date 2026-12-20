@@ -12,7 +12,7 @@ export interface LlmConfigContextValue {
   labels: Labels;
   client: LlmConfigClient | null;
   serviceTypes: ServiceType[];
-  /** Nombres de las plantillas disponibles (vacío si el servidor no las tiene). */
+  /** Nombres de las plantillas disponibles (vacío si el servidor no las tiene). El kit ya no los usa (un perfil no tiene SystemPrompt); quedan para el anfitrión. */
   templateNames: string[];
   refreshTemplates: () => void;
 }
@@ -28,7 +28,7 @@ export interface LlmConfigProviderProps extends Partial<Omit<LlmConfigContextVal
   children: ReactNode;
 }
 
-/** Aporta textos, catálogo y cliente a las piezas sueltas (`ProvidersEditor`, `RolesEditor`, `TemplatesEditor`...). */
+/** Aporta textos, catálogo y cliente a las piezas sueltas (`ProvidersEditor`, `ProfilesEditor`, `TemplatesEditor`...). */
 export function LlmConfigProvider({ labels, client = null, serviceTypes = [], templateNames = [], refreshTemplates = () => undefined, children }: LlmConfigProviderProps) {
   const merged = useMemo(() => ({ ...defaultLabels, ...labels }), [labels]);
   const value = useMemo<LlmConfigContextValue>(() => ({ labels: merged, client, serviceTypes, templateNames, refreshTemplates }), [merged, client, serviceTypes, templateNames, refreshTemplates]);
@@ -36,7 +36,7 @@ export function LlmConfigProvider({ labels, client = null, serviceTypes = [], te
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Listados de modelos: el último consultado de cada proveedor, compartido por las pestañas Proveedores y Roles
+// Listados de modelos: el último consultado de cada proveedor, compartido por las pestañas Proveedores y Perfiles
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface ProviderListingsValue {

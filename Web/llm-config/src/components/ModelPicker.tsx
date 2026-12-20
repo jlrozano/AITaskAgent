@@ -1,4 +1,4 @@
-// Proveedor + modelo (de un rol o de un fallback). El modelo es un desplegable alimentado por lo que declara el proveedor y por su
+// Proveedor + modelo (de un perfil o de un fallback). El modelo es un desplegable alimentado por lo que declara el proveedor y por su
 // último listado consultado; el texto libre solo se ofrece si el servicio lo admite (`allowsCustomModel`).
 import { useState } from "react";
 import { useLabels, useLlmConfigContext, useProviderListings } from "../context.tsx";

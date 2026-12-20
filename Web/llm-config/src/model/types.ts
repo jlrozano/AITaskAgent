@@ -49,29 +49,31 @@ export interface FallbackRow {
   extra: Record<string, JsonValue>;
 }
 
-export interface RoleModel {
+/**
+ * Una entrada de `Profiles`: proveedor, modelo, inferencia y fallbacks. Un perfil no tiene `SystemPrompt` ni `Skills` (son de un
+ * agente): si el entorno los trae, quedan en `extra` y vuelven al JSON tal cual, sin editarse.
+ */
+export interface ProfileModel {
   uid: string;
   name: string;
   provider: string;
   model: string;
-  /** Nombre de plantilla o texto. */
-  systemPrompt: string;
   inference: InferenceModel;
   fallbacks: FallbackRow[];
   extra: Record<string, JsonValue>;
 }
 
-/** `RoleDefaults`: la inferencia que heredan todos los roles. Sin proveedor ni modelo. */
-export interface RoleDefaultsModel {
+/** `ProfileDefaults`: la inferencia que heredan todos los perfiles. Sin proveedor ni modelo. */
+export interface ProfileDefaultsModel {
   inference: InferenceModel;
   extra: Record<string, JsonValue>;
 }
 
 export interface EnvModel {
   providers: ProviderModel[];
-  roles: RoleModel[];
-  defaultRole: string;
+  profiles: ProfileModel[];
+  defaultProfile: string;
   fallbackProviders: FallbackRow[];
-  roleDefaults: RoleDefaultsModel;
+  profileDefaults: ProfileDefaultsModel;
   extra: Record<string, JsonValue>;
 }

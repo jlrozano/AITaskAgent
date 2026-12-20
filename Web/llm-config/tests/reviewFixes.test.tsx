@@ -5,7 +5,7 @@ import { useState } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { startMock, type LlmConfigMock } from "../mock-server/server.ts";
-import { createHttpClient, defaultLabels, LlmConfigProvider, useLlmConfig, validateEnvironment, type Environment, type LlmConfigClient, type ServiceType } from "../src/index.ts";
+import { createHttpClient, defaultLabels, labelsEs, LlmConfigProvider, useLlmConfig, validateEnvironment, type Environment, type LlmConfigClient, type ServiceType } from "../src/index.ts";
 import { KeyValueEditor, ModelListEditor, SecretField } from "../src/components/forms.tsx";
 import { fromWire, toWire } from "../src/model/environmentMapping.ts";
 import { schemaProps, writeInferencePath } from "../src/model/providerSchema.ts";
@@ -19,9 +19,9 @@ describe("values whose type does not fit survive a round trip (finding 3)", () =
       P: { ServiceType: "x", Inference: { Temperature: "${LLM_TEMP}", MaxTokens: "4096", UseStreaming: "true", Stop: "END", RequestTimeoutSeconds: "${T}", Options: "${OPTS}" } },
       Q: { ServiceType: "x", Inference: "${WHOLE}", Models: "${MODELS}" },
     },
-    Roles: { r: { Provider: "P", Model: "m", Weight: "\${W}" } },
-    DefaultRole: "r",
-    RoleDefaults: "${RD}",
+    Profiles: { r: { Provider: "P", Model: "m", Weight: "\${W}" } },
+    DefaultProfile: "r",
+    ProfileDefaults: "${RD}",
   } as unknown as Environment;
 
   it("keeps ${VAR} and text in numeric, boolean, list and object fields", () => {
@@ -29,10 +29,10 @@ describe("values whose type does not fit survive a round trip (finding 3)", () =
   });
 
   it("a typed value written over a kept one replaces it, with no duplicate key", () => {
-    const model = fromWire({ Providers: { P: { Inference: { temperature: "${T}" } } }, Roles: {} } as unknown as Environment);
+    const model = fromWire({ Providers: { P: { Inference: { temperature: "${T}" } } }, Profiles: {} } as unknown as Environment);
     const inference = writeInferencePath(model.providers[0]!.inference, "Temperature", 0.5);
     model.providers[0]!.inference = inference;
-    expect(toWire(model)).toEqual({ Providers: { P: { Inference: { Temperature: 0.5 } } }, Roles: {} });
+    expect(toWire(model)).toEqual({ Providers: { P: { Inference: { Temperature: 0.5 } } }, Profiles: {} });
   });
 });
 
@@ -47,46 +47,46 @@ describe("required Inference follows the framework binder (finding 4)", () => {
       properties: Object.fromEntries(Object.entries(inference).map(([k, v]) => [k, { "x-path": `Inference.${k}`, type: "integer", ...v }])),
     },
   });
-  const roleScoped = service({ MaxTokens: { "x-scope": ["role"] } }, ["MaxTokens"]);
-  const both = service({ MaxTokens: { "x-scope": ["provider", "role"] } }, ["MaxTokens"]);
+  const profileScoped = service({ MaxTokens: { "x-scope": ["profile"] } }, ["MaxTokens"]);
+  const both = service({ MaxTokens: { "x-scope": ["provider", "profile"] } }, ["MaxTokens"]);
   const providerOnly = service({ MaxTokens: { "x-scope": ["provider"] } }, ["MaxTokens"]);
-  const withDefault = service({ MaxTokens: { "x-scope": ["provider", "role"], default: 100 } }, ["MaxTokens"]);
-  const run = (type: ServiceType, env: object) => validateEnvironment(fromWire(env as Environment), { serviceTypes: [type] });
+  const withDefault = service({ MaxTokens: { "x-scope": ["provider", "profile"], default: 100 } }, ["MaxTokens"]);
+  const run = (type: ServiceType, env: object) => validateEnvironment(fromWire(env as Environment), { serviceTypes: [type], labels: labelsEs });
   const fields = (issues: { field: string; code: string }[]) => issues.filter((i) => i.code === "required-missing").map((i) => i.field);
 
-  it("a role-scoped property is demanded of each role, not of the provider", () => {
-    const issues = run(roleScoped, { Providers: { P: { ServiceType: "svc" } }, Roles: { r: { Provider: "P", Model: "m" }, ok: { Provider: "P", Model: "m", Inference: { MaxTokens: 5 } } } });
+  it("a profile-scoped property is demanded of each profile, not of the provider", () => {
+    const issues = run(profileScoped, { Providers: { P: { ServiceType: "svc" } }, Profiles: { r: { Provider: "P", Model: "m" }, ok: { Provider: "P", Model: "m", Inference: { MaxTokens: 5 } } } });
     expect(fields(issues)).toEqual(["prop.MaxTokens"]);
     expect(issues.filter((i) => i.code === "required-missing")).toHaveLength(1);
   });
 
-  it("a provider that has it exempts its roles; RoleDefaults supplies it too", () => {
-    expect(fields(run(both, { Providers: { P: { ServiceType: "svc", Inference: { MaxTokens: 1 } } }, Roles: { r: { Provider: "P", Model: "m" } } }))).toEqual([]);
-    expect(fields(run(both, { Providers: { P: { ServiceType: "svc" } }, Roles: { r: { Provider: "P", Model: "m" } }, RoleDefaults: { Inference: { MaxTokens: 1 } } }))).toEqual([]);
-    expect(fields(run(both, { Providers: { P: { ServiceType: "svc" } }, Roles: { r: { Provider: "P", Model: "m" } } }))).toEqual(["prop.MaxTokens"]);
+  it("a provider that has it exempts its profiles; ProfileDefaults supplies it too", () => {
+    expect(fields(run(both, { Providers: { P: { ServiceType: "svc", Inference: { MaxTokens: 1 } } }, Profiles: { r: { Provider: "P", Model: "m" } } }))).toEqual([]);
+    expect(fields(run(both, { Providers: { P: { ServiceType: "svc" } }, Profiles: { r: { Provider: "P", Model: "m" } }, ProfileDefaults: { Inference: { MaxTokens: 1 } } }))).toEqual([]);
+    expect(fields(run(both, { Providers: { P: { ServiceType: "svc" } }, Profiles: { r: { Provider: "P", Model: "m" } } }))).toEqual(["prop.MaxTokens"]);
   });
 
-  it("an unused provider is not an error: the binder checks it per role and fallback", () => {
-    expect(fields(run(roleScoped, { Providers: { P: { ServiceType: "svc" } }, Roles: {} }))).toEqual([]);
+  it("an unused provider is not an error: the binder checks it per profile and fallback", () => {
+    expect(fields(run(profileScoped, { Providers: { P: { ServiceType: "svc" } }, Profiles: {} }))).toEqual([]);
   });
 
-  it("a property outside the role scope is demanded of the provider", () => {
-    const issues = run(providerOnly, { Providers: { P: { ServiceType: "svc" } }, Roles: { r: { Provider: "P", Model: "m", Inference: { MaxTokens: 5 } } } });
+  it("a property outside the profile scope is demanded of the provider", () => {
+    const issues = run(providerOnly, { Providers: { P: { ServiceType: "svc" } }, Profiles: { r: { Provider: "P", Model: "m", Inference: { MaxTokens: 5 } } } });
     expect(fields(issues)).toEqual(["prop.MaxTokens"]);
   });
 
   it("a default value in the schema does not exempt an Inference property", () => {
     expect(schemaProps(withDefault.schema)[0]!.required).toBe(true);
-    expect(fields(run(withDefault, { Providers: { P: { ServiceType: "svc" } }, Roles: { r: { Provider: "P", Model: "m" } } }))).toEqual(["prop.MaxTokens"]);
+    expect(fields(run(withDefault, { Providers: { P: { ServiceType: "svc" } }, Profiles: { r: { Provider: "P", Model: "m" } } }))).toEqual(["prop.MaxTokens"]);
   });
 
-  it("fallbacks (of a role, or global for roles without their own) must supply it in their own Inference", () => {
+  it("fallbacks (of a profile, or global for profiles without their own) must supply it in their own Inference", () => {
     const base = { Providers: { P: { ServiceType: "svc", Inference: { MaxTokens: 1 } }, F: { ServiceType: "svc" } } };
-    const own = run(both, { ...base, Roles: { r: { Provider: "P", Model: "m", Fallbacks: [{ Provider: "F", Model: "m" }, { Provider: "F", Model: "m", Inference: { maxtokens: 3 } }] } } });
+    const own = run(both, { ...base, Profiles: { r: { Provider: "P", Model: "m", Fallbacks: [{ Provider: "F", Model: "m" }, { Provider: "F", Model: "m", Inference: { maxtokens: 3 } }] } } });
     expect(fields(own)).toEqual(["fallbacks.0.prop.MaxTokens"]);
-    const global = run(both, { ...base, Roles: { r: { Provider: "P", Model: "m" } }, FallbackProviders: [{ Provider: "F", Model: "m" }] });
+    const global = run(both, { ...base, Profiles: { r: { Provider: "P", Model: "m" } }, FallbackProviders: [{ Provider: "F", Model: "m" }] });
     expect(fields(global)).toEqual(["fallbackProviders.0.prop.MaxTokens"]);
-    const unused = run(both, { ...base, Roles: { r: { Provider: "P", Model: "m", Fallbacks: [{ Provider: "P", Model: "m" }] } }, FallbackProviders: [{ Provider: "F", Model: "m" }] });
+    const unused = run(both, { ...base, Profiles: { r: { Provider: "P", Model: "m", Fallbacks: [{ Provider: "P", Model: "m" }] } }, FallbackProviders: [{ Provider: "F", Model: "m" }] });
     expect(fields(unused)).toEqual([]);
   });
 });
@@ -127,7 +127,7 @@ describe("ETag in the body (finding 7)", () => {
     const { result } = renderHook(() => useLlmConfig(client, { labels: defaultLabels }));
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.warnings).toEqual([defaultLabels.noEtag]);
-    result.current.update((m) => ({ ...m, defaultRole: "coder" }));
+    result.current.update((m) => ({ ...m, defaultProfile: "coder" }));
     await waitFor(() => expect(result.current.dirty).toBe(true));
     await expect(result.current.save()).resolves.toBe(true);
     expect(gets).toBe(1);
@@ -145,7 +145,7 @@ describe("ETag in the body (finding 7)", () => {
 describe("accessibility of the field editors (finding 8)", () => {
   it("a saved secret is a labelled group, not a label pointing at a span", () => {
     const { container } = render(
-      <LlmConfigProvider serviceTypes={[]}>
+      <LlmConfigProvider labels={labelsEs} serviceTypes={[]}>
         <SecretField label="ApiKey" name="ApiKey" value="********" onChange={() => {}} error="Mal" />
       </LlmConfigProvider>,
     );
@@ -157,7 +157,7 @@ describe("accessibility of the field editors (finding 8)", () => {
 
   it("an unsaved secret keeps a real label bound to the input", () => {
     render(
-      <LlmConfigProvider serviceTypes={[]}>
+      <LlmConfigProvider labels={labelsEs} serviceTypes={[]}>
         <SecretField label="ApiKey" name="ApiKey" value="" onChange={() => {}} />
       </LlmConfigProvider>,
     );
@@ -169,7 +169,7 @@ describe("accessibility of the field editors (finding 8)", () => {
       const [rows, setRows] = useState<OptionRow[]>([{ key: "", value: "1" }]);
       const [models, setModels] = useState<ModelRow[]>([{ name: "", inputPrice: -1, extra: {} }]);
       return (
-        <LlmConfigProvider serviceTypes={[]}>
+        <LlmConfigProvider labels={labelsEs} serviceTypes={[]}>
           <KeyValueEditor label="Options" rows={rows} onChange={setRows} errorOf={() => "Falta nombre"} />
           <ModelListEditor models={models} onChange={setModels} errorOf={(f) => (f === "0.name" ? "Sin nombre" : f === "0.inputPrice" ? "Precio" : null)} />
         </LlmConfigProvider>

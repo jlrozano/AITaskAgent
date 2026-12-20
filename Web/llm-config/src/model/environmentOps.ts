@@ -1,9 +1,9 @@
 // Operaciones puras sobre el modelo del entorno: altas, bajas, renombrados con arrastre de referencias y usos.
 import type { ListedModel } from "../protocol.ts";
 import { emptyInference, newUid } from "./environmentMapping.ts";
-import type { EnvModel, ModelRow, ProviderModel, RoleModel } from "./types.ts";
+import type { EnvModel, ModelRow, ProfileModel, ProviderModel } from "./types.ts";
 
-/** El motor compara nombres de proveedor y de rol sin distinguir mayúsculas (OrdinalIgnoreCase). */
+/** El motor compara nombres de proveedor y de perfil sin distinguir mayúsculas (OrdinalIgnoreCase). */
 export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 export function uniqueName(base: string, taken: readonly string[]): string {
@@ -30,30 +30,29 @@ export function addProvider(model: EnvModel, serviceType = ''): { model: EnvMode
   return { model: { ...model, providers: [...model.providers, provider] }, uid: provider.uid };
 }
 
-export function addRole(model: EnvModel): { model: EnvModel; uid: string } {
+export function addProfile(model: EnvModel): { model: EnvModel; uid: string } {
   const first = model.providers[0];
-  const role: RoleModel = {
-    uid: newUid('role'),
-    name: uniqueName('NewRole', model.roles.map((r) => r.name)),
+  const profile: ProfileModel = {
+    uid: newUid('profile'),
+    name: uniqueName('NewProfile', model.profiles.map((r) => r.name)),
     provider: first?.name ?? '',
     model: first?.models[0]?.name ?? '',
-    systemPrompt: '',
     inference: emptyInference(),
     fallbacks: [],
     extra: {},
   };
-  return { model: { ...model, roles: [...model.roles, role] }, uid: role.uid };
+  return { model: { ...model, profiles: [...model.profiles, profile] }, uid: profile.uid };
 }
 
 export function updateProvider(model: EnvModel, uid: string, patch: Partial<ProviderModel>): EnvModel {
   return { ...model, providers: model.providers.map((p) => (p.uid === uid ? { ...p, ...patch } : p)) };
 }
 
-export function updateRole(model: EnvModel, uid: string, patch: Partial<RoleModel>): EnvModel {
-  return { ...model, roles: model.roles.map((r) => (r.uid === uid ? { ...r, ...patch } : r)) };
+export function updateProfile(model: EnvModel, uid: string, patch: Partial<ProfileModel>): EnvModel {
+  return { ...model, profiles: model.profiles.map((r) => (r.uid === uid ? { ...r, ...patch } : r)) };
 }
 
-/** Renombra el proveedor y todas las referencias que lo nombran (roles, fallbacks de rol y globales). */
+/** Renombra el proveedor y todas las referencias que lo nombran (perfiles, fallbacks de perfil y globales). */
 export function renameProvider(model: EnvModel, uid: string, name: string): EnvModel {
   const old = model.providers.find((p) => p.uid === uid)?.name;
   if (old === undefined || old === name) return updateProvider(model, uid, { name });
@@ -61,36 +60,36 @@ export function renameProvider(model: EnvModel, uid: string, name: string): EnvM
   return {
     ...model,
     providers: model.providers.map((p) => (p.uid === uid ? { ...p, name } : p)),
-    roles: model.roles.map((r) => ({ ...retarget(r), fallbacks: r.fallbacks.map(retarget) })),
+    profiles: model.profiles.map((r) => ({ ...retarget(r), fallbacks: r.fallbacks.map(retarget) })),
     fallbackProviders: model.fallbackProviders.map(retarget),
   };
 }
 
-export function renameRole(model: EnvModel, uid: string, name: string): EnvModel {
-  const old = model.roles.find((r) => r.uid === uid)?.name;
-  const next = updateRole(model, uid, { name });
-  return old !== undefined && old !== '' && model.defaultRole === old ? { ...next, defaultRole: name } : next;
+export function renameProfile(model: EnvModel, uid: string, name: string): EnvModel {
+  const old = model.profiles.find((r) => r.uid === uid)?.name;
+  const next = updateProfile(model, uid, { name });
+  return old !== undefined && old !== '' && model.defaultProfile === old ? { ...next, defaultProfile: name } : next;
 }
 
-export function removeRole(model: EnvModel, uid: string): EnvModel {
-  return { ...model, roles: model.roles.filter((r) => r.uid !== uid) };
+export function removeProfile(model: EnvModel, uid: string): EnvModel {
+  return { ...model, profiles: model.profiles.filter((r) => r.uid !== uid) };
 }
 
 export interface ProviderUsage {
-  /** Nombres de los roles que lo usan como proveedor o en sus fallbacks. */
-  roles: string[];
+  /** Nombres de los perfiles que lo usan como proveedor o en sus fallbacks. */
+  profiles: string[];
   /** Lo nombra algún elemento de `FallbackProviders` global. */
   inGlobalFallbacks: boolean;
 }
 
 export function providerUsage(model: EnvModel, providerName: string): ProviderUsage {
-  const roles = model.roles
+  const profiles = model.profiles
     .filter((r) => sameName(r.provider, providerName) || r.fallbacks.some((f) => sameName(f.provider, providerName)))
     .map((r) => r.name);
-  return { roles, inGlobalFallbacks: model.fallbackProviders.some((f) => sameName(f.provider, providerName)) };
+  return { profiles, inGlobalFallbacks: model.fallbackProviders.some((f) => sameName(f.provider, providerName)) };
 }
 
-export const isProviderInUse = (usage: ProviderUsage): boolean => usage.roles.length > 0 || usage.inGlobalFallbacks;
+export const isProviderInUse = (usage: ProviderUsage): boolean => usage.profiles.length > 0 || usage.inGlobalFallbacks;
 
 /** Borra el proveedor; devuelve `null` (sin cambios) si algo lo referencia: el llamante debe avisar con `providerUsage`. */
 export function removeProvider(model: EnvModel, uid: string): EnvModel | null {
@@ -108,14 +107,14 @@ export interface MergeModelsResult {
   added: number;
   /** Total de modelos del proveedor tras la fusión. */
   total: number;
-  /** Modelos que se conservan aunque el proveedor no los devuelva (los escribió el usuario o los usa un rol o fallback). */
+  /** Modelos que se conservan aunque el proveedor no los devuelva (los escribió el usuario o los usa un perfil o fallback). */
   keptOutside: string[];
 }
 
 /**
  * Rellena `Models` del proveedor con los que ha devuelto la consulta. Nunca se pierde nada: los modelos ya declarados (con sus
- * precios) se conservan aunque el proveedor no los devuelva, y también los que usa algún rol o fallback del proveedor, porque
- * quitarlos haría inválida una configuración que lo era (el motor exige que el modelo de un rol esté en la lista).
+ * precios) se conservan aunque el proveedor no los devuelva, y también los que usa algún perfil o fallback del proveedor, porque
+ * quitarlos haría inválida una configuración que lo era (el motor exige que el modelo de un perfil esté en la lista).
  */
 /** Entrada de `Models` a partir de lo que devolvió el listado: nombre y, si los trae, los precios por millón. */
 export function rowFromListing(listed: ListedModel): ModelRow {
@@ -172,7 +171,7 @@ export function mergeProviderModels(model: EnvModel, uid: string, listed: readon
     }
   }
   const targets = [
-    ...model.roles.flatMap((r) => [{ provider: r.provider, model: r.model }, ...r.fallbacks]),
+    ...model.profiles.flatMap((r) => [{ provider: r.provider, model: r.model }, ...r.fallbacks]),
     ...model.fallbackProviders,
   ];
   for (const target of targets) {

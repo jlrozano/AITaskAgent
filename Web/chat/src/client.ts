@@ -5,6 +5,7 @@
 //   POST {baseUrl}/cancel                 cuerpo CancelRequest                  → 202
 //   GET  {baseUrl}/turns/{turnId}/events  con `Last-Event-ID: <turnId>:<seq>`   → reanuda (opcional en el servidor)
 import { isServerEvent, type AnswerRequest, type CancelRequest, type MessageRequest, type ServerEvent } from "./protocol.ts";
+import { defaultLabels, fmt, type Labels } from "./labels.ts";
 import { parseSse } from "./sse.ts";
 import { applyTransform, type TransformEvent } from "./transform.ts";
 
@@ -25,6 +26,11 @@ export interface ChatClientOptions {
   cancelGraceMs?: number;
   /** Hook previo a la entrega de cada evento del servidor (también los reanudados); ver `TransformEvent`. */
   transformEvent?: TransformEvent;
+  /**
+   * Textos que escribe el cliente (`clientBusy`, `clientConnectionLost`, `clientHttpError`, `clientHttpErrorBody`), en español
+   * por defecto. Admite el juego entero de `labels` de la vista: solo usa esas claves. Para cambiarlos después, `setLabels`.
+   */
+  labels?: Partial<Labels>;
 }
 
 /** Tope de la espera entre reintentos de reanudación. */
@@ -34,9 +40,20 @@ export class ChatClient {
   private readonly o: ChatClientOptions & { maxReconnects: number; reconnectDelayMs: number; cancelGraceMs: number };
   private controller: AbortController | null = null;
   private turnId: string | undefined;
+  private labels: Partial<Labels> | undefined;
 
   constructor(options: ChatClientOptions) {
     this.o = { maxReconnects: 5, reconnectDelayMs: 300, cancelGraceMs: 2000, ...options };
+    this.labels = options.labels;
+  }
+
+  /** Sustituye los textos del cliente (p. ej. al cambiar de idioma); `undefined` vuelve a los de por defecto. Vale desde el siguiente texto que escriba. */
+  setLabels(labels: Partial<Labels> | undefined): void {
+    this.labels = labels;
+  }
+
+  private text(key: "clientBusy" | "clientConnectionLost" | "clientHttpError" | "clientHttpErrorBody"): string {
+    return this.labels?.[key] ?? defaultLabels[key];
   }
 
   private get f(): typeof fetch {
@@ -55,7 +72,7 @@ export class ChatClient {
    * no haya cerrado aún la conexión (la lectura se corta ahí).
    */
   async send(request: MessageRequest | AnswerRequest, onEvent: (e: ServerEvent) => void, sendOptions: { transformEvent?: TransformEvent } = {}): Promise<void> {
-    if (this.controller) throw new Error("Ya hay un turno en curso.");
+    if (this.controller) throw new Error(this.text("clientBusy"));
     // El hook de la llamada gana al del constructor. Solo se aplica a eventos del servidor, no a los sintéticos del cliente.
     const hook = sendOptions.transformEvent ?? this.o.transformEvent;
     const controller = (this.controller = new AbortController());
@@ -97,7 +114,7 @@ export class ChatClient {
             ? await this.f(`${this.o.baseUrl}/turns/${encodeURIComponent(this.turnId ?? "")}/events`, { headers: { Accept: "text/event-stream", "Last-Event-ID": `${this.turnId}:${lastSeq}`, ...this.o.headers }, signal: controller.signal })
             : await this.f(`${this.o.baseUrl}/messages`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...this.o.headers }, body: JSON.stringify(request), signal: controller.signal });
           await pump(res);
-          if (!finished) throw new Error("El flujo terminó sin `done`.");
+          if (!finished) throw new Error("The stream ended without `done`.");
         } catch (e) {
           if (controller.signal.aborted) throw e;
           // Un tramo que trajo eventos nuevos demuestra que la reanudación funciona: la cuenta de cortes seguidos vuelve a cero.
@@ -151,7 +168,7 @@ export class ChatClient {
       turnId,
       seq: lastSeq + 1,
       code: http ? `http.${e.status}` : "connection.lost",
-      message: http ? `El servidor respondió ${e.status}${e.body ? `: ${e.body}` : ""}` : "Se perdió la conexión con el asistente.",
+      message: http ? fmt(this.text(e.body ? "clientHttpErrorBody" : "clientHttpError"), { status: e.status, body: e.body }) : this.text("clientConnectionLost"),
       retryable: !http || e.status >= 500,
     });
     deliver({ type: "done", turnId, seq: lastSeq + 2, reason: "error" });

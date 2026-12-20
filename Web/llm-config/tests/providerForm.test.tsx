@@ -3,18 +3,18 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { mockServiceTypes } from "../mock-server/mock.ts";
-import { LlmConfigProvider, ProvidersEditor, RolesEditor, validateEnvironment } from "../src/index.ts";
+import { labelsEs, LlmConfigProvider, ProvidersEditor, ProfilesEditor, validateEnvironment } from "../src/index.ts";
 import { fromWire } from "../src/model/environmentMapping.ts";
 import type { EnvModel } from "../src/model/types.ts";
 import type { Environment } from "../src/protocol.ts";
 
 afterEach(cleanup);
 
-function Harness({ env, tab = "providers" }: { env: unknown; tab?: "providers" | "roles" }) {
+function Harness({ env, tab = "providers" }: { env: unknown; tab?: "providers" | "profiles" }) {
   const [model, setModel] = useState<EnvModel>(() => fromWire(env as Environment));
-  const issues = validateEnvironment(model, { serviceTypes: mockServiceTypes });
+  const issues = validateEnvironment(model, { serviceTypes: mockServiceTypes, labels: labelsEs });
   const props = { model, update: (change: (m: EnvModel) => EnvModel) => setModel(change), issues };
-  return <LlmConfigProvider serviceTypes={mockServiceTypes}>{tab === "providers" ? <ProvidersEditor {...props} /> : <RolesEditor {...props} />}</LlmConfigProvider>;
+  return <LlmConfigProvider labels={labelsEs} serviceTypes={mockServiceTypes}>{tab === "providers" ? <ProvidersEditor {...props} /> : <ProfilesEditor {...props} />}</LlmConfigProvider>;
 }
 
 const labelled = (text: RegExp) => screen.queryByLabelText(text);
@@ -23,8 +23,8 @@ const choose = (value: string) => fireEvent.change(serviceType(), { target: { va
 
 const ENV = {
   Providers: { Main: { ServiceType: "openai", BaseUrl: "https://api.example/v1", ApiKey: "********", Inference: { Temperature: 0.2 } } },
-  Roles: { default: { Provider: "Main", Model: "gpt-4o" } },
-  DefaultRole: "default",
+  Profiles: { default: { Provider: "Main", Model: "gpt-4o" } },
+  DefaultProfile: "default",
 };
 
 describe("service type select names each service", () => {
@@ -52,7 +52,7 @@ describe("service type select names each service", () => {
     const bare = mockServiceTypes.map((t) => ({ ...t, title: undefined, description: undefined }));
     const model = fromWire(ENV as unknown as Environment);
     render(
-      <LlmConfigProvider serviceTypes={bare}>
+      <LlmConfigProvider labels={labelsEs} serviceTypes={bare}>
         <ProvidersEditor model={model} update={() => undefined} issues={[]} />
       </LlmConfigProvider>,
     );
@@ -122,17 +122,17 @@ describe("provider form follows the schema of the service type", () => {
   });
 
   it("an unknown service type keeps working with the usual connection fields and warns", () => {
-    render(<Harness env={{ Providers: { X: { ServiceType: "made-up", BaseUrl: "http://x" } }, Roles: {} }} />);
+    render(<Harness env={{ Providers: { X: { ServiceType: "made-up", BaseUrl: "http://x" } }, Profiles: {} }} />);
     expect(labelled(/^BaseUrl/)).toBeTruthy();
     expect(labelled(/^ApiKey/) ?? screen.queryByText("ApiKey")).toBeTruthy();
     expect(screen.getByText(/no es un servicio registrado/)).toBeTruthy();
   });
 
-  it("add and rename a provider; a provider used by a role cannot be deleted", () => {
+  it("add and rename a provider; a provider used by a profile cannot be deleted", () => {
     render(<Harness env={ENV} />);
     fireEvent.click(screen.getByRole("button", { name: "Borrar proveedor" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText("Rol default")).toBeTruthy();
+    expect(screen.getByText("Perfil default")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     fireEvent.click(screen.getByRole("button", { name: "Añadir proveedor" }));
     const list = screen.getByRole("list", { name: "Proveedores" });
@@ -140,21 +140,21 @@ describe("provider form follows the schema of the service type", () => {
   });
 });
 
-describe("role form", () => {
-  it("the role's inference fields come from the schema of its provider's service", () => {
-    render(<Harness tab="roles" env={{ ...ENV, Providers: { ...ENV.Providers, Code: { ServiceType: "claude-code" } }, Roles: { default: { Provider: "Main", Model: "gpt-4o" }, coder: { Provider: "Code", Model: "sonnet" } } }} />);
+describe("profile form", () => {
+  it("the profile's inference fields come from the schema of its provider's service", () => {
+    render(<Harness tab="profiles" env={{ ...ENV, Providers: { ...ENV.Providers, Code: { ServiceType: "claude-code" } }, Profiles: { default: { Provider: "Main", Model: "gpt-4o" }, coder: { Provider: "Code", Model: "sonnet" } } }} />);
     expect(labelled(/^reasoning_effort/)).toBeTruthy();
     expect(labelled(/^permission_mode/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "coder" }));
     expect(labelled(/^permission_mode/)).toBeTruthy();
     expect(labelled(/^reasoning_effort/)).toBeNull();
-    // el rol no muestra datos de conexión
+    // el perfil no muestra datos de conexión
     expect(labelled(/^BaseUrl/)).toBeNull();
   });
 
   it("the model is a select with free text only if the service allows a custom model", () => {
-    const env = { Providers: { Main: { ServiceType: "openai", BaseUrl: "u", ApiKey: "k", Models: [{ Name: "gpt-4o" }] }, Code: { ServiceType: "claude-code", Models: [{ Name: "sonnet" }] } }, Roles: { a: { Provider: "Main", Model: "gpt-4o" }, b: { Provider: "Code", Model: "sonnet" } } };
-    render(<Harness tab="roles" env={env} />);
+    const env = { Providers: { Main: { ServiceType: "openai", BaseUrl: "u", ApiKey: "k", Models: [{ Name: "gpt-4o" }] }, Code: { ServiceType: "claude-code", Models: [{ Name: "sonnet" }] } }, Profiles: { a: { Provider: "Main", Model: "gpt-4o" }, b: { Provider: "Code", Model: "sonnet" } } };
+    render(<Harness tab="profiles" env={env} />);
     const model = () => screen.getByLabelText(/^Modelo/) as HTMLSelectElement;
     expect(model().tagName).toBe("SELECT");
     expect(within(model()).getByRole("option", { name: "Otro…" })).toBeTruthy();
@@ -165,8 +165,8 @@ describe("role form", () => {
   });
 
   it("choosing 'Otro…' switches to free text when allowed", () => {
-    const env = { Providers: { Main: { ServiceType: "openai", BaseUrl: "u", ApiKey: "k", Models: [{ Name: "gpt-4o" }] } }, Roles: { a: { Provider: "Main", Model: "gpt-4o" } } };
-    render(<Harness tab="roles" env={env} />);
+    const env = { Providers: { Main: { ServiceType: "openai", BaseUrl: "u", ApiKey: "k", Models: [{ Name: "gpt-4o" }] } }, Profiles: { a: { Provider: "Main", Model: "gpt-4o" } } };
+    render(<Harness tab="profiles" env={env} />);
     fireEvent.change(screen.getByLabelText(/^Modelo/), { target: { value: "__alc_custom__" } });
     const input = screen.getByLabelText(/^Modelo/) as HTMLInputElement;
     expect(input.tagName).toBe("INPUT");
@@ -174,10 +174,10 @@ describe("role form", () => {
     expect((screen.getByLabelText(/^Modelo/) as HTMLInputElement).value).toBe("my-finetune");
   });
 
-  it("'Por defecto (todos los roles)' offers the union of the role-scoped fields of the configured services", () => {
-    render(<Harness tab="roles" env={{ ...ENV, Providers: { ...ENV.Providers, Code: { ServiceType: "claude-code" } } }} />);
-    fireEvent.click(screen.getByRole("button", { name: /Por defecto \(todos los roles\)/ }));
-    expect(screen.getByRole("form", { name: "Valores por defecto de los roles" })).toBeTruthy();
+  it("'Por defecto (todos los perfiles)' offers the union of the profile-scoped fields of the configured services", () => {
+    render(<Harness tab="profiles" env={{ ...ENV, Providers: { ...ENV.Providers, Code: { ServiceType: "claude-code" } } }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Por defecto \(todos los perfiles\)/ }));
+    expect(screen.getByRole("form", { name: "Valores por defecto de los perfiles" })).toBeTruthy();
     expect(labelled(/^reasoning_effort/)).toBeTruthy();
     expect(labelled(/^permission_mode/)).toBeTruthy();
     expect(labelled(/^num_ctx/)).toBeNull();

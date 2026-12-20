@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { createMermaidPlugin } from "@streamdown/mermaid";
-import { MessageList, chatReducer, defaultLabels, initialState, useChat, type ChatClient, type ChatMessage, type MarkdownOptions, type RendererContext, type ServerEvent } from "../src/index.ts";
+import { MessageList, chatReducer, labelsEs, initialState, useChat, type ChatClient, type ChatMessage, type MarkdownOptions, type RendererContext, type ServerEvent } from "../src/index.ts";
 
 // jsdom no trae observadores; el diagrama se pinta al entrar en pantalla, así que el simulado «ve» todo al instante.
 beforeAll(() => {
@@ -31,7 +31,7 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-const ctx = (markdown?: MarkdownOptions, over: Partial<RendererContext> = {}): RendererContext => ({ labels: defaultLabels, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...(markdown ? { markdown } : {}), ...over });
+const ctx = (markdown?: MarkdownOptions, over: Partial<RendererContext> = {}): RendererContext => ({ labels: labelsEs, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...(markdown ? { markdown } : {}), ...over });
 const asst = (text: string, status: ChatMessage["status"] = "done"): ChatMessage => ({ id: "m", role: "assistant", status, parts: [{ type: "text", id: "t", text }] });
 const show = (text: string, markdown?: MarkdownOptions, status: ChatMessage["status"] = "done") => render(<MessageList messages={[asst(text, status)]} ctx={ctx(markdown)} />);
 
@@ -94,6 +94,14 @@ describe("markdown: saneado (el texto viene de un modelo)", () => {
     expect(container.querySelector("p[data-host='1']")).not.toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("a[href^='javascript' i]")).toBeNull();
+  });
+
+  it("un texto terminado no se «repara»: un *** literal no gana otro al final; mientras llega, sí se cierra", () => {
+    const { container, rerender } = render(<MessageList messages={[asst("mi clave es ***».\n\n> Fin del ejemplo.")]} ctx={ctx()} />);
+    expect(container.textContent?.trim().endsWith("Fin del ejemplo.")).toBe(true);
+    expect(container.textContent?.match(/\*\*\*/g)?.length).toBe(1);
+    rerender(<MessageList messages={[asst("hola **negr", "streaming")]} ctx={ctx()} />);
+    expect(container.querySelector("strong, .font-semibold, [data-streamdown='strong']")?.textContent).toBe("negr");
   });
 
   it("components del anfitrión sustituyen elementos", () => {

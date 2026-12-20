@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { LlmConfigProvider, ProvidersEditor, RolesEditor, validateEnvironment } from "../src/index.ts";
+import { labelsEs, LlmConfigProvider, ProvidersEditor, ProfilesEditor, validateEnvironment } from "../src/index.ts";
 import { fromWire } from "../src/model/environmentMapping.ts";
 import { reasoningProps, schemaProps } from "../src/model/providerSchema.ts";
 import type { EnvModel } from "../src/model/types.ts";
@@ -10,7 +10,7 @@ import type { Environment, JsonSchema, ServiceType } from "../src/protocol.ts";
 
 afterEach(cleanup);
 
-const scope = { "x-scope": ["provider", "role", "step"] };
+const scope = { "x-scope": ["provider", "profile", "step"] };
 const types: ServiceType[] = [
   {
     name: "svc",
@@ -30,50 +30,50 @@ const types: ServiceType[] = [
 
 const ENV = {
   Providers: { P: { ServiceType: "svc", BaseUrl: "http://p", Inference: { Options: { effort: "medium" } } } },
-  Roles: { r: { Provider: "P", Model: "m" } },
-  DefaultRole: "r",
+  Profiles: { r: { Provider: "P", Model: "m" } },
+  DefaultProfile: "r",
 };
 
 let last: EnvModel | null = null;
-function Harness({ env, tab }: { env: unknown; tab: "providers" | "roles" }) {
+function Harness({ env, tab }: { env: unknown; tab: "providers" | "profiles" }) {
   const [model, setModel] = useState<EnvModel>(() => fromWire(env as Environment));
   last = model;
-  const issues = validateEnvironment(model, { serviceTypes: types });
+  const issues = validateEnvironment(model, { serviceTypes: types, labels: labelsEs });
   const props = { model, update: (change: (m: EnvModel) => EnvModel) => setModel(change), issues };
-  return <LlmConfigProvider serviceTypes={types}>{tab === "providers" ? <ProvidersEditor {...props} /> : <RolesEditor {...props} />}</LlmConfigProvider>;
+  return <LlmConfigProvider labels={labelsEs} serviceTypes={types}>{tab === "providers" ? <ProvidersEditor {...props} /> : <ProfilesEditor {...props} />}</LlmConfigProvider>;
 }
 
 const reasoningSelect = () => screen.getByLabelText(/^Razonamiento/) as HTMLSelectElement;
 
 describe("reasoning option in the forms", () => {
-  it("role: shown first as Razonamiento with what it inherits from the provider, and not repeated among the options", () => {
-    render(<Harness env={ENV} tab="roles" />);
+  it("profile: shown first as Razonamiento with what it inherits from the provider, and not repeated among the options", () => {
+    render(<Harness env={ENV} tab="profiles" />);
     expect(reasoningSelect().options[0]!.textContent).toBe("(heredado: medium)");
     expect(Array.from(reasoningSelect().options).map((o) => o.value)).toEqual(["", "low", "medium", "high"]);
     expect(screen.queryByLabelText(/^effort/)).toBeNull();
     expect(screen.getByLabelText(/^other/)).toBeTruthy();
   });
 
-  it("role: RoleDefaults wins over the provider in what is inherited", () => {
-    render(<Harness env={{ ...ENV, RoleDefaults: { Inference: { Options: { effort: "high" } } } }} tab="roles" />);
+  it("profile: ProfileDefaults wins over the provider in what is inherited", () => {
+    render(<Harness env={{ ...ENV, ProfileDefaults: { Inference: { Options: { effort: "high" } } } }} tab="profiles" />);
     expect(reasoningSelect().options[0]!.textContent).toBe("(heredado: high)");
   });
 
-  it("role: choosing a level writes the role's option, and the empty choice removes it", () => {
-    render(<Harness env={ENV} tab="roles" />);
+  it("profile: choosing a level writes the profile's option, and the empty choice removes it", () => {
+    render(<Harness env={ENV} tab="profiles" />);
     fireEvent.change(reasoningSelect(), { target: { value: "low" } });
     expect(reasoningSelect().value).toBe("low");
-    expect(last!.roles[0]!.inference.options).toContainEqual({ key: "effort", value: "low" });
+    expect(last!.profiles[0]!.inference.options).toContainEqual({ key: "effort", value: "low" });
     fireEvent.change(reasoningSelect(), { target: { value: "" } });
-    expect(last!.roles[0]!.inference.options.some((o) => o.key === "effort")).toBe(false);
+    expect(last!.profiles[0]!.inference.options.some((o) => o.key === "effort")).toBe(false);
   });
 
-  it("defaults of every role: the option is offered there too", () => {
-    render(<Harness env={ENV} tab="roles" />);
-    fireEvent.click(screen.getByText("Por defecto (todos los roles)"));
+  it("defaults of every profile: the option is offered there too", () => {
+    render(<Harness env={ENV} tab="profiles" />);
+    fireEvent.click(screen.getByText("Por defecto (todos los perfiles)"));
     expect(reasoningSelect().options[0]!.textContent).toBe("(sin valor)");
     fireEvent.change(reasoningSelect(), { target: { value: "high" } });
-    expect(last!.roleDefaults.inference.options).toContainEqual({ key: "effort", value: "high" });
+    expect(last!.profileDefaults.inference.options).toContainEqual({ key: "effort", value: "high" });
   });
 
   it("provider: shown first with its own value", () => {

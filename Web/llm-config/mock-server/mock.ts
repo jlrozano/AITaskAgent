@@ -1,7 +1,8 @@
-// Servidor simulado de llm-config-protocol/1 (sin dependencias): cuatro tipos de servicio con esquemas distintos, entorno y
-// plantillas en memoria, máscara de secretos, ETag/If-Match y errores de validación. Sirve a `npm run mock`, a la demo y a los tests.
+// Servidor simulado de llm-config-protocol/2 (sin dependencias): cuatro tipos de servicio con esquemas distintos, entorno y
+// plantillas en memoria, máscara de secretos, ETag/If-Match, errores de validación y la migración de las claves de /1 (`Roles`,
+// `DefaultRole`, `RoleDefaults`) como `LlmEnvironmentMigrator` en el servidor .NET. Sirve a `npm run mock`, a la demo y a los tests.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Environment, JsonSchema, JsonValue, ListedModel, ServiceType } from "../src/protocol.ts";
+import { PROTOCOL, type Environment, type JsonSchema, type JsonValue, type ListedModel, type ServiceType } from "../src/protocol.ts";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -9,7 +10,9 @@ const MASK = "********";
 
 const prop = (path: string, extra: JsonSchema = {}): JsonSchema => ({ "x-path": path, ...extra });
 const providerOnly: JsonSchema = { "x-scope": ["provider"] };
-const providerRole: JsonSchema = { "x-scope": ["provider", "role"] };
+const providerProfile: JsonSchema = { "x-scope": ["provider", "profile"] };
+// Un servicio de antes de /2 que aún dice `role`: el kit lo lee como `profile`.
+const providerRoleLegacy: JsonSchema = { "x-scope": ["provider", "role"] };
 
 /** Los tipos de servicio de ejemplo. El kit no sabe nada de ellos: todo lo que muestra sale de estos esquemas. */
 export const mockServiceTypes: ServiceType[] = [
@@ -26,10 +29,10 @@ export const mockServiceTypes: ServiceType[] = [
       properties: {
         BaseUrl: prop("BaseUrl", { type: "string", description: "Endpoint compatible con OpenAI.", ...providerOnly }),
         ApiKey: prop("ApiKey", { type: "string", "x-secret": true, description: "Clave o ${VARIABLE}.", ...providerOnly }),
-        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, maximum: 2, ...providerRole }),
-        MaxTokens: prop("Inference.MaxTokens", { type: "integer", minimum: 1, ...providerRole }),
-        UseStreaming: prop("Inference.UseStreaming", { type: "boolean", default: true, ...providerRole }),
-        reasoning_effort: prop("Inference.Options.reasoning_effort", { type: "string", enum: ["low", "medium", "high"], description: "Esfuerzo de razonamiento.", ...providerRole }),
+        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, maximum: 2, ...providerProfile }),
+        MaxTokens: prop("Inference.MaxTokens", { type: "integer", minimum: 1, ...providerProfile }),
+        UseStreaming: prop("Inference.UseStreaming", { type: "boolean", default: true, ...providerProfile }),
+        reasoning_effort: prop("Inference.Options.reasoning_effort", { type: "string", enum: ["low", "medium", "high"], description: "Esfuerzo de razonamiento.", ...providerProfile }),
       },
     },
   },
@@ -44,9 +47,9 @@ export const mockServiceTypes: ServiceType[] = [
       type: "object",
       additionalProperties: false,
       properties: {
-        MaxTokens: prop("Inference.MaxTokens", { type: "integer", minimum: 1, ...providerRole }),
-        permission_mode: prop("Inference.Options.permission_mode", { type: "string", enum: ["default", "plan", "acceptEdits"], default: "default", ...providerRole }),
-        max_turns: prop("Inference.Options.max_turns", { type: "integer", minimum: 1, description: "Turnos máximos del agente.", ...providerRole }),
+        MaxTokens: prop("Inference.MaxTokens", { type: "integer", minimum: 1, ...providerProfile }),
+        permission_mode: prop("Inference.Options.permission_mode", { type: "string", enum: ["default", "plan", "acceptEdits"], default: "default", ...providerProfile }),
+        max_turns: prop("Inference.Options.max_turns", { type: "integer", minimum: 1, description: "Turnos máximos del agente.", ...providerProfile }),
       },
     },
   },
@@ -54,7 +57,7 @@ export const mockServiceTypes: ServiceType[] = [
     // Con ApiVersion obligatoria además de BaseUrl y ApiKey.
     name: "azure-openai",
     title: "Azure OpenAI Chat Completions",
-    description: "Azure OpenAI chat completions. El Model de un rol es el nombre del despliegue.",
+    description: "Azure OpenAI chat completions. El Model de un perfil es el nombre del despliegue.",
     listsModels: false,
     allowsCustomModel: true,
     schema: {
@@ -64,13 +67,13 @@ export const mockServiceTypes: ServiceType[] = [
         BaseUrl: prop("BaseUrl", { type: "string", description: "https://<recurso>.openai.azure.com", ...providerOnly }),
         ApiKey: prop("ApiKey", { type: "string", "x-secret": true, ...providerOnly }),
         ApiVersion: prop("ApiVersion", { type: "string", description: "Por ejemplo 2024-10-21.", ...providerOnly }),
-        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, maximum: 2, ...providerRole }),
-        Stop: prop("Inference.Stop", { type: "array", items: { type: "string" }, ...providerRole }),
+        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, maximum: 2, ...providerProfile }),
+        Stop: prop("Inference.Stop", { type: "array", items: { type: "string" }, ...providerProfile }),
       },
     },
   },
   {
-    // BaseUrl con valor por defecto (no obligatoria), sin ApiKey, con listas y números propios.
+    // BaseUrl con valor por defecto (no obligatoria), sin ApiKey, con listas y números propios; su esquema aún dice `x-scope: "role"` (de /1).
     name: "ollama",
     // Sin título: el desplegable muestra solo el nombre técnico; la descripción va como ayuda.
     description: "API nativa de Ollama (/api/chat).",
@@ -81,9 +84,9 @@ export const mockServiceTypes: ServiceType[] = [
       required: ["BaseUrl"],
       properties: {
         BaseUrl: prop("BaseUrl", { type: "string", default: "http://localhost:11434", ...providerOnly }),
-        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, ...providerRole }),
-        num_ctx: prop("Inference.Options.num_ctx", { type: "integer", minimum: 256, description: "Tamaño del contexto.", ...providerRole }),
-        keep_alive: prop("Inference.Options.keep_alive", { type: "string", description: "Cuánto mantiene el modelo cargado.", ...providerRole }),
+        Temperature: prop("Inference.Temperature", { type: "number", minimum: 0, ...providerRoleLegacy }),
+        num_ctx: prop("Inference.Options.num_ctx", { type: "integer", minimum: 256, description: "Tamaño del contexto.", ...providerRoleLegacy }),
+        keep_alive: prop("Inference.Options.keep_alive", { type: "string", description: "Cuánto mantiene el modelo cargado.", ...providerRoleLegacy }),
       },
     },
   },
@@ -104,6 +107,10 @@ const modelsOf = (service: string): ListedModel[] => {
   }
 };
 
+/**
+ * El «fichero» de partida, escrito aún con las claves de /1 (`Roles`, `DefaultRole`, `RoleDefaults`) y un `SystemPrompt` en un
+ * perfil, como un llm.json de antes de 0.1: `GET /environment` lo devuelve migrado y el primer guardado lo deja con las claves de /2.
+ */
 const initialEnvironment = (): Environment =>
   ({
     Providers: {
@@ -119,6 +126,45 @@ const initialEnvironment = (): Environment =>
     CustomSection: { Note: "una clave que el kit no conoce y debe conservar" },
   }) as unknown as Environment;
 
+/** Claves de /1 y su nombre en /2, en el orden en que las migra `LlmEnvironmentMigrator`. */
+const RENAMES: readonly (readonly [string, string])[] = [
+  ["Roles", "Profiles"],
+  ["DefaultRole", "DefaultProfile"],
+  ["RoleDefaults", "ProfileDefaults"],
+];
+
+/**
+ * Migra en el sitio las claves de /1 (sin distinguir mayúsculas), conservando el orden; si están las dos, quita la antigua. Devuelve
+ * las notas que el servidor pone al principio de `warnings` (claves descartadas y `SystemPrompt`/`Skills` que un perfil ignora).
+ */
+export function migrateEnvironment(env: Obj): string[] {
+  const notes: string[] = [];
+  for (const [former, current] of RENAMES) {
+    const old = find(env, former);
+    if (!old) continue;
+    const now = find(env, current);
+    if (now) {
+      delete env[old[0]];
+      notes.push(`'${old[0]}' was removed: '${now[0]}' is also present and is the one the startup uses.`);
+    } else {
+      const entries = Object.entries(env);
+      for (const k of Object.keys(env)) delete env[k];
+      for (const [k, v] of entries) env[k === old[0] ? current : k] = v;
+    }
+  }
+  const profiles = find(env, "Profiles")?.[1];
+  if (profiles && typeof profiles === "object" && !Array.isArray(profiles)) {
+    for (const [name, entry] of Object.entries(profiles as Record<string, Obj>)) {
+      if (!entry || typeof entry !== "object") continue;
+      for (const field of ["SystemPrompt", "Skills"]) {
+        const hit = find(entry, field);
+        if (hit && hit[1] !== null) notes.push(`Profiles:${name}:${hit[0]} is kept but ignored: a profile has no ${field.toLowerCase()}. Move it to an agent definition (agents/<name>.md) that uses profile '${name}'.`);
+      }
+    }
+  }
+  return notes;
+}
+
 export interface MockOptions {
   /** Prefijo de las rutas; por defecto `/api/llm-config`. */
   prefix?: string;
@@ -126,12 +172,16 @@ export interface MockOptions {
   templates?: boolean;
   /** Dónde envía el ETag: cabecera y cuerpo (por defecto), solo cabecera, solo cuerpo (cliente de otro origen sin `Expose-Headers`) o en ninguno. */
   etag?: "both" | "header" | "body" | "none";
+  /** Protocolo que anuncia `GET /` (por defecto el del kit): sirve para probar un servidor de otra versión. */
+  protocol?: string;
 }
 
 export interface MockHandler {
   (req: IncomingMessage, res: ServerResponse, next?: () => void): void;
-  /** Cuerpos recibidos por PUT /environment, en orden. */
+  /** Lo guardado por cada PUT /environment aceptado, en orden (migrado y con los secretos restaurados). */
   saved: Environment[];
+  /** Los cuerpos de esos mismos PUT tal como los envió el cliente (antes de migrarlos y de restaurar secretos). */
+  received: Environment[];
 }
 
 const find = (obj: Obj, key: string): [string, unknown] | undefined => Object.entries(obj).find(([k]) => k.toLowerCase() === key.toLowerCase());
@@ -152,12 +202,12 @@ function validate(env: Obj): { errors: string[]; warnings: string[] } {
       if (def?.default === undefined && !p[path]) errors.push(`El proveedor «${name}» no declara ${path}.`);
     }
   }
-  for (const [name, r] of Object.entries((env.Roles ?? {}) as Record<string, Obj>)) {
-    if (!(env.Providers as Obj | undefined)?.[r.Provider]) errors.push(`El rol «${name}» referencia el proveedor «${String(r.Provider)}», que no existe.`);
-    if (!r.Model) errors.push(`El rol «${name}» no declara Model.`);
+  for (const [name, r] of Object.entries((env.Profiles ?? {}) as Record<string, Obj>)) {
+    if (!(env.Providers as Obj | undefined)?.[r.Provider]) errors.push(`LLM profile '${name}' references provider '${String(r.Provider)}', which is not configured.`);
+    if (!r.Model) errors.push(`LLM profile '${name}' does not declare a Model.`);
   }
-  if (env.DefaultRole && Object.keys(env.Roles ?? {}).length > 0 && !(env.Roles as Obj)[env.DefaultRole]) errors.push(`DefaultRole «${String(env.DefaultRole)}» no existe.`);
-  if (Object.keys(env.Roles ?? {}).length === 0) warnings.push("No hay roles definidos.");
+  if (env.DefaultProfile && Object.keys(env.Profiles ?? {}).length > 0 && !(env.Profiles as Obj)[env.DefaultProfile]) errors.push(`Default LLM profile '${String(env.DefaultProfile)}' is not configured.`);
+  if (Object.keys(env.Profiles ?? {}).length === 0) warnings.push("No hay perfiles definidos.");
   return { errors, warnings };
 }
 
@@ -165,6 +215,7 @@ export function createMockHandler(options: MockOptions = {}): MockHandler {
   const prefix = (options.prefix ?? "/api/llm-config").replace(/\/+$/, "");
   const templatesOn = options.templates ?? true;
   const etagMode = options.etag ?? "both";
+  const protocol = options.protocol ?? PROTOCOL;
   let env = initialEnvironment() as unknown as Obj;
   let version = 1;
   const templates = new Map<string, string>([["planner", "Eres un planificador.\nDivide el trabajo en pasos pequeños y verificables.\n"]]);
@@ -228,20 +279,35 @@ export function createMockHandler(options: MockOptions = {}): MockHandler {
         if (method === "OPTIONS") {
           return send(204, undefined, { "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE", "Access-Control-Allow-Headers": "Content-Type,If-Match" });
         }
-        if (base === "" && method === "GET") return send(200, { protocol: "llm-config-protocol/1", features: { templates: templatesOn } });
+        if (base === "" && method === "GET") return send(200, { protocol, features: { templates: templatesOn } });
         if (base === "/service-types" && method === "GET") return send(200, [...mockServiceTypes].sort((a, b) => a.name.localeCompare(b.name)));
-        if (base === "/environment" && method === "GET") return send(200, etagMode === "both" || etagMode === "body" ? { ...mask(env), etag: etag() } : mask(env), etagHeader());
-        if (base === "/environment/validate" && method === "POST") return send(200, validate(unmask(await readBody())));
+        if (base === "/environment" && method === "GET") {
+          // Se muestra migrado aunque el «fichero» diga Roles; el fichero no cambia hasta que se guarda.
+          const view = mask(env);
+          migrateEnvironment(view);
+          return send(200, etagMode === "both" || etagMode === "body" ? { ...view, etag: etag() } : view, etagHeader());
+        }
+        if (base === "/environment/validate" && method === "POST") {
+          const incoming = await readBody();
+          const notes = migrateEnvironment(incoming);
+          const result = validate(unmask(incoming));
+          return send(200, { errors: result.errors, warnings: [...notes, ...result.warnings] });
+        }
         if (base === "/environment" && method === "PUT") {
           const ifMatch = req.headers["if-match"];
           if (ifMatch && ifMatch !== etag()) return send(409, { error: "La configuración cambió en el servidor." });
-          const incoming = unmask(await readBody());
+          const received = await readBody();
+          const asSent = JSON.parse(JSON.stringify(received)) as Environment;
+          // Se guarda siempre con las claves de /2, aunque el cliente envíe las de /1.
+          const notes = migrateEnvironment(received);
+          const incoming = unmask(received);
           const result = validate(incoming);
           if (result.errors.length > 0) return send(400, { error: "Configuración no válida.", errors: result.errors });
           env = incoming;
           version++;
           (handler as MockHandler).saved.push(incoming as unknown as Environment);
-          return send(200, { environment: mask(env), warnings: result.warnings, ...(etagMode === "both" || etagMode === "body" ? { etag: etag() } : {}) }, etagHeader());
+          (handler as MockHandler).received.push(asSent);
+          return send(200, { environment: mask(env), warnings: [...notes, ...result.warnings], ...(etagMode === "both" || etagMode === "body" ? { etag: etag() } : {}) }, etagHeader());
         }
         if (base === "/providers/models" && method === "POST") {
           const body = await readBody();
@@ -276,6 +342,7 @@ export function createMockHandler(options: MockOptions = {}): MockHandler {
     })();
   }) as MockHandler;
   handler.saved = [];
+  handler.received = [];
   return handler;
 }
 

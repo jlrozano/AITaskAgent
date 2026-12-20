@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addProvider, mergeProviderModels, updateProvider } from "../src/model/environmentOps.ts";
 import type { EnvModel } from "../src/model/types.ts";
 
-const base = { providers: [], roles: [], defaultRole: "default", fallbackProviders: [], roleDefaults: {}, extra: {} } as unknown as EnvModel;
+const base = { providers: [], profiles: [], defaultProfile: "default", fallbackProviders: [], profileDefaults: {}, extra: {} } as unknown as EnvModel;
 
 describe("mergeProviderModels with prices", () => {
   it("fills the prices a declared model lacks and keeps the ones the user wrote", () => {

@@ -13,7 +13,7 @@ export interface FallbackListEditorProps {
   errorOf?: (field: string) => string | null;
 }
 
-/** Lista ordenada de pares proveedor + modelo (fallbacks de un rol o globales). */
+/** Lista ordenada de pares proveedor + modelo (fallbacks de un perfil o globales). */
 export function FallbackListEditor({ label, model, rows, onChange, errorOf }: FallbackListEditorProps) {
   const labels = useLabels();
   return (

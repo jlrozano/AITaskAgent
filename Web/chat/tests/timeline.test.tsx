@@ -3,14 +3,14 @@
 // anidamiento, resultado de paso, usage sin duplicar, compatibilidad sin step.* y aviso `phase` heredado.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MessageList, chatReducer, defaultLabels, initialState, type ChatMessage, type ChatState, type RendererContext, type ServerEvent } from "../src/index.ts";
+import { MessageList, chatReducer, labelsEs, initialState, type ChatMessage, type ChatState, type RendererContext, type ServerEvent } from "../src/index.ts";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
-const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: defaultLabels, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
+const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: labelsEs, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
 const asst = (parts: ChatMessage["parts"]): ChatMessage => ({ id: "m1", role: "assistant", status: "done", parts });
 const show = (parts: ChatMessage["parts"], c = ctx()) => render(<MessageList messages={[asst(parts)]} ctx={c} />);
 const summary = () => screen.getByTestId("steps-summary").textContent;
@@ -68,7 +68,7 @@ describe("nodos: clase, iconos y etiquetas", () => {
   });
 
   it("las etiquetas neutras se sobreescriben con labels; las de clase heredadas se ignoran", () => {
-    show([node("a", "llm"), node("p", "step")], ctx({ labels: { ...defaultLabels, iconStep: "Step", done: "Done", countActions: "actions", classAgent: "AI agent", classStep: "Step", countAgent: "AI agent", countStep: "step" } }));
+    show([node("a", "llm"), node("p", "step")], ctx({ labels: { ...labelsEs, iconStep: "Step", done: "Done", countActions: "actions", classAgent: "AI agent", classStep: "Step", countAgent: "AI agent", countStep: "step" } }));
     expect(screen.getByTestId("agent-a").querySelector(".atc-node-icon")!.getAttribute("aria-label")).toBe("Step");
     expect(screen.queryAllByTestId("node-class")).toHaveLength(0);
     expect(summary()).toBe("Done · 2 actions");

@@ -1,10 +1,29 @@
-// Tipos de llm-config-protocol/1 (schema/llm-config-protocol.md). El documento manda sobre este fichero.
+// Tipos de llm-config-protocol/2 (schema/llm-config-protocol.md). El documento manda sobre este fichero.
 // La configuración viaja en el formato del framework (sección AITaskAgent:LlmProviders, claves en PascalCase); lo que el kit
 // no conoce se conserva tal cual al leer y al guardar.
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
 
-export const PROTOCOL = "llm-config-protocol/1";
+export const PROTOCOL = "llm-config-protocol/2";
+
+/**
+ * Cómo es el protocolo que anuncia el servidor (`GET /` → `protocol`) frente al que habla este kit (`PROTOCOL`):
+ * `same`; `older` (p. ej. `/1`, que guarda `Roles`: guardar desde aquí corrompería la configuración, el editor no la carga);
+ * `newer` o `unknown` (otro texto): se edita con un aviso.
+ */
+export type ProtocolCompatibility = "same" | "older" | "newer" | "unknown";
+
+const protocolVersion = (text: string): number | undefined => {
+  const m = /^llm-config-protocol\/(\d+)$/.exec(text.trim());
+  return m ? Number(m[1]) : undefined;
+};
+
+export function protocolCompatibility(protocol: string | null | undefined): ProtocolCompatibility {
+  const theirs = typeof protocol === "string" ? protocolVersion(protocol) : undefined;
+  const ours = protocolVersion(PROTOCOL)!;
+  if (theirs === undefined) return "unknown";
+  return theirs === ours ? "same" : theirs < ours ? "older" : "newer";
+}
 
 /** Lo que el servidor devuelve en lugar del valor de un secreto; al guardar significa «conserva el valor guardado». */
 export const SECRET_MASK = "********";
@@ -26,7 +45,7 @@ export interface JsonSchema {
   additionalProperties?: boolean | JsonSchema;
   /** Dónde se escribe: `BaseUrl`, `ApiKey`, `ApiVersion`, `Inference.<Clave>` o `Inference.Options.<Clave>`. */
   "x-path"?: string;
-  /** `provider`, `role` y/o `step`. */
+  /** `provider`, `profile` y/o `step` (`role`, de `/1`, se lee como `profile`). */
   "x-scope"?: string | string[];
   "x-secret"?: boolean;
   /** La opción que controla el razonamiento del servicio (una por esquema): `true` o los niveles sugeridos, de menos a más. */
@@ -68,21 +87,34 @@ export interface Fallback {
   [k: string]: unknown;
 }
 
-export interface Role {
+/**
+ * Una entrada de `Profiles`: proveedor, modelo, inferencia y fallbacks. No tiene `SystemPrompt` ni `Skills` (son de un agente);
+ * si llegan, el kit los conserva tal cual en el JSON sin editarlos y el framework los ignora con aviso.
+ */
+export interface Profile {
   Provider: string;
   Model: string;
-  SystemPrompt?: string;
   Inference?: Inference;
   Fallbacks?: Fallback[];
   [k: string]: unknown;
 }
 
+/** `ProfileDefaults`: la inferencia que heredan todos los perfiles. */
+export interface ProfileDefaults {
+  Inference?: Inference;
+  [k: string]: unknown;
+}
+
+/**
+ * La sección `AITaskAgent:LlmProviders`. El kit escribe siempre `Profiles`, `DefaultProfile` y `ProfileDefaults`; al leer acepta
+ * también las claves de `/1` (`Roles`, `DefaultRole`, `RoleDefaults`) como alias (si están las dos, gana la nueva).
+ */
 export interface Environment {
   Providers: Record<string, Provider>;
-  Roles: Record<string, Role>;
-  DefaultRole?: string;
+  Profiles: Record<string, Profile>;
+  DefaultProfile?: string;
   FallbackProviders?: Fallback[];
-  RoleDefaults?: { Inference?: Inference; [k: string]: unknown };
+  ProfileDefaults?: ProfileDefaults;
   [k: string]: unknown;
 }
 

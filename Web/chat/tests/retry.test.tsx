@@ -2,7 +2,7 @@
 // «Reintentar» del error de turno: useChat.retry/canRetry y su cableado en ChatView (cliente simulado, sin red).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ChatClient, ChatView, defaultLabels, useChat, type AnswerRequest, type MessageRequest, type ServerEvent } from "../src/index.ts";
+import { ChatClient, ChatView, labelsEs, useChat, type AnswerRequest, type MessageRequest, type ServerEvent } from "../src/index.ts";
 
 afterEach(cleanup);
 
@@ -38,14 +38,14 @@ const ok = (text: string): Turn => ({ events: [{ type: "turn.start" }, { type: "
 
 function App({ client, ...rest }: { client: FakeClient } & Partial<Parameters<typeof ChatView>[0]>) {
   const chat = useChat({ client, sessionId: "s1" });
-  return <ChatView chat={chat} {...rest} />;
+  return <ChatView chat={chat} labels={labelsEs} {...rest} />;
 }
 
 const write = (text: string) => {
-  fireEvent.change(screen.getByLabelText(defaultLabels.placeholder), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText(labelsEs.placeholder), { target: { value: text } });
   fireEvent.click(screen.getByText("Enviar"));
 };
-const retryButton = () => screen.queryByRole("button", { name: defaultLabels.retry });
+const retryButton = () => screen.queryByRole("button", { name: labelsEs.retry });
 
 describe("Reintentar el turno fallido", () => {
   it("error retryable en el último turno: muestra el botón y reenvía el mismo texto una vez como turno nuevo, sin duplicar al usuario", async () => {
@@ -53,7 +53,7 @@ describe("Reintentar el turno fallido", () => {
     render(<App client={client} />);
     write("¿qué facturas hay?");
     const button = await screen.findByRole("button", { name: "Reintentar" });
-    expect(screen.getByText(defaultLabels.retryable)).toBeTruthy();
+    expect(screen.getByText(labelsEs.retryable)).toBeTruthy();
     fireEvent.click(button);
     await screen.findByText("Ya sí");
     expect(client.sent).toHaveLength(2);
@@ -101,7 +101,7 @@ describe("Reintentar el turno fallido", () => {
     const button = await screen.findByRole("button", { name: "Reintentar" });
     fireEvent.click(button);
     fireEvent.click(button);
-    const stop = await screen.findByRole("button", { name: defaultLabels.stop });
+    const stop = await screen.findByRole("button", { name: labelsEs.stop });
     expect(retryButton()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(stop));
     expect(client.sent).toHaveLength(2);

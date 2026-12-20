@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SecretField, LlmConfigProvider } from "../src/index.ts";
+import { labelsEs, SecretField, LlmConfigProvider } from "../src/index.ts";
 import { classifySecret, normalizeApiKeys, variableNameOf } from "../src/model/apiKey.ts";
 import { fromWire, toWire } from "../src/model/environmentMapping.ts";
 import { SECRET_MASK, type Environment } from "../src/protocol.ts";
@@ -20,13 +20,13 @@ describe("secret classification", () => {
   });
 
   it("trims a typed key but never touches the mask or the saved key", () => {
-    const model = fromWire({ Providers: { A: { ApiKey: "  sk-1  " }, B: { ApiKey: SECRET_MASK } }, Roles: {} } as unknown as Environment);
+    const model = fromWire({ Providers: { A: { ApiKey: "  sk-1  " }, B: { ApiKey: SECRET_MASK } }, Profiles: {} } as unknown as Environment);
     const normalized = normalizeApiKeys(model);
     expect(normalized.providers.map((p) => p.apiKey)).toEqual(["sk-1", SECRET_MASK]);
   });
 
   it("an untouched saved secret goes back to the server as the mask, never as a value", () => {
-    const wire = toWire(fromWire({ Providers: { A: { ServiceType: "openai", ApiKey: SECRET_MASK } }, Roles: {} } as unknown as Environment)) as unknown as { Providers: { A: { ApiKey: string } } };
+    const wire = toWire(fromWire({ Providers: { A: { ServiceType: "openai", ApiKey: SECRET_MASK } }, Profiles: {} } as unknown as Environment)) as unknown as { Providers: { A: { ApiKey: string } } };
     expect(wire.Providers.A.ApiKey).toBe(SECRET_MASK);
   });
 });
@@ -34,7 +34,7 @@ describe("secret classification", () => {
 function Harness({ initial, onValue }: { initial: string; onValue?: (v: string) => void }) {
   const [value, setValue] = useState(initial);
   return (
-    <LlmConfigProvider>
+    <LlmConfigProvider labels={labelsEs}>
       <SecretField
         label="ApiKey"
         name="ApiKey"

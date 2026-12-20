@@ -2,12 +2,12 @@
 // Renderizadores por tipo de elemento (DOM), registro extensible y ChatView + useChat con anfitrión y servidor simulado.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ChatClient, ChatView, MessageList, createRenderers, defaultLabels, defaultRenderers, useChat, type ChatMessage, type HostAdapter, type RendererContext } from "../src/index.ts";
+import { ChatClient, ChatView, MessageList, createRenderers, labelsEs, defaultRenderers, useChat, type ChatMessage, type HostAdapter, type RendererContext } from "../src/index.ts";
 import { startChatMock, type ChatMock } from "../mock-server/server.ts";
 
 afterEach(cleanup);
 
-const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: defaultLabels, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
+const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: labelsEs, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
 const asst = (parts: ChatMessage["parts"]): ChatMessage => ({ id: "m1", role: "assistant", status: "done", parts });
 const show = (parts: ChatMessage["parts"], c = ctx()) => render(<MessageList messages={[asst(parts)]} ctx={c} />);
 
@@ -217,7 +217,7 @@ describe("ChatView + useChat + anfitrión", () => {
   function App({ host }: { host: HostAdapter }) {
     const client = useClient();
     const chat = useChat({ client, host, sessionId: "s1" });
-    return <ChatView chat={chat} />;
+    return <ChatView chat={chat} labels={labelsEs} />;
   }
   const clients = new Map<string, ChatClient>();
   function useClient() {
@@ -225,7 +225,7 @@ describe("ChatView + useChat + anfitrión", () => {
     return clients.get(mock.url)!;
   }
   const write = async (text: string) => {
-    fireEvent.change(screen.getByLabelText(defaultLabels.placeholder), { target: { value: text } });
+    fireEvent.change(screen.getByLabelText(labelsEs.placeholder), { target: { value: text } });
     fireEvent.click(screen.getByText("Enviar"));
   };
 

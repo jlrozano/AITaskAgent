@@ -6,7 +6,7 @@ import { normalizeApiKeys } from "./model/apiKey.ts";
 import { fingerprint, fromWire, toWire } from "./model/environmentMapping.ts";
 import { hasErrors, validateEnvironment, type EnvIssue } from "./model/environmentValidation.ts";
 import type { EnvModel } from "./model/types.ts";
-import type { LlmConfigInfo, ServiceType, ValidationResult } from "./protocol.ts";
+import { PROTOCOL, protocolCompatibility, type LlmConfigInfo, type ServiceType, type ValidationResult } from "./protocol.ts";
 
 export type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
@@ -72,6 +72,10 @@ export function useLlmConfig(client: LlmConfigClient, { labels, onSaved }: UseLl
     setLoadError(null);
     try {
       const [i, types, env] = await Promise.all([client.getInfo(), client.getServiceTypes(), client.getEnvironment()]);
+      // Un servidor de un protocolo anterior (/1 guarda `Roles`) no entiende lo que este editor escribe: no se carga, para no corromperlo.
+      const compatibility = protocolCompatibility(i.protocol);
+      if (compatibility === "older") throw new Error(fmt(labels.protocolTooOld, i.protocol, PROTOCOL));
+      const notes = compatibility === "same" ? [] : [fmt(labels.protocolMismatch, String(i.protocol ?? ""), PROTOCOL)];
       const model = fromWire(env.environment);
       etag.current = env.etag;
       original.current = model;
@@ -81,7 +85,7 @@ export function useLlmConfig(client: LlmConfigClient, { labels, onSaved }: UseLl
       setBase(fingerprint(model));
       setSaveError(null);
       setConflict(false);
-      setWarnings(env.etag ? [] : [labels.noEtag]);
+      setWarnings(env.etag ? notes : [...notes, labels.noEtag]);
       setServerValidation(null);
       setStatus("ready");
       if (i.features.templates) refreshTemplates();
@@ -89,7 +93,7 @@ export function useLlmConfig(client: LlmConfigClient, { labels, onSaved }: UseLl
       setLoadError(errorText(e));
       setStatus("error");
     }
-  }, [client, refreshTemplates, labels.noEtag]);
+  }, [client, refreshTemplates, labels.noEtag, labels.protocolTooOld, labels.protocolMismatch]);
 
   useEffect(() => {
     void reload();
@@ -100,7 +104,7 @@ export function useLlmConfig(client: LlmConfigClient, { labels, onSaved }: UseLl
     setDraft((current) => (current ? change(current) : current));
   }, []);
 
-  const issues = useMemo(() => (draft ? validateEnvironment(normalizeApiKeys(draft), { serviceTypes }) : []), [draft, serviceTypes]);
+  const issues = useMemo(() => (draft ? validateEnvironment(normalizeApiKeys(draft), { serviceTypes, labels }) : []), [draft, serviceTypes, labels]);
   const dirty = draft !== null && fingerprint(draft) !== base;
 
   const save = useCallback(async (): Promise<boolean> => {

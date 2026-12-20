@@ -7,7 +7,9 @@ import { defaultRenderers } from "../renderers/index.ts";
 import type { ChatMessage } from "../state.ts";
 import type { UseChat } from "../useChat.ts";
 import type { TransformEvent } from "../transform.ts";
+import { ActivityStrip, type ActivityItem } from "./ActivityStrip.tsx";
 import { MessageList } from "./MessageList.tsx";
+import { useSlashMenu, type SlashEntry } from "./SlashMenu.tsx";
 
 /** Lo que recibe un `composer` propio del anfitrión para enviar y parar sin conocer el hook. */
 export interface ChatComposerApi {
@@ -15,6 +17,11 @@ export interface ChatComposerApi {
   cancel(): void;
   busy: boolean;
   labels: Labels;
+  /**
+   * Las `slashEntries` de ChatView: el cuadro propio pone el menú `/` con `useSlashMenu` (ver ese hook), en un componente
+   * suyo (un hook no se puede llamar dentro de la función `composer`).
+   */
+  slashEntries?: readonly SlashEntry[];
 }
 
 /** Un adjunto pendiente del próximo mensaje: ya subido (o subiendo) por el anfitrión. */
@@ -60,6 +67,10 @@ export interface ChatViewProps {
   labels?: Partial<Labels>;
   /** Contenido extra sobre el cuadro de texto (selector de modelo, interruptores…): lo pone el anfitrión. */
   toolbar?: React.ReactNode;
+  /** Lo que está en curso (subagentes, tareas en segundo plano): una franja entre la lista y `toolbar`/cuadro de texto, una línea por elemento. Sin la prop o con la lista vacía no ocupa espacio. */
+  activity?: readonly ActivityItem[];
+  /** Líneas visibles de la franja `activity` como máximo; con más, se desplaza. Por defecto 3. */
+  activityMaxLines?: number;
   /** Plugins (Mermaid, código…), componentes y rehype extra para el markdown del renderizador `text`, sin sustituirlo. */
   markdown?: MarkdownOptions;
   /** Renderizador por `code` de aviso; el que no coincida usa `renderers.notice`. */
@@ -76,10 +87,16 @@ export interface ChatViewProps {
   /** Sustituyen a los de `chat` (`chat.retry` / `chat.canRetry`) para el botón «Reintentar» del error; sin ellos, los del hook. */
   retryTurn?: RendererContext["retryTurn"];
   canRetry?: RendererContext["canRetry"];
+  /**
+   * Menú `/` del cuadro de mensaje por defecto: al escribir `/` al principio se abre con estas entradas (comandos y skills),
+   * filtra por lo escrito y, al elegir una (Enter, Tab o clic), deja `/nombre ` en el cuadro. Sin la prop, no hay menú. Con
+   * un `composer` propio, le llegan en `ChatComposerApi.slashEntries` para que monte el menú con `useSlashMenu`.
+   */
+  slashEntries?: readonly SlashEntry[];
 }
 
 /** Vista completa: lista de mensajes, cuadro de texto y botón Enviar/Detener. */
-export function ChatView({ chat, header, messages, emptyState, composer, attachments, className, renderers = defaultRenderers, labels, toolbar, markdown, noticeRenderers, toolInspector, transformEvent, showThinking, showToolCalls, feedbackLevel, retryTurn, canRetry }: ChatViewProps) {
+export function ChatView({ chat, header, messages, emptyState, composer, attachments, className, renderers = defaultRenderers, labels, toolbar, activity, activityMaxLines, markdown, noticeRenderers, toolInspector, transformEvent, showThinking, showToolCalls, feedbackLevel, retryTurn, canRetry, slashEntries }: ChatViewProps) {
   const setHook = chat.setTransformEvent;
   useEffect(() => {
     if (transformEvent === undefined) return undefined;
@@ -89,6 +106,7 @@ export function ChatView({ chat, header, messages, emptyState, composer, attachm
   const l = useMemo<Labels>(() => ({ ...defaultLabels, ...labels }), [labels]);
   const [text, setText] = useState("");
   const busy = chat.state.busy;
+  const slash = useSlashMenu(slashEntries, text, setText, l);
   // Tras «Reintentar» el botón desaparece (el turno fallido deja de ser el último): el foco pasa a «Detener», el control del turno en curso.
   const stopRef = useRef<HTMLButtonElement>(null);
   const focusStop = useRef(false);
@@ -148,11 +166,12 @@ export function ChatView({ chat, header, messages, emptyState, composer, attachm
       }
     : {};
   const shown = messages ?? chat.state.messages;
-  const composerApi: ChatComposerApi = { send: (t) => void chat.send(t), cancel: () => void chat.cancel(), busy, labels: l };
+  const composerApi: ChatComposerApi = { send: (t) => void chat.send(t), cancel: () => void chat.cancel(), busy, labels: l, slashEntries };
   return (
     <div className={className ? `atc-chat ${className}` : "atc-chat"}>
       {header}
       {shown.length === 0 && emptyState !== undefined ? emptyState : <MessageList messages={shown} ctx={ctx} renderers={renderers} noticeRenderers={noticeRenderers} />}
+      {activity !== undefined && <ActivityStrip items={activity} maxLines={activityMaxLines} labels={l} />}
       {toolbar}
       {composer !== undefined ? (
         typeof composer === "function" ? composer(composerApi) : composer
@@ -177,7 +196,9 @@ export function ChatView({ chat, header, messages, emptyState, composer, attachm
               ))}
             </ul>
           )}
+          {slash.menu}
           <textarea
+            {...slash.inputProps}
             aria-label={l.placeholder}
             placeholder={l.placeholder}
             value={text}
@@ -190,6 +211,7 @@ export function ChatView({ chat, header, messages, emptyState, composer, attachm
               addFiles(files);
             } : undefined}
             onKeyDown={(e) => {
+              if (slash.onKeyDown(e)) return;
               // Durante una composición (IME: japonés, chino, acentos muertos…) Enter confirma el texto, no envía.
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) submit(e);
             }}

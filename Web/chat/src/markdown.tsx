@@ -27,6 +27,13 @@ export interface MarkdownOptions {
    */
   mermaidViewer?: MermaidViewerOptions;
   /**
+   * Visor de diagramas Excalidraw: los bloques ```excalidraw (y los ```json cuyo contenido es una escena `"type": "excalidraw"`) se
+   * pintan como SVG con copiar JSON, descargar `.excalidraw`, ver JSON y pantalla completa (zoom y mover). Por defecto, sí; `false`
+   * los deja como código. Mientras el bloque no está cerrado, o si el JSON no es una escena válida, se ve el código normal.
+   * `maxHeight`: alto máximo del diagrama en línea (número = píxeles o longitud CSS; por defecto 36rem).
+   */
+  excalidraw?: boolean | { maxHeight?: number | string };
+  /**
    * Alto máximo de los bloques de código (número = píxeles, o cualquier longitud CSS: "24rem", "60vh"). Por encima se desplazan en
    * vertical con la cabecera fija. Por defecto la variable CSS `--atc-code-max-height` (24rem).
    */

@@ -1,15 +1,18 @@
 // ÚNICO módulo que conoce los nombres de las claves de la sección AITaskAgent:LlmProviders (PascalCase, como el binder del
 // framework). La lectura es tolerante a mayúsculas; la escritura usa siempre PascalCase. Lo que no se conoce se conserva (`extra`).
+// Claves de llm-config-protocol/1 (`Roles`, `DefaultRole`, `RoleDefaults`): se leen como alias de las de /2 (`Profiles`,
+// `DefaultProfile`, `ProfileDefaults`) y se escriben siempre con las nuevas; si están las dos, gana la nueva y la antigua se descarta,
+// como hace `LlmEnvironmentMigrator.Migrate` en el servidor.
 import type { Environment, JsonValue } from "../protocol.ts";
 import { SECRET_MASK } from "../protocol.ts";
-import type { EnvModel, FallbackRow, InferenceModel, ModelRow, OptionRow, ProviderModel, RoleDefaultsModel, RoleModel } from "./types.ts";
+import type { EnvModel, FallbackRow, InferenceModel, ModelRow, OptionRow, ProviderModel, ProfileDefaultsModel, ProfileModel } from "./types.ts";
 
 const K = {
   providers: "Providers",
-  roles: "Roles",
-  defaultRole: "DefaultRole",
+  profiles: "Profiles",
+  defaultProfile: "DefaultProfile",
   fallbackProviders: "FallbackProviders",
-  roleDefaults: "RoleDefaults",
+  profileDefaults: "ProfileDefaults",
   serviceType: "ServiceType",
   baseUrl: "BaseUrl",
   apiVersion: "ApiVersion",
@@ -22,7 +25,6 @@ const K = {
   cachedInputPrice: "CachedInputPricePerMillion",
   provider: "Provider",
   model: "Model",
-  systemPrompt: "SystemPrompt",
   fallbacks: "Fallbacks",
   temperature: "Temperature",
   topP: "TopP",
@@ -62,7 +64,11 @@ class Reader {
     return this.take(logical, (_v): _v is JsonValue => true);
   }
   str(logical: string): string {
-    return this.take(logical, (v): v is string => typeof v === "string") ?? "";
+    return this.optStr(logical) ?? "";
+  }
+  /** Como `str`, pero distingue «no está» (`undefined`) de «está vacía». */
+  optStr(logical: string): string | undefined {
+    return this.take(logical, (v): v is string => typeof v === "string");
   }
   num(logical: string): number | undefined {
     return this.take(logical, (v): v is number => typeof v === "number");
@@ -167,36 +173,58 @@ function readProvider(name: string, raw: JsonValue): ProviderModel {
   };
 }
 
-function readRole(name: string, raw: JsonValue): RoleModel {
+/** Claves de /1 que se leen como alias de las de /2. */
+export const LEGACY_KEYS = { profiles: "Roles", defaultProfile: "DefaultRole", profileDefaults: "RoleDefaults" } as const;
+
+/**
+ * Un perfil (`SystemPrompt`, `Skills` y lo que no conoce quedan en `extra`: se devuelven tal cual, el framework los ignora con aviso).
+ */
+function readProfile(name: string, raw: JsonValue): ProfileModel {
   const r = new Reader(isObj(raw) ? raw : {});
   return {
-    uid: newUid("role"),
+    uid: newUid("profile"),
     name,
     provider: r.str(K.provider),
     model: r.str(K.model),
-    systemPrompt: r.str(K.systemPrompt),
     inference: readInference(r.object(K.inference)),
     fallbacks: r.list(K.fallbacks).map(readFallback),
     extra: r.extra(),
   };
 }
 
-function readRoleDefaults(raw: Obj | undefined): RoleDefaultsModel {
+function readProfileDefaults(raw: Obj | undefined): ProfileDefaultsModel {
   const r = new Reader(raw ?? {});
   return { inference: readInference(r.object(K.inference)), extra: r.extra() };
 }
 
 export function fromWire(dto: Environment | null | undefined): EnvModel {
   const r = new Reader((dto ?? {}) as unknown as Obj);
-  const entries = (logical: string) => Object.entries(r.object(logical) ?? {});
+  // La clave nueva y, si falta, la de /1. La antigua se consume siempre: no vuelve al JSON (ni duplicada ni junto a la nueva).
+  const object = (current: string, legacy: string): Obj | undefined => {
+    const now = r.object(current);
+    const before = r.object(legacy);
+    return now ?? before;
+  };
+  const text = (current: string, legacy: string): string => {
+    const now = r.optStr(current);
+    const before = r.optStr(legacy);
+    return now ?? before ?? "";
+  };
   return {
-    providers: entries(K.providers).map(([name, raw]) => readProvider(name, raw)),
-    roles: entries(K.roles).map(([name, raw]) => readRole(name, raw)),
-    defaultRole: r.str(K.defaultRole),
+    providers: Object.entries(r.object(K.providers) ?? {}).map(([name, raw]) => readProvider(name, raw)),
+    profiles: Object.entries(object(K.profiles, LEGACY_KEYS.profiles) ?? {}).map(([name, raw]) => readProfile(name, raw)),
+    defaultProfile: text(K.defaultProfile, LEGACY_KEYS.defaultProfile),
     fallbackProviders: r.list(K.fallbackProviders).map(readFallback),
-    roleDefaults: readRoleDefaults(r.object(K.roleDefaults)),
+    profileDefaults: readProfileDefaults(object(K.profileDefaults, LEGACY_KEYS.profileDefaults)),
     extra: r.extra(),
   };
+}
+
+/** El entorno usa alguna clave de llm-config-protocol/1 (`Roles`, `DefaultRole`, `RoleDefaults`, sin distinguir mayúsculas). */
+export function isLegacyEnvironment(dto: Environment | null | undefined): boolean {
+  if (!isObj(dto)) return false;
+  const legacy = Object.values(LEGACY_KEYS).map((k) => k.toLowerCase());
+  return Object.keys(dto).some((k) => legacy.includes(k.toLowerCase()));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -266,17 +294,16 @@ function writeProvider(p: ProviderModel): Obj {
   return out;
 }
 
-function writeRole(r: RoleModel): Obj {
+function writeProfile(r: ProfileModel): Obj {
   const out: Obj = { ...r.extra };
   setKey(out, K.provider, r.provider);
   setKey(out, K.model, r.model);
-  if (r.systemPrompt !== "") setKey(out, K.systemPrompt, r.systemPrompt);
   put(out, K.inference, writeInference(r.inference));
   if (r.fallbacks.length > 0) setKey(out, K.fallbacks, r.fallbacks.map(writeFallback));
   return out;
 }
 
-function writeRoleDefaults(m: RoleDefaultsModel): Obj | undefined {
+function writeProfileDefaults(m: ProfileDefaultsModel): Obj | undefined {
   const out: Obj = { ...m.extra };
   put(out, K.inference, writeInference(m.inference));
   return Object.keys(out).length > 0 ? out : undefined;
@@ -285,14 +312,14 @@ function writeRoleDefaults(m: RoleDefaultsModel): Obj | undefined {
 export function toWire(model: EnvModel): Environment {
   const providers: Obj = {};
   for (const p of model.providers) providers[p.name] = writeProvider(p);
-  const roles: Obj = {};
-  for (const r of model.roles) roles[r.name] = writeRole(r);
+  const profiles: Obj = {};
+  for (const r of model.profiles) profiles[r.name] = writeProfile(r);
   const out: Obj = { ...model.extra };
   setKey(out, K.providers, providers);
-  setKey(out, K.roles, roles);
-  if (model.defaultRole !== "") setKey(out, K.defaultRole, model.defaultRole);
+  setKey(out, K.profiles, profiles);
+  if (model.defaultProfile !== "") setKey(out, K.defaultProfile, model.defaultProfile);
   if (model.fallbackProviders.length > 0) setKey(out, K.fallbackProviders, model.fallbackProviders.map(writeFallback));
-  put(out, K.roleDefaults, writeRoleDefaults(model.roleDefaults));
+  put(out, K.profileDefaults, writeProfileDefaults(model.profileDefaults));
   return out as unknown as Environment;
 }
 

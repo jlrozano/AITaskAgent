@@ -3,7 +3,7 @@
 // `showThinking` / `showToolCalls` (solos y combinados con el hook) y textos de presentación `display` (inicio → fin, respaldo).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ChatClient, ChatView, MessageList, applyTransform, chatReducer, defaultLabels, initialState, useChat, type ChatMessage, type ChatState, type RendererContext, type ServerEvent, type TransformEvent } from "../src/index.ts";
+import { ChatClient, ChatView, MessageList, applyTransform, chatReducer, labelsEs, initialState, useChat, type ChatMessage, type ChatState, type RendererContext, type ServerEvent, type TransformEvent } from "../src/index.ts";
 
 afterEach(() => {
   cleanup();
@@ -167,7 +167,7 @@ function run(events: Array<Record<string, unknown>>): ChatState {
   });
   return s;
 }
-const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: defaultLabels, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
+const ctx = (over: Partial<RendererContext> = {}): RendererContext => ({ labels: labelsEs, busy: false, applyProposal: vi.fn(), discardProposal: vi.fn(), answerQuestion: vi.fn(), ...over });
 const asst = (parts: ChatMessage["parts"]): ChatMessage => ({ id: "m1", role: "assistant", status: "done", parts });
 
 describe("filtros de visualización", () => {
@@ -231,7 +231,7 @@ describe("filtros de visualización", () => {
 /** ChatView real con ChatClient y un servidor falso. */
 function Harness({ client, hook, optionHook, ...view }: { client: ChatClient; hook?: TransformEvent; optionHook?: TransformEvent; showThinking?: boolean; showToolCalls?: boolean }) {
   const chat = useChat({ client, ...(optionHook ? { transformEvent: optionHook } : {}) });
-  return <ChatView chat={chat} {...(hook ? { transformEvent: hook } : {})} {...view} />;
+  return <ChatView chat={chat} labels={labelsEs} {...(hook ? { transformEvent: hook } : {})} {...view} />;
 }
 async function say(text = "hola") {
   fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });

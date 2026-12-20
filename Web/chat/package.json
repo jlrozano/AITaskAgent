@@ -2,8 +2,12 @@
   "name": "@aitaskagent/chat",
   "private": true,
   "license": "MIT",
+  "author": "Juan Luis Rozano Alba",
+  "contributors": [
+    "Claude (Anthropic)"
+  ],
   "version": "0.1.0",
-  "description": "Componente de chat reutilizable (React 19) que consume chat-protocol/1 (schema/chat-protocol.schema.json) por SSE.",
+  "description": "Reusable React 19 chat component that consumes chat-protocol/1 (schema/chat-protocol.schema.json) over server-sent events.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/types/index.d.ts",
@@ -35,9 +39,9 @@
   "peerDependencies": {
     "@streamdown/code": "^2.0.1",
     "@streamdown/mermaid": "^1.0.3",
+    "mermaid": ">=10 <12",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "mermaid": ">=10 <12",
     "react-super-mermaid": "^0.28.0",
     "svg-pan-zoom": "^3.6.0"
   },
@@ -61,7 +65,7 @@
     "react-super-mermaid": "0.28.0",
     "svg-pan-zoom": "3.6.2",
     "typescript": "7.0.2",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "5.0.5"
   },
   "peerDependenciesMeta": {
@@ -89,5 +93,24 @@
   ],
   "sideEffects": [
     "./dist/chat.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jlrozano/AITaskAgent.git",
+    "directory": "Web/chat"
+  },
+  "homepage": "https://github.com/jlrozano/AITaskAgent/tree/master/Web/chat#readme",
+  "bugs": {
+    "url": "https://github.com/jlrozano/AITaskAgent/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "react",
+    "chat",
+    "llm",
+    "sse",
+    "aitaskagent"
   ]
 }

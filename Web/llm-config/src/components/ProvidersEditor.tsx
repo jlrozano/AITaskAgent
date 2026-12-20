@@ -17,7 +17,7 @@ export interface EnvTabProps {
 }
 
 /** Sin esquema (servicio desconocido) valen los campos de conexión habituales. */
-const generic = (key: string, secret = false): SchemaProp => ({ key, path: key, section: "connection", kind: "string", secret, required: false, scopes: ["provider", "role", "step"] });
+const generic = (key: string, secret = false): SchemaProp => ({ key, path: key, section: "connection", kind: "string", secret, required: false, scopes: ["provider", "profile", "step"] });
 const FALLBACK_CONNECTION: SchemaProp[] = [generic("BaseUrl"), generic("ApiVersion"), generic("ApiKey", true)];
 
 const sourceText = (labels: Labels, source: SourceKind): string => (source === "api" ? labels.sourceApi : source === "cache" ? labels.sourceCache : labels.sourceBuiltin);
@@ -132,7 +132,7 @@ export function ProvidersEditor({ model, update, issues }: EnvTabProps) {
   const { serviceTypes } = useLlmConfigContext();
   const listings = useProviderListings();
   const [selected, setSelected] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<{ name: string; roles: string[]; global: boolean } | null>(null);
+  const [blocked, setBlocked] = useState<{ name: string; profiles: string[]; global: boolean } | null>(null);
   const [refresh, setRefresh] = useState<RefreshState | null>(null);
   const latest = useRef(model);
   latest.current = model;
@@ -152,7 +152,7 @@ export function ProvidersEditor({ model, update, issues }: EnvTabProps) {
       setSelected(null);
     } else {
       const usage = providerUsage(model, current.name);
-      setBlocked({ name: current.name, roles: usage.roles, global: usage.inGlobalFallbacks });
+      setBlocked({ name: current.name, profiles: usage.profiles, global: usage.inGlobalFallbacks });
     }
   };
 
@@ -202,8 +202,8 @@ export function ProvidersEditor({ model, update, issues }: EnvTabProps) {
           <h4>{labels.providerInUseTitle}</h4>
           <p>{fmt(labels.providerInUseBody, blocked.name)}</p>
           <ul>
-            {blocked.roles.map((role) => (
-              <li key={role}>{fmt(labels.roleItem, role)}</li>
+            {blocked.profiles.map((profile) => (
+              <li key={profile}>{fmt(labels.profileItem, profile)}</li>
             ))}
             {blocked.global && <li>{labels.globalFallbacksItem}</li>}
           </ul>

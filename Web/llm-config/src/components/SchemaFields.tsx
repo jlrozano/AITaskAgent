@@ -14,7 +14,7 @@ export interface SchemaFieldsProps {
   /** `undefined` = quitar el valor. */
   write: (path: string, value: JsonValue | undefined) => void;
   errorOf?: (prop: SchemaProp) => string | null;
-  /** Texto de «sin valor» en desplegables y booleanos: «(heredar)» en un rol, «(por defecto)» en un proveedor. */
+  /** Texto de «sin valor» en desplegables y booleanos: «(heredar)» en un perfil, «(por defecto)» en un proveedor. */
   unsetLabel?: string;
 }
 
@@ -186,7 +186,7 @@ export function ReasoningField({ prop, label, value, inherited, unsetLabel, erro
 }
 
 export interface SchemaInferenceFieldsetProps {
-  /** Distingue los controles de varios editores en pantalla («rol Writer», «proveedor X»). */
+  /** Distingue los controles de varios editores en pantalla («perfil Writer», «proveedor X»). */
   scope: string;
   /** Propiedades de `Inference.*` y `Inference.Options.*` que se muestran; las de conexión se ignoran. */
   props: readonly SchemaProp[];

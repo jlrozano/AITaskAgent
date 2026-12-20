@@ -2,8 +2,12 @@
   "name": "@aitaskagent/llm-config",
   "private": true,
   "license": "MIT",
+  "author": "Juan Luis Rozano Alba",
+  "contributors": [
+    "Claude (Anthropic)"
+  ],
   "version": "0.1.0",
-  "description": "Editor reutilizable (React 19) de la configuración LLM (proveedores, roles, valores por defecto, plantillas) que consume llm-config-protocol/1 y se adapta al esquema de cada proveedor.",
+  "description": "Reusable React 19 editor of the LLM configuration (providers, profiles, defaults, templates) that consumes llm-config-protocol/2 and adapts to the schema each provider publishes.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/types/index.d.ts",
@@ -40,7 +44,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "5.0.5"
   },
   "files": [
@@ -51,5 +55,23 @@
   ],
   "sideEffects": [
     "./dist/llm-config.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jlrozano/AITaskAgent.git",
+    "directory": "Web/llm-config"
+  },
+  "homepage": "https://github.com/jlrozano/AITaskAgent/tree/master/Web/llm-config#readme",
+  "bugs": {
+    "url": "https://github.com/jlrozano/AITaskAgent/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "react",
+    "llm",
+    "configuration",
+    "aitaskagent"
   ]
 }

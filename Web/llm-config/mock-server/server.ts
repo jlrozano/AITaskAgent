@@ -1,4 +1,4 @@
-// Servidor HTTP del mock de llm-config-protocol/1 (node:http). `npm run mock` (puerto LLM_CONFIG_MOCK_PORT, 7183 por defecto).
+// Servidor HTTP del mock de llm-config-protocol/2 (node:http). `npm run mock` (puerto LLM_CONFIG_MOCK_PORT, 7183 por defecto).
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createMockHandler, type MockHandler, type MockOptions } from "./mock.ts";

@@ -1,12 +1,14 @@
 // Configuración de un tipo de servicio LLM a partir del JSON Schema que publica (`ServiceType.schema`): qué propiedades se
-// muestran en cada sitio (proveedor, rol, valores por defecto) y cómo se leen y escriben en el modelo del entorno según su `x-path`.
+// muestran en cada sitio (proveedor, perfil, valores por defecto) y cómo se leen y escriben en el modelo del entorno según su `x-path`.
 // Puro y sin React. Nada aquí conoce el nombre de un tipo de servicio: todo sale del esquema.
 import type { JsonSchema, JsonSchemaType, JsonValue, ServiceType } from "../protocol.ts";
 import { optionTextToValue, optionValueToText } from "./environmentMapping.ts";
 import type { InferenceModel, OptionRow, ProviderModel } from "./types.ts";
 
-export type SchemaScope = 'provider' | 'role' | 'step';
-const ALL_SCOPES: readonly SchemaScope[] = ['provider', 'role', 'step'];
+export type SchemaScope = 'provider' | 'profile' | 'step';
+const ALL_SCOPES: readonly SchemaScope[] = ['provider', 'profile', 'step'];
+/** `x-scope` de llm-config-protocol/1 que se lee como el de /2 (`LlmProviderSchema.ScopesOf` hace lo mismo en el servidor). */
+const SCOPE_ALIASES: ReadonlyMap<string, SchemaScope> = new Map([['role', 'profile']]);
 
 export type PropKind = 'string' | 'number' | 'integer' | 'boolean' | 'stringList' | 'json';
 /** `connection`: BaseUrl, ApiKey, ApiVersion; `inference`: claves tipadas de `Inference`; `options`: `Inference.Options.*`. */
@@ -96,7 +98,13 @@ function scopesOf(schema: JsonSchema): readonly SchemaScope[] {
   const raw = schema['x-scope'];
   const list = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw : undefined;
   if (!list) return ALL_SCOPES;
-  return list.filter((s): s is SchemaScope => (ALL_SCOPES as readonly string[]).includes(s));
+  const out: SchemaScope[] = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const scope = SCOPE_ALIASES.get(item) ?? item;
+    if ((ALL_SCOPES as readonly string[]).includes(scope) && !out.includes(scope as SchemaScope)) out.push(scope as SchemaScope);
+  }
+  return out;
 }
 
 /**
