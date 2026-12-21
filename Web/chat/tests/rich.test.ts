@@ -12,7 +12,8 @@ describe("@aitaskagent/chat/rich", () => {
     for (const lang of ["json", "yaml", "sql", "csharp", "typescript", "javascript", "python", "bash", "powershell", "xml", "html", "css", "diff"]) {
       expect(code!.supportsLanguage(lang as never), lang).toBe(true);
     }
-  });
+    // Primer test que importa Mermaid y Shiki en frío: en un disco lento o una caché fría (CI, NAS) pasa de los 15 s globales (medido: 57 s).
+  }, 60_000);
 
   it("viewer: false keeps Streamdown's Mermaid block; a host renderer for mermaid comes first and wins", async () => {
     expect((await loadRichMarkdown({ viewer: false })).plugins?.renderers).toBeUndefined();
