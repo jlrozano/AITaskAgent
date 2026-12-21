@@ -172,6 +172,15 @@ do not apply to it. They are independent:
   user-invocable). `run_plan` refuses a plan that names it, with the same reason, and starts nothing. The user still
   launches it with `/name task`.
 
+Together they give four cases:
+
+| `user-invocable` | `disable-model-invocation` | Who launches it |
+|------------------|----------------------------|-----------------|
+| `true` (default) | `false` (default) | The user (`/name task`) and the principal |
+| `false` | `false` | Only the principal, alone or as a step of `run_plan`: an agent for internal use |
+| `true` | `true` | Only the user |
+| `false` | `true` | Nobody: the principal and `run_plan` refuse it and so does `/name`. Allowed, but almost always a mistake, so a host UI should warn |
+
 `FromCatalog` copies the flags from the agent files; a catalog built in code sets `AgentCatalogEntry.UserInvocable` and
 `DisableModelInvocation` (`init`); an agent of the conversation or of the library takes them from its
 `AgentSpecification`. `define_agent` does not set them, so a created agent has the defaults.

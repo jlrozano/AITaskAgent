@@ -64,7 +64,9 @@ What the user writes is read before the principal sees it: `/name args` runs a c
 that task, and its end wakes the principal like any other. A name that is several things is a command first, then a skill,
 then an agent; an unknown one is answered with the nearest name. What the user may not call (`user-invocable: false`, or
 a command of `AgentCoordinatorOptions.DisabledCommands`) is out of the `/` menu and refused with
-`command.notUserInvocable`; an agent with `disable-model-invocation: true` is launched only by the user
+`command.notUserInvocable`; an agent with `disable-model-invocation: true` is launched only by the user. An agent with
+`user-invocable: false` alone is for internal use (only the principal, and `run_plan`, launch it); with both flags closed
+nobody can launch it
 ([what the user types](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/agent-coordinator.md#what-the-user-types-commands-skills-and-agents)).
 
 ## Documentation

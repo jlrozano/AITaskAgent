@@ -37,6 +37,7 @@ file tools and MCP are extensions that register steps and services through `IExt
 | `AITaskAgent.Abstractions` | Contracts: `IStep`, `IStepResult`, `IStepRegistry`, `IExtension`, `IEventChannel`, `IStepValidator`, `IPipelineRunHook`, `HookRegistry`, base `PipelineContext` and base events |
 | `AITaskAgent.Core` | Engine: `Pipeline`, `StepBase`, flow-control steps, `ExecStep`, `SuspendStep`, middlewares, resilience primitives, observability |
 | `AITaskAgent.Extensions.Llm` | `LlmExtension`: LLM steps, profiles and providers configuration, conversation, tools, tag handlers, `LlmPipelineContext` (`AddAITaskAgent()`) |
+| `AITaskAgent.Extensions.Agents` | Agent coordination: `AgentCoordinatorStep` runs a principal LLM step that launches sub-agents in the background, plans their steps (`run_plan`) and answers what the user types (`AddAgentCoordination()`) |
 | `AITaskAgent.Yaml` | Declarative pipelines: `YamlPipelineFactory`, `SchemaRegistry` (`AddAITaskAgentYaml()`) |
 | `AITaskAgent.Extensions.Script` | `ScriptStep`: JavaScript on V8, one worker process per run (`AddScriptExtension()`); V8 lives in `AITaskAgent.Extensions.Script.Worker` |
 | `AITaskAgent.Extensions.CSharp` | `CSharpStep`: C# compiled with Roslyn, run in the host process (`AddCSharpExtension()`) |
@@ -226,6 +227,19 @@ with a single `load_skill` tool; those with `disable-model-invocation: true` cos
 for a turn (`context.ActivateSkills(...)`), and `user-invocable: false` keeps one out of the `/` menu. Skills go in the agent (`LlmAgent.Skills`, or `skills:` in an agent definition `.md`) or in the step.
 
 → details: [Commands and skills](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/commands-and-skills.md)
+
+### Agent coordination
+
+`AITaskAgent.Extensions.Agents` puts a **principal** agent in front of a catalog of **sub-agents** (Markdown files with a
+frontmatter, agents created in the conversation, or `LlmAgent`s from code). The principal launches them as background workers
+inside one pipeline run; each launch returns at once and the coordinator wakes the principal as they finish. While they work,
+the user can keep writing, and a sub-agent can stop to ask a question. When steps depend on each other the principal
+plans them with `run_plan` (agent steps in sequence and in parallel, or a YAML workflow by name), each step seeing the results
+of the one before. What the user types is read before the principal sees it: `/name` is a command, a skill or an agent,
+in that order. Two flags say who may launch an agent: `user-invocable` (the user, from the `/` menu) and
+`disable-model-invocation` (the principal); an agent with both closed is launched by nobody.
+
+→ details: [Agent coordinator](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/agent-coordinator.md). Working example: `Samples/KitsDemo`.
 
 ### Intention routing
 
@@ -894,7 +908,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | Folder | Contents |
 |--------|----------|
 | [`docs/getting-started/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/getting-started) | Installation, new project, quick start, architecture overview |
-| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, hooks and validators, LLM, tag handlers, attachments, YAML, human-in-the-loop, open-weight models, tools, commands and skills, FileTools, MCP, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
+| [`docs/guides/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/guides) | One guide per feature: steps, hooks and validators, LLM, tag handlers, attachments, YAML, human-in-the-loop, open-weight models, tools, commands and skills, agent coordinator, FileTools, MCP, conversation, middlewares, events, OpenTelemetry, resilience, routing, configuration |
 | [`docs/extensibility/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/extensibility) | Custom steps, extensions, plugins, tools, middlewares, events, LLM providers |
 | [`docs/api-reference/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/api-reference) | Namespace reference: interfaces, core, LLM, observability, extensions |
 | [`docs/examples/`](https://github.com/jlrozano/AITaskAgent/tree/master/docs/examples) | Basic pipelines, LLM with tools, custom middleware |
