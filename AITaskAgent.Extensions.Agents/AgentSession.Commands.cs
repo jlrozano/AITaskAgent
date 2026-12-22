@@ -329,6 +329,8 @@ public sealed partial class AgentSession
         }
 
         _context.ActivateSkills(skills, _coordinator.Principal.Name);
+        _logger.LogInformation("Coordinator {Step}: the user activated {Skills} for the principal (flow {FlowId}).",
+            CoordinatorName, string.Join(", ", skills.Select(s => s.Name)), FlowId);
         await SendEventAsync(new SkillActivatedEvent { Skills = [.. skills.Select(s => s.Name)] }, PrincipalPath(activation));
     }
 
@@ -576,7 +578,7 @@ public sealed partial class AgentSession
             }
 
             string processId = TakeProcessIdLocked(reserved);
-            process = new AgentProcess(processId, definition, task, NewConversation(), _cancellation.Token) { LaunchCommandId = run.Id };
+            process = new AgentProcess(processId, definition, task, NewConversation(), _cancellation.Token) { LaunchCommandId = run.Id, TraceParent = AgentTelemetry.LaunchContext(_traceContext) };
             _processes[processId] = process;
             _order.Add(process);
             StartOrQueueLocked(process, new Activation(task, null, null, false));
@@ -701,7 +703,8 @@ public sealed partial class AgentSession
             AgentProcess process = new(processId, creator, task, NewConversation(), _cancellation.Token)
             {
                 CommandId = run.Id,
-                CommandName = run.Input.Name
+                CommandName = run.Input.Name,
+                TraceParent = AgentTelemetry.LaunchContext(_traceContext)
             };
             _processes[processId] = process;
             _order.Add(process);

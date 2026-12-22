@@ -214,6 +214,24 @@ fallbacks y plantillas de prompt (`templates/`), con el formulario de ajustes pr
 la validación antes de guardar. Ver [`Web/llm-config/README.md`](../../Web/llm-config/README.md) y
 [Configuration](../../docs/guides/configuration.md).
 
+### Observabilidad (opcional)
+
+Con la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT` definida, la demo exporta por OTLP/gRPC las trazas del framework,
+sus métricas y los logs (`DemoTelemetry.cs`); sin ella no cambia nada. El destino más rápido es el Aspire Dashboard en un contenedor:
+
+```bash
+docker run --rm -d --name aspire-dashboard -p 18888:18888 -p 4317:18889 \
+  -e DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true mcr.microsoft.com/dotnet/aspire-dashboard:latest
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet bin/Debug/net10.0/KitsDemo.dll   # desde esta carpeta, tras compilar
+```
+
+Abre `http://localhost:18888`. Un flujo aparece como una sola traza, `Pipeline.agent-flow > Step.* > LLM.Invoke / Tool.*`, con
+un `Agent.<nombre>` por cada activación de un agente: si pregunta algo, el hueco hasta el siguiente es la espera de la respuesta.
+Los tokens y el coste de cada llamada al modelo están en su `LLM.Invoke`. Los puntos sobre las barras son los logs escritos
+dentro de ese span. Las respuestas, los prompts y los argumentos y resultados de las herramientas no van en los spans salvo con
+`AITaskAgent__Observability__IncludeContent=true`, ni en los logs salvo en nivel `Trace` (`Logging__LogLevel__AITaskAgent=Trace`).
+El dashboard no guarda nada al reiniciarse y el comando de arriba le quita la autenticación: solo para desarrollo.
+
 ### Quién puede llamar a skills, agentes y comandos
 
 **Prueba** las subpestañas **Skills**, **Agentes** y **Comandos** de **Configuración**. Cada skill y cada agente tiene dos

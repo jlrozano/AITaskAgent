@@ -39,16 +39,6 @@ public abstract partial class BaseLlmStep
         }
 
         var model = GetModel(context);
-        var llmServiceName = GetLlmService(context)?.Name;
-
-        using var llmActivity = Telemetry.StartActivity("LLM.Invoke", ActivityKind.Client);
-        if (llmActivity != null)
-        {
-            llmActivity.SetTag(AITaskAgentConstants.TelemetryTags.LlmModel, model);
-            llmActivity.SetTag(AITaskAgentConstants.TelemetryTags.LlmProvider, llmServiceName);
-            llmActivity.SetTag("llm.iteration", toolIteration);
-            llmActivity.SetTag("llm.has_tools", request.Tools?.Count > 0);
-        }
 
         if (Logger.IsEnabled(LogLevel.Debug))
         {
@@ -59,11 +49,10 @@ public abstract partial class BaseLlmStep
                 request.Tools?.Count ?? 0);
         }
 
-        var llmStopwatch = Stopwatch.StartNew();
         LlmResult result;
         try
         {
-            result = await InvokeProviderAsync(request, context, cancellationToken);
+            result = await InvokeProviderObservedAsync(request, context, toolIteration, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -74,32 +63,6 @@ public abstract partial class BaseLlmStep
             Logger.LogError(ex, "LLM invocation of step {StepName} threw (iteration {Iteration})", Name, toolIteration);
             var retriable = !LlmProviderFailure.IsClientError(ex);
             return LlmResult.Failure(new LlmProviderException(ex.Message, ex, isRetriable: retriable), retriable);
-        }
-        llmStopwatch.Stop();
-
-        if (llmActivity != null)
-        {
-            llmActivity.SetTag(AITaskAgentConstants.TelemetryTags.TokensUsed, result.TokensUsed);
-            llmActivity.SetTag("llm.finish_reason", result.FinishReason);
-            // The span covers this provider call only. Left open (the `using` ends it on return), it also took in the
-            // tools and every later iteration, which ran as its children: each LLM.Invoke span then lasted the rest of
-            // the loop. Stopping it here makes the iterations siblings under the step's span.
-            llmActivity.Stop();
-        }
-
-        // An open circuit did not call the provider: it is not an LLM request, so neither llm.requests nor
-        // llm.duration counts it (it carries no tokens or cost either, so the context figures stay as they were).
-        if (!IsCircuitRejection(result))
-        {
-            if (Metrics.Enabled)
-            {
-                Metrics.LlmDuration.Record(
-                    llmStopwatch.Elapsed.TotalMilliseconds,
-                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.LlmModel, model),
-                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.LlmProvider, llmServiceName));
-            }
-
-            UpdateContextMetrics(context, result);
         }
 
         var primaryCandidate = result.Candidates.FirstOrDefault();
@@ -191,15 +154,6 @@ public abstract partial class BaseLlmStep
                 "Tool calls (iteration {Iteration}): {ToolNames}",
                 toolIteration + 1,
                 string.Join(", ", toolCalls.Select(c => c.Name)));
-
-            foreach (var call in toolCalls)
-            {
-                Logger.LogDebug(
-                    "  → iteration {Iteration} call: {Name}({Args})",
-                    toolIteration + 1,
-                    call.Name,
-                    call.Arguments);
-            }
         }
 
         // The text goes in with the tool calls. It carries the references of any tag that already
@@ -475,7 +429,7 @@ public abstract partial class BaseLlmStep
         LlmResult final;
         try
         {
-            final = await InvokeProviderAsync(finalRequest, context, cancellationToken);
+            final = await InvokeProviderObservedAsync(finalRequest, context, iteration: null, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -571,14 +525,10 @@ public abstract partial class BaseLlmStep
                 continue;
             }
 
-            if (Logger.IsEnabled(LogLevel.Information))
-            {
-                Logger.LogInformation("Executing Tool: {ToolName} with arguments: {Arguments}", toolCall.Name, toolCall.Arguments);
-            }
-
             try
             {
-                var result = await tool.ExecuteAsync(
+                var result = await ToolInvoker.InvokeAsync(
+                    tool,
                     toolCall.Arguments,
                     context,
                     stepName,
@@ -609,6 +559,115 @@ public abstract partial class BaseLlmStep
 
         return stopRequested;
     }
+
+    /// <summary>
+    /// <see cref="InvokeProviderAsync"/> with the telemetry of one provider call: the <c>LLM.Invoke</c> span, which covers
+    /// this call only (the tools and the next iterations are its siblings, not its children), the LLM metrics and one summary
+    /// line. <paramref name="iteration"/> is null for the final answer asked without tools after a tool limit.
+    /// </summary>
+    private async Task<LlmResult> InvokeProviderObservedAsync(
+        LlmRequest request,
+        PipelineContext context,
+        int? iteration,
+        CancellationToken cancellationToken)
+    {
+        var model = GetModel(context);
+        var llmServiceName = GetLlmService(context)?.Name;
+        var fallback = GetState(context).FallbackIndex;
+
+        using var activity = Telemetry.StartActivity("LLM.Invoke", ActivityKind.Client);
+        if (activity != null)
+        {
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.StepName, Name);
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.CorrelationId, context.CorrelationId);
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.LlmModel, model);
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.LlmProvider, llmServiceName);
+            activity.SetTag("llm.iteration", iteration);
+            activity.SetTag("llm.final_answer", iteration == null ? true : null);
+            activity.SetTag("llm.has_tools", request.Tools?.Count > 0);
+            activity.SetTag("llm.fallback_index", fallback > 0 ? fallback : null);
+            if (Telemetry.WantsContent(activity))
+            {
+                Telemetry.SetContent(activity, "llm.system_prompt", request.SystemPrompt);
+                Telemetry.SetContent(activity, "llm.messages", RenderMessages(request), keepEnd: true);
+            }
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        LlmResult result;
+        try
+        {
+            result = await InvokeProviderAsync(request, context, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                activity?.SetTag("llm.cancelled", true);
+            }
+            else
+            {
+                Telemetry.SetError(activity, ex);
+            }
+
+            throw;
+        }
+
+        stopwatch.Stop();
+        var circuitOpen = IsCircuitRejection(result);
+
+        if (activity != null)
+        {
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.TokensUsed, result.TokensUsed);
+            activity.SetTag("llm.prompt_tokens", result.PromptTokens);
+            activity.SetTag("llm.completion_tokens", result.CompletionTokens);
+            activity.SetTag("llm.cached_prompt_tokens", result.CachedPromptTokens);
+            activity.SetTag("llm.reasoning_tokens", result.ReasoningTokens);
+            activity.SetTag("llm.cost_usd", (double?)result.CostUsd);
+            activity.SetTag("llm.finish_reason", result.FinishReason);
+            activity.SetTag("llm.circuit_open", circuitOpen ? true : null);
+            if (!result.IsSuccess)
+            {
+                Telemetry.SetError(activity, result.Error);
+            }
+            else if (Telemetry.WantsContent(activity))
+            {
+                Telemetry.SetContent(activity, "llm.content", result.Content);
+                Telemetry.SetContent(activity, "llm.tool_calls",
+                    result.ToolCalls is { Count: > 0 } calls ? string.Join("\n", calls.Select(c => $"{c.Name}({c.Arguments})")) : null);
+            }
+        }
+
+        // An open circuit did not call the provider: it is not an LLM request, so neither llm.requests nor
+        // llm.duration counts it (it carries no tokens or cost either, so the context figures stay as they were).
+        if (!circuitOpen)
+        {
+            if (Metrics.Enabled)
+            {
+                Metrics.LlmDuration.Record(
+                    stopwatch.Elapsed.TotalMilliseconds,
+                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.LlmModel, model),
+                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.LlmProvider, llmServiceName));
+            }
+
+            UpdateContextMetrics(context, result);
+        }
+
+        if (result.IsSuccess && Logger.IsEnabled(LogLevel.Information))
+        {
+            Logger.LogInformation(
+                "LLM call of step {StepName}: {Model} ({Provider}) in {DurationMs:0} ms, tokens {PromptTokens} in / {CompletionTokens} out, cost {CostUsd} USD, finish reason {FinishReason}",
+                Name, model, llmServiceName, stopwatch.Elapsed.TotalMilliseconds, result.PromptTokens, result.CompletionTokens, result.CostUsd, result.FinishReason);
+        }
+
+        return result;
+    }
+
+    /// <summary>The messages a request sends, one after another with their role (the system prompt apart).</summary>
+    private static string RenderMessages(LlmRequest request) =>
+        string.Join("\n---\n", request.Conversation
+            .GetMessagesForRequest(maxTokens: request.SlidingWindowMaxTokens, useSlidingWindow: request.UseSlidingWindow)
+            .Select(m => $"[{m.Role}]: {m.Content}"));
 
     /// <summary>
     /// <see cref="InvokeLlmAsync"/> behind the circuit breaker of the current provider
@@ -745,12 +804,7 @@ public abstract partial class BaseLlmStep
 
         if (Logger.IsEnabled(LogLevel.Trace))
         {
-            var prompts = request.Conversation.GetMessagesForRequest(
-                maxTokens: request.SlidingWindowMaxTokens,
-                useSlidingWindow: request.UseSlidingWindow);
-
-            var promptLog = string.Join("\n---\n", prompts.Select(m => $"[{m.Role}]: {m.Content}"));
-            promptLog = $"[System]: {(string.IsNullOrEmpty(request.SystemPrompt) ? "<Empty>" : request.SystemPrompt)}\n---\n{promptLog}";
+            var promptLog = $"[System]: {(string.IsNullOrEmpty(request.SystemPrompt) ? "<Empty>" : request.SystemPrompt)}\n---\n{RenderMessages(request)}";
 
             if (request.Tools?.Count > 0)
             {

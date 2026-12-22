@@ -841,9 +841,9 @@ public sealed class GeminiLlmService : ILlmService
             !string.IsNullOrWhiteSpace(request.SystemPrompt),
             conversationMessages.Count);
 
-        if (_logger.IsEnabled(LogLevel.Debug))
+        if (_logger.IsEnabled(LogLevel.Trace))
         {
-            _logger.LogDebug("Full Gemini Request Content:\n{ContentJson}", RedactInlineData(Newtonsoft.Json.Linq.JToken.FromObject(contents)).ToString(Newtonsoft.Json.Formatting.Indented));
+            _logger.LogTrace("Full Gemini Request Content:\n{ContentJson}", RedactInlineData(Newtonsoft.Json.Linq.JToken.FromObject(contents)).ToString(Newtonsoft.Json.Formatting.Indented));
         }
 
         return contents;
@@ -1151,14 +1151,14 @@ public sealed class GeminiLlmService : ILlmService
             return null;
         }
 
-        if (_logger.IsEnabled(LogLevel.Debug))
+        if (_logger.IsEnabled(LogLevel.Trace))
         {
             foreach (var fc in functionCalls)
             {
                 // Log argument structure to help debug parsing issues
                 // Sanitize args first to avoid "ValueKind" artifacts from JsonElement
                 var sanitizedArgs = GeminiTypeConverters.SanitizeArgsDictionary(fc.Args!);
-                _logger.LogDebug("Gemini Tool Call: {Name}, Args: {Args}", fc.Name, JsonConvert.SerializeObject(sanitizedArgs));
+                _logger.LogTrace("Gemini Tool Call: {Name}, Args: {Args}", fc.Name, JsonConvert.SerializeObject(sanitizedArgs));
             }
         }
 

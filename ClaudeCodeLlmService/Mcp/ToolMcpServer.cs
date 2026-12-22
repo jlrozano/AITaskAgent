@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Abstractions;
+using AITaskAgent.LLM.Tools.Base;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
@@ -193,7 +194,7 @@ public sealed class ToolMcpServer
         _inFlight[key] = source;
         try
         {
-            var text = await tool.ExecuteAsync(arguments, _contextFactory(), _serverName, _logger, source.Token);
+            var text = await ToolInvoker.InvokeAsync(tool, arguments, _contextFactory(), _serverName, _logger, source.Token);
             return Result(id, ToolResult(Truncate(text), isError: false));
         }
         catch (OperationCanceledException)

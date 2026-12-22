@@ -98,6 +98,9 @@ public abstract record ProgressEventBase : IProgressEvent
     public bool SuppressFromUser { get; init; }   // controls UI visibility
     public string SchemaVersion { get; init; } = "1.0";
 
+    // The span current when the event was created; not serialized.
+    [JsonIgnore] public ActivityContext? TraceContext { get; init; } = Activity.Current?.Context;
+
     // Override to log the fields specific to an event type.
     public virtual void WriteLog(ILogger logger, LogLevel level);
 }
@@ -254,6 +257,7 @@ public sealed record StepProgressEvent : IProgressEvent
     public string? CorrelationId { get; init; }
     public string SchemaVersion { get; init; } = "1.0";
     public bool SuppressFromUser { get; init; }
+    [JsonIgnore] public ActivityContext? TraceContext { get; init; } = Activity.Current?.Context;
     public int? CurrentProgress { get; init; }
     public int? TotalProgress { get; init; }
     public Dictionary<string, object?>? Metadata { get; init; }
@@ -579,9 +583,16 @@ public static class AITaskAgentConstants.TelemetryTags
     public const string ToolCount         = "tool.count";
     public const string PipelineStepCount = "pipeline.step_count";
     public const string PipelineTimeoutMs = "pipeline.timeout_ms";
+    public const string ErrorType         = "error.type";
+    public const string SkillName         = "skill.name";
+    public const string AgentName         = "agent.name";
+    public const string AgentProcessId    = "agent.process_id";
+    public const string EventType         = "event.type";
+    public const string EventSchemaVersion = "event.schema_version";
 
     public const string ActivitySourceName    = "AITaskAgent";
     public const string ActivitySourceVersion = "1.0.0";
+    public const string EventsActivitySourceName = "AITaskAgent.Events";
     public const string MeterName             = "AITaskAgent.Pipeline";
     public const string MeterVersion          = "1.0.0";
 }

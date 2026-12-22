@@ -487,6 +487,7 @@ public interface IProgressEvent
     string? CorrelationId { get; }
     bool SuppressFromUser { get; }
     string SchemaVersion { get; }
+    ActivityContext? TraceContext => null;
 
     void WriteLog(ILogger logger, LogLevel level) =>
         logger.Log(level, CommonLogFormat, EventType, StepName, CorrelationId);
@@ -495,6 +496,11 @@ public interface IProgressEvent
 
 `SuppressFromUser` events are logged but never routed to subscribers. `SchemaVersion` supports
 backward-compatible evolution of the event payloads; the framework emits `"1.0"`.
+
+`TraceContext` is the span that was current when the event was created (`ProgressEventBase` and `StepProgressEvent` capture
+`Activity.Current?.Context` in their initializer). A subscriber's handler runs on a background loop where `Activity.Current`
+is not the producer's span, so a subscriber that makes spans from events (the built-in `EventTelemetryBridge`) uses this
+as the parent. It is not serialized: both Newtonsoft.Json and System.Text.Json ignore it.
 
 `WriteLog` is called by `EventChannel` for every event when its log level is not `LogLevel.None`:
 the channel picks whether and at which level, the event picks which fields appear. The default

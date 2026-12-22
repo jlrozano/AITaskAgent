@@ -338,7 +338,7 @@ public sealed partial class AgentSession
             }
 
             string processId = TakeProcessIdLocked(reserved);
-            process = new AgentProcess(processId, definition, task, NewConversation(), _cancellation.Token) { Inputs = ids };
+            process = new AgentProcess(processId, definition, task, NewConversation(), _cancellation.Token) { Inputs = ids, TraceParent = AgentTelemetry.LaunchContext(_traceContext) };
             _processes[processId] = process;
             _order.Add(process);
             StartWorkerLocked(process, new Activation(message, null, null, false));

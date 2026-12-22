@@ -309,6 +309,9 @@ public sealed partial class AgentSession
         await SyncSavedQuestionAsync(token);
         foreach (ApprovedPlan item in approved)
         {
+            _logger.LogInformation("Coordinator {Step}: the user confirmed the plan of question {QuestionId} (flow {FlowId}).",
+                CoordinatorName, item.Question.QuestionId, FlowId);
+            _logger.LogTrace("Answer to question {QuestionId}: {Answer}", item.Question.QuestionId, item.Answer);
             await _context.SendEventAsync(new CoordinatorAnsweredEvent
             {
                 StepName = CoordinatorName,
@@ -347,7 +350,8 @@ public sealed partial class AgentSession
         AgentProcess plan = new(info.ProcessId, _coordinator.PlanEntry, info.Title, NewConversation(), _cancellation.Token)
         {
             Plan = new PlanRun(info),
-            Inputs = info.Inputs
+            Inputs = info.Inputs,
+            TraceParent = AgentTelemetry.LaunchContext(_traceContext)
         };
         plan.Activations = 1;
         _processes[plan.ProcessId] = plan;
@@ -372,6 +376,8 @@ public sealed partial class AgentSession
         {
             if (!restarted)
             {
+                _logger.LogInformation("Coordinator {Step}: plan {ProcessId} started (confirmed by the user: {Confirmed}, flow {FlowId}).",
+                    CoordinatorName, plan.ProcessId, confirmed, FlowId);
                 await _context.SendEventAsync(new AgentStartedEvent
                 {
                     StepName = CoordinatorName,
@@ -515,11 +521,6 @@ public sealed partial class AgentSession
             EndLocked(plan, state, error, text);
         }
 
-        if (state != AgentProcessState.Completed)
-        {
-            _logger.LogInformation("Coordinator {Step}: plan {ProcessId} ended {State}: {Error} (flow {FlowId}).", CoordinatorName, plan.ProcessId, state, error, FlowId);
-        }
-
         Signal();
         await SendCompletedEventAsync(plan);
     }
@@ -595,7 +596,10 @@ public sealed partial class AgentSession
                         {
                             Inputs = ids,
                             PlanId = plan.ProcessId,
-                            PlanStepId = step.Id
+                            PlanStepId = step.Id,
+
+                            // Under what launched the plan, not under the step whose end brings this one.
+                            TraceParent = plan.TraceParent
                         };
                         _processes[processId] = child;
                         _order.Add(child);

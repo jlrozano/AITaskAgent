@@ -231,8 +231,8 @@ public class OpenAIResponsesLlmService : OpenAILlmService
             return LlmResult.Failure(ex, isRetriable: false);
         }
 
-        if (Logger.IsEnabled(LogLevel.Debug))
-            Logger.LogDebug("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
+        if (Logger.IsEnabled(LogLevel.Trace))
+            Logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
                 request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
         else if (Logger.IsEnabled(LogLevel.Information))
             Logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint}", request.Model, Name, endpoint);
@@ -396,8 +396,8 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         var endpoint = GetEndpoint(request);
         var body = BuildResponsesRequestBody(request, stream: true);
 
-        if (Logger.IsEnabled(LogLevel.Debug))
-            Logger.LogDebug("Invoking {Model} ({Provider}) to {Endpoint} (streaming) with body: {Body}",
+        if (Logger.IsEnabled(LogLevel.Trace))
+            Logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} (streaming) with body: {Body}",
                 request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
         else if (Logger.IsEnabled(LogLevel.Information))
             Logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint} (streaming)", request.Model, Name, endpoint);

@@ -1,6 +1,4 @@
 using AITaskAgent.Configuration;
-using AITaskAgent.Core;
-using AITaskAgent.Core.Base;
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Models;
 using AITaskAgent.LLM.Tools.Abstractions;
@@ -125,23 +123,29 @@ public abstract class LlmTool : ITool, IDisplayable
 
     /// <summary>
     /// Executes the tool with observability (traces, metrics, events).
-    /// This is the Template Method - controls the flow and calls hooks.
+    /// This is the Template Method - controls the flow and calls hooks. The span, the metrics and the log lines of the call
+    /// are <see cref="ToolInvoker"/>'s: it joins the ones already open when called through it, and opens its own otherwise.
     /// </summary>
-    public async Task<string> ExecuteAsync(
+    public Task<string> ExecuteAsync(
         string argumentsJson,
         PipelineContext context,
         string stepName,
         ILogger logger,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ToolInvoker.TryJoin(Name, out Activity? activity)
+            ? ExecuteCoreAsync(activity, argumentsJson, context, stepName, logger, cancellationToken)
+            : ToolInvoker.RunAsync(Name, argumentsJson, context, stepName, logger,
+                invocation => ExecuteCoreAsync(invocation.Activity, argumentsJson, context, stepName, logger, cancellationToken));
+
+    private async Task<string> ExecuteCoreAsync(
+        Activity? activity,
+        string argumentsJson,
+        PipelineContext context,
+        string stepName,
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
-
-        using Activity? activity = Telemetry.StartActivity(
-            $"Tool.{Name}",
-            ActivityKind.Internal);
-        activity?.SetTag(AITaskAgentConstants.TelemetryTags.ToolName, Name);
-        activity?.SetTag(AITaskAgentConstants.TelemetryTags.StepName, stepName);
-        activity?.SetTag(AITaskAgentConstants.TelemetryTags.CorrelationId, context.CorrelationId);
 
         // Hook: Derived classes add specific tags
         EnrichActivityBefore(activity, argumentsJson, context);
@@ -171,9 +175,6 @@ public abstract class LlmTool : ITool, IDisplayable
 
         await context.SendEventAsync(enrichedStartedEvent, cancellationToken);
 
-        logger.LogDebug("Tool {ToolName} executing with arguments length: {Length}",
-            Name, argumentsJson.Length);
-
         var result = string.Empty;
         string? errorMessage = null;
         var success = true;
@@ -188,11 +189,6 @@ public abstract class LlmTool : ITool, IDisplayable
             result = await InternalExecuteAsync(argumentsJson, context, logger, timeoutCts?.Token ?? cancellationToken);
 
             stopwatch.Stop();
-            activity?.SetStatus(ActivityStatusCode.Ok);
-
-            // Log full result as requested (no truncation)
-            logger.LogDebug("Tool {ToolName} completed. Duration: {Duration}ms. Result:\n{Result}",
-                Name, stopwatch.Elapsed.TotalMilliseconds, result);
         }
         catch (Exception ex)
         {
@@ -207,7 +203,6 @@ public abstract class LlmTool : ITool, IDisplayable
                 : ex;
 
             errorMessage = failure.Message;
-            activity?.SetStatus(ActivityStatusCode.Error, errorMessage);
 
             // The one log line of the failure: the step's tool loop does not log it again (FailureLoggedDataKey). An
             // expected failure (ToolErrorException) needs no stack trace; a cancellation of the caller is not a failure.
@@ -240,20 +235,6 @@ public abstract class LlmTool : ITool, IDisplayable
 
             // Hook: Derived classes add result-specific tags
             EnrichActivityAfter(activity, result, context);
-
-            activity?.SetTag("tool.duration_ms", duration.TotalMilliseconds);
-            activity?.SetTag("tool.success", success);
-
-            // Record native metrics
-            if (Metrics.Enabled)
-            {
-                Metrics.ToolExecutions.Add(1,
-                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.ToolName, Name),
-                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.StepSuccess, success));
-
-                Metrics.ToolDuration.Record(duration.TotalMilliseconds,
-                    new KeyValuePair<string, object?>(AITaskAgentConstants.TelemetryTags.ToolName, Name));
-            }
 
             ToolCompletedEvent baseEvent = new()
             {

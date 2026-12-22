@@ -182,9 +182,8 @@ list them in a step.
 
 - It emits `ToolStartedEvent` and `ToolCompletedEvent` (with `AdditionalData["McpServer"]`, `"parameters"` and, on
   success, `"result"`), and supports `DisplayStart`/`DisplayEnd` templates like other tools.
-- It does **not** open a `Tool.<name>` span and does **not** record the `aitaskagent.tool.*` metrics that `LlmTool`
-  records, so MCP calls are missing from tool traces and tool metrics. The surrounding LLM step's spans are still
-  there.
+- The step's tool loop opens its `Tool.<name>` span (with `mcp.server`) and records the `aitaskagent.tool.*` metrics, as for
+  any `ITool`.
 - It has no `LlmTool` hooks (`EnrichStartedEvent`, `EnrichCompletedEvent`, `EnrichActivityBefore`...).
 
 ## Pitfalls

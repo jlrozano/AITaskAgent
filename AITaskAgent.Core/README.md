@@ -819,7 +819,9 @@ BaseLlmStep.ExecuteAsync()
 │   │
 │   ├─ [LLM call] → EVENTS: LlmResponseEvent (per streaming chunk and final response)
 │   │
-│   ├─ TRACES: SetTag("llm.tokens_used"), SetTag("llm.finish_reason")
+│   ├─ TRACES: SetTag("llm.tokens_used"), prompt/completion/cached/reasoning tokens, "llm.cost_usd",
+│   │          "llm.finish_reason"; Error status when the call fails
+│   ├─ LOGS: LogInformation("LLM call of step ...") with model, duration, tokens and cost
 │   ├─ METRICS: aitaskagent.llm.duration, aitaskagent.llm.requests,
 │   │           aitaskagent.llm.tokens, aitaskagent.llm.cost
 │   │
@@ -831,31 +833,34 @@ BaseLlmStep.ExecuteAsync()
 
 ### Observability Flow in Tools
 
-Controlled by `LlmTool.ExecuteAsync()`, invoked by `BaseLlmStep` for each tool call:
+`BaseLlmStep` runs each tool call through `ToolInvoker.InvokeAsync()`, which measures any `ITool`; `LlmTool` adds its hooks
+and the events (called directly, without the invoker, an `LlmTool` opens the same span itself):
 
 ```
-LlmTool.ExecuteAsync(argumentsJson, context, stepName, logger, cancellationToken)
+ToolInvoker.InvokeAsync(tool, argumentsJson, context, stepName, logger, cancellationToken)   ← any ITool
 │
 ├─ TRACES: StartActivity("Tool.{Name}")
 │   └─ SetTag("tool.name", Name)
 │   └─ SetTag("step.name", stepName)
 │   └─ SetTag("correlation.id", context.CorrelationId)
 │
+├─ LOGS: LogInformation("Tool {ToolName} called ..."); arguments and result only at Trace
+│
+└─ tool.ExecuteAsync(...); on return: Activity.SetStatus(OK/Error), "tool.duration_ms", "tool.success",
+   METRICS: aitaskagent.tool.executions, aitaskagent.tool.duration
+
+LlmTool.ExecuteAsync(argumentsJson, context, stepName, logger, cancellationToken)
+│
 ├─ TRACES HOOK: EnrichActivityBefore(activity, argumentsJson, context)
 │
 ├─ EVENTS: ToolStartedEvent (AdditionalData["parameters"])
 │   └─ HOOK: EnrichStartedEvent → context.SendEventAsync()
 │
-├─ LOGS: LogDebug("Tool {ToolName} executing ...")
-│
 ├─ InternalExecuteAsync(argumentsJson, context, logger, ct) ← YOUR LOGIC
 │
-├─ LOGS: LogDebug("Tool {ToolName} completed ...") or LogError + rethrow
+├─ LOGS: LogError + rethrow on failure
 │
-├─ TRACES: Activity.SetStatus(OK/Error), HOOK: EnrichActivityAfter,
-│          SetTag("tool.duration_ms"), SetTag("tool.success")
-│
-├─ METRICS: aitaskagent.tool.executions, aitaskagent.tool.duration
+├─ TRACES HOOK: EnrichActivityAfter
 │
 └─ EVENTS: ToolCompletedEvent
     └─ HOOK: EnrichCompletedEvent → context.SendEventAsync()
@@ -913,8 +918,8 @@ There are more events in `Observability/Events/` (`StepRoutingEvent`, `TagStarte
 `EventChannel` does not know the concrete events: if `EventLogLevel` is different from `LogLevel.None`, it calls
 `evt.WriteLog(logger, level)` for each event, including the `SuppressFromUser` ones. `IProgressEvent.WriteLog` has a
 default implementation with the common fields (`EventType`, `StepName`, `CorrelationId`);
-`ProgressEventBase` declares it `virtual` and `LlmResponseEvent` overrides it to include `IsThinking`,
-`FinishReason`, `Content` and `TokensUsed`. A custom event can override `WriteLog` to log its own fields.
+`ProgressEventBase` declares it `virtual` and `LlmResponseEvent` overrides it to include `FinishReason`,
+`TokensUsed` and the size of the content; its text is written only at `Trace`, where the streamed chunks go too. A custom event can override `WriteLog` to log its own fields.
 
 To create an event of your own, derive a record from `ProgressEventBase` with a unique `EventType` and send it with
 `context.SendEventAsync(...)`, copying `context.CorrelationId` into it: subscribers filtered by execution skip events

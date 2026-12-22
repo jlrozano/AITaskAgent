@@ -251,6 +251,11 @@ public abstract partial class BaseLlmStep(
             }
         }
 
+        foreach (var skill in state.ActiveSkills)
+        {
+            Telemetry.AddEvent(Telemetry.Current, "skill.activated", new() { [AITaskAgentConstants.TelemetryTags.SkillName] = skill.Name });
+        }
+
         if (state.ActiveSkills.Count > 0 && Logger.IsEnabled(LogLevel.Information))
         {
             Logger.LogInformation("Step {StepName}: skills active in this turn: {Skills}",

@@ -451,6 +451,8 @@ no pricing configured. Cached prompt tokens (optional argument) are billed at
 | `Observability.EventChannelCapacity` | `int` | `1000` | Yes — `EventChannel` options built in `AddAITaskAgent()` and in `PipelineContextFactory` |
 | `Observability.EnableMetrics` | `bool` | `true` | Yes — process-wide `Telemetry.MetricsEnabled`, set by `UseAITaskAgentCore()` |
 | `Observability.EnableTracing` | `bool` | `true` | Yes — process-wide `Telemetry.TracingEnabled`, set by `UseAITaskAgentCore()` |
+| `Observability.IncludeContent` | `bool` | `false` | Yes — process-wide `Telemetry.IncludeContent`: prompts, answers, tool arguments and results in the framework's spans (can hold customer data) |
+| `Observability.MaxContentChars` | `int` | `8192` | Yes — process-wide `Telemetry.MaxContentChars`: longest content value kept in a tag |
 | `Timeouts.DefaultPipelineTimeout` | `TimeSpan` | `00:10:00` | Yes — `PipelineOptions` |
 | `Timeouts.DefaultStepTimeout` | `TimeSpan` | `00:01:00` | Yes — `PipelineOptions` |
 | `Timeouts.DefaultToolTimeout` | `TimeSpan` | `-00:00:00.001` (`Timeout.InfiniteTimeSpan`: no limit) | Yes — opt-in limit per call of tools derived from `LlmTool` that set no `ExecutionTimeout`; zero or negative means no limit. On expiry the call fails with a `TimeoutException` returned to the model and the step goes on. Does not apply to MCP tools (`McpToolWrapper` implements `ITool`, not `LlmTool`): each of those calls is bounded by the server's `McpServerConfig.TimeoutSeconds` (30 by default) on every transport, `Stdio` included, and ends with the same kind of `TimeoutException` (on HTTP it is also the `HttpClient.Timeout`) |

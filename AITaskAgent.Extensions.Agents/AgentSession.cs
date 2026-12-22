@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using AITaskAgent.Core.Base;
 using AITaskAgent.Agents.Events;
 using AITaskAgent.Agents.Tools;
 using AITaskAgent.Configuration;
@@ -88,6 +90,9 @@ public sealed partial class AgentSession
     private readonly string _sessionId;
     private readonly string _runId;
 
+    // The coordinator's span (default without tracing): see AgentTelemetry.
+    private readonly ActivityContext _traceContext;
+
     private int _processCounter;
     private int _principalActivations;
     private bool _principalStopped;
@@ -110,6 +115,7 @@ public sealed partial class AgentSession
         _runtime = runtime;
         _logger = logger;
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _traceContext = Telemetry.Current?.Context ?? default;
         FlowId = context.CorrelationId;
         CoordinatorPath = string.IsNullOrEmpty(context.CurrentStepPath) ? coordinator.Name : $"{context.CurrentStepPath}/{coordinator.Name}";
 
@@ -831,6 +837,9 @@ public sealed partial class AgentSession
             }
         }
 
+        _logger.LogInformation("Coordinator {Step}: the principal asks the user question {QuestionId} (plan to confirm: {PlanId}, flow {FlowId}).",
+            CoordinatorName, asked.QuestionId, plan?.ProcessId, FlowId);
+        _logger.LogTrace("Question {QuestionId}: {Question}", asked.QuestionId, asked.Text);
         await _context.SendEventAsync(new CoordinatorQuestionEvent
         {
             StepName = CoordinatorName,
@@ -894,6 +903,9 @@ public sealed partial class AgentSession
         {
             if (closure.Answer is { } answer)
             {
+                _logger.LogInformation("Coordinator {Step}: the user answered question {QuestionId} of the principal (flow {FlowId}).",
+                    CoordinatorName, closure.Question.QuestionId, FlowId);
+                _logger.LogTrace("Answer to question {QuestionId}: {Answer}", closure.Question.QuestionId, answer);
                 await _context.SendEventAsync(new CoordinatorAnsweredEvent
                 {
                     StepName = CoordinatorName,
@@ -1356,7 +1368,7 @@ public sealed partial class AgentSession
 
             p.Question = null;
             StopTimerLocked(question);
-            StartOrQueueLocked(p, new Activation(WithInbox(p, answer), question, target, false));
+            StartOrQueueLocked(p, new Activation(WithInbox(p, answer), question, target, false) { Answer = answer });
         }
 
         Signal();
@@ -1475,6 +1487,7 @@ public sealed partial class AgentSession
     {
         process.State = AgentProcessState.Running;
         process.Error = null;
+        process.Fault = null;
         _running.Add(process.ProcessId);
         TrackLocked(Task.Run(() => RunWorkerAsync(process, activation)));
     }
@@ -1528,8 +1541,16 @@ public sealed partial class AgentSession
     private async Task RunWorkerAsync(AgentProcess process, Activation start)
     {
         bool settled = false;
+        using Activity? span = AgentTelemetry.Start(process, start, FlowId);
         try
         {
+            if (process.Activations == 0)
+            {
+                _logger.LogInformation("Coordinator {Step}: agent {Agent} started as process {ProcessId} (plan {PlanId}, flow {FlowId}).",
+                    CoordinatorName, process.Definition.Name, process.ProcessId, process.PlanId, FlowId);
+                _logger.LogTrace("Task of process {ProcessId}: {Task}", process.ProcessId, process.Task);
+            }
+
             if (start.Answered is { } answered)
             {
                 await answered.Announced.Task.WaitAsync(process.Cancellation.Token);
@@ -1563,6 +1584,7 @@ public sealed partial class AgentSession
 
                 IStepResult? result = null;
                 string? failure = null;
+                Exception? fault = null;
                 try
                 {
                     result = await RunAgentTurnAsync(process, next, activation);
@@ -1570,6 +1592,7 @@ public sealed partial class AgentSession
                 catch (Exception ex)
                 {
                     failure = ex.Message;
+                    fault = ex;
                 }
 
                 // Everything that can throw is computed before taking the lock.
@@ -1586,6 +1609,7 @@ public sealed partial class AgentSession
                     {
                         succeeded = false;
                         failure = $"the agent's result could not be read: {ex.Message}";
+                        fault = ex;
                     }
                 }
 
@@ -1641,6 +1665,7 @@ public sealed partial class AgentSession
                     }
                     else if (!succeeded)
                     {
+                        process.Fault = fault;
                         EndLocked(process, AgentProcessState.Failed, failure);
                         ended = AgentProcessState.Failed;
                     }
@@ -1665,6 +1690,10 @@ public sealed partial class AgentSession
                     }
 
                     settled = next == null;
+                    if (settled)
+                    {
+                        AgentTelemetry.SetOutcome(span, process);
+                    }
                 }
 
                 if (asked != null)
@@ -1692,9 +1721,12 @@ public sealed partial class AgentSession
                 {
                     if (!process.IsFinal && !process.IsWaiting)
                     {
+                        process.Fault = cancelled ? null : ex;
                         EndLocked(process, cancelled ? AgentProcessState.Cancelled : AgentProcessState.Failed,
                             cancelled ? process.CancelReason ?? "cancelled" : $"the worker failed: {ex.Message}");
                     }
+
+                    AgentTelemetry.SetOutcome(span, process);
                 }
 
                 Signal();
@@ -1707,6 +1739,11 @@ public sealed partial class AgentSession
     {
         try
         {
+            _logger.LogInformation("Coordinator {Step}: agent {Agent} ({ProcessId}) asks the {Target} question {QuestionId}, with {Options} options (flow {FlowId}).",
+                CoordinatorName, process.Definition.Name, process.ProcessId, question.Target, question.QuestionId, question.Options.Count, FlowId);
+            _logger.LogTrace("Question {QuestionId}: {Question}", question.QuestionId, question.Text);
+            Telemetry.AddEvent(Telemetry.Current, "agent.question",
+                new() { ["question.id"] = question.QuestionId, ["question.target"] = question.Target.ToString() }, question.Text);
             await _context.SendEventAsync(new AgentQuestionEvent
             {
                 StepName = CoordinatorName,
@@ -1734,6 +1771,16 @@ public sealed partial class AgentSession
             next = process.Activations + 1;
         }
 
+        if (!start.TimedOut)
+        {
+            _logger.LogInformation("Coordinator {Step}: question {QuestionId} of agent {Agent} ({ProcessId}) answered by the {AnsweredBy} after {WaitSeconds:0.0} s (flow {FlowId}).",
+                CoordinatorName, question.QuestionId, process.Definition.Name, process.ProcessId, start.AnsweredBy ?? question.Target,
+                (DateTimeOffset.UtcNow - question.AskedAt).TotalSeconds, FlowId);
+            _logger.LogTrace("Answer to question {QuestionId}: {Answer}", question.QuestionId, start.Answer);
+            Telemetry.AddEvent(Telemetry.Current, "agent.answered",
+                new() { ["question.id"] = question.QuestionId, ["question.answered_by"] = (start.AnsweredBy ?? question.Target).ToString() }, start.Answer);
+        }
+
         return start.TimedOut
             ? _context.SendEventAsync(new AgentQuestionTimedOutEvent
             {
@@ -1753,6 +1800,7 @@ public sealed partial class AgentSession
                 ProcessId = process.ProcessId,
                 AgentName = process.Definition.Name,
                 QuestionId = question.QuestionId,
+                Answer = start.Answer ?? string.Empty,
                 Target = start.AnsweredBy ?? question.Target
             }, CancellationToken.None);
     }
@@ -1881,8 +1929,14 @@ public sealed partial class AgentSession
     private Task SendAgentCompletedEventAsync(AgentProcess process)
     {
         AgentCompletedEvent completed;
+        Exception? fault;
+        int activations;
+        int resultChars;
         lock (_gate)
         {
+            fault = process.Fault;
+            activations = process.Activations;
+            resultChars = process.Result?.Length ?? 0;
             completed = new AgentCompletedEvent
             {
                 StepName = CoordinatorName,
@@ -1894,6 +1948,24 @@ public sealed partial class AgentSession
                 Duration = (process.EndedAt ?? DateTimeOffset.UtcNow) - process.StartedAt,
                 ErrorMessage = process.Error
             };
+        }
+
+        // The one log line of the end of a process, whoever ended it.
+        string kind = process.Plan != null ? "plan" : "agent";
+        if (completed.Status == AgentProcessState.Failed)
+        {
+            _logger.LogError(fault, "Coordinator {Step}: {Kind} {Agent} ({ProcessId}) failed after {DurationMs:0} ms: {Error} (flow {FlowId}).",
+                CoordinatorName, kind, completed.AgentName, completed.ProcessId, completed.Duration.TotalMilliseconds, completed.ErrorMessage, FlowId);
+        }
+        else if (completed.Status == AgentProcessState.Cancelled)
+        {
+            _logger.LogInformation("Coordinator {Step}: {Kind} {Agent} ({ProcessId}) cancelled after {DurationMs:0} ms: {Reason} (flow {FlowId}).",
+                CoordinatorName, kind, completed.AgentName, completed.ProcessId, completed.Duration.TotalMilliseconds, completed.ErrorMessage, FlowId);
+        }
+        else
+        {
+            _logger.LogInformation("Coordinator {Step}: {Kind} {Agent} ({ProcessId}) ended {State} in {DurationMs:0} ms ({Activations} activations, {ResultChars} chars, flow {FlowId}).",
+                CoordinatorName, kind, completed.AgentName, completed.ProcessId, completed.Status, completed.Duration.TotalMilliseconds, activations, resultChars, FlowId);
         }
 
         return _context.SendEventAsync(completed, CancellationToken.None);

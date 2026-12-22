@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace AITaskAgent.Observability;
 
@@ -28,6 +29,14 @@ public interface IProgressEvent
 
     /// <summary>Schema version for backward compatibility and evolution tracking.</summary>
     string SchemaVersion { get; }
+
+    /// <summary>
+    /// The span that was current when the event was created (the step, tool or LLM call that raised it), or null when
+    /// none was or the event does not record it. Lets a subscriber hang what it derives from the event (the
+    /// <c>EventTelemetryBridge</c> spans) under the right parent: a subscriber's handler runs on a background loop,
+    /// where <see cref="Activity.Current"/> is not the producer's. Never serialized.
+    /// </summary>
+    ActivityContext? TraceContext => null;
 
     /// <summary>
     /// Writes this event to <paramref name="logger"/>. The channel decides whether and at which level events are

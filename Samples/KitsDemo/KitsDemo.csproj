@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <!-- Main-content extraction (Mozilla Readability port, Apache-2.0) and HTML to Markdown (MIT) for web_fetch. -->
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="SmartReader" Version="0.12.0" />
     <PackageReference Include="ReverseMarkdown" Version="6.4.1" />
   </ItemGroup>

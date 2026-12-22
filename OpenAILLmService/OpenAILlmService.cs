@@ -683,11 +683,6 @@ public class OpenAILlmService : ILlmService, IDisposable
             _logger.LogTrace("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
                 request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
         }
-        else if (_logger.IsEnabled(LogLevel.Debug))
-        {
-            _logger.LogDebug("Invoking {Model} ({Provider}) to {Endpoint} with body: {Body}",
-                request.Model, Name, endpoint, AttachmentWire.LogSafe(body).ToString(Formatting.Indented));
-        }
         else if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Invoking {Model} ({Provider}) to {Endpoint}",

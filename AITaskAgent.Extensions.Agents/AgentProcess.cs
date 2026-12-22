@@ -1,4 +1,5 @@
 using AITaskAgent.LLM.Conversation.Context;
+using System.Diagnostics;
 
 namespace AITaskAgent.Agents;
 
@@ -85,7 +86,11 @@ internal sealed class PrincipalQuestion(string questionId, string text, IReadOnl
 internal sealed record PrincipalQuestionClosure(PrincipalQuestion Question, string? Answer);
 
 /// <summary>A re-activation waiting for a free worker slot (or started at once when there is one).</summary>
-internal sealed record Activation(string Message, PendingQuestion? Answered, AgentQuestionTarget? AnsweredBy, bool TimedOut);
+internal sealed record Activation(string Message, PendingQuestion? Answered, AgentQuestionTarget? AnsweredBy, bool TimedOut)
+{
+    /// <summary>The answer as it was given, without the messages of the inbox <see cref="Message"/> may add; null when it is not an answer.</summary>
+    public string? Answer { get; init; }
+}
 
 /// <summary>
 /// One launched sub-agent: its conversation (owned by the session and reused by every activation), its inbox and its
@@ -141,6 +146,16 @@ internal sealed class AgentProcess(string processId, AgentCatalogEntry definitio
     public string? Result { get; set; }
 
     public string? Error { get; set; }
+
+    /// <summary>The exception behind <see cref="Error"/>, when the worker caught one: only for the log of its end.</summary>
+    public Exception? Fault { get; set; }
+
+    /// <summary>
+    /// The span its <c>Agent.&lt;name&gt;</c> spans hang from: what launched it (<see cref="AgentTelemetry.LaunchContext"/>).
+    /// Every worker of the process uses it, whatever thread starts it, so an answer that arrives in a request of the host
+    /// continues the trace of the flow.
+    /// </summary>
+    public ActivityContext TraceParent { get; init; }
 
     /// <summary>The questions the ask tools recorded during the current turn (retries included).</summary>
     public List<PendingQuestion> AskedThisTurn { get; } = [];

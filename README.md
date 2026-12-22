@@ -413,15 +413,18 @@ Four independent channels describe a run:
 
 | Channel | API | Use |
 |---------|-----|-----|
-| Events | `IEventChannel`, `IProgressEvent` | Real-time UI, SSE, WebSocket, per-run subscribers. In process only |
-| Logs | `ILogger`, event `WriteLog` | Debugging; one log line per event; every log entry carries `Step`, `Path`, `CorrelationId` |
+| Events | `IEventChannel`, `IProgressEvent` | Real-time UI, SSE, WebSocket, per-run subscribers. The whole event reaches subscribers, in process |
+| Logs | `ILogger`, event `WriteLog` | Debugging; one log line per event, with the common fields only (type, step, correlation id) unless the event adds its own; every log entry carries `Step`, `Path`, `CorrelationId` |
 | Traces | `Activity` on `ActivitySource` `AITaskAgent` | Distributed tracing: OpenTelemetry, Application Insights, Seq, Jaeger |
+| Event spans | `EventTelemetryBridge`, `ActivitySource` `AITaskAgent.Events` | Opt-in: the events as spans under the step that raised them, with usage, cost and duration |
 | Metrics | `Meter` `AITaskAgent.Pipeline` | Dashboards and alerts through OpenTelemetry |
 
-![Traces and metrics leave through the OpenTelemetry SDK; events stay in the process](docs/assets/images/telemetry-fanout.png)
+![Traces and metrics leave through the OpenTelemetry SDK by name; events leave as log lines and, with the bridge, as spans](docs/assets/images/telemetry-fanout.png)
 
-Traces and metrics reach OpenTelemetry by name. Events are a separate path: nothing forwards them to OpenTelemetry unless you
-write that bridge.
+Traces and metrics reach OpenTelemetry by name. Events take two other paths. Each one is written as a log line, so an
+OpenTelemetry logging provider (or Serilog, Seq...) exports it, but that line carries the common fields only. And the
+[event bridge](#event-spans), once enabled, turns events into spans with their own fields. The whole event, as an object,
+goes only to subscribers inside the process.
 
 ### Event channel
 
@@ -515,11 +518,16 @@ builder.Services.AddOpenTelemetry()
 | `Pipeline.<name>` | Internal | `Pipeline` |
 | `Step.<name>` | Internal | `ObservabilityMiddleware`, once per step (not per attempt) |
 | `LLM.Invoke` | Client | `BaseLlmStep`, once per model call |
-| `Tool.<name>` | Internal | `LlmTool`, once per tool call |
+| `Tool.<name>` | Internal | `ToolInvoker`, once per tool call, whatever the `ITool` derives from (MCP tools included) |
+| `Agent.<name>` | Internal | The agent coordinator, once per activation of an agent; an answer continues the same trace |
 
 Main tags: `pipeline.name`, `pipeline.step_count`, `step.name`, `step.type`, `step.success`, `step.duration_ms`,
-`correlation.id`, `llm.model`, `llm.provider`, `llm.tokens_used`, `llm.iteration`, `llm.has_tools`, `llm.finish_reason`,
-`tool.name`, `tool.duration_ms`, `tool.success`.
+`correlation.id`, `llm.model`, `llm.provider`, `llm.tokens_used`, `llm.prompt_tokens`, `llm.completion_tokens`, `llm.cost_usd`,
+`llm.iteration`, `llm.finish_reason`, `tool.name`, `tool.duration_ms`, `tool.success`, `agent.name`, `agent.outcome`,
+`error.type`.
+
+The text of prompts, answers, tool arguments and results is in the spans only with `AITaskAgent:Observability:IncludeContent`
+(default `false`, cut at `MaxContentChars`, 8192), and in the logs only at the `Trace` level: it can hold customer data.
 
 `AITaskAgent:Observability:EnableTracing` and `EnableMetrics` (default `true`) switch the framework's own spans and
 recordings off process-wide; spans you create on `Telemetry.Source` are unaffected.
@@ -527,7 +535,41 @@ recordings off process-wide; spans you create on `Telemetry.Source` are unaffect
 **Exporters** are application choices: Application Insights (`Azure.Monitor.OpenTelemetry.Exporter`), Seq (OTLP HTTP
 protobuf to port 5341, `/ingest/otlp/v1/traces` and `/metrics`), Jaeger or any OTLP collector.
 
+A pipeline that runs inside an ASP.NET Core request is a child of the request's activity, and with the default
+parent-based sampler its spans are dropped when that activity is not sampled (it is not when nobody listens to the ASP.NET
+Core source): the logs show a trace id and the backend shows no trace. Use an always-on sampler
+(`SetSampler(new AlwaysOnSampler())`, as `Samples/KitsDemo` does) or make sure the request's activity is sampled.
+
 → details: [OpenTelemetry](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/opentelemetry.md)
+
+### Event spans
+
+The event bridge is an optional extra: a subscriber of the channel that turns events into spans, for a host that wants its own
+events (or those of tags, validation or plans) in the trace too, under the span that raised them. It is off by default.
+Enable it in configuration or in code, and register its source next to the framework's:
+
+```csharp
+builder.Services.AddAITaskAgentEventTelemetry();                  // or AITaskAgent:Observability:EventTelemetry:Enabled = true
+builder.Services.AddOpenTelemetry()
+    .WithTracing(t => t.AddSource(AITaskAgentConstants.TelemetryTags.ActivitySourceName)
+                       .AddSource(AITaskAgentConstants.TelemetryTags.EventsActivitySourceName)   // "AITaskAgent.Events"
+                       .AddOtlpExporter());
+```
+
+- **Spans**: `Event.<event type>` on the `AITaskAgent.Events` source, one per event, except the start markers
+  (`*.started`, `pipeline.resuming`), the streaming chunks of `llm.response` (its final response carries the usage and the cost)
+  and `StepProgressEvent`. An event with a `Duration` becomes a span that ends at its timestamp and starts `Duration` earlier:
+  a reconstruction, not a measurement.
+- **Tags**: `event.type`, `step.name`, `correlation.id`, `event.schema_version`, and the event's own non-sensitive properties
+  read by name (`event.success`, `tool.name`, `llm.model`, `llm.tokens_used`, `llm.cost_usd`, `agent.name`...). A custom event
+  with those property names is covered without code.
+- **Content** (`llm.content`, `llm.system_prompt`, `llm.user_message`, `event.display`, `event.data` with a tool's parameters
+  and result, question and answer text) is left out unless `IncludeContent` is true, and is cut at `MaxContentChars` (2048).
+- **Limits**: events marked `SuppressFromUser` never reach subscribers, so they never reach the bridge. A run with its own channel
+  (`ExecuteAsync(..., subscribers: [...])`) does not feed the singleton channel the bridge listens to. The bridge runs on a
+  background loop, and a subscriber that cannot keep up loses its oldest events (`DropOldest`).
+
+→ details: [OpenTelemetry, Bridging events to traces](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/opentelemetry.md#bridging-events-to-traces)
 
 ### Metrics
 
@@ -730,7 +772,7 @@ Everything lives under the `AITaskAgent` section.
 
 | Section | Keys | Effect |
 |---------|------|--------|
-| `Observability` | `EventLogLevel`, `EventChannelCapacity`, `EnableTracing`, `EnableMetrics` | Logging, buffers, telemetry switches |
+| `Observability` | `EventLogLevel`, `EventChannelCapacity`, `EnableTracing`, `EnableMetrics`, `IncludeContent`, `MaxContentChars`, `EventTelemetry` (`Enabled`, `IncludeContent`, `MaxContentChars`) | Logging, buffers, telemetry switches, event spans |
 | `Timeouts` | `DefaultPipelineTimeout` (10 min), `DefaultStepTimeout` (1 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
 | `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks` | History size and trimming |
 | `CircuitBreaker` | `FailureThreshold` (5), `OpenDurationSeconds` (60) | Default per LLM provider; a provider can override |
@@ -940,7 +982,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | ModelContextProtocol.Core | 2.5.0 | `McpIntegration` | MCP client |
 
 The OpenAI-compatible provider talks HTTP directly, without a vendor SDK, which lets it work against any compatible endpoint
-and pass vendor parameters straight through. The framework does not reference OpenTelemetry packages; exporters are added by
-the application.
+and pass vendor parameters straight through. The framework does not reference OpenTelemetry packages (the event bridge uses only
+`System.Diagnostics`); exporters are added by the application.
 
 **License**: [MIT](https://github.com/jlrozano/AITaskAgent/blob/master/LICENSE) © 2026 Juan Luis Rozano Alba. Built with Claude (Anthropic).

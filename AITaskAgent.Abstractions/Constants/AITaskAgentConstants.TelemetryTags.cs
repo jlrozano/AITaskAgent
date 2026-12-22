@@ -47,6 +47,18 @@ public static partial class AITaskAgentConstants
         /// <summary>Tag for tool name.</summary>
         public const string ToolName = "tool.name";
 
+        /// <summary>Tag for the full type name of the exception that made a span fail.</summary>
+        public const string ErrorType = "error.type";
+
+        /// <summary>Tag for the name of a skill (<c>load_skill</c>'s span, the <c>skill.activated</c> span event).</summary>
+        public const string SkillName = "skill.name";
+
+        /// <summary>Tag for the name of an agent.</summary>
+        public const string AgentName = "agent.name";
+
+        /// <summary>Tag for the process id of an agent within its flow (<c>p-1</c>, <c>p-1.2</c>).</summary>
+        public const string AgentProcessId = "agent.process_id";
+
         /// <summary>Tag for tool count.</summary>
         public const string ToolCount = "tool.count";
 
@@ -55,6 +67,15 @@ public static partial class AITaskAgentConstants
 
         /// <summary>ActivitySource version for OpenTelemetry tracing.</summary>
         public const string ActivitySourceVersion = "1.0.0";
+
+        /// <summary>ActivitySource name of the spans the event bridge derives from events (<c>EventTelemetryBridge</c>).</summary>
+        public const string EventsActivitySourceName = "AITaskAgent.Events";
+
+        /// <summary>Tag for the event type (<c>step.completed</c>...) on the event bridge's spans.</summary>
+        public const string EventType = "event.type";
+
+        /// <summary>Tag for the event schema version on the event bridge's spans.</summary>
+        public const string EventSchemaVersion = "event.schema_version";
 
         /// <summary>Meter name for native .NET metrics.</summary>
         public const string MeterName = "AITaskAgent.Pipeline";

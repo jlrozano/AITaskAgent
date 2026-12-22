@@ -306,7 +306,7 @@ using var subscription = eventChannel.Subscribe(async (evt, ct) =>
 
 ### Metrics
 
-When using `LlmTool`, these metrics are automatically recorded:
+These metrics are recorded for every tool an LLM step runs, whatever it derives from:
 
 | Metric | Type | Dimensions |
 |--------|------|------------|

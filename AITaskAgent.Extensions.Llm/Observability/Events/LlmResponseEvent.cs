@@ -74,9 +74,22 @@ public sealed record LlmResponseEvent : ProgressEventBase
     public List<ToolCall>? ToolCalls { get; init; }
 
     /// <inheritdoc />
-    /// <remarks>Includes <see cref="Content"/>, as the channel did before this moved here: it is the only event that logs its payload.</remarks>
-    public override void WriteLog(ILogger logger, LogLevel level) =>
+    /// <remarks>
+    /// <see cref="Content"/> is conversation, so it is written at trace level only: a streaming chunk is a trace line
+    /// whatever <paramref name="level"/> says, and the final response is a line at <paramref name="level"/> with its size.
+    /// </remarks>
+    public override void WriteLog(ILogger logger, LogLevel level)
+    {
+        if (FinishReason == FinishReason.Streaming || level == LogLevel.Trace)
+        {
+            logger.LogTrace(
+                "{EventType} from {StepName} | CorrelationId: {CorrelationId} | IsThinking: {IsThinking} | FinishReason: {FinishReason} | Content: {Content} | Tokens: {Tokens}",
+                EventType, StepName, CorrelationId, IsThinking, FinishReason, Content, TokensUsed);
+            return;
+        }
+
         logger.Log(level,
-            "{EventType} from {StepName} | CorrelationId: {CorrelationId} | IsThinking: {IsThinking} | FinishReason: {FinishReason} | Content: {Content} | Tokens: {Tokens}",
-            EventType, StepName, CorrelationId, IsThinking, FinishReason, Content, TokensUsed);
+            "{EventType} from {StepName} | CorrelationId: {CorrelationId} | FinishReason: {FinishReason} | ContentChars: {ContentChars} | Tokens: {Tokens}",
+            EventType, StepName, CorrelationId, FinishReason, Content?.Length ?? 0, TokensUsed);
+    }
 }

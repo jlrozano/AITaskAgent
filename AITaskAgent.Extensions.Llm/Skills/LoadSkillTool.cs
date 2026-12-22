@@ -1,9 +1,11 @@
+using AITaskAgent.Core;
 using AITaskAgent.Core.Commands;
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using System.Diagnostics;
 
 namespace AITaskAgent.LLM.Skills;
 
@@ -85,6 +87,17 @@ public sealed class LoadSkillTool : LlmTool
     }
 
     /// <inheritdoc/>
+    protected override void EnrichActivityBefore(Activity? activity, string argumentsJson, PipelineContext context)
+    {
+        if (activity != null)
+        {
+            (string? name, string? file) = ReadArguments(argumentsJson);
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.SkillName, name);
+            activity.SetTag("skill.file", file);
+        }
+    }
+
+    /// <inheritdoc/>
     protected override async Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken)
     {
         (string? name, string? file) = ReadArguments(argumentsJson);
@@ -105,7 +118,9 @@ public sealed class LoadSkillTool : LlmTool
 
         if (string.IsNullOrWhiteSpace(file))
         {
-            return SkillPrompt.Render(skill, heading: $"# Skill: {skill.Name}");
+            string instructions = SkillPrompt.Render(skill, heading: $"# Skill: {skill.Name}");
+            logger.LogInformation("Skill {Skill} loaded by the model ({Chars} chars)", skill.Name, instructions.Length);
+            return instructions;
         }
 
         if (skill.Resources == null)
@@ -115,7 +130,9 @@ public sealed class LoadSkillTool : LlmTool
 
         try
         {
-            return await skill.Resources.ReadAsync(file.Trim(), cancellationToken);
+            string text = await skill.Resources.ReadAsync(file.Trim(), cancellationToken);
+            logger.LogDebug("Skill {Skill}: file {File} read by the model ({Chars} chars)", skill.Name, file.Trim(), text.Length);
+            return text;
         }
         catch (SkillResourceException ex)
         {

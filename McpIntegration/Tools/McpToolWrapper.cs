@@ -63,9 +63,14 @@ public sealed class McpToolWrapper(
         ILogger logger,
         CancellationToken cancellationToken = default)
     {
-        logger.LogDebug(
-            "Executing MCP tool {ToolName} from server {ServerName} with arguments: {Args}",
-            Name, _serverName, argumentsJson);
+        // The arguments are content: the caller (ToolInvoker) logs them at trace level.
+        logger.LogDebug("Executing MCP tool {ToolName} from server {ServerName}", Name, _serverName);
+
+        // The span of this call, when something opened one for it.
+        if (Activity.Current is { } span && span.OperationName == $"Tool.{Name}")
+        {
+            span.SetTag("mcp.server", _serverName);
+        }
 
         var stopwatch = Stopwatch.StartNew();
 

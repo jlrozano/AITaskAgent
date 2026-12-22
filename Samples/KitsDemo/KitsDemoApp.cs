@@ -49,6 +49,12 @@ public static class KitsDemoApp
         IServiceCollection services = builder.Services;
         services.AddAITaskAgent();
 
+        // Opt-in: with OTEL_EXPORTER_OTLP_ENDPOINT set, traces, metrics and logs go to that OTLP endpoint (see DemoTelemetry).
+        if (DemoTelemetry.IsRequested(builder.Configuration))
+        {
+            DemoTelemetry.Add(services);
+        }
+
         // The providers of the framework. The list of service types the screen offers comes from these registrations (Describe()).
         services.AddClaudeCodeLlmService();
         services.AddCopilotCliLlmService();

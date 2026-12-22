@@ -194,7 +194,7 @@ public abstract class BaseFileTool : LlmTool
                         if (caseInsensitiveDict.TryGetValue(alias, out value) && value != null)
                         {
                             args[i] = value.ToObject(parameters[i].ParameterType);
-                            logger?.LogDebug("[FileTool] Mapped alias '{Alias}' -> '{Param}' = '{Value}'", alias, paramName, args[i]);
+                            logger?.LogTrace("[FileTool] Mapped alias '{Alias}' -> '{Param}' = '{Value}'", alias, paramName, args[i]);
                             break;
                         }
                     }
@@ -202,7 +202,7 @@ public abstract class BaseFileTool : LlmTool
             }
 
             var result = (T)constructor.Invoke(args);
-            logger?.LogDebug("[FileTool] Successfully parsed arguments: {Result}", result);
+            logger?.LogTrace("[FileTool] Successfully parsed arguments: {Result}", result);
             return (true, result, null);
         }
 

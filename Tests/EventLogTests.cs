@@ -1,3 +1,4 @@
+using AITaskAgent.LLM.Constants;
 using AITaskAgent.Observability;
 using AITaskAgent.Observability.Events;
 using Microsoft.Extensions.Logging;
@@ -13,10 +14,15 @@ public class EventLogTests
     private sealed class CapturingLogger : ILogger
     {
         public List<string> Lines { get; } = [];
+        public List<LogLevel> Levels { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Lines.Add(formatter(state, exception));
+            Func<TState, Exception?, string> formatter)
+        {
+            Lines.Add(formatter(state, exception));
+            Levels.Add(logLevel);
+        }
     }
 
     [Fact]
@@ -41,15 +47,31 @@ public class EventLogTests
     }
 
     [Fact]
-    public void An_LLM_response_logs_its_own_fields()
+    public void An_LLM_response_logs_its_own_fields_without_the_text()
     {
         var logger = new CapturingLogger();
 
-        new LlmResponseEvent { StepName = "Writer", CorrelationId = "c1", Content = "hola", TokensUsed = 7 }
+        new LlmResponseEvent { StepName = "Writer", CorrelationId = "c1", Content = "hola", TokensUsed = 7, FinishReason = FinishReason.Stop }
             .WriteLog(logger, LogLevel.Debug);
 
         string line = Assert.Single(logger.Lines);
-        Assert.Contains("Content: hola", line);
+        Assert.DoesNotContain("hola", line);
+        Assert.Contains("ContentChars: 4", line);
         Assert.Contains("Tokens: 7", line);
+        Assert.Equal([LogLevel.Debug], logger.Levels);
+    }
+
+    [Theory]
+    [InlineData(FinishReason.Stop, LogLevel.Trace)]
+    [InlineData(FinishReason.Streaming, LogLevel.Information)]
+    public void The_text_of_an_LLM_response_is_written_at_trace_level_only(FinishReason finish, LogLevel configured)
+    {
+        var logger = new CapturingLogger();
+
+        new LlmResponseEvent { StepName = "Writer", CorrelationId = "c1", Content = "hola", FinishReason = finish }
+            .WriteLog(logger, configured);
+
+        Assert.Contains("Content: hola", Assert.Single(logger.Lines));
+        Assert.Equal([LogLevel.Trace], logger.Levels);
     }
 }

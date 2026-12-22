@@ -58,8 +58,27 @@ step.started from ChatAgent | CorrelationId: abc-123
 `LlmResponseEvent` overrides `WriteLog` to add its own fields:
 
 ```
-llm.response from ChatAgent | CorrelationId: abc-123 | IsThinking: False | FinishReason: Streaming | Content: Hello | Tokens: 0
+llm.response from ChatAgent | CorrelationId: abc-123 | FinishReason: Stop | ContentChars: 512 | Tokens: 840
 ```
+
+Only a few events override `WriteLog`; every other event writes the common line, so its own fields (a step's `Duration` and
+`Success`, a tool's `parameters` and `result`, the usage and cost of a call) are **not** in the log:
+
+| Event | Fields in the log line |
+|-------|------------------------|
+| `StepStartedEvent`, `StepCompletedEvent`, `StepValidationEvent`, `StepTimeoutEvent`, `StepRoutingEvent`, `StepProgressEvent`, `BranchStartedEvent`, `BranchCompletedEvent`, `LoopExhaustedEvent`, `Pipeline*Event`, `ToolStartedEvent`, `ToolCompletedEvent`, `TagStartedEvent`, `TagCompletedEvent` | Common: type, step name, correlation id |
+| `LlmRequestEvent` | Common, plus `Model`, the sizes of the system prompt and the user message in characters (not their text), and the number of tools |
+| `LlmResponseEvent` | Common, plus `FinishReason`, the size of the content and `Tokens`. The text (with `IsThinking`) is written only at `Trace`: every streamed chunk is a `Trace` line whatever `EventLogLevel` says, and so is the final response when the level is `Trace` |
+| Agent events (`AgentStartedEvent`, `AgentCompletedEvent`, `AgentQuestionEvent`...; `AgentEventBase`) | Common, plus the process id and the agent name |
+| `CoordinatorQuestionEvent`, `CoordinatorAnsweredEvent`, `CoordinatorQuestionTimedOutEvent` | Common, plus the question id |
+| The other coordinator events (`CommandStartedEvent`, `CommandCompletedEvent`, `SkillActivatedEvent`, `AgentCreatedEvent`...; `CoordinatorEventBase`) | Common |
+
+(The `override void WriteLog` exists only in `LlmRequestEvent.cs`, `LlmResponseEvent.cs` and `AgentEvents.cs`; every other
+event inherits the default of `ProgressEventBase`, or of `IProgressEvent` for `StepProgressEvent`.)
+
+Because of that, raising `EventLogLevel` to get events into a log backend gives no durations and little usage: those are on
+the framework's [spans](opentelemetry.md#who-opens-each-span). To get the fields of the events into OpenTelemetry, use the
+[event bridge](opentelemetry.md#bridging-events-to-traces), which turns events into spans (the streamed chunks of `llm.response` make no span of their own; with `IncludeContent` their text is glued onto the span of the final response as `llm.content`).
 
 Set the level in `appsettings.json`; `None` turns the logging off while subscribers keep receiving events:
 
@@ -106,8 +125,9 @@ ORDER BY Timestamp
 | Mechanism | Purpose | Audience |
 |-----------|---------|----------|
 | `IEventChannel` | Real-time progress, replay through the event log | End users, audit |
-| `ILogger` | Debugging | Developers |
+| `ILogger` | Debugging; one line per event with the common fields | Developers |
 | OpenTelemetry traces | Latency and call structure | Operations |
+| Event spans (`EventTelemetryBridge`, opt-in) | The fields of the events (usage, cost, tool results) inside the trace | Operations |
 | Metrics | Aggregates and dashboards | Operations, business |
 
 Traces and metrics are covered in [OpenTelemetry](opentelemetry.md).
@@ -663,11 +683,12 @@ type, send it with the right `CorrelationId`, subscribe and filter, serialize to
 ### Enrichment elsewhere
 
 - **LLM calls.** `BaseLlmStep` opens a child `LLM.Invoke` span (`ActivityKind.Client`) for every provider call and tags it
-  with `llm.model`, `llm.provider`, `llm.iteration` (tool-loop iteration), `llm.has_tools`, `llm.tokens_used` and
-  `llm.finish_reason`. There is no hook on that span; tag the step's span instead.
+  with the model, the provider, the tool-loop iteration, the tokens, the cost and the finish reason (see
+  [Trace Tags](opentelemetry.md#trace-tags)). There is no hook on that span; tag the step's span instead.
 - **Tools.** `LlmTool` has its own four protected `Enrich*` methods, with `AdditionalData["parameters"]` and
-  `["result"]` already filled in; see [Tools - Advanced Guide](tools-advanced.md#enrichment-hooks). `McpToolWrapper` sends
-  tool events but has no enrichment methods and no span.
+  `["result"]` already filled in; see [Tools - Advanced Guide](tools-advanced.md#enrichment-hooks). Any other `ITool` also runs
+  inside a `Tool.<name>` span (`Activity.Current`), but sends no events of its own accord; `McpToolWrapper` sends them and has
+  no enrichment methods.
 - **Tags.** `TagHandlerBase` has a protected virtual `EnrichCompletedEvent(TagCompletedEvent, attributes, content,
   placeholder)` to add handler data to `tag.completed` (`placeholder` is null when the action failed).
 

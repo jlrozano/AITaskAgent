@@ -2,7 +2,7 @@
 
 The AITaskAgent engine: typed steps, pipelines, execution context, flow-control steps (`GroupStep`, `ParallelStep`,
 `LoopStep`, `SwitchStep`, `SuspendStep`, `ExecStep`), the middleware chain (timeouts, retries, observability), events and
-OpenTelemetry instrumentation. It knows nothing about LLMs: LLM support is `AITaskAgent.Extensions.Llm`.
+OpenTelemetry instrumentation (spans, metrics and an opt-in bridge that turns events into spans). It knows nothing about LLMs: LLM support is `AITaskAgent.Extensions.Llm`.
 
 ## Install
 

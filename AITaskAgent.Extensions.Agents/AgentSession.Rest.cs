@@ -384,7 +384,8 @@ public sealed partial class AgentSession
                     ["message"] = activation.Message,
                     ["answered"] = activation.Answered is { } answered ? Dump(answered, now) : null,
                     ["answeredBy"] = activation.AnsweredBy?.ToString(),
-                    ["timedOut"] = activation.TimedOut
+                    ["timedOut"] = activation.TimedOut,
+                    ["answer"] = activation.Answer
                 };
             }
         }
@@ -557,6 +558,7 @@ public sealed partial class AgentSession
                     item["conversation"] is JObject conversation ? Restore(conversation) : NewConversation(), _cancellation.Token)
                 {
                     StartedAt = Moment(item["startedAt"]),
+                    TraceParent = _traceContext,
                     CommandId = item.Value<string>("commandId"),
                     CommandName = item.Value<string>("commandName"),
                     LaunchCommandId = item.Value<string>("launchCommandId"),
@@ -597,7 +599,8 @@ public sealed partial class AgentSession
                         queued.Value<string>("message") ?? string.Empty,
                         queued["answered"] is JObject answered ? RestoreQuestion(answered) : null,
                         Enum.TryParse(queued.Value<string>("answeredBy"), out AgentQuestionTarget answeredBy) ? answeredBy : null,
-                        queued.Value<bool>("timedOut"))));
+                        queued.Value<bool>("timedOut"))
+                    { Answer = queued.Value<string>("answer") }));
                 }
                 else if (!process.IsFinal)
                 {

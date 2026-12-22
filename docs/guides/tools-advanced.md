@@ -132,8 +132,10 @@ record WeatherArgs(string Location, string? Unit = "celsius");
 The same three outputs appear at every level — see
 [the telemetry diagram](../assets/images/telemetry-fanout.png) in [OpenTelemetry](opentelemetry.md).
 
-All of this lives in `LlmTool`. A tool that implements `ITool` directly emits none of it — no
-activity, no metrics, no events — unless it does the work itself.
+The span, the metrics and the log lines come from what executes the tool (`ToolInvoker`), so a tool that implements `ITool`
+directly has them too. The events and the enrichment hooks live in `LlmTool`: a direct implementation that wants
+`tool.started` / `tool.completed` sends them itself. A host that runs tools outside an LLM step calls
+`ToolInvoker.InvokeAsync(tool, ...)` instead of `tool.ExecuteAsync(...)` to get the same telemetry.
 
 ### What Gets Emitted
 

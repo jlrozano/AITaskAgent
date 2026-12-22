@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace AITaskAgent.Observability.Events;
 
 /// <summary>
@@ -19,6 +21,12 @@ public sealed record StepProgressEvent : IProgressEvent
 
     /// <inheritdoc />
     public string SchemaVersion { get; init; } = "1.0";
+
+    /// <inheritdoc />
+    /// <remarks>Captured when the event is created; ignored by the serializers.</remarks>
+    [Newtonsoft.Json.JsonIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ActivityContext? TraceContext { get; init; } = Activity.Current?.Context;
 
     /// <inheritdoc />
     public bool SuppressFromUser { get; init; }

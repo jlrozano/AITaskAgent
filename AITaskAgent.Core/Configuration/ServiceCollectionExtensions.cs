@@ -74,6 +74,11 @@ public static class ServiceCollectionExtensions
                 },
                 logger);
         });
+        // Built only when something asks for it: UseAITaskAgentCore does when EventTelemetry.Enabled.
+        services.TryAddSingleton(sp => new EventTelemetryBridge(
+            sp.GetRequiredService<IEventChannel>(),
+            sp.GetRequiredService<IOptions<AITaskAgentOptions>>().Value.Observability.EventTelemetry,
+            sp.GetService<ILogger<EventTelemetryBridge>>()));
         // Chosen by AITaskAgent:Storage:Context (memory by default); a storage the host registers
         // itself wins: before this call through TryAdd, after it as the last registration.
         services.TryAddSingleton<IPipelineContextStorage>(CreateContextStorage);
@@ -82,6 +87,32 @@ public static class ServiceCollectionExtensions
 
         // 5. Step registry (singleton instance with the core's [StepTag] steps); extensions add to it
         services.GetOrAddStepRegistry();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Turns on the event bridge (<see cref="EventTelemetryBridge"/>): the events of the <c>IEventChannel</c> become spans
+    /// on the <c>AITaskAgent.Events</c> ActivitySource once <c>UseAITaskAgentCore</c> (or <c>UseAITaskAgent</c>) has run.
+    /// The same as <c>AITaskAgent:Observability:EventTelemetry:Enabled = true</c>; the host still adds the exporter and
+    /// <c>AddSource("AITaskAgent.Events")</c>.
+    /// </summary>
+    /// <param name="services">Service collection.</param>
+    /// <param name="configure">Adjusts the options (<see cref="EventTelemetryOptions.IncludeContent"/>...); runs after the configuration is bound.</param>
+    /// <returns>Service collection for chaining.</returns>
+    public static IServiceCollection AddAITaskAgentEventTelemetry(
+        this IServiceCollection services,
+        Action<EventTelemetryOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // PostConfigure: after the configuration binding, whatever the order of the registrations.
+        services.PostConfigure<AITaskAgentOptions>(options =>
+        {
+            EventTelemetryOptions telemetry = options.Observability.EventTelemetry;
+            telemetry.Enabled = true;
+            configure?.Invoke(telemetry);
+        });
 
         return services;
     }
@@ -111,10 +142,18 @@ public static class ServiceCollectionExtensions
         ObservabilityOptions observability = serviceProvider.GetRequiredService<IOptions<AITaskAgentOptions>>().Value.Observability;
         Core.Base.Telemetry.TracingEnabled = observability.EnableTracing;
         Core.Base.Telemetry.MetricsEnabled = observability.EnableMetrics;
+        Core.Base.Telemetry.IncludeContent = observability.IncludeContent;
+        Core.Base.Telemetry.MaxContentChars = observability.MaxContentChars;
 
         // Force singleton creation to initialize services
         _ = serviceProvider.GetRequiredService<IPipeline>();
         _ = serviceProvider.GetRequiredService<PipelineContextFactory>();
+
+        // Opt-in: the bridge subscribes to the channel when it is built, so it has to be built to run.
+        if (observability.EventTelemetry.Enabled)
+        {
+            _ = serviceProvider.GetRequiredService<EventTelemetryBridge>();
+        }
 
         return serviceProvider;
     }

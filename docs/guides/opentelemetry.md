@@ -6,28 +6,63 @@ AITaskAgent has built-in OpenTelemetry support. The framework emits traces via `
 
 ## Built-in Telemetry
 
-![Traces and metrics leave through the OpenTelemetry SDK; events stay in the process](../assets/images/telemetry-fanout.png)
+![Traces and metrics leave through the OpenTelemetry SDK by name; events leave as log lines and, with the bridge, as spans](../assets/images/telemetry-fanout.png)
 
 <!-- Source: docs/assets/diagrams/telemetry-fanout.excalidraw -->
 
 Traces and metrics reach the SDK by name, so adding the source and the meter is all the wiring
-there is. Events are a separate, in-process path: nothing forwards them to OpenTelemetry unless you
-write that bridge yourself.
+there is. Events take two other paths. Every event is written through `ILogger` (a log line with the common fields
+only: type, step and correlation id, plus the few fields some events add), which an OpenTelemetry logging provider exports
+as a log record. And the built-in [event bridge](#bridging-events-to-traces), off by default, turns events into spans with
+their own fields. The whole event, as an object, goes only to the subscribers inside the process.
 
 The framework already emits:
 
 | Source | Name | What's Tracked |
 |--------|------|----------------|
-| `Telemetry.Source` (`ActivitySource`) | `AITaskAgent` (`AITaskAgentConstants.TelemetryTags.ActivitySourceName`), version `1.0.0` | Activities `Pipeline.<name>`, `Step.<name>`, `LLM.Invoke` (one per LLM call) and `Tool.<name>` (`LlmTool` only) |
+| `Telemetry.Source` (`ActivitySource`) | `AITaskAgent` (`AITaskAgentConstants.TelemetryTags.ActivitySourceName`), version `1.0.0` | Activities `Pipeline.<name>`, `Step.<name>`, `LLM.Invoke` (one per LLM call), `Tool.<name>` (one per tool call) and `Agent.<name>` (one per activation of an agent of the coordinator) |
 | Framework `Meter` | `AITaskAgent.Pipeline` (`AITaskAgentConstants.TelemetryTags.MeterName`), version `1.0.0` | Counters and histograms for pipelines, steps, LLM calls, tokens, cost and tools |
-| `EventChannel` | - | Real-time events, in process only (see [Bridging events to traces](#bridging-events-to-traces)) |
+| `EventTelemetryBridge` (opt-in) | `AITaskAgent.Events` (`AITaskAgentConstants.TelemetryTags.EventsActivitySourceName`), version `1.0.0` | One span `Event.<event type>` per event (see [Bridging events to traces](#bridging-events-to-traces)) |
+| `EventChannel` | - | Real-time events to in-process subscribers, and one log line per event (see [Events as log records](#events-as-log-records)) |
 
 The class that owns the meter (`Metrics`) is `internal`: you cannot record on the framework's instruments, only read
 them. Your own instruments go on your own `Meter` (see [Adding your own metrics](#adding-your-own-metrics)).
 
-> [!NOTE]
-> MCP tools are not covered by spans or metrics. `McpToolWrapper` sends `tool.started` / `tool.completed` events, but it
-> does not derive from `LlmTool`, opens no `Tool.<name>` span and records no `aitaskagent.tool.*` metric.
+### Who opens each span
+
+The spans come from what **executes** something, not from the base class of what is executed, so an implementation of your own
+is covered without writing telemetry:
+
+| Span | Opened by | Covers |
+|------|-----------|--------|
+| `Pipeline.<name>` | `Pipeline` | The run |
+| `Step.<name>` | `ObservabilityMiddleware` | Any `IStep`, once per step (not per attempt) |
+| `LLM.Invoke` | `BaseLlmStep` | Each provider call, the final answer asked after a tool limit included (`llm.final_answer`) |
+| `Tool.<name>` | `ToolInvoker` (the step's tool loop, and the MCP server of the Claude Code provider) | Any `ITool`: `LlmTool`, a direct implementation, MCP tools, the coordinator's tools. One per call, decorators included |
+| `Agent.<name>` | The agent coordinator | An activation of an agent, from its launch (or the answer that wakes it) until it ends or asks |
+
+A skill has no span: it is instructions a step loads, not something that runs. The step's span gets a `skill.activated` span
+event for each skill in use, and the call that loads one is a `Tool.<name>` span with `skill.name`.
+
+A tool or an agent that ends by asking the user is not a failure: `Tool.ask_user` ends `Ok` with `tool.ended_turn`, and
+`Agent.<name>` with `agent.outcome = waiting_user`. The answer starts a new `Agent.<name>` span in the **same trace**, even
+though it arrives in another request of the host; that request, if it is traced, is linked. A flow restored in another process
+continues in the trace of the run that restores it.
+
+### Spans and logs
+
+A span is a stretch of work with a start and an end; the spans of a run form its trace. A log line is a point in time, and
+the logging provider of OpenTelemetry stamps it with the span that was current, so a backend shows it on that span (the dots
+on the bars of the Aspire Dashboard). What each level carries:
+
+| Level | What the framework writes |
+|-------|---------------------------|
+| `Information` | What happened: a summary per model call (model, duration, tokens, cost), each tool called, agents started, asked, answered and ended, plans, skills loaded |
+| `Debug` | How: sizes, iterations, the events of the channel. Without the text of the conversation |
+| `Trace` | The content: prompts, answers, streamed chunks, tool arguments and results, request bodies |
+
+Content is therefore in the logs only at `Trace`, and in the spans only with `AITaskAgent:Observability:IncludeContent`
+(default `false`), each value cut at `MaxContentChars` (8192). Both can hold customer data.
 
 ## Basic Setup
 
@@ -82,6 +117,44 @@ builder.Services.AddOpenTelemetry()
 
 var host = builder.Build();
 ```
+
+> [!WARNING]
+> Inside an ASP.NET Core request, the default parent-based sampler drops the framework's spans when the request's activity is
+> not sampled, which is the case when nobody listens to the ASP.NET Core source: the logs carry a trace id and the backend
+> shows no trace (observed in `Samples/KitsDemo`, whose flows start inside the request that posts the first message). Either
+> sample the request's activity (the ASP.NET Core instrumentation) or call `.SetSampler(new AlwaysOnSampler())` on the tracing
+> builder, as the demo does.
+
+---
+
+## Aspire Dashboard
+
+The Aspire Dashboard runs standalone in a container, shows traces, metrics and structured logs, and needs no code beyond the
+exporter. It keeps nothing after a restart, and the setting below turns authentication off: use it on a development machine only.
+
+```bash
+docker run --rm -d --name aspire-dashboard -p 18888:18888 -p 4317:18889 \
+  -e DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true mcr.microsoft.com/dotnet/aspire-dashboard:latest
+```
+
+The UI is on `http://localhost:18888` and the OTLP/gRPC endpoint on `http://localhost:4317` (the container also lists an
+OTLP/HTTP port, 18890, in its start-up banner; the .NET exporter speaks gRPC by default). With
+`OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("MyAIAgent"))
+    .WithTracing(tracing => tracing
+        .AddSource(AITaskAgentConstants.TelemetryTags.ActivitySourceName))
+    .WithMetrics(metrics => metrics.AddMeter(AITaskAgentConstants.TelemetryTags.MeterName))
+    .WithLogging()
+    .UseOtlpExporter();   // endpoint from OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+```
+
+`Samples/KitsDemo` does exactly this when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`DemoTelemetry.cs`). In the trace of a run
+the spans nest as `Pipeline > Step > LLM.Invoke` and `Step > Tool.<name>`, and an agent as `Tool.agent_<name> > Agent.<name> >
+Step`. With the [event bridge](#bridging-events-to-traces) on, each event adds an `Event.*` span below. Starting the app with `dotnet run` while the variable is set also sends the .NET CLI's own telemetry,
+which shows up as a `dotnet-cli` resource; run the built DLL to avoid it.
 
 ---
 
@@ -207,6 +280,11 @@ AITaskAgent emits the following metrics via `System.Diagnostics.Metrics`.
 > [!NOTE]
 > Metrics include dimensions (tags) allowing filtering by pipeline, step, LLM model, etc.
 
+> [!NOTE]
+> `step.name` is the name of the step. A host that creates steps with a name of their own per run (the agent coordinator
+> names the steps of a plan `p-1.1`, `p-1.2`... after their process ids) makes the dimension grow with every run; drop or
+> aggregate it with an OpenTelemetry view if the backend charges by series.
+
 ### Counters
 
 | Metric Name | Dimensions | Description |
@@ -218,7 +296,7 @@ AITaskAgent emits the following metrics via `System.Diagnostics.Metrics`.
 | `aitaskagent.llm.requests` | `llm.model`, `llm.provider` | Total LLM API requests |
 | `aitaskagent.llm.tokens` | `llm.model`, `llm.provider` | Total tokens used |
 | `aitaskagent.llm.cost` | `llm.model`, `llm.provider` | Total LLM cost (USD) |
-| `aitaskagent.tool.executions` | `tool.name`, `step.success` | Total tool executions (`LlmTool` only) |
+| `aitaskagent.tool.executions` | `tool.name`, `step.success` | Total tool executions, any `ITool` |
 
 ### Histograms
 
@@ -227,7 +305,7 @@ AITaskAgent emits the following metrics via `System.Diagnostics.Metrics`.
 | `aitaskagent.step.duration` | `step.name` | Step execution duration (ms) |
 | `aitaskagent.llm.duration` | `llm.model`, `llm.provider` | LLM call duration (ms) |
 | `aitaskagent.pipeline.duration` | `pipeline.name`, `step.success` | Pipeline execution duration (ms) |
-| `aitaskagent.tool.duration` | `tool.name` | Tool execution duration (ms) (`LlmTool` only) |
+| `aitaskagent.tool.duration` | `tool.name` | Tool execution duration (ms), any `ITool` |
 
 ### Query Examples
 
@@ -261,23 +339,42 @@ AITaskAgent adds these tags to traces:
 | `pipeline.name` | `Pipeline.<name>` | Pipeline identifier |
 | `pipeline.step_count` | `Pipeline.<name>` | Number of steps |
 | `pipeline.timeout_ms` | `Pipeline.<name>` | Pipeline timeout |
-| `step.name` | `Step.<name>`, `Tool.<name>` | Step identifier |
+| `step.name` | `Step.<name>`, `LLM.Invoke`, `Tool.<name>` | Step identifier |
 | `step.type` | `Step.<name>` | Step class name |
 | `step.success` | `Step.<name>` | Execution success |
 | `step.duration_ms` | `Step.<name>` | Execution time |
-| `correlation.id` | `Pipeline.<name>`, `Step.<name>`, `Tool.<name>` | Request correlation |
+| `correlation.id` | All | Request correlation (the flow id in `Agent.<name>`) |
+| `error.type` | `LLM.Invoke`, `Tool.<name>`, `Agent.<name>` | Type of the exception, on failure |
 | `llm.model` | `LLM.Invoke` | LLM model used |
 | `llm.provider` | `LLM.Invoke` | Provider name |
 | `llm.tokens_used` | `LLM.Invoke` | Total tokens |
+| `llm.prompt_tokens`, `llm.completion_tokens`, `llm.cached_prompt_tokens`, `llm.reasoning_tokens` | `LLM.Invoke` | Tokens by kind, when the provider reports them |
+| `llm.cost_usd` | `LLM.Invoke` | Cost of the call, when known |
 | `llm.iteration` | `LLM.Invoke` | Tool-calling round trip index |
+| `llm.final_answer` | `LLM.Invoke` | `true` for the answer asked without tools after a tool limit (no iteration) |
+| `llm.fallback_index` | `LLM.Invoke` | Which fallback answered; absent for the main profile |
+| `llm.circuit_open` | `LLM.Invoke` | `true` when the circuit breaker rejected the call |
+| `llm.system_prompt`, `llm.messages`, `llm.content`, `llm.tool_calls` | `LLM.Invoke` | Only with `IncludeContent` |
 | `llm.has_tools` | `LLM.Invoke` | Whether the request offered tools |
 | `llm.finish_reason` | `LLM.Invoke` | Normalized finish reason |
 | `tool.name` | `Tool.<name>` | Tool identifier |
 | `tool.duration_ms` | `Tool.<name>` | Tool execution time |
 | `tool.success` | `Tool.<name>` | Tool execution success |
+| `tool.ended_turn` | `Tool.<name>` | `true` when the tool ended the turn on purpose (`ask_user`, `run_plan`) |
+| `tool.arguments`, `tool.result` | `Tool.<name>` | Only with `IncludeContent` |
+| `mcp.server` | `Tool.<name>` | Server of an MCP tool |
+| `skill.name`, `skill.file` | `Tool.<name>` | Skill (and file of it) the call loads |
+| `agent.name`, `agent.process_id` | `Agent.<name>` | Agent and process |
+| `agent.plan_id`, `agent.plan_step_id` | `Agent.<name>` | Step of a plan it runs, if any |
+| `agent.start_reason` | `Agent.<name>` | `launch`, `answer`, `question_timed_out` or `message` |
+| `agent.activation` | `Agent.<name>` | Activations of the process so far |
+| `agent.outcome` | `Agent.<name>` | `completed`, `failed`, `cancelled`, `waiting_user`, `waiting_coordinator`... |
+| `agent.task`, `agent.result` | `Agent.<name>` | Only with `IncludeContent` |
 
-`llm.iteration`, `llm.has_tools`, `llm.finish_reason`, `tool.duration_ms` and `tool.success` are string literals in the
-code; the others have a constant in `AITaskAgentConstants.TelemetryTags`.
+Span events: `skill.activated` (`skill.name`) on the step, and `agent.question` / `agent.answered` (`question.id`, and the text
+in `content` with `IncludeContent`) on `Agent.<name>`.
+
+Not every tag has a constant in `AITaskAgentConstants.TelemetryTags`; the names in this table are the contract.
 
 `AITaskAgentConstants.TelemetryTags` also declares `tool.count`, `step.attempt` and
 `step.max_retries`, but no activity currently sets them.
@@ -302,7 +399,8 @@ The `Step.<name>` span can be enriched per step, with the same three mechanisms 
   tracing is off), from C# or from YAML (C# or JavaScript; a JavaScript hook writes `args.tags` and `args.displayName`);
 - an override of `EnrichActivityBefore` / `EnrichActivityAfter` in your own step, or an `IEnrichable` attached to
   `StepBase.Enrichable`;
-- for tools, the protected `EnrichActivityBefore` / `EnrichActivityAfter` of `LlmTool` on the `Tool.<name>` span.
+- for tools, the protected `EnrichActivityBefore` / `EnrichActivityAfter` of `LlmTool` on the `Tool.<name>` span (any other
+  `ITool` can tag `Activity.Current`, which is that span while it runs).
 
 ```csharp
 using AITaskAgent.Core.Hooks;
@@ -377,13 +475,61 @@ those of your meter.
 
 ### Bridging events to traces
 
-Events are not exported by OpenTelemetry. Two ways to get them there:
+The spans above already tell a run: the bridge is an extra, for a host that wants its own events (or those of tags,
+validation or plans) in the trace too.
+
+`EventTelemetryBridge` is a subscriber of the `IEventChannel` that turns events into spans on the `AITaskAgent.Events`
+`ActivitySource`. It uses only `System.Diagnostics`: the framework references no OpenTelemetry package, so the host adds the
+exporter and `AddSource("AITaskAgent.Events")`. It is off by default; either of these turns it on (`UseAITaskAgent` starts it):
+
+```csharp
+builder.Services.AddAITaskAgentEventTelemetry(options => options.IncludeContent = false);
+```
+
+```json
+{ "AITaskAgent": { "Observability": { "EventTelemetry": { "Enabled": true, "IncludeContent": false, "MaxContentChars": 2048 } } } }
+```
+
+What it does:
+
+| Aspect | Behaviour |
+|--------|-----------|
+| Which events | Every event except the start markers (`*.started`, `*_started`, `pipeline.resuming`: the completion event carries the duration), the streaming chunks of `llm.response` (`FinishReason = Streaming`; the final response carries tokens and cost and, with `IncludeContent`, the answer glued from the chunks) and `StepProgressEvent` (free-form progress, one per file or line) |
+| Span name and kind | `Event.<event type>`, `Internal` |
+| Parent | The span that was current when the event was created (`IProgressEvent.TraceContext`, captured by the event itself): `Step.<name>`, `Tool.<name>` or `LLM.Invoke`. Events created outside any span start their own trace |
+| Time | An event with a `Duration` becomes a span that ends at the event's timestamp and starts `Duration` earlier. It is a reconstruction of the work, not a second measurement: the work's own span (`Step.<name>`, `Tool.<name>`) is the measured one |
+| Status | `Error` when the event says `Success = false`, `IsValid = false` or is a `step.timeout`. A `pipeline.completed` of a run suspended for input is not an error |
+| Tags | `event.type`, `step.name`, `correlation.id`, `event.schema_version`, and the event's properties read **by name**: `event.success`, `step.path`, `step.attempt`, `pipeline.name`, `tool.name`, `llm.model`, `llm.provider`, `llm.tokens_used`, `llm.prompt_tokens`, `llm.completion_tokens`, `llm.cached_prompt_tokens`, `llm.cost_usd`, `llm.finish_reason`, `llm.tools`, `agent.name`, `agent.process_id`, `event.status`, `question.id`... A custom event with those property names is covered without code |
+| Content | `llm.content`, `llm.system_prompt`, `llm.user_message`, `event.display`, `event.data` (a tool's `parameters` and `result`), `validation.error`, `event.question`, `event.answer`, `command.arguments`, `agent.task`: only with `IncludeContent`, each cut at `MaxContentChars` with `...`. The `llm.content` of a streamed answer is the text of the chunks glued together: the chunks make no span, the bridge keeps their text (up to `MaxContentChars` per call, thinking chunks left out) and puts it on the span of the final `llm.response`, which has no content of its own; a final event that does carry `Content` keeps it. With `IncludeContent` off nothing is kept |
+| Cost | With nobody listening to `AITaskAgent.Events` the handler returns before touching the event. It never throws into the channel |
+
+Limits:
+
+- Events sent with `SuppressFromUser = true` never reach subscribers, so they never reach the bridge (the log still receives them).
+- A run created with its own channel (`ExecuteAsync(..., subscribers: [...])`) does not feed the singleton channel the bridge listens to.
+- The handler runs on a background loop with a bounded buffer (`EventChannelCapacity`): a slow consumer loses the oldest events (`DropOldest`).
+- The span of an event duplicates the work's own span (`Event.step.completed` next to `Step.<name>`): the extra is the fields the event carries (usage and cost per call, tool parameters and result). Filter with a processor or a backend rule if the duplication gets in the way.
+- Properties are read by name: a renamed property on an event type silently drops its tag. The tests of the bridge pin the names above.
+
+### Events as log records
+
+Every event goes through `ILogger<EventChannel>` at `AITaskAgent:Observability:EventLogLevel` (default `Debug`; the host's
+minimum level still applies, `Information` unless configured), so an OpenTelemetry logging provider exports it with no bridge.
+What the line carries depends on the event: see [the table in the event guide](event-system.md#automatic-logging). Two
+consequences for OpenTelemetry: the common line holds only type, step and correlation id (no duration, success or usage), and
+the text of `llm.response` is written only at `Trace`, one line per streamed chunk. For the usage, the durations and the
+errors of a run use the spans.
+
+### Writing your own bridge
+
+If the built-in tags are not what you need, there are two manual ways to get events into a trace:
 
 - **On the step's span, from a hook.** Inside `enrichActivityAfter` the step span is still open: add an
   `ActivityEvent` (as in the example above) or tags with what you would have put in an event.
 - **From a subscriber.** A global subscriber can turn events into spans of your own `ActivitySource`. The handler runs on a
-  background loop, so `Activity.Current` is not the step's span: correlate through the `correlation.id` tag, which the
-  framework also puts on its pipeline and step spans.
+  background loop, so `Activity.Current` is not the step's span: parent the span on `evt.TraceContext` (the span current
+  when the event was created) or correlate through the `correlation.id` tag, which the framework also puts on its pipeline
+  and step spans.
 
 ```csharp
 var eventSource = new ActivitySource("MyApp.Events");
@@ -391,7 +537,7 @@ var eventSource = new ActivitySource("MyApp.Events");
 using IDisposable bridge = eventChannel.Subscribe((evt, ct) =>
 {
     using Activity? activity = eventSource.StartActivity(
-        $"event {evt.EventType}", ActivityKind.Internal, parentContext: default, startTime: evt.Timestamp);
+        $"event {evt.EventType}", ActivityKind.Internal, parentContext: evt.TraceContext ?? default, startTime: evt.Timestamp);
     activity?.SetTag(AITaskAgentConstants.TelemetryTags.CorrelationId, evt.CorrelationId);
     activity?.SetTag(AITaskAgentConstants.TelemetryTags.StepName, evt.StepName);
     return Task.CompletedTask;

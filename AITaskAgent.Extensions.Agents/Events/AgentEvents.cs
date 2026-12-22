@@ -138,6 +138,9 @@ public sealed record AgentAnsweredEvent : AgentEventBase
     /// <summary>Identifier of the question that was answered.</summary>
     public string QuestionId { get; init; } = string.Empty;
 
+    /// <summary>The text of the answer, as it was given; empty when the flow was restored from a state saved without it.</summary>
+    public string Answer { get; init; } = string.Empty;
+
     /// <summary>Who answered; the question's own target when the answer does not state one.</summary>
     public AgentQuestionTarget Target { get; init; }
 
