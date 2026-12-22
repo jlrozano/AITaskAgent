@@ -39,7 +39,7 @@ is covered without writing telemetry:
 | `Step.<name>` | `ObservabilityMiddleware` | Any `IStep`, once per step (not per attempt) |
 | `LLM.Invoke` | `BaseLlmStep` | Each provider call, the final answer asked after a tool limit included (`llm.final_answer`) |
 | `Tool.<name>` | `ToolInvoker` (the step's tool loop, and the MCP server of the Claude Code provider) | Any `ITool`: `LlmTool`, a direct implementation, MCP tools, the coordinator's tools. One per call, decorators included |
-| `Agent.<name>` | The agent coordinator | An activation of an agent, from its launch (or the answer that wakes it) until it ends or asks |
+| `Agent.<name>` | The agent coordinator | An activation of an agent, from its launch (or the answer that wakes it) until it ends or asks. `Agent.principal` is a turn of the principal |
 
 A skill has no span: it is instructions a step loads, not something that runs. The step's span gets a `skill.activated` span
 event for each skill in use, and the call that loads one is a `Tool.<name>` span with `skill.name`.
@@ -48,6 +48,28 @@ A tool or an agent that ends by asking the user is not a failure: `Tool.ask_user
 `Agent.<name>` with `agent.outcome = waiting_user`. The answer starts a new `Agent.<name>` span in the **same trace**, even
 though it arrives in another request of the host; that request, if it is traced, is linked. A flow restored in another process
 continues in the trace of the run that restores it.
+
+### The run as a graph
+
+The parent of a span says who **launched** it, which makes a tree. What it **used** can come from several places, so it goes in
+span links, and the two together make the run a directed acyclic graph: the turns of an agent are different nodes, one per
+activation, and a link always points to something that started earlier. Each link says why it is there in `link.type`:
+
+| `link.type` | On | Points to |
+|-------------|----|-----------|
+| `input` | `Agent.<name>`, first activation | Each agent whose result was handed over with the launch (`inputs`), steps of a plan included |
+| `result` | `Tool.read_agent_results`, `Tool.present_result` | The agents whose result the principal reads or presents |
+| `finished` | `Agent.principal` | The agents whose end woke this turn |
+| `question` | `Agent.principal` | The agent whose question to the coordinator woke this turn |
+| `request` | `Agent.<name>` | The span of another trace it was started from (the request that brought an answer) |
+
+The links of the coordinator also carry `agent.name` and `agent.process_id`. A plan has no span of its own: a link to a plan
+goes to the agents of its steps. A result of an **earlier flow**, or of a process restored from a saved state, has no span to
+link to: its id is still in `agent.inputs` or `agent.results`. `conversation.id` joins the traces of the flows of one
+conversation. A question and its answer share `question.id`.
+
+The Aspire Dashboard lists the links of a span in its details, not as arrows. A trace can also be sampled or expire, so it is a
+way to understand a run, not a record of it: for that, keep the events.
 
 ### Spans and logs
 
@@ -344,6 +366,7 @@ AITaskAgent adds these tags to traces:
 | `step.success` | `Step.<name>` | Execution success |
 | `step.duration_ms` | `Step.<name>` | Execution time |
 | `correlation.id` | All | Request correlation (the flow id in `Agent.<name>`) |
+| `conversation.id` | `Agent.<name>`, `LLM.Invoke` | The conversation. In `Agent.<name>`, the principal's; in `LLM.Invoke`, the one the call sends, which for an agent is its own |
 | `error.type` | `LLM.Invoke`, `Tool.<name>`, `Agent.<name>` | Type of the exception, on failure |
 | `llm.model` | `LLM.Invoke` | LLM model used |
 | `llm.provider` | `LLM.Invoke` | Provider name |
@@ -367,6 +390,7 @@ AITaskAgent adds these tags to traces:
 | `agent.name`, `agent.process_id` | `Agent.<name>` | Agent and process |
 | `agent.plan_id`, `agent.plan_step_id` | `Agent.<name>` | Step of a plan it runs, if any |
 | `agent.start_reason` | `Agent.<name>` | `launch`, `answer`, `question_timed_out` or `message` |
+| `agent.inputs`, `agent.results` | `Agent.<name>`; `Tool.read_agent_results`, `Tool.present_result` | Ids of the processes whose result is handed over, or read (see [The run as a graph](#the-run-as-a-graph)) |
 | `agent.activation` | `Agent.<name>` | Activations of the process so far |
 | `agent.outcome` | `Agent.<name>` | `completed`, `failed`, `cancelled`, `waiting_user`, `waiting_coordinator`... |
 | `agent.task`, `agent.result` | `Agent.<name>` | Only with `IncludeContent` |

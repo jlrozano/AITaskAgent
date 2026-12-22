@@ -95,6 +95,9 @@ public sealed partial class AgentSession
 
     private int _processCounter;
     private int _principalActivations;
+
+    // Under _gate: what the input composed last carries of other processes, for the links of the turn that takes it.
+    private List<(string Type, AgentProcess Process)> _wokenBy = [];
     private bool _principalStopped;
     private bool _closed;
 
@@ -662,19 +665,23 @@ public sealed partial class AgentSession
     private async Task<IStepResult> ActivatePrincipalAsync(IStepResult input, CancellationToken cancellationToken, IReadOnlyList<string> skills)
     {
         int activation;
+        List<(string Type, AgentProcess Process)> wokenBy;
         lock (_gate)
         {
             activation = ++_principalActivations;
             _principalActive = true;
+            (wokenBy, _wokenBy) = (_wokenBy, []);
             TouchConversationLocked();
         }
 
+        using Activity? span = AgentTelemetry.StartPrincipal(_coordinator.Principal.Name, activation, FlowId, _context.Conversation.ConversationId, wokenBy);
         try
         {
             await ActivateSkillsAsync(skills, activation);
         }
-        catch
+        catch (Exception ex)
         {
+            Telemetry.SetError(span, ex);
             lock (_gate)
             {
                 _principalActive = false;
@@ -686,8 +693,37 @@ public sealed partial class AgentSession
         _context.AddPathPart($"{CoordinatorName}/{_sessionId}/principal/{activation}");
         try
         {
-            return await _runtime.ExecuteStepsWithNextStepsAsync(
+            IStepResult result = await _runtime.ExecuteStepsWithNextStepsAsync(
                 [_coordinator.Principal], input, _context, CoordinatorName, cancellationToken);
+            if (result.HasError)
+            {
+                span?.SetTag("agent.outcome", "failed");
+                Telemetry.SetError(span, result.Error?.OriginalException, result.Error?.Message);
+            }
+            else
+            {
+                bool asked;
+                lock (_gate)
+                {
+                    asked = _principalAskedIn == activation;
+                }
+
+                span?.SetTag("agent.outcome", asked ? "waiting_user" : "completed");
+                span?.SetStatus(ActivityStatusCode.Ok);
+            }
+
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            span?.SetTag("agent.outcome", "cancelled");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            span?.SetTag("agent.outcome", "failed");
+            Telemetry.SetError(span, ex);
+            throw;
         }
         finally
         {
@@ -709,6 +745,7 @@ public sealed partial class AgentSession
     {
         AgentPromptProvider prompts = _coordinator.Prompts;
         List<string> sections = [];
+        _wokenBy = [];
         if (_pendingUser.Count > 0)
         {
             sections.Add(prompts.Render(_pendingUser.Count > 1 ? AgentPromptNames.WakeUserMessages : AgentPromptNames.WakeUserMessage,
@@ -726,6 +763,7 @@ public sealed partial class AgentSession
         List<AgentProcess> done = [.. _pendingFinished.Distinct(StringComparer.Ordinal).Select(id => _processes[id]).Where(p => p.IsFinal)];
         if (done.Count > 0)
         {
+            _wokenBy.AddRange(WithSpansLocked(done).Select(p => (AgentTelemetry.FinishedLink, p)));
             sections.Add(prompts.Render(AgentPromptNames.WakeFinished, new AgentPromptModels.ItemList(string.Join("\n", done.Select(FinishedItem)))));
         }
 
@@ -736,6 +774,11 @@ public sealed partial class AgentSession
             foreach (AgentProcess p in asking)
             {
                 PendingQuestion q = p.Question!;
+                if (!q.Offered)
+                {
+                    _wokenBy.Add((AgentTelemetry.QuestionLink, p));
+                }
+
                 items.Add(prompts.Render(AgentPromptNames.WakeQuestionItem, new AgentPromptModels.AgentQuestion(p.ProcessId, p.Definition.Name,
                     q.QuestionId, q.Offered ? prompts.Get(AgentPromptNames.WakeQuestionStillUnanswered) : string.Empty, q.Text, AgentToolNames.AnswerQuestion)));
                 q.Offered = true;
@@ -756,6 +799,14 @@ public sealed partial class AgentSession
         _principalNotes.Clear();
         return string.Join("\n\n", sections).TrimEnd();
     }
+
+    /// <summary>Under the lock: the processes whose spans stand for <paramref name="processes"/>: a plan has none of its own, its steps do.</summary>
+    private IEnumerable<AgentProcess> WithSpansLocked(IEnumerable<AgentProcess> processes) =>
+        processes.SelectMany(p => p.Plan == null ? [p] : _order.Where(step => step.PlanId == p.ProcessId)).Distinct();
+
+    /// <summary>Under the lock: <see cref="WithSpansLocked(IEnumerable{AgentProcess})"/> of the processes of this flow among <paramref name="ids"/>.</summary>
+    private List<AgentProcess> WithSpansLocked(IEnumerable<string> ids) =>
+        [.. WithSpansLocked(ids.Select(id => _processes.GetValueOrDefault(id)).OfType<AgentProcess>())];
 
     /// <summary>Under the lock: the lines of one finished process in the wake-up message.</summary>
     private string FinishedItem(AgentProcess p)
@@ -1541,7 +1592,13 @@ public sealed partial class AgentSession
     private async Task RunWorkerAsync(AgentProcess process, Activation start)
     {
         bool settled = false;
-        using Activity? span = AgentTelemetry.Start(process, start, FlowId);
+        List<AgentProcess> inputs;
+        lock (_gate)
+        {
+            inputs = WithSpansLocked(process.Inputs);
+        }
+
+        using Activity? span = AgentTelemetry.Start(process, start, FlowId, _context.Conversation.ConversationId, inputs);
         try
         {
             if (process.Activations == 0)

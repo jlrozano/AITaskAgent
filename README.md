@@ -519,7 +519,7 @@ builder.Services.AddOpenTelemetry()
 | `Step.<name>` | Internal | `ObservabilityMiddleware`, once per step (not per attempt) |
 | `LLM.Invoke` | Client | `BaseLlmStep`, once per model call |
 | `Tool.<name>` | Internal | `ToolInvoker`, once per tool call, whatever the `ITool` derives from (MCP tools included) |
-| `Agent.<name>` | Internal | The agent coordinator, once per activation of an agent; an answer continues the same trace |
+| `Agent.<name>` | Internal | The agent coordinator, once per activation of an agent (`Agent.principal` for the principal); an answer continues the same trace, and links say whose results it used |
 
 Main tags: `pipeline.name`, `pipeline.step_count`, `step.name`, `step.type`, `step.success`, `step.duration_ms`,
 `correlation.id`, `llm.model`, `llm.provider`, `llm.tokens_used`, `llm.prompt_tokens`, `llm.completion_tokens`, `llm.cost_usd`,

@@ -59,6 +59,12 @@ public static partial class AITaskAgentConstants
         /// <summary>Tag for the process id of an agent within its flow (<c>p-1</c>, <c>p-1.2</c>).</summary>
         public const string AgentProcessId = "agent.process_id";
 
+        /// <summary>Id of the conversation: the same in every run (trace) that continues it.</summary>
+        public const string ConversationId = "conversation.id";
+
+        /// <summary>On a link between spans, why it is there: what a graph of the run draws as an arrow.</summary>
+        public const string LinkType = "link.type";
+
         /// <summary>Tag for tool count.</summary>
         public const string ToolCount = "tool.count";
 

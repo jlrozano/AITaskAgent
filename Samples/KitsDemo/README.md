@@ -217,7 +217,7 @@ docker run --rm -d --name aspire-dashboard -p 18888:18888 -p 4317:18889 \
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet bin/Debug/net10.0/KitsDemo.dll   # from this folder, after a build
 ```
 
-Open `http://localhost:18888`. A flow shows as one trace, `Pipeline.agent-flow > Step.* > LLM.Invoke / Tool.*`, with an
+Open `http://localhost:18888`. A flow shows as one trace, `Pipeline.agent-flow > Step.Coordinator > Agent.principal > Step.principal > LLM.Invoke / Tool.*`, with an
 `Agent.<name>` per activation of an agent: when it asks something, the gap until the next one is the wait for the answer. The
 tokens and cost of every model call are on its `LLM.Invoke`. The dots on the bars are the log lines written inside that span.
 Answers, prompts and tool arguments and results stay out of the spans unless `AITaskAgent__Observability__IncludeContent=true`,

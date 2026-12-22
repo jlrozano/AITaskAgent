@@ -225,7 +225,7 @@ docker run --rm -d --name aspire-dashboard -p 18888:18888 -p 4317:18889 \
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet bin/Debug/net10.0/KitsDemo.dll   # desde esta carpeta, tras compilar
 ```
 
-Abre `http://localhost:18888`. Un flujo aparece como una sola traza, `Pipeline.agent-flow > Step.* > LLM.Invoke / Tool.*`, con
+Abre `http://localhost:18888`. Un flujo aparece como una sola traza, `Pipeline.agent-flow > Step.Coordinator > Agent.principal > Step.principal > LLM.Invoke / Tool.*`, con
 un `Agent.<nombre>` por cada activación de un agente: si pregunta algo, el hueco hasta el siguiente es la espera de la respuesta.
 Los tokens y el coste de cada llamada al modelo están en su `LLM.Invoke`. Los puntos sobre las barras son los logs escritos
 dentro de ese span. Las respuestas, los prompts y los argumentos y resultados de las herramientas no van en los spans salvo con

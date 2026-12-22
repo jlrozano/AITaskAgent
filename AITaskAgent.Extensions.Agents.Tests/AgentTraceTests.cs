@@ -34,6 +34,58 @@ public sealed class AgentTraceTests
         public void Dispose() { }
     }
 
+    [Fact]
+    public async Task Links_say_what_woke_the_principal_and_whose_result_each_one_used()
+    {
+        ConcurrentQueue<Activity> spans = new();
+        using ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name == "AITaskAgent",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        // alpha; when it ends, beta with alpha's result; when it ends, the principal reads beta's and answers.
+        ScriptedLlmService principal = new((request, _) =>
+        {
+            var last = request.Conversation.History.Messages[^1].Content!;
+            return Task.FromResult(
+                last == "go" ? ScriptedLlmService.ToolCalls(("agent_alpha", """{"task":"find"}"""))
+                : last.Contains("agent 'alpha'") ? ScriptedLlmService.ToolCalls(("agent_beta", """{"task":"write","inputs":["p-1"]}"""))
+                : last.Contains("agent 'beta'") ? ScriptedLlmService.ToolCalls((AgentToolNames.ReadResults, """{"processIds":["p-2"]}"""))
+                : ScriptedLlmService.Text("ok"));
+        });
+        AgentCoordinatorStep coordinator = new("Coordinator", LlmStep("Principal", principal),
+        [
+            new AgentCatalogEntry("alpha", "Finds.", LlmStep("Alpha", new((_, _) => Task.FromResult(ScriptedLlmService.Text("found"))))),
+            new AgentCatalogEntry("beta", "Writes.", LlmStep("Beta", new((_, _) => Task.FromResult(ScriptedLlmService.Text("written")))))
+        ]);
+        LlmPipelineContext context = new(null, new ServiceCollection().AddAgentCoordination().BuildServiceProvider());
+        var result = await new Pipeline().ExecuteAsync("flow", [coordinator], new StepResult<string>(new EmptyStep(), "go"), context).WaitAsync(Limit);
+        Assert.False(result.HasError, result.Error?.Message);
+
+        Activity[] mine = [.. spans.Where(s => Equals(s.GetTagItem("correlation.id"), context.CorrelationId)).OrderBy(s => s.StartTimeUtc)];
+        Activity alpha = Assert.Single(mine, s => s.OperationName == "Agent.alpha");
+        Activity beta = Assert.Single(mine, s => s.OperationName == "Agent.beta");
+        Activity[] turns = [.. mine.Where(s => s.OperationName == "Agent.principal")];
+
+        static (string?, ActivitySpanId)[] Links(Activity s) => [.. s.Links.Select(l => (l.Tags!.First(t => t.Key == "link.type").Value as string, l.Context.SpanId))];
+        Assert.Equal(3, turns.Length);
+        Assert.Empty(turns[0].Links);
+        Assert.Equal([("finished", alpha.SpanId)], Links(turns[1]));
+        Assert.Equal([("finished", beta.SpanId)], Links(turns[2]));
+        Assert.Equal([("input", alpha.SpanId)], Links(beta));
+        Assert.Equal([("result", beta.SpanId)], Links(Assert.Single(mine, s => s.OperationName == "Tool.read_agent_results")));
+        Assert.All(turns, t => Assert.Equal("completed", t.GetTagItem("agent.outcome")));
+
+        // Acyclic: an arrow always points to something that started before.
+        Assert.All(mine, s => Assert.All(s.Links, l => Assert.True(mine.Single(o => o.SpanId == l.Context.SpanId).StartTimeUtc < s.StartTimeUtc)));
+
+        // One id for the conversation in every agent; the calls of an agent run on a conversation of its own.
+        Assert.All([alpha, beta, .. turns], s => Assert.Equal(context.Conversation.ConversationId, s.GetTagItem("conversation.id")));
+    }
+
     private static TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, ScriptedLlmService llm) =>
         new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" }),
             promtTemplateString: "{{ input }}", systemTemplateString: name);

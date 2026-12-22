@@ -580,6 +580,7 @@ public abstract partial class BaseLlmStep
         {
             activity.SetTag(AITaskAgentConstants.TelemetryTags.StepName, Name);
             activity.SetTag(AITaskAgentConstants.TelemetryTags.CorrelationId, context.CorrelationId);
+            activity.SetTag(AITaskAgentConstants.TelemetryTags.ConversationId, request.Conversation.ConversationId);
             activity.SetTag(AITaskAgentConstants.TelemetryTags.LlmModel, model);
             activity.SetTag(AITaskAgentConstants.TelemetryTags.LlmProvider, llmServiceName);
             activity.SetTag("llm.iteration", iteration);

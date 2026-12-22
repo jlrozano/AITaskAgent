@@ -157,6 +157,12 @@ internal sealed class AgentProcess(string processId, AgentCatalogEntry definitio
     /// </summary>
     public ActivityContext TraceParent { get; init; }
 
+    /// <summary>
+    /// The span of its last activation, for what uses its result or answers to it to link to; default without tracing, for a
+    /// plan (its steps have the spans) and for a process restored from a saved state.
+    /// </summary>
+    public ActivityContext LastSpan { get; set; }
+
     /// <summary>The questions the ask tools recorded during the current turn (retries included).</summary>
     public List<PendingQuestion> AskedThisTurn { get; } = [];
 

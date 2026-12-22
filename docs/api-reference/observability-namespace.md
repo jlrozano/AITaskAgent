@@ -587,6 +587,8 @@ public static class AITaskAgentConstants.TelemetryTags
     public const string SkillName         = "skill.name";
     public const string AgentName         = "agent.name";
     public const string AgentProcessId    = "agent.process_id";
+    public const string ConversationId    = "conversation.id";
+    public const string LinkType          = "link.type";
     public const string EventType         = "event.type";
     public const string EventSchemaVersion = "event.schema_version";
 

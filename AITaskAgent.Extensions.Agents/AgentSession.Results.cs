@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using AITaskAgent.Core.Base;
 using AITaskAgent.Agents.Events;
 using AITaskAgent.LLM.Conversation.Context;
 using Microsoft.Extensions.DependencyInjection;
@@ -481,6 +483,7 @@ public sealed partial class AgentSession
         JArray results = [];
         lock (_gate)
         {
+            LinkResultsLocked(processIds);
             foreach (string id in processIds)
             {
                 if (_processes.TryGetValue(id, out AgentProcess? p))
@@ -499,6 +502,14 @@ public sealed partial class AgentSession
         }
 
         return results.ToString(Formatting.None);
+    }
+
+    /// <summary>Under the lock: the call in progress (a tool of the principal) uses the results of the finished ones of <paramref name="processIds"/>.</summary>
+    private void LinkResultsLocked(IReadOnlyList<string> processIds)
+    {
+        Activity? span = Telemetry.Current;
+        span?.SetTag("agent.results", string.Join(",", processIds));
+        AgentTelemetry.Link(span, AgentTelemetry.ResultLink, WithSpansLocked(processIds.Where(id => _processes.GetValueOrDefault(id)?.IsFinal == true)));
     }
 
     /// <summary>
@@ -589,6 +600,7 @@ public sealed partial class AgentSession
                 return (false, $"Error: unknown process id '{processId}'. See {AgentToolNames.ListAgents}.");
             }
 
+            LinkResultsLocked([processId]);
             _principalPresentedIn = _principalActivations;
             activation = _principalActivations;
         }
