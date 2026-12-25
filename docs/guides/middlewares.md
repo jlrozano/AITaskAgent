@@ -116,7 +116,7 @@ Terminal middleware that handles retry logic:
 2. Runs structural validation (`result.ValidateAsync`)
 3. Runs semantic validation (`step.ValidateAsync`, which in `StepBase` runs `step.Validators` in order)
 4. If invalid and attempts remain, retries with the error text as feedback, after waiting
-   `step.MiillisecondsBetweenRetries` (default 100 ms; 0 or less disables it; the name's typo is real).
+   `step.MillisecondsBetweenRetries` (default 100 ms; 0 or less disables it).
    The wait is applied before every attempt after the first, counts against the step timeout and is
    skipped after a fallback switch
 5. Calls `step.FinalizeAsync(...)` on completion (in `StepBase`: the virtual `FinalizeAsync`, then the `onFinalize` hook)

@@ -36,9 +36,9 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
             // fatal exceptions return before getting here. The wait counts against the step
             // timeout, because TimeoutMiddleware wraps this middleware. A cancellation during the wait
             // propagates as OperationCanceledException without FinalizeAsync (nor OnFinalize).
-            if (attempt > 1 && step.MiillisecondsBetweenRetries > 0)
+            if (attempt > 1 && step.MillisecondsBetweenRetries > 0)
             {
-                await Task.Delay(step.MiillisecondsBetweenRetries, cancellationToken);
+                await Task.Delay(step.MillisecondsBetweenRetries, cancellationToken);
             }
 
             // Announce every retry. ObservabilityMiddleware emits the StepStartedEvent for the

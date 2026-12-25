@@ -8,7 +8,7 @@ using AITaskAgent.Core.Steps;
 namespace AITaskAgent.Tests;
 
 /// <summary>
-/// IStep.MiillisecondsBetweenRetries (typo kept on purpose, see its remarks) was declared and
+/// IStep.MillisecondsBetweenRetries was declared and
 /// documented but never read: RetryMiddleware retried immediately. It now waits before each retry,
 /// never before the first attempt, never after a fatal exception, and the wait honours cancellation.
 /// </summary>
@@ -24,7 +24,7 @@ public class RetryBackoffTests
         public string Name => "Flaky";
         public IResume? Resume => null;
         public int MaxRetries => 3;
-        public int MiillisecondsBetweenRetries => delayMs;
+        public int MillisecondsBetweenRetries => delayMs;
         public Type InputType => typeof(IStepResult);
         public Type OutputType => typeof(StepResult<string>);
 

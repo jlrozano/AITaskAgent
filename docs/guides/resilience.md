@@ -143,8 +143,8 @@ Built-in middleware for automatic retries with validation.
 7. Attempts exhausted → return the last attempt's result, whose `Error` carries the last failure
    message (`Validation failed after N attempts` is only logged)
 
-Before every attempt after the first, `RetryMiddleware` waits `IStep.MiillisecondsBetweenRetries`
-(default 100 ms; the name's typo is real; a value of 0 or less disables the wait). The wait counts
+Before every attempt after the first, `RetryMiddleware` waits `IStep.MillisecondsBetweenRetries`
+(default 100 ms; a value of 0 or less disables the wait). The wait counts
 against the step timeout, because `TimeoutMiddleware` wraps retry, and a fallback switch resets the
 attempt counter to 1, so it never waits. It is a fixed pause, not an exponential backoff: the feedback
 loop is what is expected to fix the failure. If the token is cancelled during that wait, the

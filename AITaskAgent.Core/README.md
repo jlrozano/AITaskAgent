@@ -776,7 +776,7 @@ ObservabilityMiddleware.InvokeAsync()
 │
 ├─4. TimeoutMiddleware (step.Timeout or DefaultStepTimeout)
 │   └─ RetryMiddleware [RETRY LOOP: MaxRetries attempts in total]
-│       ├─ Attempt > 1: waits MiillisecondsBetweenRetries (100 ms by default; counts against the timeout;
+│       ├─ Attempt > 1: waits MillisecondsBetweenRetries (100 ms by default; counts against the timeout;
 │       │   not after a fallback switch), then EVENTS: StepStartedEvent { AttemptNumber } (not enriched)
 │       │
 │       ├─ step.ExecuteAsync(input, context, attempt, lastStepResult) ← YOUR LOGIC

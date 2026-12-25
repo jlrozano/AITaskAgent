@@ -865,7 +865,7 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
 
 | Mechanism | Scope | Behaviour |
 |-----------|-------|-----------|
-| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MiillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
+| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
 | `TimeoutMiddleware` | Every step | `step.Timeout`, else `DefaultStepTimeout`. Global across retries. Expiry yields an error result and a `StepTimeoutEvent` |
 | Provider fallback | LLM steps | A `LlmProviderException` moves the step to the next `Fallbacks` entry of its profile, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
 | `CircuitBreaker` | Each LLM provider | Opens after `FailureThreshold` (5) consecutive failures for `OpenDurationSeconds` (60). While open, calls fail at once and the fallback chain takes over. 4xx other than 408/429 do not count |

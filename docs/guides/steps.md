@@ -264,14 +264,14 @@ public class MyStep : TypedStep<In, Out>
 var step = new MyStep { MaxRetries = 1 };
 ```
 
-The pause between attempts is `IStep.MiillisecondsBetweenRetries` (the misspelling is the real name), a default interface member that returns
+The pause between attempts is `IStep.MillisecondsBetweenRetries`, a default interface member that returns
 `100`. `StepBase` does not expose it, so it cannot be set from YAML or with an initializer; to change it, re-implement the interface member
 in your step:
 
 ```csharp
 public sealed class PatientStep() : StepBase("Patient", typeof(IStepResult), typeof(IStepResult)), IStep
 {
-    int IStep.MiillisecondsBetweenRetries => 2000;   // 0 disables the pause
+    int IStep.MillisecondsBetweenRetries => 2000;   // 0 disables the pause
     // ...
 }
 ```

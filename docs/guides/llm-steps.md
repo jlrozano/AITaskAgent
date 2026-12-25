@@ -181,7 +181,7 @@ When validation fails, the step:
 
 Every attempt appends to the conversation so role alternation stays valid mid-retry;
 `FinalizeAsync` rewinds to the bookmark and rewrites the turn, so the mid-retry noise never
-survives. Between attempts `RetryMiddleware` waits the step's `MiillisecondsBetweenRetries` (100 ms by
+survives. Between attempts `RetryMiddleware` waits the step's `MillisecondsBetweenRetries` (100 ms by
 default: a fixed delay, no backoff); a provider fallback restarts at attempt 1 without waiting.
 
 Exceptions are **not** retried — they are treated as system failures. Only error results without an
