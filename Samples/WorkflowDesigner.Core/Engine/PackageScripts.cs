@@ -384,12 +384,12 @@ public static class PackageScripts
             if (issue.Id.StartsWith("lib:", StringComparison.Ordinal) && !own.Contains(issue.Id[4..]))
             {
                 errors.Add(new WorkflowError(
-                    $"Biblioteca '{issue.Id[4..]}' ({SourceOf(options, package)(issue.Id[4..])}): {FirstLine(issue.Message)}", issue.Line, StepId: null, Code: "script_syntax"));
+                    $"Library '{issue.Id[4..]}' ({SourceOf(options, package)(issue.Id[4..])}): {FirstLine(issue.Message)}", issue.Line, StepId: null, Code: "script_syntax"));
             }
             else if (issue.Id.StartsWith("lib:", StringComparison.Ordinal))
             {
                 errors.Add(new WorkflowError(
-                    $"Biblioteca '{issue.Id[4..]}': {FirstLine(issue.Message)}", issue.Line, StepId: null, Code: "script_syntax",
+                    $"Library '{issue.Id[4..]}': {FirstLine(issue.Message)}", issue.Line, StepId: null, Code: "script_syntax",
                     File: $"{PackageFormat.ScriptsFolder}/{issue.Id[4..]}.js"));
             }
             else if (issue.Id.Length == 0)

@@ -25,7 +25,8 @@ namespace WorkflowDesigner.Core.Execution;
 
 /// <summary>
 /// Starts runs of packages, keeps their state and events, cancels them, and suspends and resumes them. Each run gets its
-/// own service provider (<c>AddAITaskAgent</c> + <c>AddScriptExtension</c> + <c>AddAITaskAgentYaml</c> + the LLM
+/// own service provider (the engine of <see cref="EngineServices"/>: <c>AddAITaskAgent</c>, <c>AddScriptExtension</c>,
+/// <c>AddCSharpExtension</c>, <c>AddAITaskAgentYaml</c>, the loaded plugins, the LLM
 /// services of the package configuration's <c>ServiceType</c>s + the tools its LLM steps name), its own event channel,
 /// the package's schemas, and its prompts through a <c>FileTemplateProvider</c> over the package's <c>prompts</c> folder.
 /// </summary>

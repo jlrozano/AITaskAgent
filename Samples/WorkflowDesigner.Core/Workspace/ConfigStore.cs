@@ -25,8 +25,8 @@ public sealed class EnvironmentValidationException(IReadOnlyList<string> errors)
 /// </summary>
 /// <remarks>
 /// An API key is either a <c>${VARIABLE}</c> reference (kept as written; the framework expands it when it binds the
-/// section) or a key of its own, which <see cref="Save"/> stores encrypted (<c>enc:v1:...</c>, see
-/// <see cref="ISecretProtector"/>). A key of its own is never handed out: <see cref="Read"/> replaces it with
+/// section) or a key of its own, which <see cref="Save"/> stores encrypted (<c>enc:v2:...</c> with the master password
+/// unlocked, otherwise <c>enc:v1:...</c>, see <see cref="ISecretProtector"/>). A key of its own is never handed out: <see cref="Read"/> replaces it with
 /// <see cref="Mask"/>, and <see cref="Save"/> reads <see cref="Mask"/> back as "keep the key stored for this provider".
 /// A key written in clear by hand is used as it is and encrypted the next time the environment is saved. Keys are
 /// decrypted only in memory, when a validation or a run builds its engine (<see cref="ReadForEngine"/>).

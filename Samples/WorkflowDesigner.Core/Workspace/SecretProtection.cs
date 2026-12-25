@@ -5,7 +5,8 @@ using System.Text;
 namespace WorkflowDesigner.Core.Workspace;
 
 /// <summary>
-/// Encrypts and decrypts the API keys of <c>environment.json</c> for the current OS user. Every call to
+/// Encrypts and decrypts API keys for the current OS user (the <c>enc:v1:</c> values of a package's <c>config.json</c>, read
+/// only for migration; new keys are <c>enc:v2:</c>, see <see cref="SecretProtectors"/>). Every call to
 /// <see cref="Protect"/> uses fresh randomness, and the output is authenticated.
 /// </summary>
 public interface ISecretProtector
