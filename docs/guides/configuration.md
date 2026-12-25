@@ -500,10 +500,9 @@ no pricing configured or either of its two prices is `null`. Cached prompt token
 | `Observability.EventTelemetry.Enabled` | `bool` | `false` | Yes — `UseAITaskAgentCore()` builds the event bridge (events become spans); `AddAITaskAgentEventTelemetry()` sets it too. See [OpenTelemetry](opentelemetry.md) |
 | `Observability.EventTelemetry.IncludeContent` | `bool` | `false` | Yes — event bridge |
 | `Observability.EventTelemetry.MaxContentChars` | `int` | `2048` | Yes — event bridge |
-| `Timeouts.DefaultPipelineTimeout` | `TimeSpan` | `00:10:00` | Yes — `PipelineOptions` |
-| `Timeouts.DefaultStepTimeout` | `TimeSpan` | `00:01:00` | Yes — `PipelineOptions` |
+| `Timeouts.DefaultPipelineTimeout` | `TimeSpan` | `01:00:00` | Yes — `PipelineOptions` |
+| `Timeouts.DefaultStepTimeout` | `TimeSpan` | `00:10:00` | Yes — `PipelineOptions` |
 | `Timeouts.DefaultToolTimeout` | `TimeSpan` | `-00:00:00.001` (`Timeout.InfiniteTimeSpan`: no limit) | Yes — opt-in limit per call of tools derived from `LlmTool` that set no `ExecutionTimeout`; zero or negative means no limit. On expiry the call fails with a `TimeoutException` returned to the model and the step goes on. Does not apply to MCP tools (`McpToolWrapper` implements `ITool`, not `LlmTool`): each of those calls is bounded by the server's `McpServerConfig.TimeoutSeconds` (30 by default) on every transport, `Stdio` included, and ends with the same kind of `TimeoutException` (on HTTP it is also the `HttpClient.Timeout`) |
-| `Timeouts.StreamingActivityTimeout` | `TimeSpan` | `00:00:30` | No — `[Obsolete]`; use `LlmInferenceSettings.StreamingInactivityTimeoutSeconds` |
 | `Conversation.MaxTokens` | `int` | `8192` | Partly — the transient `ConversationContext` registered in DI and the new conversation of `LlmPipelineContextFactory.CreateForConversationAsync` take it; the conversation of a context from `NewContext()` / `Create()` (the pipeline's default context) does not, and gets 4000, the `ConversationContext` constructor's default |
 | `Conversation.UseBookmarks` | `bool` | `true` | Yes — the DI factory passes `config.Conversation`; constructing a `ConversationContext` by hand without `ConversationOptions` keeps the default |
 | `Conversation.UseSlidingWindow` | `bool` | `true` | Yes — copied into every `LlmRequest` by `BaseLlmStep` |
@@ -583,7 +582,7 @@ the constant `PipelineOptions.SectionName` names one:
 | Property | Type | Default |
 |----------|------|---------|
 | `DefaultPipelineTimeout` | `TimeSpan` | 60 min (overwritten by `Timeouts`) |
-| `DefaultStepTimeout` | `TimeSpan` | 30 min (overwritten by `Timeouts`) |
+| `DefaultStepTimeout` | `TimeSpan` | 10 min (overwritten by `Timeouts`) |
 
 ---
 

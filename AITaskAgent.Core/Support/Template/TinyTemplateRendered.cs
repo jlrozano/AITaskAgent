@@ -476,7 +476,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
     private static partial Regex TemplateRegex();
     [GeneratedRegex(@"@\[\s*([^\]\s]+)\s*\]", RegexOptions.Compiled)]
     private static partial Regex FileIncludeRegex();
-    [GeneratedRegex(@"\{\{-?\s*include\s+['""]([^'""]+)['""]\s*-?\}\}", RegexOptions.IgnoreCase | RegexOptions.Compiled, "es-ES")]
+    [GeneratedRegex(@"\{\{-?\s*include\s+['""]([^'""]+)['""]\s*-?\}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ScribanIncludeRegex();
     [GeneratedRegex(@"\{\{-?\s*#[^#]*#\s*-?\}\}", RegexOptions.Compiled)]
     private static partial Regex ScribanCommentRegex();

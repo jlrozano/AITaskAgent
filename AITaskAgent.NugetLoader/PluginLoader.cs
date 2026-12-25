@@ -273,10 +273,10 @@ public sealed class PluginLoader
 
     /// <summary>
     /// Removes <paramref name="id"/> from <c>plugins.json</c> (and its locks) so the next start does not load it. Its types stay loaded and
-    /// registered in this process until it restarts. A folder plugin's folder is not touched.
+    /// registered in this process until it restarts. A folder plugin's folder is not touched. When <c>plugins.json</c> or its
+    /// lock file cannot be written, the result says so (<c>Removed</c> false) and the error is logged as a warning, as the
+    /// install methods report <c>store-failed</c> instead of throwing.
     /// </summary>
-    /// <exception cref="IOException"><c>plugins.json</c> or its lock file cannot be written (unlike the install methods, not reported as <c>store-failed</c>).</exception>
-    /// <exception cref="UnauthorizedAccessException"><c>plugins.json</c> cannot be written for lack of access.</exception>
     public async Task<RemoveResult> RemoveAsync(string id, CancellationToken cancellationToken = default)
     {
         string trimmed = id?.Trim() ?? string.Empty;
@@ -301,7 +301,16 @@ public sealed class PluginLoader
                 return new RemoveResult(trimmed, false, false, $"Plugin '{trimmed}' is not installed.");
             }
 
-            Save(file => file.Plugins.RemoveAll(p => Same(p.Id, trimmed)));
+            try
+            {
+                Save(file => file.Plugins.RemoveAll(p => Same(p.Id, trimmed)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Plugin {Id} could not be removed: the plugin record cannot be written.", entry.Id);
+                return new RemoveResult(entry.Id, false, false, $"Plugin '{entry.Id}' could not be removed: {ex.Message}");
+            }
+
             _store.DeleteLocks(trimmed);
             _logger.LogInformation("Plugin {Id} {Version} removed (restart required: {Restart}).", entry.Id, entry.Version, inMemory);
             return new RemoveResult(entry.Id, true, inMemory, inMemory

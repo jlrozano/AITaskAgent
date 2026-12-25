@@ -81,7 +81,8 @@ public sealed class FileConversationStorage : IConversationStorage
             StartedAt = snapshot.StartedAt,
             LastActivityAt = snapshot.LastActivityAt
         };
-        ctx.History.AddMessages(snapshot.Messages);
+        // A hand-edited or truncated file may have no "messages": an empty conversation, not a NullReferenceException.
+        ctx.History.AddMessages(snapshot.Messages ?? []);
 
         return ctx;
     }

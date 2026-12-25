@@ -1,6 +1,7 @@
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.Models;
+using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Conversation.Storage;
 using AITaskAgent.Observability;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,24 +207,18 @@ public class LlmPipelineContextFactory(
         return context with { Conversation = stored ?? NewConversation(services, conversationId) };
     }
 
-    private static ConversationContext NewConversation(IServiceProvider serviceProvider, string conversationId)
+    // The same conversation the DI registration of ConversationContext builds (AddAITaskAgentLlm): the configured
+    // MaxTokens and options, and the registered service's token estimate. The default context and Create() used to
+    // keep the constructor's 4000 tokens and default counter, unlike CreateForConversationAsync and the DI one.
+    private static ConversationContext NewConversation(IServiceProvider serviceProvider, string? conversationId = null)
     {
         AITaskAgent.Configuration.ConversationOptions? options = serviceProvider
             .GetService<Microsoft.Extensions.Options.IOptions<AITaskAgent.Configuration.AITaskAgentOptions>>()?.Value.Conversation;
+        ILlmService llm = serviceProvider.GetService<ILlmService>() ?? new NullLlmService();
+        ILogger<ConversationContext>? logger = serviceProvider.GetService<ILogger<ConversationContext>>();
 
-        return new ConversationContext(
-            options?.MaxTokens ?? 4000,
-            logger: serviceProvider.GetService<ILogger<ConversationContext>>(),
-            conversationOptions: options)
-        {
-            ConversationId = conversationId
-        };
+        return conversationId is null
+            ? new ConversationContext(options?.MaxTokens ?? 4000, llm.EstimateTokenCount, logger, options)
+            : new ConversationContext(options?.MaxTokens ?? 4000, llm.EstimateTokenCount, logger, options) { ConversationId = conversationId };
     }
-
-    private static ConversationContext NewConversation(IServiceProvider serviceProvider) =>
-        new(
-            logger: serviceProvider.GetService<ILogger<ConversationContext>>(),
-            conversationOptions: serviceProvider
-                .GetService<Microsoft.Extensions.Options.IOptions<AITaskAgent.Configuration.AITaskAgentOptions>>()?.Value
-                .Conversation);
 }

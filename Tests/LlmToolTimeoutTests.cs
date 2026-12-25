@@ -48,6 +48,31 @@ public sealed class LlmToolTimeoutTests
 
     private static readonly IServiceProvider NoServices = new ServiceCollection().BuildServiceProvider();
 
+    private sealed class AskingTool(bool expected) : LlmTool
+    {
+        public override string Name => "asking_tool";
+        public override string Description => "test";
+        protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+
+        protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken)
+            => throw new ToolLoopStopRequestedException("waiting for the user") { IsExpected = expected };
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_expected_loop_stop_is_reported_as_a_successful_call_and_an_unexpected_one_as_a_failure(bool expected)
+    {
+        var channel = new CapturingChannel();
+
+        await Assert.ThrowsAsync<ToolLoopStopRequestedException>(() =>
+            new AskingTool(expected).ExecuteAsync("{}", new PipelineContext(channel, NoServices), "Agent", NullLogger.Instance));
+
+        var completed = Assert.Single(channel.Events.OfType<ToolCompletedEvent>());
+        Assert.Equal(expected, completed.Success);
+        Assert.Equal(expected ? null : "waiting for the user", completed.ErrorMessage);
+    }
+
     [Fact]
     public void The_default_is_no_limit()
     {
@@ -151,7 +176,7 @@ public sealed class LlmToolTimeoutTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new SlowTool()]
         };

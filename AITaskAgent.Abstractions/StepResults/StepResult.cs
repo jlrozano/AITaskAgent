@@ -77,6 +77,11 @@ public abstract class StepResult : IStepResult
     /// order (first failure wins). Overrides must call <c>base.ValidateAsync</c> once their own check
     /// passes, or the attached validators are skipped for that result type.
     /// </summary>
+    /// <remarks>
+    /// Known limitation: this method takes no <see cref="CancellationToken"/>, so the validators receive
+    /// <see cref="CancellationToken.None"/> and cancelling the run does not reach one that is still working. A check that
+    /// may take long belongs in a step validator (<c>IStep.ValidateAsync</c>), which receives the step's token.
+    /// </remarks>
     public virtual async Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
     {
         foreach (IResultValidator validator in _resultValidators)

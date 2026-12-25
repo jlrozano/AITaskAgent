@@ -224,21 +224,21 @@ public sealed class PipelineExecutor
     {
         var outlineStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "Outliner", outlinerRole, _templateProvider,
-            promtTemplateString: "outliner_prompt", systemTemplateString: "outliner_system");
+            promptTemplateString: "outliner_prompt", systemTemplateString: "outliner_system");
 
         var writer1 = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Writer1", writersRole, _templateProvider,
-            promtTemplateString: "writer1_prompt", systemTemplateString: "writer1_system");
+            promptTemplateString: "writer1_prompt", systemTemplateString: "writer1_system");
 
         var writer2 = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Writer2", writersRole, _templateProvider,
-            promtTemplateString: "writer2_prompt", systemTemplateString: "writer2_system");
+            promptTemplateString: "writer2_prompt", systemTemplateString: "writer2_system");
 
         var writersStep = new ParallelStep<StepResult>("ParallelWriters", writer1, writer2);
 
         var criticStep = new StatelessTemplateLlmStep<ParallelResult, CriticResult>(
             "Critic", criticRole, _templateProvider,
-            promtTemplateString: "critic_prompt", systemTemplateString: "critic_system");
+            promptTemplateString: "critic_prompt", systemTemplateString: "critic_system");
 
         var rewriterStep = new StatelessRewriterStep(
             "Rewriter", rewriterRole, _templateProvider,
@@ -246,7 +246,7 @@ public sealed class PipelineExecutor
 
         var publisherStep = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Publisher", publisherRole, _templateProvider,
-            promtTemplateString: "publisher_prompt", systemTemplateString: "publisher_system");
+            promptTemplateString: "publisher_prompt", systemTemplateString: "publisher_system");
 
         var saveStep = new DelegatedStep<LlmStringStepResult, LlmStringStepResult>(
             "SaveToMemory",
@@ -264,7 +264,7 @@ public sealed class PipelineExecutor
     {
         var reviewStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "StoryReviewer", reviewerRole, _templateProvider,
-            promtTemplateString: "reviewer_prompt", systemTemplateString: "reviewer_system");
+            promptTemplateString: "reviewer_prompt", systemTemplateString: "reviewer_system");
 
         var saveStep = new DelegatedStep<LlmStringStepResult, LlmStringStepResult>(
             "SaveRevisedStory",
@@ -281,7 +281,7 @@ public sealed class PipelineExecutor
     {
         var questionsStep = new StatelessTemplateLlmStep<LlmIntentionResult, LlmStringStepResult>(
             "QuestionsAssistant", questionsRole, _templateProvider,
-            promtTemplateString: "questions_prompt", systemTemplateString: "questions_system");
+            promptTemplateString: "questions_prompt", systemTemplateString: "questions_system");
 
         return new GroupStep<LlmIntentionResult>("QuestionsPhase", [questionsStep]);
     }

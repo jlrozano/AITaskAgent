@@ -66,7 +66,7 @@ public sealed class StatelessTemplateLlmStepTests
     {
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Outliner", AgentWith(),
-            promtTemplateString: "outliner_prompt.md",
+            promptTemplateString: "outliner_prompt.md",
             systemTemplateString: "outliner_system.md");
 
         Assert.Equal("outliner_prompt.md", step.Prompt);

@@ -34,7 +34,7 @@ internal static class StepResultFactory
                 return obj;
             }
             throw new InvalidOperationException(
-                $"No se pudo crear una instancia de {ValueType.Name}. No hay constructor válido.");
+                $"Could not create an instance for {ValueType.Name}: the result type has no usable constructor.");
         }
 
         public object CreateInstance(IStep step, object? value, IStepError? error = null)
@@ -44,13 +44,13 @@ internal static class StepResultFactory
             if (value is not null && !ValueType.IsAssignableFrom(value.GetType()))
             {
                 throw new InvalidOperationException(
-                    $"No se pudo asignar el valor de tipo {value.GetType().Name} a la propiedad Value de tipo {ValueType.Name}.");
+                    $"Cannot assign a value of type {value.GetType().Name} to the Value property of type {ValueType.Name}.");
             }
 
             if (!ValueProperty.CanWrite)
             {
                 throw new InvalidOperationException(
-                    $"La propiedad Value en {ValueType.Name} es de solo lectura.");
+                    $"The Value property of {ValueType.Name} is read-only.");
             }
 
             ValueProperty.SetValue(obj, value);
@@ -101,7 +101,7 @@ internal static class StepResultFactory
         if (!typeof(IStepResult).IsAssignableFrom(type))
         {
             throw new InvalidOperationException(
-                $"{type.Name} no implementa IStepResult.");
+                $"{type.Name} does not implement IStepResult.");
         }
 
         PropertyInfo valueProperty = GetValuePropertyInfo(type);
@@ -189,7 +189,7 @@ internal static class StepResultFactory
             currentType = currentType.BaseType;
         }
 
-        throw new InvalidOperationException($"{type.Name} no tiene propiedad Value.");
+        throw new InvalidOperationException($"{type.Name} has no Value property.");
     }
 
     internal static JsonSchema? BuildJsonSchema(Type valueType)

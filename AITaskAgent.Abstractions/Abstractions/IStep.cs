@@ -27,10 +27,8 @@ public interface IStep
     /// Applied by the retry middleware before each retry (never before the first attempt nor
     /// after a fallback switch). A value of 0 or less disables the wait. The wait counts against
     /// the step timeout.
-    /// The name has a typo ("Miilliseconds"); it is kept to avoid breaking implementers and will
-    /// be renamed to <c>MillisecondsBetweenRetries</c> in a release with breaking changes.
     /// </remarks>
-    int MiillisecondsBetweenRetries => 100;
+    int MillisecondsBetweenRetries => 100;
     /// <summary>
     /// Optional timeout for this step's execution.
     /// If null, uses Pipeline.DefaultStepTimeout.
@@ -94,7 +92,7 @@ public interface IStep<TIn, TOut> : IStep
                 $"but received '{input.GetType().Name}'.")
             : !(lastStepResult?.GetType().IsAssignableTo(typeof(TOut)) ?? true)
                 ? throw new InvalidOperationException(
-                    $"Step '{Name}' received a previous result of type '{lastStepResult!.GetType().Name}'" +
+                    $"Step '{Name}' received a previous result of type '{lastStepResult!.GetType().Name}' " +
                     $"that is not the expected output type '{typeof(TOut).Name}' (the input is not the problem).")
                 : await ExecuteAsync((TIn)input, context, attempt, (TOut?)lastStepResult, cancellationToken);
 

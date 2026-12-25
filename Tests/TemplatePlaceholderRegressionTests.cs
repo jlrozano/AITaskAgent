@@ -66,7 +66,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
 
         IStep step = new StatelessTemplateLlmStep<LlmStepResult<Intention>, LlmStringStepResult>(
             "Outliner", StubAgent(capturingService), templateProvider,
-            promtTemplateString: "outliner_prompt", systemTemplateString: "outliner_system");
+            promptTemplateString: "outliner_prompt", systemTemplateString: "outliner_system");
 
         var input = new LlmStepResult<Intention>(new EmptyStep("Seed"))
         {
@@ -92,7 +92,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
 
         IStep step = new StatelessTemplateLlmStep<ParallelResult, LlmStringStepResult>(
             "Critic", StubAgent(capturingService), templateProvider,
-            promtTemplateString: "critic_prompt", systemTemplateString: "critic_system");
+            promptTemplateString: "critic_prompt", systemTemplateString: "critic_system");
 
         var parallelResult = new ParallelResult(new EmptyStep("ParallelWriters"));
         parallelResult.AddResult("Writer1", new LlmStringStepResult(new EmptyStep("Writer1")) { Content = "Draft about killer flying cows." });
@@ -121,7 +121,7 @@ public sealed class TemplatePlaceholderRegressionTests : IDisposable
 
         IStep step = new StatelessTemplateLlmStep<CriticResult, LlmStringStepResult>(
             "Rewriter", StubAgent(capturingService), templateProvider,
-            promtTemplateString: "rewriter_prompt", systemTemplateString: "rewriter_system");
+            promptTemplateString: "rewriter_prompt", systemTemplateString: "rewriter_system");
 
         // Same merge StatelessRewriterStep performs before calling base.ExecuteAsync: Writer1/
         // Writer2 write through CriticResult's properties into the immutable CriticData Value.

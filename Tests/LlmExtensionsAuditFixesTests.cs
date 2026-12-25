@@ -215,7 +215,7 @@ public sealed class LlmExtensionsAuditFixesTests
     {
         LlmAgent agent = new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m" }, Tools = [new EchoTool()] };
 
-        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, promtTemplateString: "hi");
+        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, promptTemplateString: "hi");
 
         Assert.Equal("list_dir", Assert.Single(step.EffectiveTools).Name);
         Assert.Empty(step.Tools);
@@ -225,7 +225,7 @@ public sealed class LlmExtensionsAuditFixesTests
     public async Task TemplateLlmStep_warns_about_a_tool_name_that_is_not_registered()
     {
         LlmAgent agent = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new ScriptedLlmService(_ => "ok") }, Model = "m" });
-        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, tools: ["no_such_tool_m2"], promtTemplateString: "hi");
+        TemplateLlmStep<IStepResult, LlmStringStepResult> step = new("T", agent, tools: ["no_such_tool_m2"], promptTemplateString: "hi");
         WarningLoggerFactory logs = new();
         ServiceProvider services = new ServiceCollection().AddSingleton<ILoggerFactory>(logs).BuildServiceProvider();
 

@@ -100,7 +100,7 @@ public sealed class LiveTests : IDisposable
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}",
+            promptTemplateString: "{{Input}}",
             systemTemplateString: "You answer briefly.")
         {
             Tools = [tool]
@@ -224,7 +224,7 @@ public sealed class LiveTests : IDisposable
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}",
+            promptTemplateString: "{{Input}}",
             systemTemplateString: "You answer briefly. Use the tools; never guess a value.")
         {
             Tools = [codeTool, pinTool]

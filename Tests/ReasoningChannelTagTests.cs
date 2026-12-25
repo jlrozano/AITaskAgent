@@ -164,7 +164,7 @@ public sealed class ReasoningChannelTagTests
                 Inference = new LlmInferenceSettings { UseStreaming = streaming }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new FakeReadOnlyTool()],
             TagHandlers = [handler]
@@ -284,7 +284,7 @@ public sealed class ReasoningChannelTagTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new FakeReadOnlyTool()],
             TagHandlers = [handler]

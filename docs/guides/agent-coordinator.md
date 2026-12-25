@@ -41,7 +41,7 @@ LlmAgent agent = provider.GetRequiredService<ILlmAgentResolver>().GetAgent("defa
 
 // Prompts must render the input: the coordinator hands every task and every notice over as the step input.
 TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, string system) =>
-    new(name, agent, promtTemplateString: "{{ input }}", systemTemplateString: system);
+    new(name, agent, promptTemplateString: "{{ input }}", systemTemplateString: system);
 
 var principal = LlmStep("Principal",
     "You coordinate two agents. Launch the ones the request needs, then end your turn. " +
@@ -1099,7 +1099,7 @@ never interpreted. Includes written in a template itself work, relative to the o
 
 `Options.PromptsDirectory` replaces the templates **file by file**: the provider looks up `<name>.md` there first and
 in the package after. The constructor loads it: a missing folder throws `DirectoryNotFoundException`, a file whose
-name is not a template is ignored, and each override is rendered once with a sample of its model, so a
+name is not a template is ignored with a warning (logged by the step's first run, as the constructor has no logger yet), and each override is rendered once with a sample of its model, so a
 wrong placeholder throws `AgentPromptException` there and not in the middle of a flow. A file is read as UTF-8, line
 endings become `\n` and trailing line breaks are dropped. A file is only the body: no front matter is read.
 
@@ -1125,7 +1125,7 @@ and a scripted model that parses them (as the demo's does) has to change with th
 **Timeouts.** The coordinator step lasts as long as the whole flow, so its own `Timeout` is infinite
 (`Timeout.InfiniteTimeSpan`, set by the constructor): the default per-step timeout does not cut it, and the coordinator
 bounds its own wait with `IdleTimeout`. The run is not infinite:
-its timeout is the host's (`pipelineTimeout`, or `TimeoutOptions.DefaultPipelineTimeout`, 10 minutes with DI), and it
+its timeout is the host's (`pipelineTimeout`, or `TimeoutOptions.DefaultPipelineTimeout`, 60 minutes by default), and it
 cuts the flow whatever it is doing, without the controlled close. Give the run a timeout longer than the flow may last,
 and an `IdleTimeout` shorter than it.
 A host that wants the flow to survive the run's limit sets a **finite `Timeout` on the coordinator step**: when it
@@ -1134,7 +1134,7 @@ expires the coordinator drains the flow and closes it keeping its state, and the
 run's limit still cuts it, so leave it room: **coordinator timeout = run timeout minus, at least, the longest step
 timeout among the principal and the agents** (plus a margin for the save).
 Each principal and worker activation is a step execution of its own and gets the
-per-step timeout of its step (`TimeoutOptions.DefaultStepTimeout`, 1 minute with DI, is short for an LLM turn with
+per-step timeout of its step (`TimeoutOptions.DefaultStepTimeout`, 10 minutes by default; raise it for long LLM turns with
 tools). A question to the user waits as long as the flow is alive, unless `UserQuestionTimeout` is set; it and
 `IdleTimeout` are independent, and whichever expires first acts.
 

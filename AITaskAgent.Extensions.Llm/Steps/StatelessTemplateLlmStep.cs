@@ -27,24 +27,25 @@ public class StatelessTemplateLlmStep<TIn, TOut>(
     LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
-    string? promtTemplateString = null,
+    string? promptTemplateString = null,
     string? systemTemplateString = null
-) : TemplateLlmStep<TIn, TOut>(name, agent, templateProvider, tools, promtTemplateString, systemTemplateString)
+) : TemplateLlmStep<TIn, TOut>(name, agent, templateProvider, tools, promptTemplateString, systemTemplateString)
 
     where TIn : IStepResult
     where TOut : ILlmStepResult
 {
-    private readonly int? _roleMaxTokens = agent.InferenceOverrides?.MaxTokens ?? agent.Profile.Inference?.MaxTokens;
-
     /// <summary>
-    /// A clean conversation for every invocation (and again after a provider fallback restarts it), with the
-    /// <c>MaxTokens</c> inference setting of the constructor's agent (its overrides, else its profile's) as token limit,
-    /// else the context history's. A resumed turn does not come through here: the base
+    /// A clean conversation for every invocation (and again after a provider fallback restarts it), with the token limit
+    /// and the token counter of the context's conversation history. A resumed turn does not come through here: the base
     /// step restores the conversation it saved when the turn suspended.
     /// </summary>
+    /// <remarks>
+    /// The agent's <c>MaxTokens</c> inference setting is not used here: it limits the response the model writes, not the
+    /// history (it used to be taken as the history limit, so an agent with <c>MaxTokens: 1024</c> got a 1024-token history).
+    /// </remarks>
     protected override ConversationContext GetConversationContext(PipelineContext context)
     {
         var history = context.AsLlmContext(Name).Conversation.History;
-        return new(_roleMaxTokens ?? history.MaxTokens, history.TokenCounter);
+        return new(history.MaxTokens, history.TokenCounter);
     }
 }

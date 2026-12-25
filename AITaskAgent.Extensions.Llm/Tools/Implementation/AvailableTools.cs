@@ -55,14 +55,13 @@ public sealed class AvailableTools : ITools
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ITool> GetAllTools(string? module = null)
+    public IReadOnlyList<ITool> GetAllTools(string? moduleName = null)
     {
         lock (_lock)
         {
-
-            return string.IsNullOrEmpty(module)
+            return string.IsNullOrEmpty(moduleName)
                 ? [.. _tools.Values]
-                : _tools.Values.Where(t => string.Equals(t.GetType().Assembly.GetName().Name, module, StringComparison.InvariantCultureIgnoreCase)).ToList();
+                : _tools.Values.Where(t => string.Equals(t.GetType().Assembly.GetName().Name, moduleName, StringComparison.InvariantCultureIgnoreCase)).ToList();
         }
     }
 

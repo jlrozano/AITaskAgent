@@ -93,6 +93,7 @@ public class TypedStepInputAndRetryTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Run(step, input, wrongLast));
 
         Assert.Contains("previous result", ex.Message);
+        Assert.Contains("' that is not", ex.Message); // the type name and the rest of the sentence used to run together
         Assert.DoesNotContain("expected input type", ex.Message);
         Assert.Equal(0, step.Executions);
     }

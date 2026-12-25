@@ -71,7 +71,7 @@ public sealed class LlmCircuitBreakerTests
                 Fallbacks = fallback is null ? [] : [new LlmFallback("fallback-model", fallback)]
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}");
+            promptTemplateString: "{{Input}}");
 
     private static LlmStringStepResult Input => new(new EmptyStep("Seed")) { Content = "hazlo" };
 

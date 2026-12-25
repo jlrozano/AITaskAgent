@@ -219,7 +219,9 @@ internal sealed class PluginStore
         }
         catch (JsonException ex)
         {
-            return (new PluginFile(), Corrupt(LegacyPath, ex.Message, LegacyFileName));
+            // Moved, not copied: the legacy file left in place was migrated again (another copy, another store-corrupt)
+            // by every loader created afterwards.
+            return (new PluginFile(), Corrupt(LegacyPath, ex.Message, LegacyFileName, move: true));
         }
 
         PluginFile file = new();
@@ -271,11 +273,20 @@ internal sealed class PluginStore
         return (file, null);
     }
 
-    private static LoadProblem Corrupt(string path, string message, string name = FileName)
+    private static LoadProblem Corrupt(string path, string message, string name = FileName, bool move = false)
     {
         string copy = path + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff", CultureInfo.InvariantCulture);
-        File.Copy(path, copy, overwrite: true);
-        return new LoadProblem("store-corrupt", $"{name} could not be read ({message}); it was copied to '{copy}' and the list starts empty.");
+        if (move)
+        {
+            File.Move(path, copy, overwrite: true);
+        }
+        else
+        {
+            File.Copy(path, copy, overwrite: true);
+        }
+
+        return new LoadProblem("store-corrupt",
+            $"{name} could not be read ({message}); it was {(move ? "moved" : "copied")} to '{copy}' and the list starts empty.");
     }
 
     private string Folder(string id) => Under(Root, LocksFolder, FolderName(id));

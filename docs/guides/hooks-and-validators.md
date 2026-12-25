@@ -128,7 +128,7 @@ refused, because its value would be silently ignored. JavaScript hooks always us
 | Slot (YAML) | Property and delegate | Called | May change | If it throws |
 |-------------|-----------------------|--------|------------|--------------|
 | `postProcess` | `PostProcess`: `HookAround<PostProcessArgs, IStepResult>` (or after form) | After `ExecuteAsync` of **every attempt** that returned no error and did not suspend, before validation | The result (`args.Result`) | `StepHookException`: fatal, no retry |
-| `onFinalize` | `OnFinalize`: `Func<FinalizeArgs, Task>` | **Once**, after the last attempt, with the final result (success, error or suspension), after the step's own `FinalizeAsync`. Skipped when the run is cancelled during the wait between attempts (see [Lifecycle](#lifecycle-where-each-hook-runs)) | Nothing (notification) | `StepHookException` escapes the retry loop: the step ends in error (see [Errors](#what-happens-when-something-throws)) |
+| `onFinalize` | `OnFinalize`: `Func<FinalizeArgs, Task>` | **Once**, after the last attempt, with the final result (success, error or suspension), after the step's own `FinalizeAsync`. Also when the run is cancelled during the wait between attempts or while validating (see [Lifecycle](#lifecycle-where-each-hook-runs)) | Nothing (notification) | `StepHookException` escapes the retry loop: the step ends in error (see [Errors](#what-happens-when-something-throws)) |
 | `enrichActivityBefore` | `EnrichActivityBefore`: `Action<EnrichActivityArgs>` | Before the first attempt, on the `Step.<name>` span | Span tags and display name | Logged as a warning and ignored |
 | `enrichStarted` | `EnrichStarted`: `Func<EnrichStartedArgs, StepStartedEvent>` | Before the first `step.started` event is sent | The event (return it) | Logged and ignored; the event before the hook is sent |
 | `enrichActivityAfter` | `EnrichActivityAfter`: `Action<EnrichActivityArgs>` | After the retry loop, when it returned a result | Span tags and display name | Logged and ignored |
@@ -283,6 +283,11 @@ On an `ExecStep` or a `ScriptStep` a retry repeats the whole work; consider `max
 `ValidateArgs` has `Step`, `Result`, `Context`, `CancellationToken` and `As<T>()`; `ResultValidateArgs` has `Result`,
 `Value`, `Context`, `CancellationToken` and `As<T>()` (no step: a result validator looks only at the value).
 
+> **Limitation.** A result validator's `CancellationToken` is always `CancellationToken.None`: `IStepResult.ValidateAsync(context)`,
+> which runs them, takes no token, so cancelling the run does not reach a result validator that is still working. Keep result
+> validators short (they look at a value already produced); a check that does I/O or may take long belongs in a step
+> validator, which receives the step's token.
+
 ```csharp
 using AITaskAgent.Core.Hooks;
 using Newtonsoft.Json.Linq;
@@ -348,9 +353,9 @@ Consequences worth knowing:
 
 - `onFinalize` runs **before** `enrichActivityAfter` and `enrichCompleted`: `FinalizeAsync` happens inside the retry
   loop, the completion enrichment after it returns.
-- `FinalizeAsync` and `onFinalize` are **not** called when the token is cancelled during the wait between attempts
-  (`MiillisecondsBetweenRetries`): the `OperationCanceledException` of that wait escapes `RetryMiddleware` without
-  finalizing. A cancellation thrown by the step itself is finalized.
+- `FinalizeAsync` and `onFinalize` also run when the token is cancelled outside the step: during the wait between
+  attempts (`MillisecondsBetweenRetries`) or while a validator runs. The step is finalized once with an error result
+  that carries the `OperationCanceledException`, as when the step itself is cancelled.
 - The enrichment covers **only the first attempt**: the `step.started` event of each retry is built by `RetryMiddleware`
   and goes through no enrichment.
 - When an exception escapes the retry loop, `enrichActivityAfter` and `enrichCompleted` are **not** called; the failed

@@ -264,7 +264,7 @@ channel registered in DI).
 
 `IPipeline.ExecuteAsync` accepts a `subscribers` argument. When no `context` is passed, the
 pipeline then creates a **local** `EventChannel` for that run (with an explicit `context` the
-argument is ignored), activates the handlers at start and completes them when execution
+argument is ignored and a warning is logged), activates the handlers at start and completes them when execution
 finishes, giving full isolation between concurrent runs:
 
 ```csharp
@@ -307,8 +307,8 @@ around an existing conversation) does the same when you build the context yourse
 Most string literals are available as constants on `AITaskAgentConstants.EventTypes`; the
 exceptions are `branch.started` / `branch.completed` (`BranchStartedEvent.EventTypeName` /
 `BranchCompletedEvent.EventTypeName`), `pipeline.resuming` / `pipeline.resumed`
-(`PipelineResumingEvent.EventTypeName` / `PipelineResumedEvent.EventTypeName`), `step.cached_hit`
-(a literal inside `StepCachedHitEvent`) and `step.timeout` (a literal inside `StepTimeoutEvent`).
+(`PipelineResumingEvent.EventTypeName` / `PipelineResumedEvent.EventTypeName`) and `step.timeout` (a literal
+inside `StepTimeoutEvent`).
 
 The agents package adds its own events (namespace `AITaskAgent.Agents.Events`: `agent.*`, `coordinator.*`, `command.*`,
 `skill.activated`), each with an `EventTypeName` constant; they are not in this table.
@@ -325,14 +325,8 @@ Two consequences are worth stating outright, because they break the obvious impl
 different middlewares), while `StepCompletedEvent` arrives **once** — so pairing them one-to-one
 will leak. And a run that suspends still ends with `PipelineCompletedEvent`, but with `Success = false` and `ErrorMessage = "Suspended awaiting input"`.
 
-### Declared but not yet emitted
-
-These event types exist and can be sent by your own code, but nothing in the framework currently
-raises them. Do not build a UI that waits for one:
-
-| Event | EventType |
-|-------|-----------|
-| `StepCachedHitEvent` | `step.cached_hit` |
+A step served from the cache (a resumed run replaying finished steps) sends no event of its own; it only shows up in
+the debug log.
 
 `StepProgressEvent` is a separate case: it implements `IProgressEvent` directly (not
 `ProgressEventBase`) and its `EventType` is a required property set by the sender, so there is no
@@ -344,7 +338,7 @@ default, a `Message` and optional `CurrentProgress` / `TotalProgress`), and the 
 ### StepPath
 
 Several events carry a `StepPath` in addition to `StepName`: `StepStartedEvent`,
-`StepCompletedEvent`, `StepValidationEvent`, `StepTimeoutEvent`, `StepCachedHitEvent`,
+`StepCompletedEvent`, `StepValidationEvent`, `StepTimeoutEvent`,
 `BranchStartedEvent`, `BranchCompletedEvent`, `PipelineResumingEvent`, `PipelineResumedEvent`, `ToolStartedEvent`,
 `ToolCompletedEvent`, `LlmResponseEvent` (null when the sender did not set it), and the events of the agents package.
 `PipelineSuspendedEvent` has no `StepPath`: it carries `TargetStepPath`, `IsBranchSuspension` and

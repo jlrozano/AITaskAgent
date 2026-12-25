@@ -76,7 +76,7 @@ public TemplateLlmStep(
     LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
-    string? promtTemplateString = null,
+    string? promptTemplateString = null,
     string? systemTemplateString = null)
 ```
 
@@ -85,20 +85,22 @@ var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "TemplatedAnalysis",
     agent: agent,
     tools: ["web_search"],
-    promtTemplateString: "Analyze the following data: {{ input }}\nFocus on: {{ context.focus }}",
+    promptTemplateString: "Analyze the following data: {{ input }}\nFocus on: {{ context.focus }}",
     systemTemplateString: "You are a data analyst.");
 
 step.SetVariable("focus", "trends");
 ```
 
-When `promtTemplateString` / `systemTemplateString` are omitted they default to the template
+When `promptTemplateString` / `systemTemplateString` are omitted they default to the template
 **names** `agent.PromptTemplate ?? "{name}_prompt.md"` and `"{name}_system.md"` (the last only when the agent has no system prompt), resolved by the
 provider. Without a `templateProvider` those defaults are rendered as inline text, so the model
 receives the literal string `"{name}_prompt.md"`: pass the template strings explicitly in that case.
 In `TemplateLlmStep` the `tools` argument is a list of tool **names**, resolved through
 `AvailableTools.Instance`; an unknown name is left out with a warning on the step's first run. Names
-are the step's own tools, offered with the agent's and the common ones; without names (`null`) the step has none of its own. `YamlLlmStep` does not use the static registry: it resolves names from the service
-provider and throws `InvalidOperationException` for an unknown one (see [Tools](tools.md)).
+are the step's own tools, offered with the agent's and the common ones; without names (`null`) the step has none of its own. `YamlLlmStep` resolves names from the service
+provider (its `ITool` services, then its `ITools`, then the `ToolAlias` services) and throws `InvalidOperationException` for
+an unknown one (see [Tools](tools.md)). Known limitation: the `ITools` service `AddAITaskAgent()` registers is that same
+process-wide `AvailableTools.Instance`, so with two providers in one process a tool registered by either one is found.
 
 ### The template model
 
@@ -159,7 +161,7 @@ it is a misspelled name). Set `validateTemplates: true` to make every missing te
 `FileNotFoundException` from the provider instead.
 
 With a provider, pass template **names** (`templateProvider: new FileTemplateProvider("./templates")`,
-`promtTemplateString: "Analyze_prompt"`); without one, the strings are the templates themselves.
+`promptTemplateString: "Analyze_prompt"`); without one, the strings are the templates themselves.
 
 `StatelessTemplateLlmStep` is the same thing on a throwaway conversation: it does not append to the
 pipeline conversation, which makes it the right choice for classifiers and side queries.
@@ -181,7 +183,7 @@ When validation fails, the step:
 
 Every attempt appends to the conversation so role alternation stays valid mid-retry;
 `FinalizeAsync` rewinds to the bookmark and rewrites the turn, so the mid-retry noise never
-survives. Between attempts `RetryMiddleware` waits the step's `MiillisecondsBetweenRetries` (100 ms by
+survives. Between attempts `RetryMiddleware` waits the step's `MillisecondsBetweenRetries` (100 ms by
 default: a fixed delay, no backoff); a provider fallback restarts at attempt 1 without waiting.
 
 Exceptions are **not** retried — they are treated as system failures. Only error results without an

@@ -213,8 +213,10 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     /// <summary>
     /// Replaces <see cref="Tools"/> with the tools named in <see cref="ToolNames"/>, looked up (ignoring
     /// case) in the provider the step was created with: its <see cref="ITool"/> services first, then its
-    /// <see cref="ITools"/> registry, then the <see cref="ToolAlias"/> services. Nothing static is read, so two pipelines built from different
-    /// providers never see each other's tools. Does nothing when no names are given. The agent's tools are offered
+    /// <see cref="ITools"/> registry, then the <see cref="ToolAlias"/> services. Known limitation: the <see cref="ITools"/> service that
+    /// <c>AddAITaskAgent()</c> registers is the process-wide <see cref="AITaskAgent.LLM.Tools.Implementation.AvailableTools.Instance"/>, which every provider's
+    /// <c>UseAITaskAgent()</c> fills with its <see cref="ITool"/> services, so with two providers in one process a name registered
+    /// by either one is found here. Does nothing when no names are given. The agent's tools are offered
     /// with these in any case (<see cref="BaseLlmStep.EffectiveTools"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">A name is not available; the message lists the available ones.</exception>

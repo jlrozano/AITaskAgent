@@ -109,6 +109,15 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                 ? stepResult
                 : StepResultFactory.CreateStepResult(steps[0].InputType, new EmptyStep(), input);
 
+        if (context != null && subscribers != null && subscribers.Any())
+        {
+            // Documented: per-run subscribers only apply to a context the pipeline creates. Say so instead of
+            // dropping them silently, since the caller clearly expected them to receive events.
+            _logger.LogWarning(
+                "Pipeline {PipelineName}: the per-execution subscribers are ignored because a context was passed; " +
+                "subscribe to that context's event channel instead.", name);
+        }
+
         context ??= _contextFactory?.NewContext(subscribers) ?? PipelineContextFactory.Create(subscribers: subscribers);
 
         // Before anything runs: an LLM step handed a base context would otherwise fail halfway
@@ -257,8 +266,8 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
 
             linkedCts?.Dispose();
 
-            // Its timer stays registered until it fires (the whole pipeline timeout: 10 minutes by default
-            // through AddAITaskAgentCore, 60 for a pipeline built by hand) unless the source is disposed:
+            // Its timer stays registered until it fires (the whole pipeline timeout: 60 minutes by default,
+            // with or without AddAITaskAgentCore) unless the source is disposed:
             // one live timer per finished run.
             timeoutCts.Dispose();
 
@@ -475,14 +484,29 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                             $"Either implement IResume on the step or remove the SuspendInfo from its result.");
                     }
 
-                    // The state is stored separately in metadata and NOT written to baseResult.Value,
-                    // which preserves whatever partial value the step computed.
-                    var state = await step.Resume.SaveStateAsync(step);
-                    PipelineSuspension.ClearOnSuspension(context);
-                    context.Metadata[ResumeStateKey(context)] = state;
-                    context.Metadata[PipelineResume.SuspendedStepPathKey(context)] = stepKey;
+                    if (isBranchScope)
+                    {
+                        // ParallelStep does not carry a branch's suspension into its result, so the run will not
+                        // stop here (a documented limitation). Recording the resume state in the run's shared
+                        // metadata anyway left the context looking suspended after the run had finished, so the
+                        // next ExecuteAsync on it was taken for a resume. Only the event is sent, with a warning.
+                        logger.LogWarning(
+                            "Pipeline {Name}: step {StepName} suspended inside parallel branch {Branch}; suspending inside a " +
+                            "ParallelStep branch is not supported, so the run does not stop and the branch ends with the suspended result.",
+                            pipelineName, step.Name, context.BranchName);
+                    }
+                    else
+                    {
+                        // The state is stored separately in metadata and NOT written to baseResult.Value,
+                        // which preserves whatever partial value the step computed.
+                        var state = await step.Resume.SaveStateAsync(step);
+                        PipelineSuspension.ClearOnSuspension(context);
+                        context.Metadata[ResumeStateKey(context)] = state;
+                        context.Metadata[PipelineResume.SuspendedStepPathKey(context)] = stepKey;
 
-                    logger.LogInformation("Pipeline {Name} suspended at step {StepName} awaiting human input.", pipelineName, step.Name);
+                        logger.LogInformation("Pipeline {Name} suspended at step {StepName} awaiting human input.", pipelineName, step.Name);
+                    }
+
                     await context.SendEventAsync(new PipelineSuspendedEvent
                     {
                         StepName = step.Name,
@@ -495,7 +519,11 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                         BranchName = isBranchScope ? context.BranchName : null,
                         SchemaVersion = "1.0"
                     }, cancellationToken);
-                    context.StepResults[stepKey] = currentResult;
+                    if (!isBranchScope)
+                    {
+                        context.StepResults[stepKey] = currentResult;
+                    }
+
                     return currentResult;
                 }
 
@@ -556,6 +584,13 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                 if (PipelineSuspension.TryTakeRequest(context, out var request))
                 {
                     return await PauseAsync(step, stepKey, request!, context, pipelineName, logger, cancellationToken);
+                }
+
+                // 6. Inside a loop, a break ends the iteration here: the steps after it do not run and the
+                //    LoopStep sees the BreakStepResult. Outside a loop it is an ordinary result.
+                if (context.LoopDepth > 0 && currentResult is BreakStepResult)
+                {
+                    return currentResult;
                 }
             }
         }

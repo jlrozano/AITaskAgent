@@ -47,7 +47,7 @@ public sealed class ApiVersionPropagationTests
             Model = "test-model"
         });
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}");
+            "Probe", agent, templateProvider: null, promptTemplateString: "{{Input}}");
 
         await ((IStep)step).ExecuteAsync(
             new LlmStringStepResult(step) { Content = "hola" },
@@ -66,7 +66,7 @@ public sealed class ApiVersionPropagationTests
             Model = "test-model"
         });
         var step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
-            "Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}");
+            "Probe", agent, templateProvider: null, promptTemplateString: "{{Input}}");
 
         await ((IStep)step).ExecuteAsync(
             new LlmStringStepResult(step) { Content = "hola" },

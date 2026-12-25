@@ -25,4 +25,34 @@ public sealed class FactoryScopedLookupTests
         Assert.IsType<NamedB>(factory.GetService("b"));
         Assert.IsType<NamedA>(factory.GetService("a"));
     }
+
+    /// <summary>
+    /// The lifetime was looked up by implementation type only, so a singleton registered as an instance counted as
+    /// transient and GetService built a new object each time instead of returning the registered one.
+    /// </summary>
+    [Fact]
+    public void A_singleton_registered_as_an_instance_is_returned_as_is()
+    {
+        var registered = new NamedA();
+        var services = new ServiceCollection();
+        services.AddSingleton<INamed>(registered);
+        var provider = services.BuildServiceProvider();
+        var factory = new Factory<INamed>(provider, services);
+
+        Assert.Same(registered, factory.GetService("a"));
+        Assert.Same(registered, factory.GetService("a"));
+    }
+
+    /// <summary>A singleton registered through a factory is also returned as is, not rebuilt with its constructor.</summary>
+    [Fact]
+    public void A_singleton_registered_through_a_factory_is_returned_as_is()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<INamed>(_ => new NamedB());
+        var provider = services.BuildServiceProvider();
+        var factory = new Factory<INamed>(provider, services);
+
+        Assert.Same(factory.GetService("b"), factory.GetService("b"));
+        Assert.Same(provider.GetRequiredService<INamed>(), factory.GetService("b"));
+    }
 }

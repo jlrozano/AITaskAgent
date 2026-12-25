@@ -31,7 +31,7 @@ var templateProvider = new FileTemplateProvider(
     maxCacheSizeBytes: 1_048_576 // 1MB
 );
 
-// Constructor: (name, agent, templateProvider, tools, promtTemplateString, systemTemplateString)
+// Constructor: (name, agent, templateProvider, tools, promptTemplateString, systemTemplateString)
 var criticStep = new TemplateLlmStep<ParallelResult, CriticResult>(
     "Critic",
     criticAgent,                // LlmAgent

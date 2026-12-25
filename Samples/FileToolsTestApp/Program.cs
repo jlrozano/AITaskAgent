@@ -220,7 +220,7 @@ class Program
             agent: agent,
             templateProvider: null,
             tools: allTools.Where(t => t.Name != "write_to_file").Select(t => t.Name).ToList(),
-            promtTemplateString: "{{input}}", // Property access is case-insensitive (TinyTemplateRendered.SelectTokenIgnoreCase); lowercase here just matches its own naming convention
+            promptTemplateString: "{{input}}", // Property access is case-insensitive (TinyTemplateRendered.SelectTokenIgnoreCase); lowercase here just matches its own naming convention
             systemTemplateString: """
                 Eres un experto asistente de archivos.
 

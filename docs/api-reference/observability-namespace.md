@@ -157,7 +157,6 @@ public sealed record PipelineSuspendedEvent : ProgressEventBase
     public required string TargetStepPath { get; init; }
     public bool IsBranchSuspension { get; init; }
     public string? BranchName { get; init; }
-    public string? ErrorMessage { get; init; }
 }
 
 public sealed record PipelineResumingEvent : ProgressEventBase
@@ -301,19 +300,6 @@ public sealed record StepTimeoutEvent : ProgressEventBase
     public override string EventType => "step.timeout";
     public string? StepPath { get; init; }
     public TimeSpan ConfiguredTimeout { get; init; }
-}
-```
-
-#### StepCachedHitEvent
-
-Declared for hosts that want to report a step served from `PipelineContext.StepResults` instead of
-executing. The framework logs that case but does not currently emit this event.
-
-```csharp
-public sealed record StepCachedHitEvent : ProgressEventBase
-{
-    public override string EventType => "step.cached_hit";
-    public string? StepPath { get; init; }
 }
 ```
 
@@ -589,8 +575,8 @@ override, the attached `Enrichable` and the `enrich*` hooks. See [Middlewares](.
 `step.validation`, `step.routing`, `tool.started`, `tool.completed`, `llm.request`, `llm.response`, `tag.started`,
 `tag.completed`, `loop.exhausted`.
 
-`branch.started`, `branch.completed`, `pipeline.resuming`, `pipeline.resumed`, `step.timeout` and
-`step.cached_hit` are declared on their own event records (as `EventTypeName` where applicable).
+`branch.started`, `branch.completed`, `pipeline.resuming`, `pipeline.resumed` and `step.timeout` are declared on
+their own event records (as `EventTypeName` where applicable).
 
 ---
 

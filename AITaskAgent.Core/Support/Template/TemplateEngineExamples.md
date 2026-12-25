@@ -174,7 +174,7 @@ Draft 2:
 var criticStep = new StatelessTemplateLlmStep<ParallelResult, CriticResult>(
     name: "Critic",
     role: criticRole,
-    promtTemplateString: @"Analyze the following two drafts:
+    promptTemplateString: @"Analyze the following two drafts:
 
 Draft 1:
 {{Input.Writer1.Value ?? No draft 1}}
@@ -190,7 +190,7 @@ Without a template provider the prompt string is rendered directly; with one, it
 var analysisStep = new StatelessTemplateLlmStep<DbQueryResult, AnalysisResult>(
     name: "DataAnalyzer",
     role: fastRole,
-    promtTemplateString: @"Analyze the following customer data and identify trends:
+    promptTemplateString: @"Analyze the following customer data and identify trends:
 
 {{ Input.Customers | csv }}
 

@@ -12,7 +12,7 @@ public interface IStep
     string Name { get; }
     IResume? Resume { get; }
     int MaxRetries => 1;
-    int MiillisecondsBetweenRetries => 100;   // spelling is as in the source
+    int MillisecondsBetweenRetries => 100;
     TimeSpan? Timeout => null;
     Type? RequiredContext => null;            // null = any PipelineContext
     Type InputType { get; }

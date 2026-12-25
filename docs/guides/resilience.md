@@ -69,7 +69,7 @@ catch (CircuitBreakerOpenException)
 
 | Method | Description |
 |--------|-------------|
-| `ExecuteAsync<T>()` | Execute action through circuit (every exception counts) |
+| `ExecuteAsync<T>()` | Execute action through circuit (every exception counts, except a cancellation that is not a timeout) |
 | `AllowRequest()` | False while open; moves to HalfOpen once `OpenDuration` has passed |
 | `RecordSuccess()` / `RecordFailure()` | Report the outcome yourself, when you decide what counts as a failure |
 | `Reset()` | Manually reset to Closed |
@@ -143,12 +143,12 @@ Built-in middleware for automatic retries with validation.
 7. Attempts exhausted → return the last attempt's result, whose `Error` carries the last failure
    message (`Validation failed after N attempts` is only logged)
 
-Before every attempt after the first, `RetryMiddleware` waits `IStep.MiillisecondsBetweenRetries`
-(default 100 ms; the name's typo is real; a value of 0 or less disables the wait). The wait counts
+Before every attempt after the first, `RetryMiddleware` waits `IStep.MillisecondsBetweenRetries`
+(default 100 ms; a value of 0 or less disables the wait). The wait counts
 against the step timeout, because `TimeoutMiddleware` wraps retry, and a fallback switch resets the
 attempt counter to 1, so it never waits. It is a fixed pause, not an exponential backoff: the feedback
-loop is what is expected to fix the failure. If the token is cancelled during that wait, the
-`OperationCanceledException` escapes the middleware without finalizing the step (no `FinalizeAsync`, no `onFinalize`).
+loop is what is expected to fix the failure. If the token is cancelled during that wait, the step is still finalized
+(`FinalizeAsync`, then `onFinalize`) with an error result that carries the `OperationCanceledException`.
 
 Any exception thrown by a validator (structural or semantic), other than an `OperationCanceledException`, is fatal: the
 step is finalized and an error result is returned, with no retry.
@@ -292,8 +292,8 @@ var step = new SlowStep { Timeout = TimeSpan.FromSeconds(30) };
 ```
 
 Resolution order is `step.Timeout ?? IPipeline.DefaultStepTimeout`. A null result would mean no
-timeout, but `Pipeline` always resolves a non-null `DefaultStepTimeout` (1 minute through
-`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls; 30 minutes when `Pipeline` is constructed directly), so in practice every step
+timeout, but `Pipeline` always resolves a non-null `DefaultStepTimeout` (10 minutes, both through
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls, and when `Pipeline` is constructed directly), so in practice every step
 is timed.
 
 When the expiry's `OperationCanceledException` reaches it, the middleware emits a
@@ -330,7 +330,7 @@ await pipeline.ExecuteAsync(
 ```
 
 Defaults come from `PipelineOptions` (`DefaultPipelineTimeout`, `DefaultStepTimeout`), seeded from
-`AITaskAgent:Timeouts` (defaults 10 minutes and 1 minute).
+`AITaskAgent:Timeouts` (defaults 60 minutes and 10 minutes, the same as a `Pipeline` constructed directly).
 
 ---
 

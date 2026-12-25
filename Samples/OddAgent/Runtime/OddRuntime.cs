@@ -223,7 +223,7 @@ public sealed class OddRuntime : IDisposable
         Dictionary<string, string?> flat = [];
         Flatten("AITaskAgent:LlmProviders", section, flat);
 
-        // The framework's own defaults (1 min per step, 10 min per run) are far too short for a model that loops over tools and a real test run:
+        // The framework's own defaults (10 min per step, 60 min per run) can be too short for a model that loops over tools and a real test run:
         // the settings decide (30 and 60 minutes unless changed). Zero is "no limit": Timeout.InfiniteTimeSpan, whose text is a negative millisecond.
         flat["AITaskAgent:Timeouts:DefaultStepTimeout"] = TimeoutText(options.Settings.StepTimeout);
         flat["AITaskAgent:Timeouts:DefaultPipelineTimeout"] = TimeoutText(options.Settings.PipelineTimeout);

@@ -42,7 +42,7 @@ public sealed partial class AgentCoordinatorStepTests
     {
         var llm = Immediate("x");
         var role = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" });
-        var typed = new TemplateLlmStep<StepResult<string>, LlmStepResult<int>>("Typed", role, promtTemplateString: "{{ input }}", systemTemplateString: "t");
+        var typed = new TemplateLlmStep<StepResult<string>, LlmStepResult<int>>("Typed", role, promptTemplateString: "{{ input }}", systemTemplateString: "t");
         var text = LlmStep("Text", llm);
 
         _ = new AgentCoordinatorStep("Coordinator", LlmStep("Principal", llm),

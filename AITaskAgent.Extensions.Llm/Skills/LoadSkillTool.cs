@@ -138,6 +138,13 @@ public sealed class LoadSkillTool : LlmTool
         {
             return "Error: " + ex.Message;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file that exists but cannot be read (locked, no permission) is the model's problem to route around, not a
+            // failure of the whole tool call.
+            logger.LogWarning(ex, "Skill {Skill}: file {File} could not be read", skill.Name, file.Trim());
+            return $"Error: the file '{file.Trim()}' of the skill '{skill.Name}' could not be read ({ex.Message}).";
+        }
     }
 
     /// <summary>

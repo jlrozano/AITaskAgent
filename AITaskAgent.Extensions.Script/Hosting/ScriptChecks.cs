@@ -150,7 +150,8 @@ public sealed record ScriptCheckResult(IReadOnlyList<ScriptSyntaxIssue> Issues, 
 public static partial class ScriptSyntax
 {
     /// <summary>
-    /// Compiles every item in one worker (a start-up of about a second, whatever the number of items). A failure to run
+    /// Compiles every item in one worker (one start-up of the .NET runtime and the V8 engine, as a <c>ScriptStep</c> run pays,
+    /// whatever the number of items). A failure to run
     /// the check itself (no worker) is returned as a single issue with an empty id, never thrown. Item ids must be unique.
     /// </summary>
     public static async Task<IReadOnlyList<ScriptSyntaxIssue>> CheckAsync(

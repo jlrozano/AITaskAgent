@@ -69,7 +69,7 @@ public sealed class TemplateLlmStepCanaryTests : IDisposable
         // extension, forwarded straight into StatelessTemplateLlmStep's base constructor.
         IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Outliner", agent, templateProvider,
-            promtTemplateString: "outliner_prompt",
+            promptTemplateString: "outliner_prompt",
             systemTemplateString: "outliner_system");
 
         var input = new LlmStringStepResult(new EmptyStep("Seed")) { Content = "vampiros extraterrestres" };

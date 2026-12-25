@@ -482,7 +482,7 @@ events are in `AITaskAgent.Agents.Events`); all but `StepProgressEvent` derive f
 | `TagStartedEvent` / `TagCompletedEvent` | `tag.started` / `tag.completed` | `StreamingTagParser`, `TagHandlerBase` | Action tag recognised; its handler finished or the tag was never closed |
 | `StepProgressEvent` | set by the sender | FileTools, `ScriptStep`, `CSharpStep` | Free-form progress; `EventType` is chosen by the sender |
 
-Declared but not emitted: `StepCachedHitEvent` (`step.cached_hit`). A cache hit only appears in the debug log.
+A step served from the cache sends no event; it only appears in the debug log.
 
 `step.started` can arrive more than once per step (one per attempt, from two middlewares), while `step.completed` arrives
 once. Pairing them one to one leaks.
@@ -783,7 +783,7 @@ Everything lives under the `AITaskAgent` section.
 | Section | Keys | Effect |
 |---------|------|--------|
 | `Observability` | `EventLogLevel`, `EventChannelCapacity`, `EnableTracing`, `EnableMetrics`, `IncludeContent`, `MaxContentChars`, `EventTelemetry` (`Enabled`, `IncludeContent`, `MaxContentChars`) | Logging, buffers, telemetry switches, event spans |
-| `Timeouts` | `DefaultPipelineTimeout` (10 min), `DefaultStepTimeout` (1 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
+| `Timeouts` | `DefaultPipelineTimeout` (60 min), `DefaultStepTimeout` (10 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
 | `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks`, `ToolResultRetention` (`Discard`, `Summarize`, `Full`) | History size and trimming; what a turn keeps of its tool calls |
 | `CircuitBreaker` | `FailureThreshold` (5), `OpenDurationSeconds` (60) | Default per LLM provider; a provider can override |
 | `Storage` | `Context:Type` (`memory`, `file`), `Conversation:Type` (`memory`, `file`, `yaml`), and a `Directory` for each | Where suspended runs and conversations live |
@@ -866,7 +866,7 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
 
 | Mechanism | Scope | Behaviour |
 |-----------|-------|-----------|
-| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MiillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
+| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
 | `TimeoutMiddleware` | Every step | `step.Timeout`, else `DefaultStepTimeout`. Global across retries. Expiry yields an error result and a `StepTimeoutEvent` |
 | Provider fallback | LLM steps | A `LlmProviderException` moves the step to the next `Fallbacks` entry of its profile, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
 | `CircuitBreaker` | Each LLM provider | Opens after `FailureThreshold` (5) consecutive failures for `OpenDurationSeconds` (60). While open, calls fail at once and the fallback chain takes over. 4xx other than 408/429 do not count |

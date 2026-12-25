@@ -92,7 +92,7 @@ public sealed class TagProgressAwareTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new ReadTool()],
             TagHandlers = [handler],

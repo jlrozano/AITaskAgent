@@ -142,14 +142,14 @@ public sealed class OddSettings
 
     /// <summary>
     /// Time limit, in minutes, of ONE step of the workflow (<c>AITaskAgent:Timeouts:DefaultStepTimeout</c>): a model call with its tool loop, a script, a
-    /// command. The framework's own default is 1 minute, far too short for a model that loops over tools. The composite steps of the package that wrap long
+    /// command. The framework's own default is 10 minutes, which can be short for a model that loops over tools. The composite steps of the package that wrap long
     /// work (<c>front</c>, <c>proceed</c>, <c>work</c>, <c>work_batch</c>...) declare no limit of their own in <c>workflow.yaml</c>: the pipeline limit covers them.
     /// 0 means no limit.
     /// </summary>
     public double StepTimeoutMinutes { get; set; } = DefaultStepTimeoutMinutes;
 
     /// <summary>
-    /// Time limit, in minutes, of a whole run of the workflow (<c>AITaskAgent:Timeouts:DefaultPipelineTimeout</c>); the framework's default is 10 minutes. A host that has
+    /// Time limit, in minutes, of a whole run of the workflow (<c>AITaskAgent:Timeouts:DefaultPipelineTimeout</c>); the framework's default is 60 minutes. A host that has
     /// its own turn limit (<c>OddHost:TurnTimeoutMinutes</c>) should keep it at or below this value: <see cref="TurnTimeoutWarning"/> says when it is not. 0 means no limit.
     /// </summary>
     public double PipelineTimeoutMinutes { get; set; } = DefaultPipelineTimeoutMinutes;

@@ -49,7 +49,7 @@ public sealed class LlmRequestEventTests
             "Req",
             LlmAgent.FromProfile(new LlmProfile { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = false } }),
             templateProvider: null,
-            promtTemplateString: "Datos: {{Input}}",
+            promptTemplateString: "Datos: {{Input}}",
             systemTemplateString: system ?? "")
         {
             Tools = [new EchoTool()]

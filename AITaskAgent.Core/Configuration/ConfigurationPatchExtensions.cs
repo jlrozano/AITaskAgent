@@ -46,7 +46,7 @@ namespace AITaskAgent.Configuration
                 return jToken.GetType() == typeof(T)
                 ? (T)(object)jToken
                 : throw new InvalidCastException(
-                $"El JToken es de tipo {jToken.GetType().Name}, no puede convertirse a {typeof(T).Name}");
+                $"The JToken is of type {jToken.GetType().Name} and cannot be converted to {typeof(T).Name}.");
             }
 
             JsonSerializerSettings settings = new()

@@ -204,6 +204,36 @@ public sealed class CoreExecutionAuditFixesTests
         Assert.Equal(1, ThrowingCtorStep.Calls);
     }
 
+    private sealed class InvalidOpCtorStep : StepBase
+    {
+        public static int Calls;
+
+        public InvalidOpCtorStep(Marker marker) : base("invalid-op", typeof(IStepResult), typeof(IStepResult))
+        {
+            Interlocked.Increment(ref Calls);
+            throw new InvalidOperationException("bad state " + marker.Name);
+        }
+
+        protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// An InvalidOperationException from the constructor itself was taken for a resolution failure of
+    /// ActivatorUtilities, so the constructor ran a second time in the fallback loop.
+    /// </summary>
+    [Fact]
+    public void A_constructor_that_throws_InvalidOperationException_also_runs_once()
+    {
+        var services = new ServiceCollection().AddSingleton(new Marker("m")).BuildServiceProvider();
+        InvalidOpCtorStep.Calls = 0;
+
+        var error = Assert.Throws<InvalidOperationException>(() => new DefaultStepActivator().Create(typeof(InvalidOpCtorStep), services));
+
+        Assert.Equal("bad state m", error.Message);
+        Assert.Equal(1, InvalidOpCtorStep.Calls);
+    }
+
     // ── PipelineMiddlewareRegistry: snapshot ────────────────────────────
 
     private sealed class PassThroughMiddleware : IPipelineMiddleware

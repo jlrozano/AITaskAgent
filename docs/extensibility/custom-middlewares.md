@@ -191,8 +191,8 @@ runs structural and semantic validation between attempts. Two consequences:
 2. Its whole retry loop happens **inside** the single `next()` call made by the middlewares above
    it. A middleware wrapping `next` sees one invocation covering all attempts, not one per attempt.
 
-Between attempts it waits `IStep.MiillisecondsBetweenRetries` (100 ms by default; the misspelling is the member's real
-name), and that wait counts against the step timeout.
+Between attempts it waits `IStep.MillisecondsBetweenRetries` (100 ms by default),
+and that wait counts against the step timeout.
 
 A middleware also cannot see inside the step: to change what one step does at a fixed point (post-process its result,
 adjust an LLM request, validate an attempt) use a hook or a validator on that step instead; see

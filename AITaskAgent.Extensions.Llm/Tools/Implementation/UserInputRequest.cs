@@ -84,7 +84,10 @@ public static class UserInputRequest
             return (null, $"Error: the request is not a JSON object ({ex.Message}). Send {{\"question\": \"...\"}} at least.");
         }
 
-        if (json.Value<string>("question") is not { } question || string.IsNullOrWhiteSpace(question))
+        // Only a JSON string: Value<string> would turn a number into its text and throw on an object or array.
+        if (json["question"] is not JValue { Type: JTokenType.String } questionToken
+            || (string?)questionToken is not { } question
+            || string.IsNullOrWhiteSpace(question))
         {
             return (null, "Error: 'question' is required and must be a non-empty string.");
         }

@@ -583,7 +583,7 @@ public sealed class EventTelemetryBridgeTests
                 "Ask",
                 LlmAgent.FromProfile(new LlmProfile { Provider = provider, Model = "stub", Inference = new LlmInferenceSettings { UseStreaming = streaming } }),
                 templateProvider: null,
-                promtTemplateString: "{{Input}}");
+                promptTemplateString: "{{Input}}");
             var context = new LlmPipelineContext(channel);
 
             await step.ExecuteAsync(new LlmStringStepResult(new EmptyStep("Seed")) { Content = "hi" }, context, attempt: 1, lastStepResult: null, CancellationToken.None);

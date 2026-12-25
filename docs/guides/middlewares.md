@@ -61,8 +61,8 @@ turns the exception into an error result.
 Creates a linked `CancellationToken` from `step.Timeout ?? IPipeline.DefaultStepTimeout`.
 
 A **null** resolved timeout would mean "no timeout" (the step runs with the incoming token
-untouched), but `Pipeline` always resolves a non-null `DefaultStepTimeout`: 1 minute through
-`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30 minutes (`PipelineOptions`) when
+untouched), but `Pipeline` always resolves a non-null `DefaultStepTimeout`: 10 minutes, both through
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls (`AITaskAgent:Timeouts:DefaultStepTimeout`), and (`PipelineOptions`) when
 `Pipeline` is constructed directly. When an `OperationCanceledException` caused by the expiry reaches
 it, the middleware emits a `StepTimeoutEvent` carrying `StepName`, `StepPath` and
 `ConfiguredTimeout`, and returns an error result (`Step X exceeded its limit of N s`, carrying a `TimeoutException` as
@@ -116,14 +116,14 @@ Terminal middleware that handles retry logic:
 2. Runs structural validation (`result.ValidateAsync`)
 3. Runs semantic validation (`step.ValidateAsync`, which in `StepBase` runs `step.Validators` in order)
 4. If invalid and attempts remain, retries with the error text as feedback, after waiting
-   `step.MiillisecondsBetweenRetries` (default 100 ms; 0 or less disables it; the name's typo is real).
+   `step.MillisecondsBetweenRetries` (default 100 ms; 0 or less disables it).
    The wait is applied before every attempt after the first, counts against the step timeout and is
    skipped after a fallback switch
 5. Calls `step.FinalizeAsync(...)` on completion (in `StepBase`: the virtual `FinalizeAsync`, then the `onFinalize` hook)
 
-One exit skips the finalization: when the token is cancelled during the wait between attempts, the
-`OperationCanceledException` of that wait escapes the middleware without calling `FinalizeAsync`. A cancellation
-thrown by the step itself is finalized and returned as an error result, as below.
+A cancellation of the token is finalized wherever it arrives: inside the step, during the wait between attempts, while
+a validator runs or while a retry or validation event is sent. The step is finalized once with an error result that
+carries the `OperationCanceledException`, and that result is returned.
 
 An exception thrown by a validator (any type except `OperationCanceledException`) is fatal too: the step is finalized
 and an error result returned, without retry. Hooks that run inside `step.ExecuteAsync` (`postProcess` and the LLM slots)

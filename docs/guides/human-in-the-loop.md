@@ -431,8 +431,7 @@ that id) and the LLM steps see its messages as history. See [Conversation Storag
 | `PipelineResumingEvent` | a resumed run starts, right after `PipelineStartedEvent`; `StepPath` is where it was suspended |
 | `PipelineResumedEvent` | the answer is handed over: the suspended step gets its input and runs again (`TargetStepPath` = that step), or a pause accepts the answer (`TargetStepPath` = null). Not emitted when a pause rejects the answer and suspends again |
 
-`StepCachedHitEvent` is defined in `AITaskAgent.Observability.Events`, but the framework does not
-emit it today: a cache hit only shows up in the debug log.
+A step served from the cache sends no event: a cache hit only shows up in the debug log.
 
 Subscribing with the run's `CorrelationId` gives you just that run's events, which is usually what a
 UI wants.
@@ -459,8 +458,9 @@ the parallel step comes from the cache and the next step reads the answer with `
 The pipeline marks a suspension raised inside a `ParallelStep` branch (`IsBranchSuspension`,
 `BranchName`), and each branch runs with its own conversation and step path, so one branch waiting
 for a person does not disturb the others. But `ParallelStep` does not carry the branch's
-`SuspendInfo` into its `ParallelResult`, so the pipeline does **not** stop there: it continues after
-the parallel step as if the branch had finished.
+`SuspendInfo` into its `ParallelResult`, so the pipeline does **not** stop there: it logs a warning,
+keeps no resume state for the branch and continues after the parallel step as if the branch had
+finished.
 
 ## Known limitations
 
@@ -468,10 +468,10 @@ Worth knowing before you build on this:
 
 - **A suspended `ParallelStep` branch is lost.** `ParallelStep` only copies branch errors into its
   `ParallelResult` and never sets `SuspendInfo`, so the pipeline treats the parallel step as
-  finished, runs the next step and caches it as completed. On resume the parallel step is served
-  from that cache and the suspended branch never gets its `RestoreStateAsync`. The saved state key
-  is per `CorrelationId`, not per step, so a second suspension in the same run would overwrite it
-  anyway. Do not suspend (`SuspendStep` included) inside a `ParallelStep` branch until this is fixed.
+  finished, runs the next step and caches it as completed. The pipeline logs a warning, sends the
+  `PipelineSuspendedEvent` (`IsBranchSuspension`) and saves no resume state for the branch, so the
+  context is not left looking suspended once the run ends; the branch's `RestoreStateAsync` is never
+  called. Do not suspend (`SuspendStep` included) inside a `ParallelStep` branch.
   A suspension *request* made in a branch is not lost: it pauses the run after the parallel step
   (see [Suspending inside branches and loops](#suspending-inside-branches-and-loops)), but the branch
   itself has already finished, so an LLM step there cannot continue its turn with the answer.

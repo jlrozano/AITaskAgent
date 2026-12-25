@@ -217,7 +217,7 @@ internal sealed class HookBinder(IServiceProvider services, SchemaRegistry schem
         }
 
         // The registry's own diagnosis (another kind, another signature, unknown), with the forms the slot takes.
-        return Resolve(name, HookKind.Hook, slot.DelegateType, id, type, $"slot '{slot.Name}'", at, Accepted(slot));
+        return Resolve(name, HookKind.Hook, slot.DelegateType, id, type, $"a hook for slot '{slot.Name}'", at, Accepted(slot));
     }
 
     /// <summary>

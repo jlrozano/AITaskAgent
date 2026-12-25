@@ -257,7 +257,7 @@ public sealed class SkillsTests : IDisposable
 
     private static StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult> NewStep(ILlmService service, IReadOnlyList<SkillDefinition>? agentSkills = null, string name = "Agent") =>
         new(name, new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }, Skills = agentSkills ?? [] },
-            promtTemplateString: "Do the task", systemTemplateString: "You help");
+            promptTemplateString: "Do the task", systemTemplateString: "You help");
 
     private static Task<IStepResult> Run(BaseLlmStep step, PipelineContext context) =>
         new Pipeline().ExecuteAsync("run", [step], new StepResult<string>(new EmptyStep(), "go"), context);
@@ -429,7 +429,7 @@ public sealed class SkillsTests : IDisposable
         LlmAgent role = new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }, Skills = [AutoReview] };
         var step = new StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult>("Agent",
             LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }),
-            promtTemplateString: "Do the task", systemTemplateString: "You help");
+            promptTemplateString: "Do the task", systemTemplateString: "You help");
 
         Assert.Empty(step.EffectiveSkills);
         step.SetAgent(role);
@@ -636,7 +636,7 @@ public sealed class SkillsTests : IDisposable
                 Model = "m",
                 Fallbacks = [new LlmFallback("backup", new LlmProvider { Service = fallback })]
             }),
-            promtTemplateString: "Do the task", systemTemplateString: "You help");
+            promptTemplateString: "Do the task", systemTemplateString: "You help");
         var context = new LlmPipelineContext(null, NoServices);
         context.ActivateSkill(ExplicitDeploy, "Agent");
 
@@ -655,7 +655,7 @@ public sealed class SkillsTests : IDisposable
         var service = new RecordingService();
         StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult> Branch(string name) =>
             new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }),
-                promtTemplateString: "Do the task", systemTemplateString: $"You are {name}");
+                promptTemplateString: "Do the task", systemTemplateString: $"You are {name}");
         var context = new LlmPipelineContext(null, NoServices);
         context.ActivateSkill(ExplicitDeploy, "Left");
         context.ActivateSkill(AutoReview, "Right");
@@ -702,7 +702,7 @@ public sealed class SkillsTests : IDisposable
             });
         var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>("Chat",
             new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }, Skills = [AutoReview] },
-            promtTemplateString: "{{ input }}", systemTemplateString: "You chat")
+            promptTemplateString: "{{ input }}", systemTemplateString: "You chat")
         {
             Tools = [new ClockTool()]
         };

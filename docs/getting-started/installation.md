@@ -109,8 +109,8 @@ Everything lives under the single `AITaskAgent` root section — **including** `
 {
   "AITaskAgent": {
     "Timeouts": {
-      "DefaultPipelineTimeout": "00:10:00",
-      "DefaultStepTimeout": "00:01:00"
+      "DefaultPipelineTimeout": "01:00:00",
+      "DefaultStepTimeout": "00:10:00"
     },
     "Conversation": {
       "MaxTokens": 8192

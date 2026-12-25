@@ -1200,7 +1200,7 @@ would not reach them. Each edit is therefore written to the zip as well.
 
 ### 13.2 Time limits, the real error, provider types and model listing
 
-The framework's own defaults (`AITaskAgent.Core/Configuration/TimeoutOptions.cs:9`, `:12`: pipeline 10 min, step 1 min) cut slow
+The framework's own defaults (`AITaskAgent.Core/Configuration/TimeoutOptions.cs:9`, `:12`: pipeline 60 min, step 10 min) may cut slow
 model calls, so the designer sets its own and reports which limit was hit.
 
 **1. `Timeouts` section of `config.json`** (PascalCase, whole seconds, 1..86400; edited in Configuration → «Tiempos» (Timeouts),
@@ -1239,8 +1239,8 @@ model calls, so the designer sets its own and reports which limit was hit.
   offer it); MCP `TimeoutSeconds` (1-600, 30; it bounds the connection and listing of that server, `Engine/EngineTools.cs:242-243`);
   and the step's own `timeoutMs` (`ScriptStep`). `TimeoutOptions.DefaultToolTimeout` is read by `LlmTool.ExecuteAsync` as a per-call
   limit, infinite by default, that a tool's own `ExecutionTimeout` overrides
-  (`AITaskAgent.Extensions.Llm/Tools/Base/LlmTool.cs:61-68`, `:103-105`). Not offered: `StreamingActivityTimeout` (`[Obsolete]`, not
-  read; `TimeoutOptions.cs:28-35`).
+  (`AITaskAgent.Extensions.Llm/Tools/Base/LlmTool.cs:61-68`, `:103-105`). The streaming inactivity limit is not a timeout of
+  this section: it is `LlmInferenceSettings.StreamingInactivityTimeoutSeconds` of the provider or the profile.
 
 **2. Real error.**
 - **Framework behaviour:** `AITaskAgent.Core/Execution/Middlewares/TimeoutMiddleware.cs`. When the step's timer fired and the

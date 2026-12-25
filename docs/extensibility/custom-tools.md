@@ -72,7 +72,8 @@ public class WeatherTool : LlmTool
 the one the caller already opened for the call) and records metrics, emits `tool.started` / `tool.completed`, and calls
 `InternalExecuteAsync` in between.
 Exceptions thrown from `InternalExecuteAsync` are logged and re-thrown, after the completed event
-has been emitted with `Success = false`.
+has been emitted with `Success = false`; a `ToolLoopStopRequestedException` with `IsExpected = true` is
+re-thrown too, but reported as a successful call with its message as the result.
 
 ---
 

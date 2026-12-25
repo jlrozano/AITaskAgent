@@ -14,5 +14,10 @@ public interface IResultValidator
     string Id { get; }
 
     /// <summary>Validates <paramref name="result"/>; an error message makes the attempt fail and retry.</summary>
+    /// <remarks>
+    /// <paramref name="cancellationToken"/> is <see cref="CancellationToken.None"/> when the validator runs from
+    /// <c>StepResult.ValidateAsync</c> (the result validators of a step): <c>IStepResult.ValidateAsync</c> takes no token.
+    /// Keep the check short; one that may take long belongs in a step validator.
+    /// </remarks>
     Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken);
 }

@@ -146,9 +146,9 @@ if (result is ParallelResult parallelResult)
 ### LoopStep
 
 Runs its `Steps` repeatedly until an iteration ends with a `BreakStep` result or `MaxIterations`
-is reached. The check happens after the iteration's last step: a `BreakStep` in the middle of
-`Steps` does not stop the steps after it. Each iteration receives the previous iteration's final
-result as input.
+is reached. A `BreakStep` that breaks (no `When`, or a truthy one) ends the iteration where it is,
+also in the middle of `Steps` or among the next steps a step scheduled: the steps after it do not
+run. Each iteration receives the previous iteration's final result as input.
 
 ```csharp
 var loop = new LoopStep(
@@ -264,14 +264,14 @@ public class MyStep : TypedStep<In, Out>
 var step = new MyStep { MaxRetries = 1 };
 ```
 
-The pause between attempts is `IStep.MiillisecondsBetweenRetries` (the misspelling is the real name), a default interface member that returns
+The pause between attempts is `IStep.MillisecondsBetweenRetries`, a default interface member that returns
 `100`. `StepBase` does not expose it, so it cannot be set from YAML or with an initializer; to change it, re-implement the interface member
 in your step:
 
 ```csharp
 public sealed class PatientStep() : StepBase("Patient", typeof(IStepResult), typeof(IStepResult)), IStep
 {
-    int IStep.MiillisecondsBetweenRetries => 2000;   // 0 disables the pause
+    int IStep.MillisecondsBetweenRetries => 2000;   // 0 disables the pause
     // ...
 }
 ```
@@ -289,8 +289,8 @@ await pipeline.ExecuteAsync(..., pipelineTimeout: TimeSpan.FromMinutes(5));
 ```
 
 A null step timeout falls back to `IPipeline.DefaultStepTimeout`, which `Pipeline` always resolves
-to a value: 1 minute through `AddAITaskAgent()` (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30
-minutes when `Pipeline` is constructed directly. The timeout of a `LoopStep` or `ParallelStep`
+to a value: 10 minutes, both through `AddAITaskAgent()` (`AITaskAgent:Timeouts:DefaultStepTimeout`) and
+when `Pipeline` is constructed directly. The timeout of a `LoopStep` or `ParallelStep`
 covers all of its children, since they run inside its single execution. See
 [Resilience](resilience.md).
 

@@ -26,7 +26,7 @@ using AITaskAgent.LLM.Steps;
 // From the host: agent (an LlmAgent, ILlmAgentResolver.GetAgent), pipeline (IPipeline), eventChannel, serviceProvider.
 // Prompts must render the input: tasks and notices arrive as the step input.
 TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, string system) =>
-    new(name, agent, promtTemplateString: "{{ input }}", systemTemplateString: system);
+    new(name, agent, promptTemplateString: "{{ input }}", systemTemplateString: system);
 
 var coordinator = new AgentCoordinatorStep(
     "Coordinator",

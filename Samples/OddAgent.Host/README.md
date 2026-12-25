@@ -42,7 +42,7 @@ It listens on `http://127.0.0.1:5200` (loopback). Configuration errors are print
 
 ## Time limits of the engine
 
-The framework's own defaults (1 minute per step, 10 minutes per run) kill a real turn: a model that loops over tools plus a real `dotnet test` do not fit (a step fails with `Step work exceeded its limit of 60 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
+The framework's own defaults (10 minutes per step, 60 minutes per run) can cut a real turn: a model that loops over tools plus a real `dotnet test` may not fit (a step then fails with `Step work exceeded its limit of 600 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|

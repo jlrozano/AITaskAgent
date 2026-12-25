@@ -20,7 +20,7 @@ public class StepTimeoutReportTests
         public string Name => "Slow";
         public IResume? Resume => null;
         public int MaxRetries => 3;
-        public int MiillisecondsBetweenRetries => 0;
+        public int MillisecondsBetweenRetries => 0;
         public TimeSpan? Timeout { get; } = limit;
         public Type InputType => typeof(IStepResult);
         public Type OutputType => typeof(StepResult<string>);

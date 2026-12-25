@@ -79,7 +79,10 @@ public sealed record NugetRequirement(
     }
 }
 
-/// <summary>The <c>nuget</c> section of an extension's <c>extension.json</c> (consumed by the designer's extension loader of phase E; folder plugins ignore it).</summary>
+/// <summary>
+/// Parser of the <c>nuget</c> section of an <c>extension.json</c>, for a host that keeps its NuGet declarations in that form. Nothing in
+/// this package calls it: the plugin loader takes ids and versions directly, and folder plugins ignore the section.
+/// </summary>
 public static class ExtensionNuget
 {
     /// <summary>

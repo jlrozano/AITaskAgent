@@ -137,7 +137,7 @@ var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "Assistant",
     agent: env.GetAgent(),
     tools: ["echo", "add"],               // the names the server reports
-    promtTemplateString: "{{input}}");
+    promptTemplateString: "{{input}}");
 
 var pipeline = host.Services.GetRequiredService<IPipeline>();
 var result = await pipeline.ExecuteAsync("McpDemo", [step], "Add 2 and 3 with the add tool.");

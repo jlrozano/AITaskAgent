@@ -126,6 +126,15 @@ public record PipelineContext
     /// </summary>
     internal string? BranchName { get; set; }
 
+    /// <summary>
+    /// Number of <c>LoopStep</c> iterations this context is running inside (0 outside any loop). While it is above 0,
+    /// the pipeline stops the steps of the iteration at the first <c>BreakStepResult</c>, so a break in the middle of
+    /// the loop's steps ends the iteration there instead of being overwritten by the steps after it. A parallel
+    /// branch inherits it (the clone is a copy): a break inside a branch ends that branch's remaining steps, and its
+    /// result becomes the branch's result, not a break of the loop.
+    /// </summary>
+    internal int LoopDepth { get; set; }
+
     internal void AddPathPart(string part)
     {
         _lastPath.Push(_currentPath);

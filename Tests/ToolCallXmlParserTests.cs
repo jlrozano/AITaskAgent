@@ -31,6 +31,30 @@ public class ToolCallXmlParserTests
     }
 
     [Fact]
+    public void Parses_glm_closed_argument_pairs_with_a_multi_line_value()
+    {
+        var content = "<tool_call>write_to_file\n<arg_key>path</arg_key>\n<arg_value>a.txt</arg_value>\n" +
+                      "<arg_key>content</arg_key>\n<arg_value>line one\nline two</arg_value>\n</tool_call>";
+
+        var call = Assert.Single(ToolCallXmlParser.ParseToolCalls(content, Tools));
+
+        Assert.Equal("write_to_file", call.Name);
+        Assert.Equal("a.txt", Arg(call.Arguments, "path"));
+        Assert.Equal("line one\nline two", Arg(call.Arguments, "content"));
+    }
+
+    [Fact]
+    public void Parses_glm_open_argument_pairs_on_one_line_after_the_tool_name()
+    {
+        var content = "<tool_call>get_weather<arg_key>city<arg_value>Madrid<arg_key>unit<arg_value>C</tool_call>";
+
+        var call = Assert.Single(ToolCallXmlParser.ParseToolCalls(content, Tools));
+
+        Assert.Equal("Madrid", Arg(call.Arguments, "city"));
+        Assert.Equal("C", Arg(call.Arguments, "unit"));
+    }
+
+    [Fact]
     public void Parses_named_tool_call_wrapper()
     {
         var content = "<tool_call>get_weather\n<city>Madrid</city></tool_call>";

@@ -45,7 +45,7 @@ var allIntact = true;
 
     var verificador = new StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult>(
         "Verificador", EchoRole(echo), templates,
-        promtTemplateString: "verificador_prompt", systemTemplateString: "verificador_system");
+        promptTemplateString: "verificador_prompt", systemTemplateString: "verificador_system");
 
     var result = await RunAsync("AuditorVerificador", [auditor, verificador]);
 
@@ -70,7 +70,7 @@ var allIntact = true;
 
     var verificador = new StatelessTemplateLlmStep<StepResult<InformeAuditoria>, LlmStringStepResult>(
         "VerificadorTipado", EchoRole(echo), templates,
-        promtTemplateString: "verificador_tipado_prompt", systemTemplateString: "verificador_system");
+        promptTemplateString: "verificador_tipado_prompt", systemTemplateString: "verificador_system");
 
     await RunAsync("AuditorTipadoVerificador", [auditor, verificador]);
 
@@ -93,7 +93,7 @@ var allIntact = true;
 
     var verificador = new StatelessTemplateLlmStep<ParallelResult, LlmStringStepResult>(
         "VerificadorParalelo", EchoRole(echo), templates,
-        promtTemplateString: "verificador_paralelo_prompt", systemTemplateString: "verificador_system");
+        promptTemplateString: "verificador_paralelo_prompt", systemTemplateString: "verificador_system");
 
     await RunAsync("AuditoriasVerificador", [auditorias, verificador]);
 
@@ -150,7 +150,7 @@ var allIntact = true;
 
     var verificador = new StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult>(
         "VerificadorArroba", EchoRole(echo), templates,
-        promtTemplateString: "verificador_prompt", systemTemplateString: "verificador_system");
+        promptTemplateString: "verificador_prompt", systemTemplateString: "verificador_system");
 
     await RunAsync("AuditorArrobaVerificador", [auditor, verificador]);
 

@@ -96,10 +96,11 @@ public sealed class SchemaRegistry
 
     /// <summary>Parses <paramref name="json"/> and registers it as <paramref name="name"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or whitespace (checked after parsing).</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or whitespace (checked before parsing).</exception>
     /// <exception cref="InvalidOperationException">Invalid JSON Schema, or the name is taken.</exception>
     public async Task<JsonSchema> AddAsync(string name, string json)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(json);
 
         JsonSchema schema;
