@@ -11,8 +11,11 @@ namespace AITaskAgent.Core.Abstractions
     /// </summary>
     /// <typeparam name="T">The service type the factory hands out.</typeparam>
     /// <param name="sp">Provider the services are resolved from.</param>
-    /// <param name="services">Service collection used to look up the lifetime each implementation was registered with, by
-    /// implementation type; a service registered as an instance or through a factory counts as transient.</param>
+    /// <param name="services">Service collection used to look up the lifetime each service of <typeparamref name="T"/> was
+    /// registered with: an instance registration is a singleton, a type registration keeps its lifetime and a factory
+    /// registration keeps the lifetime its factory registrations share (when they differ, the service is resolved again from
+    /// <paramref name="sp"/> on every call). Scoped services are resolved from <paramref name="sp"/>: give the factory a scoped
+    /// provider to get the scope's instance.</param>
     /// <param name="keyName">Name of the property that holds a service's name (public or non-public instance property).</param>
     public class Factory<T>(IServiceProvider sp, IServiceCollection services, string keyName = "Name") : IFactory<T>
         where T : class
@@ -26,14 +29,33 @@ namespace AITaskAgent.Core.Abstractions
                 s =>
                 {
                     Type type = s.GetType();
-                    ServiceLifetime lifetime = services
-                        .FirstOrDefault(d => d.ImplementationType == type)?.Lifetime
-                        ?? ServiceLifetime.Transient;
+                    ServiceLifetime lifetime = LifetimeOf(s, type);
 
                     T? instance = lifetime == ServiceLifetime.Singleton ? s : null;
 
                     return (type, lifetime, instance);
                 });
+        }
+
+        // Only the registrations of T count: the same implementation type can be registered for another service type
+        // with another lifetime. An instance registration is a singleton; a factory registration cannot be matched to the
+        // object it built, so its lifetime is taken when every factory registration of T has the same one, and the
+        // service is otherwise resolved again from the provider (which applies the real lifetime) on each call.
+        private ServiceLifetime LifetimeOf(T resolved, Type type)
+        {
+            List<ServiceDescriptor> own = services.Where(d => d.ServiceType == typeof(T) && !d.IsKeyedService).ToList();
+            if (own.Any(d => ReferenceEquals(d.ImplementationInstance, resolved)))
+            {
+                return ServiceLifetime.Singleton;
+            }
+
+            if (own.FirstOrDefault(d => d.ImplementationType == type) is { } byType)
+            {
+                return byType.Lifetime;
+            }
+
+            List<ServiceLifetime> factories = own.Where(d => d.ImplementationFactory != null).Select(d => d.Lifetime).Distinct().ToList();
+            return factories.Count == 1 ? factories[0] : ServiceLifetime.Scoped;
         }
         private string GetServiceName(T instance)
         {
@@ -44,8 +66,8 @@ namespace AITaskAgent.Core.Abstractions
                 ?.GetValue(instance)?.ToString() ?? string.Empty;
         }
         /// <summary>
-        /// Returns the service called <paramref name="name"/>. A singleton is returned as is, a transient is created anew and a scoped
-        /// one is resolved from the provider; if no registered service has that name, the named options of <typeparamref name="T"/> are tried.
+        /// Returns the service called <paramref name="name"/>. A singleton is returned as is, a transient is created anew (through its
+        /// factory when it was registered with one) and a scoped one is resolved from the provider; if no registered service has that name, the named options of <typeparamref name="T"/> are tried.
         /// </summary>
         /// <param name="name">Name of the service, as read from its key property.</param>
         /// <returns>The service or options instance.</returns>
@@ -62,7 +84,9 @@ namespace AITaskAgent.Core.Abstractions
                 return entry.Lifetime switch
                 {
                     ServiceLifetime.Singleton => entry.Instance!,
-                    ServiceLifetime.Transient => (T)ActivatorUtilities.CreateInstance(sp, entry.Type),
+                    ServiceLifetime.Transient when services.Any(d => d.ServiceType == typeof(T) && !d.IsKeyedService && d.ImplementationType == entry.Type)
+                        => (T)ActivatorUtilities.CreateInstance(sp, entry.Type),
+                    ServiceLifetime.Transient => sp.GetServices<T>().First(s => GetServiceName(s) == name),
                     ServiceLifetime.Scoped => sp.GetServices<T>().First(s => GetServiceName(s) == name),
                     _ => throw new InvalidOperationException()
                 };
