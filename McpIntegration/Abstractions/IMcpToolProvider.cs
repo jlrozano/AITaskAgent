@@ -15,7 +15,7 @@ public interface IMcpToolProvider : IAsyncDisposable
 
     /// <summary>
     /// True from a successful <c>ConnectAsync</c> until <c>DisconnectAsync</c>. It does not notice a server that ends on its own
-    /// afterwards (ModelContextProtocol 0.5 exposes no signal for the end of a session): the next request fails instead.
+    /// afterwards (the provider does not watch the session after connecting): the next request fails instead.
     /// </summary>
     bool IsConnected { get; }
 
