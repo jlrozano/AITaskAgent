@@ -165,7 +165,7 @@ run at most its own `timeoutMs` plus the 2 s grace.
   full GC (what the compiled bundle and earlier calls committed is not charged to it). The `ArrayBuffer` cap is the runtime's: the
   largest `maxHeapMb` of the run.
 - **Whole process:** `maxHeapMb × 4 + maxHeapMb + 192 MB`, with the largest `maxHeapMb` of the run. Windows: *job object* (memory, a
-  single process, the worker dies if the host dies). Other platforms: the host checks the private memory every 25 ms and kills the process.
+  single process, the worker dies if the host dies). Other platforms: the host checks the private memory in use every 25 ms (on Linux `RssAnon`) and kills the process.
 - A worker that dies or exceeds its memory returns an error result with the step id; the host does not learn anything more.
 
 ## Cost and deployment
@@ -180,7 +180,7 @@ it is looked up, the environment variable `AITASKAGENT_SCRIPT_WORKER` points to 
 
 ## Known pending item
 
-The Linux path (memory watchdog instead of a *job object*) is written but has not been run. There is no per-process CPU limit
+The Linux path (memory watchdog instead of a *job object*) runs the test suite in a Linux container; macOS has not been run. There is no per-process CPU limit
 beyond `timeoutMs`. Script calls of one run are serialized, so parallel branches do not run JavaScript in parallel. One hook slot stays C#-only,
 `onConversationCreated` (see «JavaScript hooks»); the synchronous slots block a thread-pool thread while they wait for the worker (bounded).
 
