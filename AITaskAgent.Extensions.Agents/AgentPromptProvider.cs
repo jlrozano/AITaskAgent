@@ -54,6 +54,12 @@ public sealed partial class AgentPromptProvider : ITemplateProvider
     /// <summary>The names of every template (file names without <see cref="FileExtension"/>).</summary>
     public static IReadOnlyCollection<string> Names => [.. EmbeddedTemplates.Value.Keys];
 
+    /// <summary>
+    /// Files of the override directory skipped because their name is not a template. <see cref="Load"/> logs them when it
+    /// has a logger; the coordinator, which loads its prompts in its constructor (no logger yet), logs them on its first run.
+    /// </summary>
+    internal IReadOnlyList<string> IgnoredFiles { get; private init; } = [];
+
     /// <summary>The names whose text comes from the override directory.</summary>
     public IReadOnlyCollection<string> Overridden => [.. _overrides.Keys];
 
@@ -78,6 +84,7 @@ public sealed partial class AgentPromptProvider : ITemplateProvider
         }
 
         Dictionary<string, string> overrides = new(StringComparer.Ordinal);
+        List<string> ignored = [];
         foreach (string file in Directory.EnumerateFiles(folder, "*" + FileExtension).Order(StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(file);
@@ -85,13 +92,14 @@ public sealed partial class AgentPromptProvider : ITemplateProvider
             {
                 logger?.LogWarning("Agent prompt templates: '{File}' is not the name of a template and is ignored. The templates are: {Names}.",
                     file, string.Join(", ", EmbeddedTemplates.Value.Keys.Order(StringComparer.Ordinal)));
+                ignored.Add(file);
                 continue;
             }
 
             overrides[name] = Normalize(File.ReadAllText(file, Encoding.UTF8));
         }
 
-        AgentPromptProvider provider = new(folder, overrides);
+        AgentPromptProvider provider = new(folder, overrides) { IgnoredFiles = ignored };
         foreach (string name in overrides.Keys)
         {
             provider.Render(name, AgentPromptModels.SampleFor(name));

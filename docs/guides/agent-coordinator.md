@@ -1099,7 +1099,7 @@ never interpreted. Includes written in a template itself work, relative to the o
 
 `Options.PromptsDirectory` replaces the templates **file by file**: the provider looks up `<name>.md` there first and
 in the package after. The constructor loads it: a missing folder throws `DirectoryNotFoundException`, a file whose
-name is not a template is ignored, and each override is rendered once with a sample of its model, so a
+name is not a template is ignored with a warning (logged by the step's first run, as the constructor has no logger yet), and each override is rendered once with a sample of its model, so a
 wrong placeholder throws `AgentPromptException` there and not in the middle of a flow. A file is read as UTF-8, line
 endings become `\n` and trailing line breaks are dropped. A file is only the body: no front matter is read.
 

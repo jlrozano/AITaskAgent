@@ -805,9 +805,12 @@ public sealed partial class AgentSession
     // CREATED AGENTS
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// <summary>Under the lock: why an agent of the conversation or of the library cannot be launched, or null.</summary>
+    /// <summary>
+    /// Under the lock: why an agent of the conversation or of the library cannot be launched, or null. A catalog agent of the
+    /// same name ignoring case blocks it, as the catalog itself checks names (their tool names are compared ignoring case).
+    /// </summary>
     private string? UnavailableLocked(AgentSpecification agent) =>
-        _coordinator.Agents.Any(a => string.Equals(a.Name, agent.Name, StringComparison.Ordinal))
+        _coordinator.Agents.Any(a => string.Equals(a.Name, agent.Name, StringComparison.OrdinalIgnoreCase))
             ? "an agent of the catalog has the same name"
             : _factory?.Validate(agent);
 
@@ -1027,7 +1030,7 @@ public sealed partial class AgentSession
             return $"Error: {problem}. Call {AgentToolNames.ListModels} to see what is allowed.";
         }
 
-        if (_coordinator.Agents.Any(a => string.Equals(a.Name, agent.Name, StringComparison.Ordinal))
+        if (_coordinator.Agents.Any(a => string.Equals(a.Name, agent.Name, StringComparison.OrdinalIgnoreCase))
             || _conversationAgents.Find(_conversationKey, agent.Name) != null
             || (_library != null && await _library.GetAsync(agent.Name, cancellationToken) != null))
         {

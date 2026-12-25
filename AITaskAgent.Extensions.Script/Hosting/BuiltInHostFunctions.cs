@@ -22,12 +22,12 @@ public static class BuiltInHostFunctions
             "file.readText",
             (args, ctx, ct) => ReadText(args, Options(ctx), ct),
             "Reads a UTF-8 text file under the folders the host allows (no roots configured = always an error); at most 1 MiB.",
-            TextArgument("Path of the file (absolute, or relative to the first allowed folder).")),
+            TextArgument("Path of the file (absolute, or relative to the allowed folders, tried in order: the first one that has it).")),
         new DelegateHostFunction(
             "file.exists",
             (args, ctx, _) => Task.FromResult<JToken?>(Exists(args, Options(ctx))),
             "Tells whether a file exists under the folders the host allows (outside them: false).",
-            TextArgument("Path of the file (absolute, or relative to the first allowed folder).")),
+            TextArgument("Path of the file (absolute, or relative to the allowed folders, tried in order: true if any has it).")),
     ];
 
     private static ScriptHostOptions Options(ScriptCallContext ctx)

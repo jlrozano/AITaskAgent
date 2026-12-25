@@ -365,6 +365,7 @@ public sealed class AgentCoordinatorStep : StepBase
     private IReadOnlyList<AgentWorkflow>? _workflows;
     private List<string> _workflowWarnings = [];
     private bool _workflowWarned;
+    private int _promptsWarned;
 
     /// <summary>The logger of this step, for the warnings of the workflows read before any flow ran.</summary>
     internal ILogger WorkflowLogger => Logger;
@@ -657,6 +658,12 @@ public sealed class AgentCoordinatorStep : StepBase
         IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
         LlmPipelineContext llmContext = context.AsLlmContext(Name);
+        if (Prompts.IgnoredFiles.Count > 0 && Interlocked.Exchange(ref _promptsWarned, 1) == 0)
+        {
+            Logger.LogWarning("Agent prompt templates: {Files} are not names of templates and were ignored. The templates are: {Names}.",
+                string.Join(", ", Prompts.IgnoredFiles), string.Join(", ", AgentPromptProvider.Names.Order(StringComparer.Ordinal)));
+        }
+
         if (context.Runtime is not { } runtime)
         {
             return CreateErrorResult(
