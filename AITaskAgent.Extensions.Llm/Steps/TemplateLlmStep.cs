@@ -120,18 +120,20 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
 
 
     /// <summary>
-    /// The system message: the agent's system prompt and the step's, each rendered as a template (looked up by name in
-    /// <see cref="SystemTemplateProvider"/> first), the agent's first (<see cref="LlmAgent.ComposeSystemPrompt"/>).
+    /// The system message: the agent's system prompt and the step's, each rendered as a template, the agent's first
+    /// (<see cref="LlmAgent.ComposeSystemPrompt"/>). The agent's is looked up by name in the constructor's template provider
+    /// first, the step's in <see cref="SystemTemplateProvider"/>.
     /// </summary>
     protected override Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context)
         => DispatchSystemMessageHook(input, context, () => Task.FromResult(LlmAgent.ComposeSystemPrompt(
-            Render(Agent.SystemPrompt, input, context), Render(SystemPrompt, input, context))));
+            Render(Agent.SystemPrompt, input, context, _templateProvider), Render(SystemPrompt, input, context, SystemTemplateProvider))));
 
-    private string? Render(string? template, IStepResult input, PipelineContext context) =>
-        string.IsNullOrWhiteSpace(template) ? null : PromptTemplateResolver.Resolve(template, input, context, SystemTemplateProvider, _variables);
+    private string? Render(string? template, IStepResult input, PipelineContext context, ITemplateProvider? provider) =>
+        string.IsNullOrWhiteSpace(template) ? null : PromptTemplateResolver.Resolve(template, input, context, provider, _variables);
 
     /// <summary>
-    /// The provider used to resolve the system prompt as a template <b>name</b>. Defaults to the
+    /// The provider used to resolve the step's system prompt as a template <b>name</b> (the agent's own system prompt always
+    /// uses the constructor's provider). Defaults to the
     /// same <see cref="ITemplateProvider"/> passed to the constructor (matching
     /// <see cref="BuildUserMessageAsync"/>), but a subclass that composes its system prompt from
     /// literal fragments rather than a bare file name (e.g. appending an option catalogue) should

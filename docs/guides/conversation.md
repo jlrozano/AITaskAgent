@@ -22,10 +22,8 @@ The DI registration is **transient** and pre-configured with the `AITaskAgent:Co
 (`config.Conversation`): `MaxTokens` plus `ConversationOptions`, so `KeepFirstNMessages` and
 `UseBookmarks` are respected, with the registered `ILlmService.EstimateTokenCount` as the token
 counter (falling back to `NullLlmService` when no provider is registered). The conversation of a
-context built by `LlmPipelineContextFactory` (the pipeline's default context, `Create()`) takes
-`KeepFirstNMessages` and `UseBookmarks` from the options but keeps the constructor's `maxTokens`
-(4000) and default token counter; `CreateForConversationAsync` gives a new conversation the configured
-`MaxTokens`. That limit is only the default of `GetRecentMessages` and `GetMessagesWithSlidingWindow`
+context built by `LlmPipelineContextFactory` (the pipeline's default context, `Create()`, and a new
+conversation from `CreateForConversationAsync`) is built the same way. That limit is only the default of `GetRecentMessages` and `GetMessagesWithSlidingWindow`
 when they are called without one: the requests of LLM steps use `SlidingWindowMaxTokens`. A context
 you construct by hand without the `conversationOptions` argument keeps the defaults (2 and `true`).
 

@@ -83,7 +83,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
     /// would look up a file that can't exist (its "name" is a multi-paragraph string) and, on a miss,
     /// throw with a <c>FileTemplateProvider</c> built with <c>validateTemplates: true</c>. Forcing this
     /// to null makes <c>TemplateLlmStep</c> render the composed text directly as an inline template
-    /// instead. The agent's system prompt is rendered the same way, so it is never looked up by name here.
+    /// instead. The agent's own system prompt is not affected: it is still looked up by name in the provider.
     /// </summary>
     protected override ITemplateProvider? SystemTemplateProvider => null;
 

@@ -12,13 +12,15 @@ internal sealed class NullLlmService : ILlmService
     public string Name => "Null";
 
     public Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException(
-            "NullLlmService was invoked — the step's LLM preset was not resolved before execution. " +
-            "Create the step through the step registry with its configuration (it resolves the role from LlmEnvironment) or call YamlLlmStep.ResolveRole().");
+        => throw new InvalidOperationException(Message);
 
     public IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(LlmRequest request, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException(
-            "NullLlmService was invoked — the step's LLM preset was not resolved before execution.");
+        => throw new InvalidOperationException(Message);
+
+    private const string Message =
+        "NullLlmService was invoked: the step has no LLM service. Either its agent was not resolved before execution " +
+        "(create the step through the step registry with its configuration, which resolves the profile from LlmEnvironment, " +
+        "or call YamlLlmStep.ResolveAgent()), or the provider in use has no service (check its ServiceType in the configuration).";
 
     public int EstimateTokenCount(string text) => text.Length / 4;
 
