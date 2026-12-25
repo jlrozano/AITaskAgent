@@ -62,7 +62,7 @@ Creates a linked `CancellationToken` from `step.Timeout ?? IPipeline.DefaultStep
 
 A **null** resolved timeout would mean "no timeout" (the step runs with the incoming token
 untouched), but `Pipeline` always resolves a non-null `DefaultStepTimeout`: 1 minute through
-`AddAITaskAgent()` (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30 minutes (`PipelineOptions`) when
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30 minutes (`PipelineOptions`) when
 `Pipeline` is constructed directly. When an `OperationCanceledException` caused by the expiry reaches
 it, the middleware emits a `StepTimeoutEvent` carrying `StepName`, `StepPath` and
 `ConfiguredTimeout`, and returns an error result (`Step X exceeded its limit of N s`, carrying a `TimeoutException` as
@@ -121,6 +121,10 @@ Terminal middleware that handles retry logic:
    skipped after a fallback switch
 5. Calls `step.FinalizeAsync(...)` on completion (in `StepBase`: the virtual `FinalizeAsync`, then the `onFinalize` hook)
 
+One exit skips the finalization: when the token is cancelled during the wait between attempts, the
+`OperationCanceledException` of that wait escapes the middleware without calling `FinalizeAsync`. A cancellation
+thrown by the step itself is finalized and returned as an error result, as below.
+
 An exception thrown by a validator (any type except `OperationCanceledException`) is fatal too: the step is finalized
 and an error result returned, without retry. Hooks that run inside `step.ExecuteAsync` (`postProcess` and the LLM slots)
 throw a `StepHookException`, which is handled like any other exception of the step: fatal, no retry. Where each hook runs and how its errors are handled is in
@@ -132,7 +136,9 @@ failure message; `Validation failed after N attempts` is only logged.
 Exceptions are **fatal**, not retried. Only error results *without* an `OriginalException` are
 retried, on the theory that those are recoverable logic/parsing errors an LLM can self-correct.
 On those fatal paths (exception, or error with `OriginalException`) a step that implements
-`IFallbackable` is asked to switch provider first; when it does, the attempt counter resets to 1.
+`IFallbackable` is asked to switch provider first; when it does, the attempt counter resets to 1. An
+`OperationCanceledException` thrown while the token is cancelled is the exception: it is logged at information level,
+finalized and returned as an error result without asking for a fallback.
 
 ## Registering Custom Middlewares
 
@@ -158,8 +164,10 @@ order, ahead of the internal middlewares. Duplicate instances are ignored.
 ## Creating a Custom Middleware
 
 ```csharp
+using System.Diagnostics;
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
+using Microsoft.Extensions.Logging;
 
 public class LoggingMiddleware(ILogger<LoggingMiddleware> logger) : IPipelineMiddleware
 {
@@ -204,7 +212,8 @@ public class LoggingMiddleware(ILogger<LoggingMiddleware> logger) : IPipelineMid
 
 From PipelineVisualizer - emits context snapshots after each step. `ContextSnapshotEvent` is a custom event; its definition
 and a complete version of this middleware are in [Custom Middleware Example](../examples/custom-middleware.md), and how to
-define and send events of your own in [Custom Events](../extensibility/custom-events.md):
+define and send events of your own in [Custom Events](../extensibility/custom-events.md). Excerpt: the helpers
+`SerializeStepResults` and `SerializeMetadata` are in the sample (`Samples/PipelineVisualizer/Middleware/ContextBroadcastMiddleware.cs`):
 
 ```csharp
 public sealed class ContextBroadcastMiddleware(

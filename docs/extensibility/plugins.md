@@ -28,7 +28,7 @@ A plugin is driven by one public, concrete class that implements `IExtension` (n
 
 ### What the builder accepts
 
-`IExtensionBuilder` has three required members (`Services`, `Steps`, `AddStep`/`AddStepsFromAssembly`) and several members with a default body.
+`IExtensionBuilder` has required members (`Services`, `Steps`, the two `AddStep` overloads and `AddStepsFromAssembly`) and several members with a default body.
 What they do depends on the builder that runs `Register`:
 
 | Member | `services.AddExtension(...)` (plain host) | `PluginLoader` / `PluginExtensionRunner` |
@@ -41,12 +41,15 @@ What they do depends on the builder that runs `Register`:
 | `AddScriptObject` | `RegisteredScriptObject` service (read by the JavaScript extension) | captured |
 | `Plugin` | `null` | the plugin's `PluginContext` (id, version, folder, section) |
 
-A custom builder that cannot register one of these throws `NotSupportedException` from the default body.
+In a custom builder that does not implement them, the default bodies of `AddHook`, `AddResponseType`, `AddToolType`, `AddToolInstance`,
+`AddToolSourceInstance` and `AddTemplateSourceInstance` throw `NotSupportedException` (the two `*FromAssembly` methods call `AddHook` /
+`AddResponseType`); the default body of `AddScriptObject` adds a `RegisteredScriptObject` to `Services`, which every builder has.
 
 ### Declaring with `Info()`
 
 `Info()` returns an `ExtensionInfo`: a list of `ExtensionEntry(Kind, Name, Type, Description)` with kinds from `ExtensionKinds` (`step`, `tool`,
-`toolSource`, `hook`, `validator`, `resultValidator`, `responseType`, `templateSource`, `configuration`, `rootSection`, `scriptObject`). A loader
+`toolSource`, `hook`, `validator`, `resultValidator`, `responseType`, `templateSource`, `configuration`, `rootSection`, `scriptObject`, and
+`scriptLibrary`, which hosts list for a plugin's `js/*.js` files but which no registration ever reports). A loader
 compares it with what `Register` really registered (`ExtensionInfo.Difference`); a mismatch is the warning `info-mismatch`, not an error.
 `ExtensionDiscovery.Describe(assembly)` builds the declaration of what `AddStepsFromAssembly`, `AddHooksFromAssembly` and
 `AddResponseTypesFromAssembly` would register.
@@ -138,7 +141,8 @@ A plugin with no `IExtension` class is loaded by type discovery over its own ass
 - `ITool` classes with a public parameterless constructor, and `IToolSource` classes.
 - `public static` methods with `[Hook]`, `[Validator]` or `[ResultValidator]` (name `[Hook(Name = …)]`, else `Class.Method`).
 - Classes with `[ResponseType]` / `[ResponseType("Name")]`.
-- `ITemplateSource` classes, and at most one `IPluginConfiguration` (two is `multiple-configurations`).
+- `ITemplateSource` classes, and at most one `IPluginConfiguration` (two is `multiple-configurations`). Like the `IToolSource` classes, they must be
+  public and concrete with a public parameterless constructor.
 
 Prefer an `IExtension`: discovery cannot register services, and the declaration in `Info()` is what a trust dialog shows.
 
@@ -146,9 +150,10 @@ Prefer an `IExtension`: discovery cannot register services, and the declaration 
 
 ```csharp
 using AITaskAgent.Core.Abstractions;
-using AITaskAgent.Core.Hooks;
 using AITaskAgent.NugetLoader;
+using Microsoft.Extensions.DependencyInjection;
 
+// Fragment: app, localRepositoryFolder, dataDir, pluginFolder, logger and Log belong to the host.
 IStepRegistry registry = app.Services.GetRequiredService<IStepRegistry>();
 PluginLoader plugins = new(new PluginLoaderOptions
 {
@@ -157,7 +162,7 @@ PluginLoader plugins = new(new PluginLoaderOptions
     CacheDirectory = Path.Combine(dataDir, "nuget"),
     InstallDirectory = dataDir,                  // plugins.json and plugin-locks/
     Accept = plugin => [],                       // the host's last veto; return problems to refuse
-}, registry, new AllowListTrust(["Acme.Steps"]), logger);
+}, registry, new AllowListTrust(new HashSet<string> { "Acme.Steps" }), logger);
 
 foreach (LoadReport report in await plugins.LoadInstalledAsync())   // at start: never reads a source
     Log(report);
@@ -173,7 +178,7 @@ LoadReport folder = await plugins.InstallFolderAsync(pluginFolder);       // use
 | `AllowNetwork` | `false` | Resolve against the sources. Without it only the cache and locks already written are used. |
 | `AllowRemote` | `true` | `false` reads folder sources only. |
 | `TargetFramework` | `net10.0` | Framework of the `lib/` folder used. |
-| `MaxFolderFiles` | 20 000 | Largest folder plugin hashed. |
+| `MaxFolderFiles` | 20 000 | Most files a folder plugin may have (all are hashed); more is `invalid-plugin`. |
 | `MaxExtractedEntryBytes`, `MaxExtractedPackageBytes` | 256 MiB, 1 GiB | Decompression limits. |
 | `LegacyStepPackagesDirectory`, `SourcesOptionName` | `null` | Migration of an older store; the option name quoted when no source is configured. |
 | `Accept` | `null` | Called after approval and loading, before registration: returned problems refuse the whole plugin. |
@@ -194,12 +199,14 @@ The codes are listed in the XML documentation of `LoadProblem`; the ones a plugi
 `extension-not-found`, `invalid-extension`, `extension-failed` (`Register` threw), and the warnings `info-mismatch` and `info-failed`.
 
 Other members: `Installed` and `Loaded` (snapshots), `RemoveAsync(id)` (removes the record; the types stay loaded until the process restarts),
-`InspectFolder(folder)` (manifest, tree hash and contributions without loading or recording anything, for a "pending approval" list) and
+the static `PluginLoader.InspectFolder(folder)` (manifest, tree hash and contributions without loading or recording anything, for a "pending approval" list) and
 `ContentConflict(id, version, sha512)`.
 
 ### Trust policy
 
 ```csharp
+using AITaskAgent.NugetLoader;
+
 public sealed class AllowListTrust(IReadOnlySet<string> allowedIds) : ITrustPolicy
 {
     public ValueTask<bool> ApproveAsync(TrustRequest request, CancellationToken cancellationToken)
@@ -218,6 +225,7 @@ was already approved.
 The loader registers **steps only**. Everything else in a `LoadedPlugin` is for the host:
 
 ```csharp
+// Fragment. using AITaskAgent.Configuration; AITaskAgent.Core.Execution; AITaskAgent.Core.Hooks; AITaskAgent.NugetLoader; AITaskAgent.YAML.Schemas;
 // Before building the provider: keep the hook registry instance the YAML engine will use.
 HookRegistry hooks = builder.Services.GetOrAddHookRegistry();
 // ...
@@ -312,7 +320,7 @@ The C# extension compiles a package's C# into one in-process unit; a host decide
 
 - **`AddResponseType` in a plain host registers nothing usable.** `services.AddExtension(...)` stores a `RegisteredResponseType` service and no code
   of the framework reads it: `SchemaRegistry` does not know the name until the host adds it
-  (`schemas.Add(r.Name, ResponseSchemaBuilder.Build(r.Type)!)` for each `RegisteredResponseType`), as in the wiring example above.
+  (`schemas.Add(r.Name, schema)` for each `RegisteredResponseType` whose `ResponseSchemaBuilder.Build(r.Type)` is not null), as in the wiring example above.
 - **Adding is live; removing and updating are not.** Load contexts are not collectible and `IStepRegistry` has no removal: `RemoveAsync` and a new
   version take effect after a restart (`restart-required`).
 - **No sandbox.** A plugin runs in the host process with its permissions; the trust policy is the only barrier.

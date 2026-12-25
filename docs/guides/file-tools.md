@@ -1,6 +1,7 @@
 # File Tools
 
-`FileTools` (project `FileTools/FileTools.csproj`, namespace `AITaskAgent.FileTools`) gives an LLM step a set of
+`FileTools` (package `AITaskAgent.Extensions.Llm.FileTools`, project `FileTools/FileTools.csproj`, namespace
+`AITaskAgent.FileTools`) gives an LLM step a set of
 tools to list, search, read and edit files inside a sandbox of allowed directories. The tools are ordinary
 `ITool` implementations (they derive from `LlmTool` through `BaseFileTool`), so they emit the usual tool events, spans
 and metrics, and the model calls them like any other tool.
@@ -14,11 +15,11 @@ model (JSON arguments, text results, error messages written as guidance for the 
 | Tool name (as the model sees it) | Class | Read-only | What it does |
 |---|---|---|---|
 | `view_file` | `ViewFileTool` | yes | Shows a file with 1-based line numbers. At most 800 lines per call (the first 800 when `StartLine`/`EndLine` are omitted); lines over 2000 characters are cut and the cut is marked. Arguments: `AbsolutePath`, `StartLine`, `EndLine`. |
-| `write_to_file` | `WriteToFileTool` | no | Creates a file, or replaces a whole file when `Overwrite` is `true`. Content in `CodeContent` (one string) or `CodeLines` (array of lines). Missing directories are created. |
-| `replace_file_content` | `ReplaceFileContentTool` | no | Replaces one contiguous block: `TargetContent` must match text exactly inside the line window `StartLine`..`EndLine`; more than one match in the window is an error unless `AllowMultiple` is `true`. |
+| `write_to_file` | `WriteToFileTool` | no | Creates the file `TargetFile`, or replaces a whole file when `Overwrite` is `true`. Content in `CodeContent` (one string) or `CodeLines` (array of lines). Missing directories are created. |
+| `replace_file_content` | `ReplaceFileContentTool` | no | Replaces one contiguous block of `TargetFile` with `ReplacementContent`: `TargetContent` must match text exactly inside the line window `StartLine`..`EndLine`; more than one match in the window is an error unless `AllowMultiple` is `true`. |
 | `multi_replace_file_content` | `MultiReplaceFileContentTool` | no | Same as above for several non-contiguous blocks of one file (`ReplacementChunks`). |
 | `list_dir` | `ListDirTool` | yes | Lists the children of a directory (`DirectoryPath`; empty = the root). |
-| `find_by_name` | `FindByNameTool` | yes | Recursive glob search (`Pattern`, default `**/*`; `Extensions`, `Excludes`, `Directory`). Paginated with `Skip`/`Take` (50 results by default). `.git`, `bin` and `obj` are always excluded. |
+| `find_by_name` | `FindByNameTool` | yes | Recursive glob search (`Pattern`, default `**/*`; `Extensions`, `Excludes`, `Directory`). Paginated with `Skip`/`Take` (50 results by default, at most 100). `.git`, `bin` and `obj` are always excluded. |
 | `grep_search` | `GrepSearchTool` | yes | Text or regex search (`Query`, `IsRegex`, `CaseInsensitive`, `SearchPath`, `Includes`). Returns JSON with `Filename`, `LineNumber`, `LineContent`; capped at 50 matches, each line cut to 300 characters. |
 | `view_file_outline` | `ViewFileOutlineTool` | yes | Outline of classes and functions: Roslyn for `.cs` files, a regular-expression outline for other extensions. |
 | `view_code_item` | `ViewCodeItemTool` | yes | Shows named declarations (`File`, `NodePaths` such as `Order.Total` or `Order.total(int,String)` for an overload). C# is built in; other languages need an `ICodeItemLocator` (see below). |
@@ -27,8 +28,8 @@ Tool arguments are matched case-insensitively and a few aliases are accepted (`p
 `AbsolutePath`, for instance), because models are not consistent about argument names. A call whose JSON does not
 parse gets a `TOOL_CALL_ERROR` text back that tells the model to retry.
 
-`grep_search` and `find_by_name` skip `.git`, `bin` and `obj` (and `grep_search` also `node_modules`), binary files
-and, in a directory search, files over 1 MB. Results are sorted by path, so a capped result is the same on every run.
+`grep_search` and `find_by_name` skip `.git`, `bin` and `obj` (and `grep_search` also `node_modules`). `grep_search`
+also skips binary files (a line with a NUL character) and, in a directory search, files over 1 MB. Results are sorted by path, so a capped result is the same on every run.
 
 ## Registration
 
@@ -58,7 +59,7 @@ provider.UseAITaskAgent();   // copies the ITool services into AvailableTools.In
 | `AddFileTools(string rootDirectory, params string[] additionalAllowedDirectories)` | Sets the root and adds the extra directories. |
 | `AddFileTools(Action<FileToolsOptions> configure)` | Same, from `FileToolsOptions.RootDirectory` and `AdditionalAllowedDirectories`. |
 | `AddFileTools(IConfiguration configuration)` | Binds the `AITaskAgent:FileTools` section to `FileToolsOptions` and applies it. |
-| `services.AddExtension(new FileToolsExtension(options))` | What the overloads above call; `options` may be null. |
+| `services.AddExtension(new FileToolsExtension(options))` | What `AddFileTools()` calls (the other overloads apply their options first and then call it); `options`, applied when the extension registers, may be null. |
 
 Only the `IConfiguration` overload reads `appsettings.json`; `AddFileTools()` does not read the section:
 
@@ -244,10 +245,9 @@ Console.WriteLine(result.HasError ? result.Error?.Message : result.Value);
   needs separate sandboxes needs separate processes.
 - **Registration applies the configuration immediately.** The overloads with a root call `FileToolsConfiguration`
   while you are still registering services, before the provider is built.
-- **Misleading XML docs.** The remarks of `AddFileTools()` and of `FileToolsOptions.RootDirectory` say that without a
-  root the tools fall back to the executable's directory. The code does not: the fallback is
-  `<current working directory>/workspace` (`FileToolsConfiguration.RootDirectory`). The comment in
-  `Samples/FileToolsTestApp/Program.cs` repeats the old wording.
+- **A stale sample comment.** The comment in `Samples/FileToolsTestApp/Program.cs` says that without a root the tools
+  fall back to the executable's directory. The code does not: the fallback is `<current working directory>/workspace`
+  (`FileToolsConfiguration.RootDirectory`).
 - **Rooted paths on Unix** resolve under the root (see the note above), so additional allowed directories outside the
   root cannot be reached on Linux or macOS by an absolute path.
 - **Denials are exceptions.** A path outside the sandbox throws `UnauthorizedAccessException` inside the tool; the LLM

@@ -23,7 +23,8 @@ using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
 
-// agent: an LlmAgent from the configuration (ILlmAgentResolver.GetAgent). Prompts must render the input: tasks and notices arrive as the step input.
+// From the host: agent (an LlmAgent, ILlmAgentResolver.GetAgent), pipeline (IPipeline), eventChannel, serviceProvider.
+// Prompts must render the input: tasks and notices arrive as the step input.
 TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, string system) =>
     new(name, agent, promtTemplateString: "{{ input }}", systemTemplateString: system);
 
@@ -44,8 +45,8 @@ var result = await pipeline.ExecuteAsync("flow", [coordinator],
 ```
 
 Run the coordinator through `IPipeline.ExecuteAsync`; called directly it returns an error result. The optional
-`services.AddAgentCoordination()` registers `AgentFlowRegistry` and, for agent creation, an in-memory
-`IConversationAgentRegistry`.
+`services.AddAgentCoordination()` registers `AgentFlowRegistry`, for agent creation an in-memory
+`IConversationAgentRegistry`, and an in-memory `IAgentResultStore` with its purge hosted service.
 
 Agents can also be Markdown files (a frontmatter with `name`, `description`, `mode`, profile, tools and skills, the
 `user-invocable` and `disable-model-invocation` flags, and the system prompt as the body):

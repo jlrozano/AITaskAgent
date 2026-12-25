@@ -5,6 +5,7 @@
     <PackageId>AITaskAgent.Extensions.Llm.AspNetCore</PackageId>
     <RootNamespace>AITaskAgent.LLM.AspNetCore</RootNamespace>
     <Description>Server side of the llm-config protocol: endpoints that read, validate and save the AITaskAgent:LlmProviders section from what the registered ILlmService instances say about themselves.</Description>
+    <PackageTags>$(PackageTags);aspnetcore</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

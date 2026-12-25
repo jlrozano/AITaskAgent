@@ -2,14 +2,19 @@
 
 ## Requirements
 
-- **.NET 10.0** or later
-- **C# 14** language version
-- Visual Studio 2025+ / VS Code with C# extension / JetBrains Rider
+- **.NET 10.0** (`net10.0`) or later
+- An IDE with .NET 10 support: Visual Studio 2026, VS Code with the C# extension, or JetBrains Rider
 
 ## Reference the framework
 
-The framework is **not published to NuGet** — no project in this repository sets
-`PackageId` or `GeneratePackageOnBuild`, and `IsPackable` only appears as `false` (test projects and samples). Reference it as a project:
+The framework ships as NuGet packages named `AITaskAgent.*` (the full list is in [Releasing](../RELEASING.md#what-is-published)).
+While only preview versions exist, `dotnet add package` needs `--prerelease`:
+
+```bash
+dotnet add package AITaskAgent.Extensions.Llm --prerelease
+```
+
+From a checkout of this repository, reference the projects instead:
 
 ```bash
 dotnet add reference ../AITaskAgent/AITaskAgent.Extensions.Llm/AITaskAgent.Extensions.Llm.csproj
@@ -21,14 +26,25 @@ Or in your `.csproj`:
 <ProjectReference Include="..\AITaskAgent\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
 ```
 
-The framework is split into projects (see [Architecture v2](../ARCHITECTURE-v2.md)). `AITaskAgent.Extensions.Llm` brings
-`AITaskAgent.Core` and `AITaskAgent.Abstractions` with it and is what any application with LLM steps references; a pipeline
-without LLM steps can reference `AITaskAgent.Core` alone and use `AddAITaskAgentCore()` / `UseAITaskAgentCore()`. Add
-`AITaskAgent.Yaml` for declarative pipelines, `AITaskAgent.Extensions.Script` for JavaScript steps (it brings
-`AITaskAgent.Extensions.Script.Worker`, the process that runs them) and `AITaskAgent.Extensions.CSharp` for `CSharpStep`
-(references Core). `AITaskAgent.NugetLoader` (NuGet resolver and plugin loader) references `AITaskAgent.Abstractions` only. The tools
-(`FileTools`, `McpIntegration`) and the providers (`OpenAILLmService`, `GeminiLlmService`, `OllamaLlmService`, `ClaudeCodeLlmService`) are separate projects
-that reference the LLM extension; see [File tools](../guides/file-tools.md) and [MCP integration](../guides/mcp.md) for the two tool projects.
+The framework is split into packages, one per project (the script worker travels inside `AITaskAgent.Extensions.Script`); the
+package id equals the project name except for the providers and tools below. `AITaskAgent.Extensions.Llm` brings `AITaskAgent.Core` and `AITaskAgent.Abstractions` with it and is what any
+application with LLM steps references; a pipeline without LLM steps can reference `AITaskAgent.Core` alone and use
+`AddAITaskAgentCore()` / `UseAITaskAgentCore()`. Add `AITaskAgent.Yaml` for declarative pipelines,
+`AITaskAgent.Extensions.Script` for JavaScript steps (it brings `AITaskAgent.Extensions.Script.Worker`, the process that runs
+them) and `AITaskAgent.Extensions.CSharp` for `CSharpStep` (references Core). `AITaskAgent.NugetLoader` (NuGet resolver and
+plugin loader) references `AITaskAgent.Abstractions` only. The tools and the providers reference the LLM extension:
+
+| Project | Package |
+|---------|---------|
+| `FileTools` | `AITaskAgent.Extensions.Llm.FileTools` |
+| `McpIntegration` | `AITaskAgent.Extensions.Llm.Mcp` |
+| `OpenAILLmService` | `AITaskAgent.Extensions.Llm.OpenAI` |
+| `GeminiLlmService` | `AITaskAgent.Extensions.Llm.Gemini` |
+| `OllamaLlmService` | `AITaskAgent.Extensions.Llm.Ollama` |
+| `ClaudeCodeLlmService` | `AITaskAgent.Extensions.Llm.ClaudeCode` |
+| `CopilotCliLlmService` | `AITaskAgent.Extensions.Llm.CopilotCli` |
+
+See [File tools](../guides/file-tools.md) and [MCP integration](../guides/mcp.md) for the two tool packages.
 
 For the full walkthrough from an empty folder, see
 [Starting a New Project](new-project.md).
@@ -63,10 +79,12 @@ await host.RunAsync();
 ```
 
 > [!IMPORTANT]
-> `UseAITaskAgent()` is **not optional**. It forces creation of the `IPipeline` and
-> `PipelineContextFactory` singletons and registers every DI-registered `ITool` into
-> `AvailableTools.Instance`. Without it, the first call to `PipelineContextFactory.Create()`
-> throws `InvalidOperationException: PipelineContextFactory is not initialized.`
+> `UseAITaskAgent()` is **not optional**. It applies the process-wide observability switches
+> (`EnableTracing`, `EnableMetrics`, `IncludeContent`, `MaxContentChars`), forces creation of the `IPipeline` and
+> `PipelineContextFactory` singletons, starts the event bridge when it is enabled, builds the conversation storage (so a
+> wrong `Storage:Conversation` fails at startup) and registers every DI-registered `ITool` into
+> `AvailableTools.Instance`. Until something has built the `PipelineContextFactory` singleton, the static
+> `PipelineContextFactory.Create()` throws `InvalidOperationException: PipelineContextFactory is not initialized.`
 
 `AddAITaskAgent()` (core plus LLM extension) registers, among others:
 
@@ -75,11 +93,12 @@ await host.RunAsync();
 | `IPipeline` → `Pipeline` | Singleton | Built from `PipelineOptions` |
 | `PipelineContextFactory` | Singleton | Replaced by `LlmPipelineContextFactory` (so the default context is an `LlmPipelineContext`); also sets the static instance used by `PipelineContextFactory.Create()` |
 | `IStepRegistry` | Singleton (instance) | Core steps plus those the extensions register (`LlmStep`, ...) |
-| `IEventChannel` → `EventChannel` | Singleton | Log level from `Observability.EventLogLevel` |
-| `IPipelineContextStorage` → `InMemoryPipelineContextStorage` | Singleton | |
+| `IEventChannel` → `EventChannel` | Singleton | Log level and capacity from `Observability.EventLogLevel` and `EventChannelCapacity` |
+| `IPipelineContextStorage` → `InMemoryPipelineContextStorage` | Singleton | Default of `Storage:Context:Type` (`memory`); `file` gives `FilePipelineContextStorage` |
 | `ITemplateRendered` → `TinyTemplateRendered` | Singleton | |
 | `ITools` → `AvailableTools.Instance` | Singleton | |
-| `IConversationStorage` → `InMemoryConversationStorage` | Singleton | |
+| `IConversationStorage` → `InMemoryConversationStorage` | Singleton | Default of `Storage:Conversation:Type` (`memory`); also `file` and `yaml` |
+| `ILlmAgentResolver` | Transient | The current `LlmEnvironment` |
 | `ConversationContext` | Transient | Pre-configured with `Conversation.MaxTokens` |
 
 ## Configuration (appsettings.json)
@@ -125,16 +144,31 @@ See [Configuration](../guides/configuration.md) for the full schema and the star
 
 ## Verify Installation
 
+A complete program that runs one step without any LLM configuration:
+
 ```csharp
+using AITaskAgent.Configuration;
 using AITaskAgent.Core.Execution;
+using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddAITaskAgent();
+var host = builder.Build();
+host.Services.UseAITaskAgent();
 
 var pipeline = host.Services.GetRequiredService<IPipeline>();
 
+// EmptyStep cannot be a first step: its input type is void, so no input can be wrapped for it.
+var echo = new DelegatedStep<StepResult<string>, StepResult<string>>(
+    "Echo",
+    (self, input, context, attempt, last) => Task.FromResult(new StepResult<string>(self, input.Value)));
+
 var result = await pipeline.ExecuteAsync(
     name: "TestPipeline",
-    steps: [new EmptyStep()],
+    steps: [echo],
     input: "ping");
 
 Console.WriteLine($"Pipeline executed successfully: {!result.HasError}");
@@ -155,5 +189,7 @@ Console.WriteLine($"Pipeline executed successfully: {!result.HasError}");
 ### Enable Debug Logging
 
 ```csharp
+using Microsoft.Extensions.Logging;
+
 builder.Logging.AddFilter("AITaskAgent", LogLevel.Debug);
 ```

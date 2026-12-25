@@ -5,6 +5,7 @@
     <PackageId>AITaskAgent.Extensions.Llm.ClaudeCode</PackageId>
     <TargetFramework>net10.0</TargetFramework>
     <Description>AITaskAgent LLM provider backed by the Claude Code CLI.</Description>
+    <PackageTags>$(PackageTags);claude;claude-code;anthropic</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>

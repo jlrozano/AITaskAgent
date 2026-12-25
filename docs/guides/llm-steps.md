@@ -46,7 +46,7 @@ var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
 |-----------|------|-------------|
 | `name` | `string` | Step identifier; also the key under which the result is cached |
 | `agent` | `LlmAgent` | The agent the step runs as: its profile, instructions, tools and skills (the rules are in [Profiles and agents](configuration.md#profiles-and-agents)) |
-| `prompt` | `string` | User message, sent **verbatim**: `BaseLlmStep` renders no template, so `{{ input }}` would reach the model literally. Use `TemplateLlmStep` (or override `BuildUserMessageAsync`) to render one |
+| `prompt` | `string` | User message, sent **verbatim**: `BaseLlmStep` renders no template, so `{{ input }}` would reach the model literally. Use `TemplateLlmStep` (or override `BuildUserMessageAsync`) to render one. When blank, the agent's `PromptTemplate` is used |
 | `systemPrompt` | `string?` | The step's own part of the system prompt, after the agent's |
 
 ### Notable properties
@@ -152,9 +152,11 @@ is used as is, so `TemplateLlmStep`'s default names (`"{name}_prompt.md"`, `"{na
 resolve to `{name}_prompt.md` and `{name}_system.md`. Paths that escape `folderPath` are rejected.
 
 The provider keeps an LRU + TTL + size-bounded cache. When the file does not exist `Render` returns
-`null`, and `TemplateLlmStep` then uses the name it passed **as is, unrendered**: an inline template
-string passed together with a provider reaches the model with its `{{ }}` placeholders intact. Set
-`validateTemplates: true` to make a missing template throw `FileNotFoundException` instead.
+`null`, and `TemplateLlmStep` then decides what the string was: a single line ending in `.md` (such as
+the default `"{name}_prompt.md"`) is a missing template, and the step throws `InvalidOperationException`;
+anything else is taken as an inline template and rendered (a single word also logs a warning, in case
+it is a misspelled name). Set `validateTemplates: true` to make every missing template throw
+`FileNotFoundException` from the provider instead.
 
 With a provider, pass template **names** (`templateProvider: new FileTemplateProvider("./templates")`,
 `promtTemplateString: "Analyze_prompt"`); without one, the strings are the templates themselves.
@@ -169,7 +171,9 @@ When validation fails, the step:
 1. Creates a conversation bookmark before the first attempt
 2. On failure, adds the error message to the conversation
 3. The LLM sees the error and tries to self-correct
-4. On success, restores the bookmark and appends only the clean response
+4. When the step ends, restores the bookmark; on success it then appends only the user message and the
+   final answer (plus the tool traffic the step keeps, see [Conversation](conversation.md)), on failure
+   nothing
 
 ![Bookmark, retry, then rewind: what the conversation holds after a step succeeds or fails](../assets/images/llm-step-conversation-lifecycle.png)
 
@@ -177,7 +181,8 @@ When validation fails, the step:
 
 Every attempt appends to the conversation so role alternation stays valid mid-retry;
 `FinalizeAsync` rewinds to the bookmark and rewrites the turn, so the mid-retry noise never
-survives. There is no wait between attempts — no backoff.
+survives. Between attempts `RetryMiddleware` waits the step's `MiillisecondsBetweenRetries` (100 ms by
+default: a fixed delay, no backoff); a provider fallback restarts at attempt 1 without waiting.
 
 Exceptions are **not** retried — they are treated as system failures. Only error results without an
 `OriginalException` (invalid JSON, failed validation) trigger another attempt. See
@@ -213,12 +218,12 @@ let you change one stage of the step without subclassing it.
 | Slot | Delegate | When it runs |
 |------|----------|--------------|
 | `BuildUserMessage` | `HookAround<BuildMessageArgs, string?>` | When the user message is built; `next` returns the step's own message (`Prompt`, or the rendered template) |
-| `BuildSystemMessage` | `HookAround<BuildMessageArgs, string?>` | Same, for the system message. Tool guidelines and tag instructions are appended **after** it, so the hook does not see them |
+| `BuildSystemMessage` | `HookAround<BuildMessageArgs, string?>` | Same, for the system message. Tool guidelines, the skills index and tag instructions are appended **after** it, so the hook does not see them |
 | `ConfigureRequest` | `Func<ConfigureRequestArgs, LlmRequest>` | After the request is built and **before** the JSON response format is applied; returns the request to send |
 | `ParseResponse` | `HookAround<ParseResponseArgs, (IStepResult? Result, string? Error)>` | When the response is parsed; a non-null `Error` fails the attempt and the step retries with it as feedback |
 | `SelectConversation` | `Func<SelectConversationArgs, Task>` | First attempt of every round: set `args.UseHistory` to `false` to run on a fresh empty conversation |
 | `OnConversationCreated` | `Func<ConversationCreatedArgs, Task>` | Notification right after the conversation is chosen |
-| `OnToolLimit` | `Func<ToolLimitArgs, Task<ToolLimitDecision>>` | When the tool loop ends without an answer (`MaxToolIterations` reached, or the repeat detector cut the loop) |
+| `OnToolLimit` | `Func<ToolLimitArgs, Task<ToolLimitDecision>>` | When the tool loop ends without an answer (`MaxToolIterations` reached, or the repeat detector or a tool's `ToolLoopStopRequestedException` cut the loop) |
 
 The three *around* slots receive `next`, the built-in behaviour. When you only want to adjust what the
 built-in behaviour produced, wrap a plain callback with `HookForms.After` (namespace
@@ -228,6 +233,7 @@ built-in behaviour produced, wrap a plain callback with `HookForms.After` (names
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Hooks;
+using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
 
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
@@ -271,9 +277,11 @@ class, see [Custom Steps](../extensibility/custom-steps.md).
 
 ### Observability of LLM calls
 
-Each provider call records the metrics `aitaskagent.llm.requests`, `aitaskagent.llm.tokens`,
-`aitaskagent.llm.cost` (USD) and `aitaskagent.llm.duration` (ms) on the `AITaskAgent.Pipeline` meter, and emits
-`LlmRequestEvent` / `LlmResponseEvent`. The step-level activity and `StepStarted`/`StepCompleted`
+Each provider call (not one refused by an open circuit breaker) records the metrics
+`aitaskagent.llm.requests`, `aitaskagent.llm.tokens`, `aitaskagent.llm.cost` (USD) and
+`aitaskagent.llm.duration` (ms) on the `AITaskAgent.Pipeline` meter, and a successful call emits
+`LlmResponseEvent`. `LlmRequestEvent` is emitted once per round, on its first attempt (and again after a
+provider fallback), not on every retry or tool iteration. The step-level activity and `StepStarted`/`StepCompleted`
 events can be enriched (override, `Enrichable` or `Hooks`); the LLM request/response events have no
 enrichment point of their own. See [OpenTelemetry](opentelemetry.md).
 
@@ -390,8 +398,8 @@ public sealed record LlmResponse
 `LlmResult` follows the Result pattern for provider-level failures: build it with
 `LlmResult.Success(...)` or `LlmResult.Failure(error, isRetriable)` instead of throwing.
 `IsRetriable` is consumed by the provider services themselves (`OpenAILlmService` and its subclasses,
-`OllamaLlmService`, `GeminiLlmService`), which retry those failures internally with the delays of their
-`RetryPolicy`.
+`OllamaLlmService`, `GeminiLlmService`, `ClaudeCodeLlmService`), which retry those failures internally
+with their own retry settings.
 Whatever failure reaches the step, retriable or not, is wrapped in an `LlmProviderException`, is not
 retried by `RetryMiddleware`, and goes to the fallback chain.
 

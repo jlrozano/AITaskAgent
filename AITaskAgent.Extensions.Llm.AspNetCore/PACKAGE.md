@@ -11,28 +11,35 @@ own `Describe()`.
 dotnet add package AITaskAgent.Extensions.Llm.AspNetCore
 ```
 
-It depends on `AITaskAgent.Extensions.Llm`.
+It depends on `AITaskAgent.Extensions.Llm` and on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`).
 
 ## Minimal example
 
 ```csharp
 using AITaskAgent.LLM.AspNetCore;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 
-// Register the ILlmService providers the screen may configure (for example from AITaskAgent.Extensions.Llm.OpenAI).
+var builder = WebApplication.CreateBuilder(args);
+
+// Register the ILlmService providers the screen may configure (for example from AITaskAgent.Extensions.Llm.OpenAI),
+// and the host's authentication and authorization.
 
 builder.Services.AddLlmConfigEndpoints(o =>
 {
     o.EnvironmentFile = Path.Combine(builder.Environment.ContentRootPath, "appsettings.json");
-    o.TemplatesFolder = Path.Combine(builder.Environment.ContentRootPath, "prompts");   // omit: no template routes
+    o.TemplatesFolder = Path.Combine(builder.Environment.ContentRootPath, "prompts");   // omit: the template routes answer 404
 });
 
 var app = builder.Build();
 app.MapLlmConfigEndpoints("/api/llm-config")   // the default prefix
    .RequireAuthorization();                    // the endpoints read and write secrets: protect them
+app.Run();
 ```
 
-Routes under the prefix: `GET /service-types`, `GET` and `PUT /environment`, `POST /environment/validate`,
-`POST /providers/models` and `/templates/{name}`. The package adds no authentication; secrets are returned masked.
+Routes under the prefix: `GET /` (protocol and features), `GET /service-types`, `GET` and `PUT /environment`,
+`POST /environment/validate`, `POST /providers/models`, `GET /templates` and `GET`, `PUT` and `DELETE /templates/{name}`.
+The package adds no authentication; secrets are returned masked.
 
 ## Documentation
 

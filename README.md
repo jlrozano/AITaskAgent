@@ -29,8 +29,9 @@ Every run is observable through one in-process event channel, OpenTelemetry trac
 
 ## How it fits together
 
-The assemblies have one-way dependencies. The engine knows nothing about LLMs; LLM support, YAML, JavaScript, C# steps,
-file tools and MCP are extensions that register steps and services through `IExtension`.
+The assemblies have one-way dependencies. The engine knows nothing about LLMs; LLM support, JavaScript, C# steps, file tools
+and MCP are extensions that register steps and services through `IExtension`. YAML support registers its services directly
+(`AddAITaskAgentYaml()`).
 
 | Project | Contents |
 |---------|----------|
@@ -43,7 +44,8 @@ file tools and MCP are extensions that register steps and services through `IExt
 | `AITaskAgent.Extensions.CSharp` | `CSharpStep`: C# compiled with Roslyn, run in the host process (`AddCSharpExtension()`) |
 | `AITaskAgent.NugetLoader` | Resolves NuGet packages and loads plugins; references only `AITaskAgent.Abstractions` |
 | `FileTools`, `McpIntegration` | Tool extensions (`AddFileTools()`, `AddMcpToolProvider()`) |
-| `OpenAILLmService`, `OllamaLlmService`, `GeminiLlmService`, `ClaudeCodeLlmService` | LLM providers (see [Providers](#providers)) |
+| `AITaskAgent.Extensions.Llm.AspNetCore` | HTTP endpoints that read, validate and save the `AITaskAgent:LlmProviders` section (`AddLlmConfigEndpoints()`, `MapLlmConfigEndpoints()`) |
+| `OpenAILLmService`, `OllamaLlmService`, `GeminiLlmService`, `ClaudeCodeLlmService`, `CopilotCliLlmService` | LLM providers (see [Providers](#providers)) |
 
 ![The two axes of the framework: how work is defined, and how a prompt reaches a model](docs/assets/images/framework-map.png)
 
@@ -180,7 +182,8 @@ schema support (`Inference.JsonSupport = false`) the schema goes into the system
 
 **Attachments.** A user message can carry images and PDFs: `conversation.AddUserMessage(text, [MessageAttachment.FromBytes(
 AttachmentKind.Image, "image/png", bytes)])`. Images work with the OpenAI-compatible, Responses, Gemini and Ollama services;
-PDFs only with the Responses services and Gemini (chat completions and Ollama fail with `NotSupportedException`);
+PDFs only with the Responses services and Gemini (chat completions and Ollama return a non-retriable failure that wraps a
+`NotSupportedException`);
 `claude-code` saves them as temporary files the model opens with its `Read` tool (`Attachments: Files`, the default). An
 attachment weighs in the token budget with a fixed estimate (1000 tokens per image, 1500 per estimated PDF page) and its
 base64 never reaches a log.
@@ -203,7 +206,8 @@ per-branch cloning. It exists only in `LlmPipelineContext`; a pipeline with LLM 
 
 Tools are functions the model calls. Extend `LlmTool` (template method: implement `Name`, `Description`,
 `ParametersSchema`, `InternalExecuteAsync`); the framework adds the trace, events, metrics and error handling. `ITool` gives
-full control, but a directly implemented tool emits no observability data.
+full control: the tool loop still wraps every call in the `Tool.<name>` span and the tool metrics (`ToolInvoker`), but a
+directly implemented tool sends no `tool.started`/`tool.completed` events.
 
 The tool loop ends on a final answer, on `MaxToolIterations` (default 5), on a repetition guard (read-only tools may repeat
 more than mutating ones), or when a tool throws `ToolLoopStopRequestedException`. Duplicate calls in one batch are dropped.
@@ -409,12 +413,12 @@ kept in code; OpenRouter's listing API returns prices.
 
 ## Monitoring and observability
 
-Four independent channels describe a run:
+Five independent channels describe a run:
 
 | Channel | API | Use |
 |---------|-----|-----|
 | Events | `IEventChannel`, `IProgressEvent` | Real-time UI, SSE, WebSocket, per-run subscribers. The whole event reaches subscribers, in process |
-| Logs | `ILogger`, event `WriteLog` | Debugging; one log line per event, with the common fields only (type, step, correlation id) unless the event adds its own; every log entry carries `Step`, `Path`, `CorrelationId` |
+| Logs | `ILogger`, event `WriteLog` | Debugging; one log line per event, with the common fields only (type, step, correlation id) unless the event adds its own; every log entry written while a step runs carries `Step`, `Path`, `CorrelationId` in a logging scope |
 | Traces | `Activity` on `ActivitySource` `AITaskAgent` | Distributed tracing: OpenTelemetry, Application Insights, Seq, Jaeger |
 | Event spans | `EventTelemetryBridge`, `ActivitySource` `AITaskAgent.Events` | Opt-in: the events as spans under the step that raised them, with usage, cost and duration |
 | Metrics | `Meter` `AITaskAgent.Pipeline` | Dashboards and alerts through OpenTelemetry |
@@ -446,7 +450,7 @@ await foreach (IProgressEvent evt in stream.Reader.ReadAllAsync(ct))
 
 - **Handler** (`Subscribe`): a bounded buffer and a background loop. Capacity from `AITaskAgent:Observability:EventChannelCapacity` (1000).
 - **Reader** (`CreateSubscription`, `IEventSubscription.Reader`): the shape for SSE or WebSockets. Default capacity 100.
-- Buffers use `DropOldest`: a slow consumer never blocks the pipeline; the oldest event is dropped with a warning.
+- Buffers use `DropOldest`: a slow consumer never blocks the pipeline; the oldest event is dropped, with one warning per episode.
 - **Per-run subscribers**: `ExecuteAsync(..., subscribers: [...])` creates a local channel for that run, so concurrent runs never see each other.
 - **SSE and WebSockets are not built in.** The framework gives the reader; the endpoint is application code.
 
@@ -457,8 +461,8 @@ await foreach (IProgressEvent evt in stream.Reader.ReadAllAsync(ct))
 
 ### Event catalogue
 
-All events implement `IProgressEvent` and live in `AITaskAgent.Observability.Events`; all but `StepProgressEvent` derive from
-`ProgressEventBase` (`StepName`, `EventType`, `Timestamp`, `CorrelationId`, `SuppressFromUser`).
+All events implement `IProgressEvent`. Those below live in `AITaskAgent.Observability.Events` (the agent coordinator's own
+events are in `AITaskAgent.Agents.Events`); all but `StepProgressEvent` derive from `ProgressEventBase` (`StepName`, `EventType`, `Timestamp`, `CorrelationId`, `SuppressFromUser`).
 
 | Event | `EventType` | Emitted by | Meaning |
 |-------|-------------|------------|---------|
@@ -469,7 +473,7 @@ All events implement `IProgressEvent` and live in `AITaskAgent.Observability.Eve
 | `StepCompletedEvent` | `step.completed` | `ObservabilityMiddleware` | Once per step, after all retries: `Success`, `Duration`, `ErrorMessage`, `AdditionalData`, `Display` |
 | `StepValidationEvent` | `step.validation` | `RetryMiddleware` | Structural or semantic validation failed (`ValidationType`) |
 | `StepTimeoutEvent` | `step.timeout` | `TimeoutMiddleware` | Step exceeded its limit |
-| `StepRoutingEvent` | `step.routing` | `SwitchStep<TIn>`, `RouterStep` | Route chosen (not emitted by the declarative `SwitchStep`) |
+| `StepRoutingEvent` | `step.routing` | `SwitchStep<TIn>`, `RouterStep` | Route chosen; the declarative `SwitchStep` emits it too, through the `SwitchStep<TIn>` it runs |
 | `BranchStartedEvent` / `BranchCompletedEvent` | `branch.started` / `branch.completed` | `ParallelStep` | Branch lifecycle |
 | `LoopExhaustedEvent` | `loop.exhausted` | `LoopStep` | `maxIterations` reached without a break |
 | `LlmRequestEvent` | `llm.request` | `BaseLlmStep`, once before the first call | What is sent: model, system prompt and user message (cut at 16,384 characters), tool names, history size |
@@ -596,7 +600,8 @@ Steps override `EnrichActivityBefore/After`, `EnrichStartedEvent` and `EnrichCom
 through `step.Enrichable`; custom fields go into the completed event's `AdditionalData`. `LlmTool` exposes the same four hooks
 as `virtual` methods. Its `AdditionalData` already holds `parameters` and `result`; add to it rather than replacing it.
 The same slots exist as hooks (`StepHooks`), so enrichment can be attached from outside the class, from YAML or from JavaScript.
-Only the first attempt of a step is enriched, and a throwing hook is ignored while a throwing override fails the step.
+Only the first attempt of a step is enriched, and a throwing hook is ignored while a throwing override or `Enrichable`
+fails the step.
 
 → details: [Event system, enriching events](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/event-system.md#enriching-events), [OpenTelemetry](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/opentelemetry.md), [Hooks and validators](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/hooks-and-validators.md)
 
@@ -669,6 +674,10 @@ is live; removing or updating needs a restart.
 ### Custom tools
 
 ```csharp
+using AITaskAgent.Core.Models;        // PipelineContext
+using AITaskAgent.LLM.Tools.Base;     // LlmTool
+using Microsoft.Extensions.Logging;
+
 public sealed class WeatherTool : LlmTool
 {
     public override string Name => "get_weather";
@@ -737,6 +746,7 @@ names registered in `IHookRegistry`.
 |------|------|---------|
 | `PostProcess` | `StepHooks` | After each successful attempt, before validation; can change the result |
 | `OnFinalize` | `StepHooks` | Once after the last attempt |
+| `OnTimeout` | `StepHooks` | When the step's time limit expires, before it is cancelled; returns whether the step ends by itself. Code only, not a YAML `hooks:` key |
 | `EnrichActivityBefore/After`, `EnrichStarted`, `EnrichCompleted` | `StepHooks` | Observability enrichment |
 | `BuildUserMessage`, `BuildSystemMessage`, `ConfigureRequest`, `ParseResponse` | `LlmStepHooks` | Shape the prompt, request or parsed response |
 | `SelectConversation`, `OnConversationCreated`, `OnToolLimit` | `LlmStepHooks` | Choose the conversation; answer when the tool loop ends without one |
@@ -774,9 +784,9 @@ Everything lives under the `AITaskAgent` section.
 |---------|------|--------|
 | `Observability` | `EventLogLevel`, `EventChannelCapacity`, `EnableTracing`, `EnableMetrics`, `IncludeContent`, `MaxContentChars`, `EventTelemetry` (`Enabled`, `IncludeContent`, `MaxContentChars`) | Logging, buffers, telemetry switches, event spans |
 | `Timeouts` | `DefaultPipelineTimeout` (10 min), `DefaultStepTimeout` (1 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
-| `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks` | History size and trimming |
+| `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks`, `ToolResultRetention` (`Discard`, `Summarize`, `Full`) | History size and trimming; what a turn keeps of its tool calls |
 | `CircuitBreaker` | `FailureThreshold` (5), `OpenDurationSeconds` (60) | Default per LLM provider; a provider can override |
-| `Storage` | `Context:Type` (`memory`, `file`), `Conversation:Type` (`memory`, `file`, `yaml`), `Directory` | Where suspended runs and conversations live |
+| `Storage` | `Context:Type` (`memory`, `file`), `Conversation:Type` (`memory`, `file`, `yaml`), and a `Directory` for each | Where suspended runs and conversations live |
 | `LlmProviders` | `Providers`, `Profiles`, `DefaultProfile`, `FallbackProviders`, `ProfileDefaults` | Provider and profile matrix |
 
 `AITaskAgentOptions` and `PipelineOptions` are read at startup; change values through configuration sources. `RateLimit` is
@@ -799,6 +809,7 @@ Each provider is an `ILlmService`, selected by the `ServiceType` of a configured
 | `ollama` | `OllamaLlmService` (`OllamaLlmService`) | Local Ollama server; lists models. A prompt that does not fit the context window fails with `OllamaContextTooSmallException` instead of an empty answer |
 | `gemini` | `GeminiLlmService` (`GeminiLlmService`) | Google.GenAI; thinking configuration, context caching, Files API, search grounding |
 | `claude-code` | `ClaudeCodeLlmService` (`ClaudeCodeLlmService`) | Runs the Claude Code CLI as the model; tool modes `Native`, `Tags`, `InProcess`; streaming and usage reporting |
+| `copilot-cli` | `CopilotCliLlmService` (`CopilotCliLlmService`) | Runs the GitHub Copilot CLI as the model (`copilot -p`); `BaseUrl` is the absolute path of the native executable (required); register with `AddCopilotCliLlmService()` |
 
 **Gemini context caching** stores a large block (at least 1024 tokens) on Google's side for later turns at a lower input
 price. `GeminiCacheManager` creates, reads, updates and lists caches; a conversation uses one through its
@@ -843,6 +854,10 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
   `@aitaskagent/chat` is MIT-licensed but `private: true` and not on npm yet. Consume it from source through a Vite alias and
   TypeScript `paths` after `npm ci` in `Web/chat`.
   → details: [Web/chat README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/README.md)
+- **Web/llm-config** (`Web/llm-config`): a reusable React 19 editor of the LLM configuration (providers, profiles, defaults,
+  templates) that consumes `llm-config-protocol/2` over HTTP; `AITaskAgent.Extensions.Llm.AspNetCore` serves it
+  (`MapLlmConfigEndpoints`). The package `@aitaskagent/llm-config` is MIT-licensed and `private: true`, like `Web/chat`.
+  → details: [Web/llm-config README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/README.md)
 
 ---
 
@@ -850,7 +865,7 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
 
 | Mechanism | Scope | Behaviour |
 |-----------|-------|-----------|
-| `RetryMiddleware` | Every step | Up to `MaxRetries` (3). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MiillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
+| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MiillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
 | `TimeoutMiddleware` | Every step | `step.Timeout`, else `DefaultStepTimeout`. Global across retries. Expiry yields an error result and a `StepTimeoutEvent` |
 | Provider fallback | LLM steps | A `LlmProviderException` moves the step to the next `Fallbacks` entry of its profile, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
 | `CircuitBreaker` | Each LLM provider | Opens after `FailureThreshold` (5) consecutive failures for `OpenDurationSeconds` (60). While open, calls fail at once and the fallback chain takes over. 4xx other than 408/429 do not count |
@@ -890,7 +905,15 @@ Runnable projects under `Samples/`. Test projects are not listed.
 
 ## Quick start
 
-Requires the .NET 10 SDK. See [Installation](https://github.com/jlrozano/AITaskAgent/blob/master/docs/getting-started/installation.md).
+Requires the .NET 10 SDK. The framework ships as NuGet packages named `AITaskAgent.*` (preview versions for now, hence
+`--prerelease`):
+
+```bash
+dotnet add package AITaskAgent.Extensions.Llm --prerelease      # brings AITaskAgent.Core and AITaskAgent.Abstractions
+dotnet add package AITaskAgent.Extensions.Llm.OpenAI --prerelease
+```
+
+See [Installation](https://github.com/jlrozano/AITaskAgent/blob/master/docs/getting-started/installation.md) for the package of each project.
 
 ```csharp
 using AITaskAgent.Configuration;
@@ -966,6 +989,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 - .NET 10.0 (`net10.0`); C# 14 (`LangVersion` 14 in the core projects)
 - Native V8 for `ScriptStep` on the target platform (`win-x64`, `linux-x64`)
 - The `claude-code` provider needs the Claude Code CLI installed and authenticated
+- The `copilot-cli` provider needs the GitHub Copilot CLI installed and authenticated
 
 **Dependencies**
 
@@ -974,7 +998,7 @@ and the [Quick start guide](https://github.com/jlrozano/AITaskAgent/blob/master/
 | Microsoft.Extensions.Logging.Abstractions, DependencyInjection.Abstractions, Options, Http | 10.0.0 (Logging and DependencyInjection abstractions resolve to 11.0.1 in `McpIntegration`, through ModelContextProtocol.Core 2.5.0) | Most projects | Logging, DI, options, HTTP client factory |
 | Newtonsoft.Json | 13.0.4 | Abstractions, Core, Llm, Yaml, Worker, `FileTools`, `McpIntegration` | Tolerant JSON for LLM output and results |
 | NJsonSchema | 11.6.1 | Abstractions, Core, Llm, Yaml | JSON Schema for tools and for run-time validation of YAML step inputs and outputs |
-| YamlDotNet | 13.0.1 | Core, Llm, Yaml | Declarative pipelines and the template engine |
+| YamlDotNet | 18.1.2 | Core, Llm, Yaml | Declarative pipelines and the template engine |
 | Microsoft.ClearScript.V8 | 7.5.0 | `AITaskAgent.Extensions.Script.Worker` | JavaScript engine for `ScriptStep` |
 | Microsoft.CodeAnalysis.CSharp | 5.0.0 | `AITaskAgent.Extensions.CSharp`, `FileTools` | Roslyn for `CSharpStep` and the C# outline; not referenced by the engine |
 | NuGet.Protocol, Packaging, Frameworks, Versioning | 7.3.1 | `AITaskAgent.NugetLoader` | Package resolution |

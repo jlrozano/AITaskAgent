@@ -10,7 +10,7 @@ You have two options when creating tools:
 
 | Approach | When to Use | Observability | Complexity |
 |----------|-------------|---------------|------------|
-| **Implement `ITool`** | Simple tools, full control | Manual | Low |
+| **Implement `ITool`** | Simple tools, full control | Span and metrics from the tool loop; events manual | Low |
 | **Extend `LlmTool`** | Most cases, automatic observability | Automatic | Medium |
 
 ### Recommendation
@@ -32,29 +32,28 @@ The tail runs in a `finally`, so a tool that throws still records its metrics an
 
 ### Template Method Pattern
 
-The `ExecuteAsync()` method is **non-virtual** (you cannot override it). It controls the execution flow and calls your implementation at the right time:
+The `ExecuteAsync()` method is **non-virtual** (you cannot override it). It controls the execution flow and calls your implementation at the right time (simplified outline, not the real body):
 
 ```csharp
-public abstract class LlmTool : ITool
+public abstract class LlmTool : ITool, IDisplayable
 {
     // ❌ NON-VIRTUAL - You cannot override this
-    public async Task<string> ExecuteAsync(
+    public Task<string> ExecuteAsync(
         string argumentsJson,
         PipelineContext context,
         string stepName,
         ILogger logger,
         CancellationToken cancellationToken = default)
     {
-        // 1. Create trace activity
-        // 2. Add basic tags
-        // 3. HOOK: EnrichActivityBefore()
-        // 4. HOOK: EnrichStartedEvent()
-        // 5. Send ToolStartedEvent
-        // 6. ⚡ YOUR CODE: InternalExecuteAsync()
-        // 7. HOOK: EnrichActivityAfter()   (finally block from here on)
-        // 8. Record metrics
-        // 9. HOOK: EnrichCompletedEvent()
-        // 10. Send ToolCompletedEvent
+        // 1. Join the Tool.{Name} span ToolInvoker opened (or open one: span, basic tags, metrics)
+        // 2. HOOK: EnrichActivityBefore()
+        // 3. HOOK: EnrichStartedEvent(), then render DisplayStart
+        // 4. Send ToolStartedEvent
+        // 5. ⚡ YOUR CODE: InternalExecuteAsync()   (under ExecutionTimeout, if any)
+        // 6. HOOK: EnrichActivityAfter()   (finally block from here on)
+        // 7. HOOK: EnrichCompletedEvent(), then render DisplayEnd
+        // 8. Send ToolCompletedEvent
+        // 9. ToolInvoker records the metrics and closes the span
     }
 
     // ✅ ABSTRACT - You MUST implement this
@@ -71,8 +70,16 @@ public abstract class LlmTool : ITool
 You must implement these abstract members:
 
 ```csharp
+using AITaskAgent.Core.Models;
+using AITaskAgent.LLM.Tools.Base;
+using Microsoft.Extensions.Logging;
+using System.Text.Json;
+
 public class WeatherTool : LlmTool
 {
+    // Models send camelCase names ("location"); the records below use PascalCase.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     // 1. Tool name (unique identifier)
     public override string Name => "get_weather";
     
@@ -105,11 +112,17 @@ public class WeatherTool : LlmTool
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson);
-        var weather = await FetchWeatherAsync(args.Location, args.Unit);
+        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson, Json)!;
+        var weather = await FetchWeatherAsync(args.Location, args.Unit, cancellationToken);
         return JsonSerializer.Serialize(weather);
     }
+
+    // Your weather source goes here.
+    private static Task<WeatherResult> FetchWeatherAsync(string location, string? unit, CancellationToken cancellationToken) =>
+        Task.FromResult(new WeatherResult(18, "sunny"));
 }
+
+record WeatherResult(double Temp, string Condition);
 
 record WeatherArgs(string Location, string? Unit = "celsius");
 ```
@@ -173,7 +186,7 @@ protected override void EnrichActivityBefore(
     string argumentsJson,
     PipelineContext context)
 {
-    var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson);
+    var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson, Json)!;
     activity?.SetTag("weather.location", args.Location);
     activity?.SetTag("weather.unit", args.Unit ?? "celsius");
 }
@@ -189,7 +202,8 @@ protected override void EnrichActivityAfter(
     string result,
     PipelineContext context)
 {
-    var weather = JsonSerializer.Deserialize<WeatherResult>(result);
+    if (string.IsNullOrEmpty(result)) return;   // the call failed: result is empty
+    var weather = JsonSerializer.Deserialize<WeatherResult>(result, Json)!;
     activity?.SetTag("weather.temperature", weather.Temp);
     activity?.SetTag("weather.condition", weather.Condition);
 }
@@ -252,7 +266,11 @@ Two independent brakes: `MaxToolIterations` is the hard ceiling and fails the LL
 repetition check cuts the loop early and gracefully when the model keeps asking for the same calls.
 A tool can also end the loop itself by throwing `ToolLoopStopRequestedException`: its message is
 the tool result, the rest of the batch still runs, and the step returns that message as the final
-answer without another LLM call.
+answer without another LLM call. Set `IsExpected = true` on it when ending the turn is the tool's
+normal outcome (a question to the user): the step then logs the stop at debug level instead of as a
+warning. Such a tool should implement `ITool` directly, as the framework's own do: an `LlmTool` reports
+any exception from `InternalExecuteAsync`, this one included, as a failed call (`ToolCompletedEvent`
+with `Success = false` and an error log line).
 
 ### Execution Flow
 
@@ -293,7 +311,7 @@ a `ToolIterationLimitExceededException` (derives from `InvalidOperationException
 `StepName` and `MaxToolIterations`). It is not a provider failure, so the default fallback does not
 switch engines on it; a derived step can recognise it in its own `SwitchToNextFallback`:
 ```
-ToolIterationLimitExceededException: Maximum tool iterations (5) exceeded - possible infinite loop
+ToolIterationLimitExceededException: Maximum tool iterations (5) exceeded without a final answer
 ```
 
 ---
@@ -365,7 +383,7 @@ Deduplicated 1 duplicate tool calls from batch of 3
 
 ### 3. Tool Not Found Handling
 
-If the requested tool is not in the step's `Tools` collection:
+If the requested tool is not among the turn's tools (`EffectiveTools`: the agent's common tools, the agent's and the step's, plus `load_skill` when skills need it):
 
 ```csharp
 // LLM requests: unknown_tool()
@@ -382,18 +400,31 @@ response, tells the model the action is done).
 ## Complete Example with Enrichment
 
 ```csharp
+using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
+using AITaskAgent.Observability.Events;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Text.Json;
 
+// Your data access; any query API will do.
+public interface IQueryRunner
+{
+    Task<IReadOnlyList<object>> QueryAsync(string sql, CancellationToken cancellationToken);
+}
+
 public class DatabaseQueryTool : LlmTool
 {
-    private readonly IDbConnection _db;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly IQueryRunner _db;
     
-    public DatabaseQueryTool(IDbConnection db)
+    public DatabaseQueryTool(IQueryRunner db)
     {
         _db = db;
     }
+
+    public override bool IsReadOnly => true;   // SELECT only
     
     public override string Name => "query_database";
     
@@ -424,7 +455,7 @@ public class DatabaseQueryTool : LlmTool
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson);
+        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson, Json)!;
         
         // Validate query is SELECT only
         if (!args.Query.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
@@ -440,7 +471,7 @@ public class DatabaseQueryTool : LlmTool
         {
             rows = limited,
             count = limited.Count,
-            truncated = results.Count() > limited.Count
+            truncated = results.Count > limited.Count
         });
     }
     
@@ -450,7 +481,7 @@ public class DatabaseQueryTool : LlmTool
         string argumentsJson,
         PipelineContext context)
     {
-        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson);
+        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson, Json)!;
         activity?.SetTag("db.query", args.Query);
         activity?.SetTag("db.limit", args.Limit ?? 100);
     }
@@ -461,7 +492,8 @@ public class DatabaseQueryTool : LlmTool
         string result,
         PipelineContext context)
     {
-        var resultObj = JsonSerializer.Deserialize<QueryResult>(result);
+        if (string.IsNullOrEmpty(result)) return;   // the call failed
+        var resultObj = JsonSerializer.Deserialize<QueryResult>(result, Json)!;
         activity?.SetTag("db.rows_returned", resultObj.Count);
         activity?.SetTag("db.truncated", resultObj.Truncated);
     }
@@ -472,15 +504,14 @@ public class DatabaseQueryTool : LlmTool
         string argumentsJson,
         PipelineContext context)
     {
-        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson);
-        return baseEvent with
-        {
-            AdditionalData = new Dictionary<string, object>
-            {
-                ["query"] = args.Query,
-                ["limit"] = args.Limit
-            }
-        };
+        var args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson, Json)!;
+        // Keep "parameters", which LlmTool already put there
+        var data = baseEvent.AdditionalData is { } existing
+            ? new Dictionary<string, object>(existing)
+            : new Dictionary<string, object>();
+        data["query"] = args.Query;
+        data["limit"] = args.Limit ?? 100;
+        return baseEvent with { AdditionalData = data };
     }
 }
 
@@ -529,10 +560,11 @@ protected override async Task<string> InternalExecuteAsync(
 ### What Happens on Exception
 
 1. Exception is caught by `LlmTool.ExecuteAsync()`
-2. Logged as error with full stack trace
-3. Activity status set to `Error`
+2. Logged once: as an error with its stack trace, or as a warning without it for a `ToolErrorException`
+   (an expected failure); a cancellation of the caller is logged at information level
+3. Activity status set to `Error` (by `ToolInvoker`)
 4. `ToolCompletedEvent` sent with `Success=false`, `ErrorMessage=ex.Message`
-5. Metrics recorded: `tool.executions` (success=false)
+5. Metrics recorded: `aitaskagent.tool.executions` (`step.success=false`) and `aitaskagent.tool.duration`
 6. Exception is **re-thrown** to caller — `BaseLlmStep` catches it and sends
    `Error executing tool: <message>` to the model as the tool result; the step does not fail
    (except `ToolLoopStopRequestedException`, which ends the tool loop)

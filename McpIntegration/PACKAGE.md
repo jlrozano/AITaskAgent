@@ -10,7 +10,8 @@ tool they offer as an `ITool`, so an LLM step can call it like a local tool. Bui
 dotnet add package AITaskAgent.Extensions.Llm.Mcp
 ```
 
-It depends on `AITaskAgent.Extensions.Llm`.
+It depends on `AITaskAgent.Extensions.Llm` and `ModelContextProtocol.Core` 2.5.0 (which brings
+`Microsoft.Extensions.Logging.Abstractions` and `DependencyInjection.Abstractions` 11.0.1).
 
 ## Minimal example
 
@@ -37,7 +38,8 @@ await mcp.ConnectAsync();
 int count = await host.Services.GetRequiredService<ITools>().RegisterMcpToolsAsync(mcp);
 ```
 
-Build the steps that use those tools after registering them. Each `GetRequiredKeyedService` call creates a new,
+`Host` comes from `Microsoft.Extensions.Hosting`, which this package does not bring: add that package, or use your own
+host with an `IConfiguration` and logging registered. Build the steps that use those tools after registering them. Each `GetRequiredKeyedService` call creates a new,
 unconnected provider: resolve it once and keep it while its tools are in use.
 
 ## Documentation

@@ -127,10 +127,14 @@ Serializing `IStepResult` is now viable precisely because a result carries `Step
 
 ## Usage
 
-Middlewares are registered on the built service provider, not passed per execution.
+Middlewares are registered on the built service provider, not passed per execution. `services` holds the framework
+(`AddAITaskAgent()`) and `step1`, `step2`, `step3` are steps of your own, as in [Basic pipeline](basic-pipeline.md).
 
 ```csharp
+using AITaskAgent.Configuration;
 using AITaskAgent.Core.Execution;
+using AITaskAgent.Observability;
+using Microsoft.Extensions.DependencyInjection;
 using MyApp.Middleware;
 
 try
@@ -214,6 +218,10 @@ Use with SignalR or SSE for live updates. Scope the subscription to a single exe
 its correlation id, so concurrent runs do not bleed into each other:
 
 ```csharp
+using AITaskAgent.Observability;
+using Microsoft.AspNetCore.SignalR;
+using MyApp.Middleware;
+
 public class DashboardHub(IEventChannel eventChannel) : Hub
 {
     public async Task StreamSnapshots(string correlationId, CancellationToken cancellationToken)

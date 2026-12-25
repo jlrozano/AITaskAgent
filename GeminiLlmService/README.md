@@ -9,7 +9,7 @@ GeminiLlmService is an LLM provider implementation for the AITaskAgent framework
 - Files API: upload, list, inspect and delete large files (PDFs, videos, images) through `FileManager`.
 - Attachments: images and PDFs on user messages are sent as inline data. See [Attachments](../docs/guides/attachments.md).
 - Streaming Support: Real-time response delivery.
-- Resilience: Integrated retry of transient errors (408, 429, 5xx, network), both for a call and for the start of a stream: 7 attempts by default, exponential backoff from 5 s capped at 60 s. A 429 or 503 waits the larger of the server's `RetryInfo.retryDelay` and `5 s * 2^(attempt-1)`, capped at 60 s; a 429 whose message says `limit: 0` (a quota the account does not have) fails at once. The same `Inference.Options` keys as `OpenAILlmService` override it per role (`RetryMaxAttempts`, `RetryInitialDelaySeconds`, `RetryMaxDelaySeconds`); the `RetryPolicy` passed to the constructor sets the service default. Other 4xx are not retried. Optional rate limiting (`RateLimiter` passed to the constructor).
+- Resilience: Integrated retry of transient errors (408, 429, 5xx, network), both for a call and for the start of a stream: 7 attempts by default, exponential backoff from 5 s capped at 60 s. A 429 or 503 waits the larger of the server's `RetryInfo.retryDelay` and `5 s * 2^(attempt-1)`, capped at 60 s; a 429 whose message says `limit: 0` (a quota the account does not have) fails at once. The same `Inference.Options` keys as `OpenAILlmService` override it per provider, profile or step (`RetryMaxAttempts`, `RetryInitialDelaySeconds`, `RetryMaxDelaySeconds`); the `RetryPolicy` passed to the constructor sets the service default. Other 4xx are not retried. Optional rate limiting (`RateLimiter` passed to the constructor).
 
 ## Configuration
 
@@ -52,10 +52,11 @@ Context Caching allows you to store a large block of information (minimum 1024 t
 
 ### Managing the Cache
 
-The service provides a `CacheManager` accessible through `svc.CacheManager` (and a `FileManager` for the Files API). Both are created from the credentials of the first request, so they throw `InvalidOperationException` until the service has been invoked once.
+The service provides a `CacheManager` accessible through `svc.CacheManager` (and a `FileManager` for the Files API). Both are created from the credentials a request carries and belong to those of the most recent request, so they throw `InvalidOperationException` until the service has been invoked once.
 
 1. Creation: Upload content to create a cache.
    ```csharp
+   // svc: the GeminiLlmService, already invoked once; model: a model name, e.g. "gemini-2.5-flash"
    // contents: List<Google.GenAI.Types.Content>; minTokenCount defaults to 1024
    var cache = await svc.CacheManager.CreateAsync(model, contents, "my-cache", TimeSpan.FromHours(1));
    ```
@@ -72,6 +73,9 @@ You can link a conversation to a cache using the provided extension method. Once
 
 ```csharp
 using GeminiLlmService;
+
+// conversation: the ConversationContext (AITaskAgent.LLM.Conversation.Context) of your requests;
+// svc: the GeminiLlmService; request: an LlmRequest built on that conversation.
 
 // Create or retrieve your cache ID
 string cacheName = "cachedContents/abc123...";
@@ -111,7 +115,7 @@ framework's function declarations and, with `Gemini.EnableGoogleSearch`, the Goo
 - GeminiLlmService.cs: Core service implementation of ILlmService.
 - GeminiCacheManager.cs: API for creating and managing cached content.
 - GeminiFileManager.cs: API for the Gemini Files management.
-- GeminiToolsConfig.cs: Holds the `UseGeminiCache` conversation extension used above.
+- GeminiToolsConfig.cs: Holds the `UseGeminiCache` conversation extension used above, and `GeminiToolsConfig` with extensions that add Gemini's built-in tools to an SDK `GenerateContentConfig` you build yourself (the service does not use them).
 - GeminiTypeConverters.cs: Logic for mapping between framework and SDK models.
 
 ## Limitations

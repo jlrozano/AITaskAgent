@@ -15,7 +15,7 @@ services.AddCSharpExtension();          // registers the CSharpStep tag (idempot
   type: CSharpStep
   code: |
     var name = call.InputAs<string>() ?? "";
-    return call.Ok(new { name = Strings.Title(name) });   # Strings: a class of csharp/shared.cs
+    return call.Ok(new { name = Strings.Title(name) });   // Strings: a class of csharp/shared.cs
 ```
 
 - The host compiles all `CSharpStep` bodies of a package, plus the shared declarations (`csharp/shared.cs`) and one class per package
@@ -27,7 +27,7 @@ services.AddCSharpExtension();          // registers the CSharpStep tag (idempot
   The service provider disposes the unit with itself.
 - `[Hook]`, `[Validator]`, `[ResultValidator]` on public static methods of `shared.cs` are registered in `IHookRegistry` as
   `Class.Method` (`[Hook(Name = "…")]` sets another name), source `unit:<package>`. The registry is decorated, not replaced; a name that
-  another source also registers is an error when the binder looks it up. `[ResponseType("Name")]` on a class makes the unit compute its schema
+  another source also registers is an error («defined more than once») when the provider first resolves `IHookRegistry`. `[ResponseType("Name")]` on a class makes the unit compute its schema
   (`CSharpUnit.ResponseTypes`), but `AddCSharpUnit` does **not** add it to `SchemaRegistry`: the host adds the schemas it wants
   (`schemas.Add(t.Name, t.Schema)` for each entry with a schema).
   The four attributes live in `AITaskAgent.Abstractions` (namespace `AITaskAgent.Core.Hooks`, a global using of the unit); plugins use the same
@@ -52,8 +52,8 @@ that carries C# must be trusted before it runs (`ICSharpExecutionPolicy`, `strin
 YAML binds them (a denial makes the pipeline fail to build with the reason; hooks of other sources are not affected). The policy is resolved
 from the provider when asked, so it may be registered before or after `AddCSharpUnit`. Loading a unit runs
 none of the author's code: a `[ModuleInitializer]` is a compile error (`WFCS009`) and an assembly that has one is refused before it is
-loaded (`WFCS007`). The reference set is an allowlist (no `System.Diagnostics.Process`,
-`System.Net.*`): it stops mistakes, not malice.
+loaded (`WFCS007`). The reference set is an allowlist (no `System.Diagnostics.Process`, no
+`System.Net.*` but `System.Net.Primitives`, no `System.Console`): it stops mistakes, not malice.
 
 ## The `StepCall` API
 

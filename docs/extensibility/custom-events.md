@@ -108,9 +108,14 @@ public abstract record ProgressEventBase : IProgressEvent
     public bool SuppressFromUser { get; init; }
     public string SchemaVersion { get; init; } = "1.0";
 
+    // The span current when the event was created ([JsonIgnore] for Newtonsoft and System.Text.Json: never serialized)
+    public ActivityContext? TraceContext { get; init; } = Activity.Current?.Context;
+
     public virtual void WriteLog(ILogger logger, LogLevel level);   // common fields only
 }
 ```
+
+(Abridged reference of `AITaskAgent.Observability.Events.ProgressEventBase`; the body of `WriteLog` is left out.)
 
 `SuppressFromUser = true` means the event is logged but never routed to subscribers: use it for diagnostics you do not
 want surfacing in a UI.
@@ -297,7 +302,7 @@ await pipeline.ExecuteAsync(
     name: "MyPipeline",
     steps: steps,
     input: input,
-    subscribers: [async (evt, ct) => Console.WriteLine(evt.EventType)]);
+    subscribers: [(evt, ct) => { Console.WriteLine(evt.EventType); return Task.CompletedTask; }]);
 ```
 
 ## Event for Streaming Updates
@@ -339,14 +344,15 @@ The framework also has a generic `StepProgressEvent` (`Message`, `CurrentProgres
 ## Display text
 
 `StepStartedEvent`, `StepCompletedEvent`, `ToolStartedEvent` and `ToolCompletedEvent` have a `string? Display` property: the text a step or tool
-wants shown to a person for that moment. It is null unless a template was declared, and the other event types have no `Display`.
+wants shown to a person for that moment. It is null unless a template was declared (or an enricher set it), and the other event types have no `Display`.
 
 - **Where the template comes from.** `StepBase.DisplayStart` / `DisplayEnd` for steps, `LlmTool.DisplayStart` / `DisplayEnd` for tools, YAML
   `display: { start: ..., end: ... }`, or the host's `IDisplayTextProvider` (by name, for what it cannot subclass). The template the step or tool
   declares wins over the provider's.
 - **Rendering.** `DisplayTextRenderer` renders it with the step's input, the context and the event's data. A text longer than 500 characters is
   cut and ends with an ellipsis, and a template that uses a file include is rejected (a warning is logged and the event goes without text).
-- **Enriching.** `ObservabilityMiddleware` and `LlmTool` render the text only when `Display` is still null after the `Enrich*Event` hook, so an
+- **Enriching.** `ObservabilityMiddleware` and `LlmTool` render the text only when `Display` is still null after the `Enrich*Event` hook (and the
+  event is not `SuppressFromUser`), so an
   enricher that sets `Display` keeps its text and nothing is rendered over it. `RetryMiddleware` also sets it on the `StepStartedEvent` it emits
   for each retry.
 

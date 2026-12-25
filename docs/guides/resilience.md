@@ -88,7 +88,8 @@ Token bucket algorithm for rate limiting.
 A bucket holds up to `maxTokens`. Each call consumes one; `tokensPerRefill` are added back every
 `refillInterval`. `WaitAsync` blocks until one is available, `TryAcquire` returns false instead.
 
-Like `CircuitBreaker`, it is a standalone class: the framework configures it but never uses it.
+Like `CircuitBreaker`, it is a standalone class, and the framework registers none. The only framework class that takes one is
+`GeminiLlmService` (optional `RateLimiter?` constructor argument), which waits on it before each call when one is given.
 
 ### Usage
 
@@ -132,7 +133,8 @@ Built-in middleware for automatic retries with validation.
 
 1. Executes the step (emitting a `StepStartedEvent` for every attempt after the first)
 2. If it **throws** → the exception is fatal. No retry: the step is finalized and an error result
-   is returned. A fallback switch is attempted first if the step implements `IFallbackable`
+   is returned. A fallback switch is attempted first if the step implements `IFallbackable`, except for an
+   `OperationCanceledException` thrown while the token is cancelled, which never asks for a fallback
 3. If the result has an error **carrying an `OriginalException`** → same treatment as an exception
 4. If the result has an error **without** an exception → recoverable (invalid JSON, bad option
    name…). Retry so the model can self-correct
@@ -145,10 +147,11 @@ Before every attempt after the first, `RetryMiddleware` waits `IStep.Miillisecon
 (default 100 ms; the name's typo is real; a value of 0 or less disables the wait). The wait counts
 against the step timeout, because `TimeoutMiddleware` wraps retry, and a fallback switch resets the
 attempt counter to 1, so it never waits. It is a fixed pause, not an exponential backoff: the feedback
-loop is what is expected to fix the failure.
+loop is what is expected to fix the failure. If the token is cancelled during that wait, the
+`OperationCanceledException` escapes the middleware without finalizing the step (no `FinalizeAsync`, no `onFinalize`).
 
-A `StepHookException` thrown by a validator (structural or semantic) is fatal: the step is finalized
-and an error result is returned, with no retry.
+Any exception thrown by a validator (structural or semantic), other than an `OperationCanceledException`, is fatal: the
+step is finalized and an error result is returned, with no retry.
 
 ### Configuration
 
@@ -156,12 +159,19 @@ Retries are configured per step. `MaxRetries` is a plain settable property on `S
 (default `3`), not a virtual member:
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Core.Steps;
+
 public class MyStep : StepBase
 {
     public MyStep() : base("MyStep", typeof(IStepResult), typeof(IStepResult))
     {
         MaxRetries = 3;
     }
+
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt,
+        IStepResult? lastStepResult, CancellationToken cancellationToken) => Task.FromResult(input);
 }
 
 // or from the outside
@@ -185,9 +195,9 @@ loop above. Its options are init-only:
 |---|---|---|
 | `MaxAttempts` | `3` | Total attempts; 0 or less counts as 1. |
 | `InitialDelay` | 1 s | Wait before the second attempt. |
-| `MaxDelay` | 30 s | Ceiling of the wait. |
+| `MaxDelay` | 30 s | Ceiling of the wait, before jitter. |
 | `BackoffMultiplier` | `2.0` | Factor applied to the wait after each failure. |
-| `UseJitter` | `true` | Multiplies each wait by a random 85-115 %. |
+| `UseJitter` | `true` | Multiplies every wait after the first by a random 85-115 %, after the `MaxDelay` cap (so a wait can exceed it by up to 15 %). |
 | `ShouldRetry` | `null` | Predicate over the exception; `null` retries `HttpRequestException`, `TimeoutException` and `TaskCanceledException`. |
 
 Presets: `RetryPolicy.Default` (the defaults above), `RetryPolicy.Aggressive` (5 attempts, 500 ms, ×1.5) and `RetryPolicy.Conservative`
@@ -213,7 +223,9 @@ constructor argument (`OpenAILlmService`, `OpenAIResponsesLlmService`, `AzureOpe
 | `OllamaLlmService` | `MaxAttempts`, `InitialDelay`, `MaxDelay` | 3 attempts, 2 s, 60 s |
 | `GeminiLlmService` | `MaxAttempts`, `InitialDelay`, `MaxDelay`, `BackoffMultiplier` | 7 attempts, 5 s, 60 s, ×2 |
 
-`UseJitter` and `ShouldRetry` have no effect on the providers. Because the parameter is optional, registering a `RetryPolicy` singleton in DI changes
+`UseJitter` and `ShouldRetry` have no effect on the providers. In the OpenAI family and `GeminiLlmService` the
+`RetryMaxAttempts`, `RetryInitialDelaySeconds` and `RetryMaxDelaySeconds` options (the provider's or profile's `Inference`)
+override those values per call. Because the parameter is optional, registering a `RetryPolicy` singleton in DI changes
 it for every provider that DI constructs:
 
 ```csharp
@@ -281,7 +293,7 @@ var step = new SlowStep { Timeout = TimeSpan.FromSeconds(30) };
 
 Resolution order is `step.Timeout ?? IPipeline.DefaultStepTimeout`. A null result would mean no
 timeout, but `Pipeline` always resolves a non-null `DefaultStepTimeout` (1 minute through
-`AddAITaskAgent()`, 30 minutes when `Pipeline` is constructed directly), so in practice every step
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls; 30 minutes when `Pipeline` is constructed directly), so in practice every step
 is timed.
 
 When the expiry's `OperationCanceledException` reaches it, the middleware emits a
@@ -299,7 +311,10 @@ public sealed record StepTimeoutEvent : ProgressEventBase
 
 Because `RetryMiddleware` catches every exception thrown by the step (`OperationCanceledException`
 included) and turns it into an error result carrying it, a timeout that fires inside step code
-usually surfaces as that error result instead, without a `StepTimeoutEvent`.
+usually reaches `TimeoutMiddleware` as that error result. With its timer fired and the caller's token not cancelled,
+the middleware treats any error result as the timeout: it emits the `StepTimeoutEvent` and returns the
+`Step X exceeded its limit of N s` error. A step that implements `ITimeoutAware` (every `StepBase`) is told before it is
+cancelled; see [Middlewares](middlewares.md#telling-the-step-before-cancelling-it-itimeoutaware).
 
 Pipeline-level timeout:
 
@@ -349,20 +364,38 @@ reported as non-retriable (`LlmProviderException.IsRetriable = false`).
 ### LLM with Rate Limiting
 
 ```csharp
-public class RateLimitedLlmService : ILlmService
-{
-    private readonly ILlmService _inner;
-    private readonly RateLimiter _rateLimiter;
+using System.Runtime.CompilerServices;
+using AITaskAgent.LLM.Abstractions;
+using AITaskAgent.LLM.Models;
+using AITaskAgent.Resilience;
 
-    public string Name => _inner.Name;
+public sealed class RateLimitedLlmService(ILlmService inner, RateLimiter rateLimiter) : ILlmService
+{
+    public string Name => inner.Name;
 
     public async Task<LlmResult> InvokeAsync(LlmRequest request, CancellationToken ct = default)
     {
-        await _rateLimiter.WaitAsync(ct);
-        return await _inner.InvokeAsync(request, ct);
+        await rateLimiter.WaitAsync(ct);
+        return await inner.InvokeAsync(request, ct);
     }
+
+    public async IAsyncEnumerable<LlmStreamChunk> InvokeStreamingAsync(
+        LlmRequest request, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        await rateLimiter.WaitAsync(ct);
+        await foreach (LlmStreamChunk chunk in inner.InvokeStreamingAsync(request, ct))
+        {
+            yield return chunk;
+        }
+    }
+
+    public int EstimateTokenCount(string text) => inner.EstimateTokenCount(text);
+
+    public int GetMaxContextTokens(string? model = null) => inner.GetMaxContextTokens(model);
 }
 ```
+
+`GeminiLlmService` already takes an optional `RateLimiter` in its constructor and waits on it before each call.
 
 ---
 
@@ -373,6 +406,12 @@ public class RateLimitedLlmService : ILlmService
 your own calls, and for `RateLimiter`, register the primitives yourself from those options:
 
 ```csharp
+using AITaskAgent.Configuration;
+using AITaskAgent.Resilience;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
 services.AddSingleton(sp =>
 {
     var o = sp.GetRequiredService<IOptions<AITaskAgentOptions>>().Value.CircuitBreaker;

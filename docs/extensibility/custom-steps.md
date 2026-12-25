@@ -11,7 +11,13 @@ Type-safe with automatic result creation:
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
+using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
+using Microsoft.Extensions.Logging;
+
+// Result types need a constructor (IStep step, T? value) so CreateResult can build them.
+public sealed class DataInput(IStep step, string? value = null) : StepResult<string>(step, value);
+public sealed class DataOutput(IStep step, string? value = null) : StepResult<string>(step, value);
 
 public class DataTransformStep : TypedStep<DataInput, DataOutput>
 {
@@ -30,7 +36,7 @@ public class DataTransformStep : TypedStep<DataInput, DataOutput>
         Logger.LogInformation("Transforming data, attempt {Attempt}", attempt);
         
         // Your transformation logic
-        var transformed = await TransformAsync(input.Data, cancellationToken);
+        var transformed = await TransformAsync(input.Value, cancellationToken);
         
         // Store in metadata for later steps
         context.Metadata["transformedAt"] = DateTime.UtcNow;
@@ -43,12 +49,15 @@ public class DataTransformStep : TypedStep<DataInput, DataOutput>
         PipelineContext context, 
         CancellationToken cancellationToken)
     {
-        // DataOutput : StepResult<string>. Overriding Validate without calling base skips the attached IStepValidators.
+        // Overriding Validate without calling base skips the attached IStepValidators.
         if (result is DataOutput output && output.Value?.Length > 0)
-            return Task.FromResult((true, (string?)null));
+            return base.Validate(result, context, cancellationToken);
         
-        return Task.FromResult((false, "Transformation produced empty result"));
+        return Task.FromResult((false, (string?)"Transformation produced empty result"));
     }
+
+    private static Task<string?> TransformAsync(string? data, CancellationToken cancellationToken)
+        => Task.FromResult(data?.Trim());
 }
 ```
 
@@ -57,13 +66,17 @@ public class DataTransformStep : TypedStep<DataInput, DataOutput>
 For non-generic scenarios:
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Core.Steps;
+
 public class DynamicStep : StepBase
 {
     public DynamicStep() : base("Dynamic", typeof(IStepResult), typeof(IStepResult))
     {
     }
     
-    protected override async Task<IStepResult> ExecuteAsync(
+    protected override Task<IStepResult> ExecuteAsync(
         IStepResult input,
         PipelineContext context,
         int attempt,
@@ -74,8 +87,10 @@ public class DynamicStep : StepBase
         var value = input.Value;
         
         // Create result dynamically
-        return CreateResult(ProcessValue(value));
+        return Task.FromResult(CreateResult(ProcessValue(value)));
     }
+
+    private static object? ProcessValue(object? value) => value;
 }
 ```
 
@@ -87,8 +102,11 @@ A step becomes available to YAML pipelines (`type: MyStep`) when it is registere
 
 ```csharp
 using System.ComponentModel;
+using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Attributes;
+using AITaskAgent.Core.Models;
 using AITaskAgent.Core.StepResults;
+using AITaskAgent.Core.Steps;
 
 [StepTag("Uppercase")]
 [Description("Uppercases the text it receives.")]
@@ -130,7 +148,7 @@ public override Type? RequiredContext => typeof(MyDomainContext);   // MyDomainC
 
 `Pipeline.ExecuteAsync` walks the step tree (Group, Parallel and Loop included, and every case and the default of a declarative Switch) before running anything and throws `InvalidOperationException` if the
 context it was given is not assignable to that type; a step reached later through `NextSteps` or a programmatic `SwitchStep<TIn>` selector is checked just before it executes and returns an
-error result with the same message. Inside the step, cast with a helper that fails with a clear message, as `AsLlmContext(Name)` does for
+error result with the same message. Inside the step, cast with a helper that fails with a clear message, as the extension method `context.AsLlmContext(Name)` does for
 `LlmPipelineContext`. A wrapper step that calls an LLM step internally does not get the early check unless it declares `RequiredContext` itself.
 
 ## Enriching observability
@@ -143,9 +161,21 @@ Each default implementation first calls the attached `Enrichable` and then the m
 An override that does not call `base` silently disables both, so the example below calls `base` first.
 
 ```csharp
-public class ObservableStep : TypedStep<In, Out>
+using System.Diagnostics;
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Core.StepResults;
+using AITaskAgent.Core.Steps;
+using AITaskAgent.Observability.Events;
+
+public class ObservableStep : TypedStep<StepResult<string>, StepResult<string>>
 {
     public ObservableStep() : base("Observable") { }
+
+    protected override Task<StepResult<string>> ExecuteAsync(
+        StepResult<string> input, PipelineContext context, int attempt,
+        StepResult<string>? lastResult, CancellationToken cancellationToken)
+        => Task.FromResult(CreateResult(input.Value));
     
     // protected internal in StepBase; outside the framework assembly the override is plain protected
     protected override void EnrichActivityBefore(
@@ -175,13 +205,16 @@ public class ObservableStep : TypedStep<In, Out>
         return baseEvent is StepCompletedEvent completed
             ? completed with
               {
-                  AdditionalData = new Dictionary<string, object?>
+                  // Copy what base (Enrichable and hooks) added, then add your own entry.
+                  AdditionalData = new Dictionary<string, object?>(completed.AdditionalData)
                   {
                       ["customMetric"] = CalculateMetric(result)
                   }
               }
             : baseEvent;
     }
+
+    private static int CalculateMetric(IStepResult result) => result.Value?.ToString()?.Length ?? 0;
 }
 ```
 
@@ -191,21 +224,25 @@ Alternatively, attach an external enricher without touching the step's class:
 step.Enrichable = new MyEnricher();   // StepBase's default hooks delegate to it
 ```
 
-An exception thrown by an enrichment method of `Enrichable` or by an `enrich*` hook slot is logged and ignored. See
+An exception thrown by an `enrich*` hook slot is logged and ignored. An exception thrown by the attached `Enrichable` (or by your own override) is
+not caught by `StepBase`: it propagates out of `ObservabilityMiddleware` like an exception of the step. See
 [Event system](../guides/event-system.md#enriching-events) for the events and [OpenTelemetry](../guides/opentelemetry.md) for
 the activity tags.
 
 ## Hooks
 
 Besides overriding the `protected virtual` methods, a step carries `StepBase.Hooks` (a `StepHooks`, replaced as a whole, never mutated) whose
-slots a host or the YAML/JavaScript layer can set without subclassing: `PostProcess`, `OnFinalize`, `EnrichActivityBefore`,
-`EnrichActivityAfter`, `EnrichStarted` and `EnrichCompleted` (`AITaskAgent.Core/Hooks/StepHooks.cs`). The default of each virtual method
-dispatches its slot, so an override that does not call `base` replaces the hook.
+slots a host or the YAML/JavaScript layer can set without subclassing: `PostProcess`, `OnFinalize`, `OnTimeout`, `EnrichActivityBefore`,
+`EnrichActivityAfter`, `EnrichStarted` and `EnrichCompleted` (`AITaskAgent.Core/Hooks/StepHooks.cs`). `OnTimeout` is set from code only
+(`[HookCodeOnly]`: it is not a YAML `hooks:` key). The default of each virtual method (`PostProcessAsync`, `OnTimeoutAsync`, the `Enrich*`
+methods) dispatches its slot, so an override that does not call `base` replaces the hook. `OnFinalize` is the exception: it is dispatched
+after `FinalizeAsync`, at the call site, so no override can bypass it.
 
 In C#, `PostProcess` is a `HookAround<PostProcessArgs, IStepResult>`: it receives its arguments and `next`, the built-in behaviour
-(`Func<Task<T>>`); not calling `next` replaces it, calling it before or after wraps it. The "no `next`" form (a function that receives
-`args` and changes its writable members, such as `args.result`) only exists in JavaScript and YAML hooks, see the
-[ScriptStep README](../../AITaskAgent.Extensions.Script/README.md).
+(`Func<Task<T>>`); not calling `next` replaces it, calling it before or after wraps it. The "after" form (a function that receives
+`args` and changes its writable members, such as `args.Result`, instead of calling `next`) is what JavaScript and YAML hooks use (see the
+[ScriptStep README](../../AITaskAgent.Extensions.Script/README.md)); in C# it is available too, adapted to the around slot with
+`HookForms.After<PostProcessArgs, IStepResult>(args => ...)` (`AITaskAgent.Core.Hooks`).
 
 ```csharp
 var step = new MyStep { Hooks = new StepHooks
@@ -218,7 +255,7 @@ var step = new MyStep { Hooks = new StepHooks
 } };
 ```
 
-`PostProcessAsync` runs after each successful attempt and before validation, and only for results without error. A step can also declare the
+`PostProcessAsync` runs after each successful attempt and before validation, and only for results without error or suspension. A step can also declare the
 text its start and completion events carry with `DisplayStart` and `DisplayEnd` (YAML: `display: { start, end }`), see
 [Custom events](custom-events.md#display-text).
 
@@ -245,6 +282,7 @@ A kind of step that needs something prepared once per pipeline run (the JavaScri
 implements `IPipelineRunHookProvider` and returns a shared `IPipelineRunHook`:
 
 ```csharp
+// Sketch: MyRunResources stands for your own IAsyncDisposable, and MyStep's ExecuteAsync is left out.
 public sealed class MyRunHook : IPipelineRunHook
 {
     public static readonly MyRunHook Instance = new();
@@ -283,13 +321,18 @@ Step results are classes, not records, and their constructor takes the `IStep` t
 that is where `StepName` and `StepType` come from.
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Core.StepResults;
+
 public class MyStepResult(IStep step, string? value = null) : StepResult<string>(step, value)
 {
     public int ItemCount { get; init; }
     public TimeSpan ProcessingTime { get; init; }
 
+    // base.ValidateAsync runs the result validators the step attached (YAML resultValidators); skipping it skips them.
     public override Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
-        => Task.FromResult(ItemCount > 0 ? (true, (string?)null) : (false, "No items produced"));
+        => ItemCount > 0 ? base.ValidateAsync(context) : Task.FromResult((false, (string?)"No items produced"));
 }
 ```
 
@@ -339,10 +382,10 @@ step.AddValidator(new NonEmptyValidator());
 ## Fallbacks
 
 Override `SwitchToNextFallback` (`StepBase` implements `IFallbackable`) to give a step a second chance with a different backing
-resource. `RetryMiddleware` calls it only for **fatal** failures: when `ExecuteAsync` throws, or when it returns an error result whose
+resource. `RetryMiddleware` calls it only for **fatal** failures: when `ExecuteAsync` throws (except a requested cancellation), or when it returns an error result whose
 `Error.OriginalException` is set. It is not called for a recoverable error (an error without exception, which is simply retried) nor for a failed
 validation. Returning `true` resets the attempt counter to 1 and runs again; returning `false` finalizes the step with the error.
-`BaseLlmStep` uses this to walk the fallbacks of its profile (`LlmProfile.Fallbacks`).
+`BaseLlmStep` uses this to walk the fallbacks of its profile (`LlmProfile.Fallbacks`), and only for a provider failure (`LlmProviderException`).
 
 ```csharp
 protected override bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)

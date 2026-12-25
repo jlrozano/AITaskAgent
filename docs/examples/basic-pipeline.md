@@ -18,7 +18,7 @@ try
     // Setup DI
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    services.AddLogging(b => b.AddConsole());
+    services.AddLogging(b => b.AddConsole());   // package Microsoft.Extensions.Logging.Console
     services.AddAITaskAgent();
 
     var provider = services.BuildServiceProvider();
@@ -67,7 +67,7 @@ catch (Exception ex)
 }
 ```
 
-**Output:**
+**Output** (the framework's console log lines left out):
 ```
 Step 1: Generating number...
 Step 2: Doubling 42...
@@ -84,7 +84,8 @@ Success: True
 ## Parallel Pipeline
 
 `ParallelStep` runs every entry of its `Branches` collection concurrently, each on a context cloned
-via `CloneForBranch()`. The result is a `ParallelResult` keyed by branch step name.
+via `CloneForBranch()`. The result is a `ParallelResult` keyed by branch step name. This and the next sections reuse
+`pipeline` and the `using` directives of the first example.
 
 ```csharp
 using AITaskAgent.Core.Steps;
@@ -217,7 +218,7 @@ catch (Exception ex)
 immediately without awaiting the action.
 
 Step results accumulate in `context.StepResults`, keyed by step path
-(`context.CurrentStepPath` + `/` + step name). That dictionary is also what makes a resumed
+(`context.CurrentStepPath` + `/` + step name; just the step name at the top level, where the path is empty). That dictionary is also what makes a resumed
 pipeline skip the steps that already succeeded.
 
 ---

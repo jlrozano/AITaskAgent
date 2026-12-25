@@ -88,6 +88,7 @@ public class LlmProvider
     public List<LlmModelSettings> Models { get; init; } = [];
     public required ILlmService Service { get; init; }
     public LlmCircuitBreakerSettings? CircuitBreaker { get; init; }   // per-provider circuit breaker overrides
+    public IReadOnlySet<string>? InferenceKeys { get; init; }         // Inference keys the service's schema declares; null = unknown
 
     public decimal? CalculateCost(string? model, int? promptTokens, int? completionTokens, int? cachedPromptTokens = null);
 }
@@ -110,7 +111,9 @@ prompt tokens are clamped to the prompt tokens and billed at `CachedInputPricePe
 provider key) against the `Name` of each registered `ILlmService`: an exact match first; otherwise a
 partial match is accepted only when it names a single service (with a warning), and several partial
 matches or none are a startup error. `CircuitBreaker` overrides the global circuit breaker settings
-for this provider; see [Resilience](../guides/resilience.md).
+for this provider; see [Resilience](../guides/resilience.md). `InferenceKeys` is filled at binding time from the
+service's schema (`ILlmService.Describe()`); an agent's `InferenceOverrides` apply to the provider only for those keys,
+and all of them apply when it is null (a provider built in code).
 
 **Source:** [LlmProvider.cs](../../AITaskAgent.Extensions.Llm/Configuration/LlmProvider.cs)
 
@@ -140,6 +143,11 @@ public sealed record LlmAgent
     public LlmInferenceSettings? InferenceOverrides { get; init; }
 
     public static LlmAgent FromProfile(LlmProfile profile);   // an agent that is only a model
+    public LlmAgent WithCommon(IEnumerable<ITool>? tools, IEnumerable<SkillDefinition>? skills);   // adds to CommonTools/CommonSkills the names not there yet
+    public IReadOnlyList<ITool> ComposeTools(IEnumerable<ITool>? stepTools);                     // common + agent's + step's, one per name, the later winning
+    public IReadOnlyList<SkillDefinition> ComposeSkills(IEnumerable<SkillDefinition>? stepSkills);
+    public static string? ComposeSystemPrompt(string? agentPrompt, string? stepPrompt);          // agent's first, a blank line, then the step's
+    public LlmInferenceSettings? InferenceFor(LlmProvider provider, LlmInferenceSettings? configured);   // InferenceOverrides over configured
 }
 
 public record LlmFallback(
@@ -224,15 +232,20 @@ public abstract partial class BaseLlmStep(
     string prompt,
     string? systemPrompt = null) : StepBase(name, inputType, outputType), IFallbackable
 {
-    public int MaxToolIterations { get; init; } = 5;
+    public const string SummarizedToolResultMetadataKey = "toolResultSummarized";
+
+    public int MaxToolIterations { get; set; } = 5;
     public LlmAgent Agent { get; }
-    public virtual IList<ITool> Tools { get; set; }                    // the step's own
-    public virtual IList<SkillDefinition> Skills { get; set; }         // the step's own
+    public virtual IList<ITool> Tools { get; set; } = [];               // the step's own
+    public virtual IList<SkillDefinition> Skills { get; set; } = [];    // the step's own
     public IReadOnlyList<ITool> EffectiveTools { get; }                // common + agent's + step's, one per name
     public IReadOnlyList<SkillDefinition> EffectiveSkills { get; }
+    public int SkillIndexMaxCharacters { get; set; } = SkillPrompt.DefaultIndexMaxCharacters;   // 4000
     public virtual List<ITagHandler> TagHandlers { get; init; } = [];
+    public virtual ToolResultRetention? ToolResultRetention { get; set; }   // null: AITaskAgentOptions.Conversation's
     public string? SystemPrompt { get; set; }
-    public string? Prompt { get; set; }
+    public virtual string? Prompt { get; set; }                        // agent.PromptTemplate when the prompt is blank
+    public override Type? RequiredContext => typeof(LlmPipelineContext);
 
     // Resolved for the active engine (the agent's profile, or the current fallback) of this execution
     protected ILlmService GetLlmService(PipelineContext context);
@@ -271,6 +284,7 @@ agent is known (`YamlLlmStep` calls it once its configuration has been populated
 before the first step runs. `GetConversationContext` reads the conversation through `context.AsLlmContext(Name)`.
 
 ```csharp
+// agent: an LlmAgent; GetTimeTool: an LlmTool of your own (as in Samples/SimpleChatDemo)
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", agent, userPrompt)
 {
     Tools = [new GetTimeTool()]
@@ -446,6 +460,7 @@ public interface ILlmService
     Task<LlmModelList> ListModelsAsync(LlmModelListRequest request, CancellationToken cancellationToken = default);   // fails: NotSupported
 }
 
+// namespace AITaskAgent.LLM.Configuration
 public sealed record LlmProviderDescription(JsonSchema Schema, bool CanListModels = false, bool AllowsCustomModel = true);
 ```
 
@@ -515,7 +530,7 @@ public interface ILlmStepResult<T> : ILlmStepResult, IStepResult<T> { }
 | `LlmStepResult<T>` | `T` | Typed variant |
 | `LlmStringStepResult` | `string` | Adds `Content` and `ToolCalls`; valid when either is present |
 | `LlmIntentionResult` | `Intention` | Produced by `IntentionAnalyzerStep`, consumed by `RouterStep` |
-| `LlmJsonStepResult` | `JToken` | `LlmStepResult<JToken>` plus a `JsonSchema`; validates with `JsonStepResult.Validate`. Produced by `YamlLlmStep` when it has an `outputSchema` |
+| `LlmJsonStepResult` | `JToken` | `LlmStepResult<JToken>` plus `Schema` (`JsonSchema?`); validates with `JsonStepResult.Validate`. Produced by `YamlLlmStep` when it has an `outputSchema` |
 
 ---
 
@@ -539,6 +554,11 @@ public abstract class LlmTool : ITool, IDisplayable
 
     protected abstract BinaryData ParametersSchema { get; }
     public virtual ToolDefinition GetDefinition();
+
+    // Text that replaces a result in the conversation when tool results are kept summarized (ToolResultRetention.Summarize)
+    public virtual string SummarizeResult(string argumentsJson, string result);
+    public static string DefaultResultSummary(string toolName, string? argumentsJson, string? result,
+        int maxArguments = 200, int maxStart = 200);
 
     // Template Method: ExecuteAsync (not virtual) handles traces, metrics and tool.* events
     public Task<string> ExecuteAsync(string argumentsJson, PipelineContext context, string stepName,
@@ -594,7 +614,7 @@ The context LLM steps require. It extends the base `PipelineContext` with the co
 
 ```csharp
 // namespace AITaskAgent.LLM.Conversation.Context
-public record LlmPipelineContext : PipelineContext
+public record LlmPipelineContext : PipelineContext, IPersistableContextState   // the conversation is saved with a suspended run
 {
     public LlmPipelineContext(IEventChannel? eventChannel = null);
     public LlmPipelineContext(IEventChannel? eventChannel, IServiceProvider serviceProvider);
@@ -610,7 +630,10 @@ public static class LlmPipelineContextExtensions
     public static LlmPipelineContext AsLlmContext(this PipelineContext context, string? requester = null);
 }
 
-public class LlmPipelineContextFactory : PipelineContextFactory
+public class LlmPipelineContextFactory(
+    IEventChannel? eventChannel,
+    IServiceProvider serviceProvider,
+    IPipelineContextStorage storage) : PipelineContextFactory(eventChannel, serviceProvider, storage)
 {
     public static LlmPipelineContext Create(
         ConversationContext? conversation = null,

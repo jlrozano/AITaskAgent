@@ -13,7 +13,9 @@ Create tools that LLMs can invoke to perform actions. You can use `LlmTool` (rec
 ### Basic Example
 
 ```csharp
+using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 public class WeatherTool : LlmTool
@@ -48,20 +50,27 @@ public class WeatherTool : LlmTool
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson);
+        // JsonSerializerOptions.Web: the model sends "location", and System.Text.Json is case-sensitive by default.
+        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson, JsonSerializerOptions.Web)!;
         
         // Call weather API
         var weather = await FetchWeatherAsync(args.Location, args.Units, cancellationToken);
         
-        return JsonSerializer.Serialize(weather);
+        return JsonSerializer.Serialize(weather, JsonSerializerOptions.Web);
     }
     
     private record WeatherArgs(string Location, string? Units = "celsius");
+    private record WeatherResult(string Location, double Temp, string Condition);
+
+    // Placeholder for your weather API client.
+    private static Task<WeatherResult> FetchWeatherAsync(string location, string? units, CancellationToken cancellationToken)
+        => Task.FromResult(new WeatherResult(location, 21.5, "sunny"));
 }
 ```
 
-`LlmTool.ExecuteAsync` is the Template Method: it opens the OpenTelemetry activity, emits
-`tool.started` / `tool.completed`, records metrics, and calls `InternalExecuteAsync` in between.
+`LlmTool.ExecuteAsync` is the Template Method: through `ToolInvoker` it opens the OpenTelemetry activity (or joins
+the one the caller already opened for the call) and records metrics, emits `tool.started` / `tool.completed`, and calls
+`InternalExecuteAsync` in between.
 Exceptions thrown from `InternalExecuteAsync` are logged and re-thrown, after the completed event
 has been emitted with `Success = false`.
 
@@ -84,7 +93,8 @@ and cuts the loop with one of two rules:
 An iteration whose response executed an in-text tag (a note, a file write...) counts as progress:
 read-only occurrences only count from the last such iteration on. Re-reading the same file can be
 legitimate exploration; repeating a write with identical arguments means the model is stuck. When a
-rule fires the step does not fail and does not call the model again: the tool calls are dropped and
+rule fires the step does not fail and does not call the model again (unless an `onToolLimit` hook asks for one last
+answer): the tool calls are dropped and
 that turn becomes the final answer, keeping its text or, if it had none, a message explaining the
 cut. The candidate is marked with `LlmResponse.ToolLoopStopMessage` (and the step result with
 `LlmStepResult.ToolLoopStopMessage`) so a derived step can tell the cut from a real answer. A tool
@@ -113,7 +123,9 @@ tool package.
 ### UsageGuidelines
 
 `ITool.UsageGuidelines` is optional behavioural guidance injected into the **system prompt**, as
-opposed to `Description`, which travels in the `ToolDefinition` handed to the model.
+opposed to `Description`, which travels in the `ToolDefinition` handed to the model. When a step offers tools,
+`BaseLlmStep` adds one line per tool to the system prompt (`- **name**: ...`) with its `UsageGuidelines`, or its
+`Description` when it has none.
 
 ```csharp
 public override string? UsageGuidelines =>
@@ -125,9 +137,12 @@ public override string? UsageGuidelines =>
 Add custom telemetry data using enrichment hooks:
 
 ```csharp
+using AITaskAgent.Observability.Events;   // ToolStartedEvent
+using System.Diagnostics;                  // Activity
+
 public class WeatherTool : LlmTool
 {
-    // ... Name, Description, ParametersSchema, InternalExecuteAsync ...
+    // ... Name, Description, ParametersSchema, InternalExecuteAsync, WeatherArgs, WeatherResult as above ...
     
     // Add custom tags BEFORE execution
     protected override void EnrichActivityBefore(
@@ -135,7 +150,7 @@ public class WeatherTool : LlmTool
         string argumentsJson,
         PipelineContext context)
     {
-        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson);
+        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson, JsonSerializerOptions.Web)!;
         activity?.SetTag("weather.location", args.Location);
         activity?.SetTag("weather.unit", args.Units ?? "celsius");
     }
@@ -147,7 +162,7 @@ public class WeatherTool : LlmTool
         PipelineContext context)
     {
         if (string.IsNullOrEmpty(result)) return;   // the call failed: result is empty
-        var weather = JsonSerializer.Deserialize<WeatherResult>(result);
+        var weather = JsonSerializer.Deserialize<WeatherResult>(result, JsonSerializerOptions.Web)!;
         activity?.SetTag("weather.temperature", weather.Temp);
         activity?.SetTag("weather.condition", weather.Condition);
     }
@@ -162,7 +177,7 @@ public class WeatherTool : LlmTool
         var data = baseEvent.AdditionalData is { } existing
             ? new Dictionary<string, object>(existing)
             : new Dictionary<string, object>();
-        data["location"] = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson).Location;
+        data["location"] = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson, JsonSerializerOptions.Web)!.Location;
         return baseEvent with { AdditionalData = data };
     }
 }
@@ -226,7 +241,7 @@ public class WeatherTool : ITool
     {
         try
         {
-            var args = JsonConvert.DeserializeObject<WeatherArgs>(argumentsJson);
+            var args = JsonConvert.DeserializeObject<WeatherArgs>(argumentsJson)!;
             
             logger.LogInformation("Fetching weather for {Location}", args.Location);
             
@@ -243,6 +258,10 @@ public class WeatherTool : ITool
     }
     
     private record WeatherArgs(string Location, string? Units = "celsius");
+
+    // Placeholder for your weather API client.
+    private static Task<object> FetchWeatherAsync(string location, string? units, CancellationToken cancellationToken)
+        => Task.FromResult<object>(new { location, temperature = 21.5, units });
 }
 ```
 
@@ -251,6 +270,8 @@ public class WeatherTool : ITool
 Use constructor injection:
 
 ```csharp
+using System.Data;   // plus the usings of the previous example
+
 public class DatabaseTool(IDbConnection db, ILogger<DatabaseTool> logger) : ITool
 {
     public string Name => "query_database";
@@ -280,7 +301,7 @@ public class DatabaseTool(IDbConnection db, ILogger<DatabaseTool> logger) : IToo
         ILogger _,
         CancellationToken cancellationToken = default)
     {
-        var args = JsonConvert.DeserializeObject<QueryArgs>(argumentsJson);
+        var args = JsonConvert.DeserializeObject<QueryArgs>(argumentsJson)!;
         
         // Validate query is SELECT only
         if (!args.Query.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
@@ -288,6 +309,7 @@ public class DatabaseTool(IDbConnection db, ILogger<DatabaseTool> logger) : IToo
             return "Error: Only SELECT queries allowed";
         }
         
+        // Illustrative: IDbConnection has no QueryAsync; use your data access library (Dapper, EF Core, ...) here.
         var results = await db.QueryAsync(args.Query, cancellationToken);
         return JsonConvert.SerializeObject(results);
     }
@@ -361,20 +383,26 @@ Steps that take tool **names** resolve them in two different ways:
 
 `ToolAlias(string Name, ITool Tool)` is a record that makes an existing tool reachable under another name. The framework only
 resolves them; the qualified `Source:name` aliases are created by the workflow designer
-(`Samples/WorkflowDesigner.Core/Engine/EngineTools.cs`), not by the framework.
+(`Samples/WorkflowDesigner.Core/Engine/EngineTools.cs` and, for plugin tools, `Plugins/PluginWiring.cs`), not by the
+framework.
 
 ### From an extension
 
 An `IExtension` registers tools on its `IExtensionBuilder` with the typed helpers of
 `ExtensionBuilderToolExtensions`: `AddTool<TTool>()` (a class with a public parameterless constructor, one instance per
 engine), `AddTool(ITool)` (a shared instance), `AddToolSource(IToolSource)` and `AddToolsFromAssembly(Assembly)` (every public
-`ITool` class with a parameterless constructor and every public `IToolSource` of the assembly). An `IToolSource` is
+concrete `ITool` class with a public parameterless constructor, one instance per engine, and every public `IToolSource`
+with one, created once at registration). An `IToolSource` is
 `IEnumerable<ITool> Create(PluginContext context)`: the host calls it once per engine with the plugin's folder and
 configuration section.
 
 ## Testing Tools
 
 ```csharp
+using AITaskAgent.Core.Models;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
 [Fact]
 public async Task WeatherTool_ReturnsWeather()
 {
@@ -392,7 +420,7 @@ public async Task WeatherTool_ReturnsWeather()
         CancellationToken.None);
     
     // Assert
-    Assert.Contains("temperature", result);
+    Assert.Contains("London", result);
 }
 ```
 

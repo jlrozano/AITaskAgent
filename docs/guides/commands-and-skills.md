@@ -177,8 +177,8 @@ the warning says that `invocation` is ignored. The warnings are in `SkillDefinit
 else `Explicit`; setting it sets `false` (auto) or `null` (explicit).
 
 `argument-hint`, when present, is `SkillDefinition.ArgumentHint` and becomes the usage shown in the `/` menu
-(`/code-review <file or folder>`). Every other field stays in `SkillDefinition.Metadata`, as JSON (`JToken`: text, numbers,
-lists and maps as the YAML wrote them).
+(`/code-review <file or folder>`). Every other field stays in `SkillDefinition.Metadata`, as JSON (`JToken`): every scalar
+as text (numbers and booleans included; a plain `null` or `~` as a JSON null), lists as arrays and maps as objects.
 
 `SkillDefinition.Parse(text)` reads a `SKILL.md` and throws `SkillFormatException` when the frontmatter is missing or
 invalid, the name is not valid, the description is empty, `invocation` is neither `explicit` nor `auto`,
@@ -248,7 +248,8 @@ own (`BaseLlmStep.Skills`, settable per step), one per name: `BaseLlmStep.Effect
   skills (or an active skill has files) and has no tool of that name already. Its errors (unknown skill, a file outside the
   skill) come back as the call's text. A skill of the step with `disable-model-invocation: true` is refused by name with
   `Error: the skill '{name}' cannot be loaded by a model (disable-model-invocation: true); only the user can call it, with
-  /{name}.` With `ToolResultRetention.Summarize`, a loaded skill is summarized as `[skill loaded] name`.
+  /{name}.` With `ToolResultRetention.Summarize`, a loaded skill is summarized as
+  `[skill loaded] name (N chars; load it again if you need it)` (`name / file` for one of its files).
 - The other skills (`invocation: explicit` or `true`) cost nothing: no index line, no tool, until they are activated.
 
 ### Activating a skill for a turn
@@ -293,11 +294,17 @@ A configuration written with the former key `Roles` (read until 1.0, see
 agent of that entry, looked up in the `ISkillRegistry`:
 
 ```json
-"Roles": {
-  "reviewer": {
-    "Provider": "openai",
-    "Model": "gpt-4.1",
-    "Skills": [ "code-review", "tone" ]
+{
+  "AITaskAgent": {
+    "LlmProviders": {
+      "Roles": {
+        "reviewer": {
+          "Provider": "openai",
+          "Model": "gpt-4.1",
+          "Skills": [ "code-review", "tone" ]
+        }
+      }
+    }
   }
 }
 ```
@@ -327,7 +334,7 @@ file) and `Group`, a free label a host may group the entries of a kind by in its
   [What the user types](agent-coordinator.md#what-the-user-types-commands-skills-and-agents)). It is a default interface
   member of `ISlashCatalog` that returns `null`, so an existing implementation keeps compiling.
 - `SlashCatalog.Suggest(name)` gives the entry an unknown name most likely meant (the longest reachable name it contains or
-  that contains it, else the nearest by edit distance within a third of its length), or null: a "did you mean" hint. The
+  that contains it, else the nearest by edit distance within a third of its length, at least 2), or null: a "did you mean" hint. The
   rule is `NameSuggestion.Closest`, the same `load_skill` uses for a wrong skill name. Only entries the user can call are
   suggested.
 - When two entries share a name, a command wins over a skill and a skill over an agent; the hidden one cannot be called

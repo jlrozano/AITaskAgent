@@ -3,7 +3,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>AITaskAgent.Extensions.Script</PackageId>
-    <Description>AITaskAgent ScriptStep: JavaScript declared in YAML pipelines, run in a V8 worker process (one per pipeline run) with time and memory limits. The package carries the worker.</Description>
+    <Description>AITaskAgent ScriptStep: JavaScript declared in YAML pipelines, run in a V8 worker process (one per pipeline run) with time and memory limits. The package carries the worker (V8 native files for win-x64 and linux-x64).</Description>
+    <PackageTags>$(PackageTags);javascript;v8;scripting</PackageTags>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

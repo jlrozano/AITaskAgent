@@ -22,12 +22,17 @@ Base interface for all events:
 ```csharp
 public interface IProgressEvent
 {
-    string StepName { get; }          // Emitting step (TagCompletedEvent carries the step path)
+    const string CommonLogFormat = "{EventType} from {StepName} | CorrelationId: {CorrelationId}";
+
+    string StepName { get; }          // Emitting step (TagStartedEvent and TagCompletedEvent carry the step path)
     string EventType { get; }         // e.g., "step.completed"
     DateTimeOffset Timestamp { get; }
     string? CorrelationId { get; }
     bool SuppressFromUser { get; }    // true = logging/debugging only
     string SchemaVersion { get; }     // "1.0" — schema evolution marker
+
+    // The span current when the event was created (never serialized); null by default
+    ActivityContext? TraceContext => null;
 
     // Default implementation: logs the common fields only
     void WriteLog(ILogger logger, LogLevel level) =>
@@ -36,8 +41,9 @@ public interface IProgressEvent
 ```
 
 `ProgressEventBase` is the abstract record every framework event derives from; it supplies all of
-the above except `EventType`, and redeclares `WriteLog` as `virtual` so an event can log its own
-fields (`LlmResponseEvent` overrides it to include `Content`).
+the above except `EventType` (its `TraceContext` captures `Activity.Current` when the event is created), and redeclares
+`WriteLog` as `virtual` so an event can log its own fields (`LlmResponseEvent` overrides it to add its size and tokens, and
+its `Content` at `Trace`).
 
 ### Automatic logging
 
@@ -68,7 +74,7 @@ Only a few events override `WriteLog`; every other event writes the common line,
 |-------|------------------------|
 | `StepStartedEvent`, `StepCompletedEvent`, `StepValidationEvent`, `StepTimeoutEvent`, `StepRoutingEvent`, `StepProgressEvent`, `BranchStartedEvent`, `BranchCompletedEvent`, `LoopExhaustedEvent`, `Pipeline*Event`, `ToolStartedEvent`, `ToolCompletedEvent`, `TagStartedEvent`, `TagCompletedEvent` | Common: type, step name, correlation id |
 | `LlmRequestEvent` | Common, plus `Model`, the sizes of the system prompt and the user message in characters (not their text), and the number of tools |
-| `LlmResponseEvent` | Common, plus `FinishReason`, the size of the content and `Tokens`. The text (with `IsThinking`) is written only at `Trace`: every streamed chunk is a `Trace` line whatever `EventLogLevel` says, and so is the final response when the level is `Trace` |
+| `LlmResponseEvent` | Common, plus `FinishReason`, the size of the content and `Tokens`. The text (with `IsThinking`) is written only at `Trace`: every streamed chunk is a `Trace` line whatever `EventLogLevel` says (unless it is `None`), and so is the final response when the level is `Trace` |
 | Agent events (`AgentStartedEvent`, `AgentCompletedEvent`, `AgentQuestionEvent`...; `AgentEventBase`) | Common, plus the process id and the agent name |
 | `CoordinatorQuestionEvent`, `CoordinatorAnsweredEvent`, `CoordinatorQuestionTimedOutEvent` | Common, plus the question id |
 | The other coordinator events (`CommandStartedEvent`, `CommandCompletedEvent`, `SkillActivatedEvent`, `AgentCreatedEvent`...; `CoordinatorEventBase`) | Common |
@@ -137,7 +143,7 @@ Traces and metrics are covered in [OpenTelemetry](opentelemetry.md).
 ```csharp
 public interface IEventChannel
 {
-    Task SendAsync<TEvent>(TEvent progressEvent, CancellationToken ct = default)
+    Task SendAsync<TEvent>(TEvent progressEvent, CancellationToken cancellationToken = default)
         where TEvent : IProgressEvent;
 
     IDisposable Subscribe(
@@ -190,6 +196,11 @@ swallows delivery exceptions so event problems can never fail a pipeline.
 ### Handler-based
 
 ```csharp
+using AITaskAgent.LLM.Constants;          // FinishReason
+using AITaskAgent.Observability;          // IEventChannel, IProgressEvent
+using AITaskAgent.Observability.Events;   // StepCompletedEvent, LlmResponseEvent
+using Microsoft.Extensions.DependencyInjection;
+
 var eventChannel = provider.GetRequiredService<IEventChannel>();
 
 using IDisposable subscription = eventChannel.Subscribe(async (evt, ct) =>
@@ -224,6 +235,9 @@ finishes delivering what was already buffered. `Dispose` does not wait for that;
 ### Reader-based (`await foreach`, SSE, WebSockets)
 
 ```csharp
+using AITaskAgent.Observability;
+using Newtonsoft.Json;
+
 await using IEventSubscription subscription =
     eventChannel.CreateSubscription(capacity: 500, correlationId: context.CorrelationId);
 
@@ -283,6 +297,7 @@ around an existing conversation) does the same when you build the context yourse
 | `BranchStartedEvent` | `branch.started` | `ParallelStep` | A parallel branch starts |
 | `BranchCompletedEvent` | `branch.completed` | `ParallelStep` | A parallel branch finishes |
 | `LoopExhaustedEvent` | `loop.exhausted` | `LoopStep` | `MaxIterations` reached without a break |
+| `LlmRequestEvent` | `llm.request` | `BaseLlmStep` | What the step sends to the model (rendered system prompt and user message, model, tools), once per step invocation before the first call |
 | `LlmResponseEvent` | `llm.response` | `BaseLlmStep` | LLM response (streaming chunk or final) |
 | `ToolStartedEvent` | `tool.started` | `LlmTool`, `McpToolWrapper` | Tool execution begins |
 | `ToolCompletedEvent` | `tool.completed` | `LlmTool`, `McpToolWrapper` | Tool execution ends |
@@ -294,6 +309,9 @@ exceptions are `branch.started` / `branch.completed` (`BranchStartedEvent.EventT
 `BranchCompletedEvent.EventTypeName`), `pipeline.resuming` / `pipeline.resumed`
 (`PipelineResumingEvent.EventTypeName` / `PipelineResumedEvent.EventTypeName`), `step.cached_hit`
 (a literal inside `StepCachedHitEvent`) and `step.timeout` (a literal inside `StepTimeoutEvent`).
+
+The agents package adds its own events (namespace `AITaskAgent.Agents.Events`: `agent.*`, `coordinator.*`, `command.*`,
+`skill.activated`), each with an `EventTypeName` constant; they are not in this table.
 
 The table gives you the emitter. What it cannot show is *when* each one fires and how they nest,
 which is what a progress UI actually has to model:
@@ -318,14 +336,17 @@ raises them. Do not build a UI that waits for one:
 
 `StepProgressEvent` is a separate case: it implements `IProgressEvent` directly (not
 `ProgressEventBase`) and its `EventType` is a required property set by the sender, so there is no
-fixed `step.progress` value. The core framework never sends it; the `FileTools` tools do, through
+fixed `step.progress` value. The core pipeline never sends it. Three senders do: a C# step through
+`StepCall.Progress` / `ProgressAsync` and a script step through `progress(...)` (both with `EventType = "progress"` by
+default, a `Message` and optional `CurrentProgress` / `TotalProgress`), and the `FileTools` tools through
 `BaseFileTool.NotifyProgressAsync`, with `EventType = "ToolProgress"` and a `Message`.
 
 ### StepPath
 
 Several events carry a `StepPath` in addition to `StepName`: `StepStartedEvent`,
 `StepCompletedEvent`, `StepValidationEvent`, `StepTimeoutEvent`, `StepCachedHitEvent`,
-`BranchStartedEvent`, `BranchCompletedEvent`, `PipelineResumingEvent`, `PipelineResumedEvent`.
+`BranchStartedEvent`, `BranchCompletedEvent`, `PipelineResumingEvent`, `PipelineResumedEvent`, `ToolStartedEvent`,
+`ToolCompletedEvent`, `LlmResponseEvent` (null when the sender did not set it), and the events of the agents package.
 `PipelineSuspendedEvent` has no `StepPath`: it carries `TargetStepPath`, `IsBranchSuspension` and
 `BranchName`.
 The path mirrors `PipelineContext.CurrentStepPath` (`"MyLoop/Iter_2/Inner"`) and is what
@@ -351,6 +372,7 @@ public sealed record StepCompletedEvent : ProgressEventBase, IStepCompletedEvent
 ```csharp
 public sealed record LlmResponseEvent : ProgressEventBase
 {
+    public string? StepPath { get; init; }
     public required string Content { get; init; }
     public FinishReason FinishReason { get; init; } = FinishReason.Streaming;
     public int ChoiceIndex { get; init; }
@@ -366,7 +388,8 @@ public sealed record LlmResponseEvent : ProgressEventBase
     public string? Provider { get; init; }
     public List<ToolCall>? ToolCalls { get; init; }
 
-    // Overrides the default log line to add IsThinking, FinishReason, Content and TokensUsed
+    // Overrides the default log line to add FinishReason, the content size and TokensUsed
+    // (chunks, and everything at Trace, are Trace lines with IsThinking and Content instead)
     public override void WriteLog(ILogger logger, LogLevel level) { ... }
 }
 ```
@@ -375,6 +398,7 @@ public sealed record LlmResponseEvent : ProgressEventBase
 ```csharp
 public sealed record ToolCompletedEvent : ProgressEventBase
 {
+    public string? StepPath { get; init; }
     public required string ToolName { get; init; }
     public bool Success { get; init; }
     public TimeSpan Duration { get; init; }
@@ -640,6 +664,14 @@ public interface IEnrichable
 ```
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using AITaskAgent.LLM.Abstractions;      // ILlmStepResult
+using AITaskAgent.Observability.Events;
+using System.Diagnostics;
+
+// Attach it to any step that derives from StepBase: myStep.Enrichable = new LlmUsageEnricher();
+
 public sealed class LlmUsageEnricher : IEnrichable
 {
     public StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context)
@@ -666,8 +698,6 @@ public sealed class LlmUsageEnricher : IEnrichable
         }
     }
 }
-
-var step = new MyStep { Enrichable = new LlmUsageEnricher() };
 ```
 
 `StepBase` implements `IEnrichable` itself and calls the attached `Enrichable` from its own `Enrich*` methods. A step
@@ -701,6 +731,8 @@ line should carry more than the common fields). This is the event the `PipelineV
 step:
 
 ```csharp
+using AITaskAgent.Observability.Events;
+
 public sealed record ContextSnapshotEvent : ProgressEventBase
 {
     public override string EventType => "context.snapshot";

@@ -5,6 +5,7 @@
     <PackageId>AITaskAgent.Extensions.Llm.Gemini</PackageId>
     <TargetFramework>net10.0</TargetFramework>
     <Description>AITaskAgent LLM provider for Google Gemini.</Description>
+    <PackageTags>$(PackageTags);gemini;google</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>

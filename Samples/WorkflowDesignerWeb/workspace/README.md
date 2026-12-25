@@ -29,7 +29,8 @@ The `config.json` of `advanced-story` also contains `Storage` (contexts and conv
 to the package's data folder; ignored by git: a suspended run survives a backend restart), `FileTools`
 (root = the process working directory and one extra sample folder, `${HOME}/workflow-designer-files`, so the
 package asks for trust confirmation before it runs) and an empty `Mcp`. The records of suspended runs go to
-`runs/suspended/` and the session history to `sessions/` (both ignored). `hello-script` and `greet-llm` are not here:
+`data/runs/suspended/` and the session history to `data/sessions/` (the data folder, ignored; `runs/` and `sessions/` at the root
+are the flat workspace layout that `migrate` reads, also ignored). `hello-script` and `greet-llm` are not here:
 the backend seeds them from code into an empty workspace.
 
 Example input: `{ "message": "Escribe un cuento de un dragón que tiene miedo al fuego" }` ("Write a story about a dragon

@@ -2,8 +2,8 @@
 
 Reusable React 19 editor for the LLM configuration of an AITaskAgent application (providers, profiles, defaults for all profiles, global and per-profile fallbacks, prompt templates). It consumes `llm-config-protocol/2` over plain HTTP and knows nothing about any particular host: the only thing it needs is an `LlmConfigClient`. Private package (`private: true`, MIT license), sibling of `Web/chat` with the same packaging and styling approach.
 
-- Protocol contract: [`schema/llm-config-protocol.md`](schema/llm-config-protocol.md) (it rules over this README and over the code). Reference server: `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
-- Entry point: `src/index.ts`. Styles: `@aitaskagent/llm-config/llm-config.css`.
+- Protocol contract: [`schema/llm-config-protocol.md`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/schema/llm-config-protocol.md) (it rules over this README and over the code; shipped in the package as `@aitaskagent/llm-config/protocol`). Reference server: `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
+- Entry point: `@aitaskagent/llm-config` (`dist/index.js`, built from `src/index.ts` in the repository). Styles: `@aitaskagent/llm-config/llm-config.css`.
 - Runtime dependencies: `react`/`react-dom` 19 (peer). Nothing else.
 
 ## What it does
@@ -16,12 +16,12 @@ The screen adapts to the provider. The server publishes, for every registered `I
 | `x-path: Inference.<Key>` / `Inference.Options.<Key>` | typed inference fields / the service's own options (number, integer, boolean, enum, list, JSON) |
 | `required` (and no `default`) | required marker and a local error when empty |
 | `minimum` / `maximum` / `type: integer` | local range validation |
-| `x-secret: true` | a masked field: a saved value shows as «Valor guardado» + «Cambiar»; `${VAR}` references are shown in clear text |
-| `x-scope` (`provider`, `profile`; `role` is read as `profile`) | where the field appears (provider form, profile form, «Por defecto (todos los perfiles)») |
+| `x-secret: true` | a masked field: a saved value shows as «Value saved» + «Change» (labels `secretSaved`, `secretChange`); `${VAR}` references are shown in clear text |
+| `x-scope` (`provider`, `profile`; `role` is read as `profile`) | where the field appears (provider form, profile form, «Defaults (all profiles)») |
 | `additionalProperties: false` | no free-form options editor |
-| `listsModels` / `allowsCustomModel` | «Actualizar modelos» / «Consultar modelos»; the model is a dropdown fed by `listModels`, with free text only if `allowsCustomModel` |
+| `listsModels` / `allowsCustomModel` | «Refresh models» / «Query models» (labels `refreshModels`, `queryModels`); the model is a dropdown fed by `listModels`, with free text only if `allowsCustomModel` |
 
-Precedence of inference, lowest first: provider `Inference` < `ProfileDefaults.Inference` (the «Por defecto (todos los perfiles)» entry) < profile `Inference`. Keys the editor does not know are kept as they are when reading and saving. Secrets are never shown: the server returns `********` and the editor sends it back untouched to mean «keep what is stored».
+Precedence of inference, lowest first: provider `Inference` < `ProfileDefaults.Inference` (the «Defaults (all profiles)» entry, label `defaultsEntry`) < profile `Inference`. Keys the editor does not know are kept as they are when reading and saving. Secrets are never shown: the server returns `********` and the editor sends it back untouched to mean «keep what is stored».
 
 ## Profiles (protocol /2) and the former roles
 
@@ -37,6 +37,8 @@ A **profile** is an entry of `Profiles`: provider, model, inference and fallback
 Renamed exports (pre-publication, no deprecated aliases): `RolesEditor` → `ProfilesEditor`, `RoleForm` → `ProfileForm`, `RoleDefaultsForm` → `ProfileDefaultsForm`, `RoleModel` → `ProfileModel` (plus `ProfileDefaultsModel`), protocol type `Role` → `Profile` (plus `ProfileDefaults`), `EnvModel.roles/defaultRole/roleDefaults` → `profiles/defaultProfile/profileDefaults`, `SectionId` `"roles"` → `"profiles"`, `SchemaScope` `"role"` → `"profile"`, issue codes `default-role-*` → `default-profile-*` and issue fields `roleDefaults.*`/`defaultRole` → `profileDefaults.*`/`defaultProfile`. Labels: the `*Role*` keys became `*Profile*` (`tabProfiles`, `profiles`, `addProfile`, `profileAria`, `defaultProfile`...), and `systemPrompt`, `systemPromptHint`, `useTemplate`, `chooseTemplate` were removed.
 
 ## Install (tarball)
+
+From a clone of the [repository](https://github.com/jlrozano/AITaskAgent):
 
 ```bash
 cd Web/llm-config
@@ -109,9 +111,11 @@ import { LlmConfigEditor, labelsEs } from "@aitaskagent/llm-config";
 
 ## Theming
 
-`llm-config.css` uses classes prefixed `alc-` and **only** the `--atc-*` variables of `@aitaskagent/chat/chat.css`, with the same names and the same default values (`--atc-font`, `--atc-fg`, `--atc-border`, `--atc-error`, `--atc-added`, `--atc-changed`, `--atc-link`, `--atc-bg-assistant`, `--atc-bg-code`, `--atc-font-mono`), so a host that themes the chat themes this too. Dark theme follows `prefers-color-scheme` and `data-theme="dark"` / `"light"` on the document, as the chat does. Variables the chat does not have are `--atc-cfg-*` with a default: `--atc-cfg-field-bg`, `--atc-cfg-field-fg`, `--atc-cfg-on-accent`.
+`llm-config.css` uses classes prefixed `alc-` and **only** the `--atc-*` variables of `@aitaskagent/chat/chat.css`, with the same names and the same default values except `--atc-bg-assistant` (faint grey here, transparent in the chat) (`--atc-font`, `--atc-fg`, `--atc-border`, `--atc-error`, `--atc-added`, `--atc-changed`, `--atc-link`, `--atc-bg-assistant`, `--atc-font-mono`), so a host that themes the chat themes this too. Dark theme follows `prefers-color-scheme` and `data-theme="dark"` / `"light"` on the document, as the chat does. Variables the chat does not have are `--atc-cfg-*` with a default: `--atc-cfg-field-bg`, `--atc-cfg-field-fg`, `--atc-cfg-on-accent`.
 
 ## Mock and demo
+
+From `Web/llm-config` in a clone of the repository (the mock, the demo and the tests are not in the package):
 
 ```bash
 npm run mock    # node mock-server/server.ts: llm-config-protocol/2 on http://127.0.0.1:7183/api/llm-config (LLM_CONFIG_MOCK_PORT)

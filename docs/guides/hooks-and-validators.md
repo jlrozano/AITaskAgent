@@ -128,7 +128,7 @@ refused, because its value would be silently ignored. JavaScript hooks always us
 | Slot (YAML) | Property and delegate | Called | May change | If it throws |
 |-------------|-----------------------|--------|------------|--------------|
 | `postProcess` | `PostProcess`: `HookAround<PostProcessArgs, IStepResult>` (or after form) | After `ExecuteAsync` of **every attempt** that returned no error and did not suspend, before validation | The result (`args.Result`) | `StepHookException`: fatal, no retry |
-| `onFinalize` | `OnFinalize`: `Func<FinalizeArgs, Task>` | **Once**, after the last attempt, with the final result (success or error), after the step's own `FinalizeAsync` | Nothing (notification) | `StepHookException` escapes the retry loop: the step ends in error (see [Errors](#what-happens-when-something-throws)) |
+| `onFinalize` | `OnFinalize`: `Func<FinalizeArgs, Task>` | **Once**, after the last attempt, with the final result (success, error or suspension), after the step's own `FinalizeAsync`. Skipped when the run is cancelled during the wait between attempts (see [Lifecycle](#lifecycle-where-each-hook-runs)) | Nothing (notification) | `StepHookException` escapes the retry loop: the step ends in error (see [Errors](#what-happens-when-something-throws)) |
 | `enrichActivityBefore` | `EnrichActivityBefore`: `Action<EnrichActivityArgs>` | Before the first attempt, on the `Step.<name>` span | Span tags and display name | Logged as a warning and ignored |
 | `enrichStarted` | `EnrichStarted`: `Func<EnrichStartedArgs, StepStartedEvent>` | Before the first `step.started` event is sent | The event (return it) | Logged and ignored; the event before the hook is sent |
 | `enrichActivityAfter` | `EnrichActivityAfter`: `Action<EnrichActivityArgs>` | After the retry loop, when it returned a result | Span tags and display name | Logged and ignored |
@@ -274,7 +274,7 @@ Validators are not slots: each step keeps two ordered lists.
 | Runs in | Semantic validation (`IStep.ValidateAsync` → `StepBase.Validate`) | Structural validation (`IStepResult.ValidateAsync`) |
 | Rejection | `StepValidationEvent` with `ValidationType = "semantic"`, retry | `StepValidationEvent` with `ValidationType = "structural"`, retry |
 
-Both run on every attempt that produced a result without error, after `postProcess`: first the structural validation
+Both run on every attempt that produced a result without error and did not suspend, after `postProcess`: first the structural validation
 (the result's own `ValidateAsync`; the base implementation in `StepResult` runs the attached result validators), then the
 semantic one. Within each list the validators run in order and the first rejection wins. A rejection discards the attempt
 and the step retries with the error text as feedback while attempts remain (`MaxRetries` is the total number of attempts).
@@ -348,6 +348,9 @@ Consequences worth knowing:
 
 - `onFinalize` runs **before** `enrichActivityAfter` and `enrichCompleted`: `FinalizeAsync` happens inside the retry
   loop, the completion enrichment after it returns.
+- `FinalizeAsync` and `onFinalize` are **not** called when the token is cancelled during the wait between attempts
+  (`MiillisecondsBetweenRetries`): the `OperationCanceledException` of that wait escapes `RetryMiddleware` without
+  finalizing. A cancellation thrown by the step itself is finalized.
 - The enrichment covers **only the first attempt**: the `step.started` event of each retry is built by `RetryMiddleware`
   and goes through no enrichment.
 - When an exception escapes the retry loop, `enrichActivityAfter` and `enrichCompleted` are **not** called; the failed

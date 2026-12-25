@@ -1,18 +1,15 @@
 # Starting a New Project
 
 How to create a new application on top of AITaskAgent, from an empty folder to a
-running pipeline. The commands assume a .NET 10 SDK and a checkout of this repository next to
-your project folder (`../AITaskAgent`); adjust the relative paths to your layout.
+running pipeline. The commands assume a .NET 10 SDK.
 
 > [!IMPORTANT]
-> The framework is **not published to NuGet**. No project in this repository sets
-> `PackageId` or `GeneratePackageOnBuild`, and `IsPackable` only appears as `false` (tests and samples), so `dotnet add package
-> AITaskAgent` resolves nothing. Consume it with a `ProjectReference` to
-> the framework projects — either from inside this repository (add your
-> project to `AITaskAgent.slnx`) or from a sibling checkout. Which projects to
-> reference is explained in [Architecture v2](../ARCHITECTURE-v2.md): `AITaskAgent.Extensions.Llm`
-> for anything with LLM steps (it brings `AITaskAgent.Core` and `AITaskAgent.Abstractions`),
-> `AITaskAgent.Core` alone for pipelines without an LLM.
+> The framework ships as NuGet packages named `AITaskAgent.*`; there is no package called just `AITaskAgent`.
+> Reference `AITaskAgent.Extensions.Llm` for anything with LLM steps (it brings `AITaskAgent.Core` and
+> `AITaskAgent.Abstractions`), or `AITaskAgent.Core` alone for pipelines without an LLM. The package of each project is
+> listed in [Installation](installation.md#reference-the-framework). To work against the sources instead, use a
+> `ProjectReference` to a checkout of this repository (the commented `dotnet add reference` lines below assume it sits
+> next to your project folder, `../AITaskAgent`).
 
 ## 1. Create the project
 
@@ -20,15 +17,19 @@ your project folder (`../AITaskAgent`); adjust the relative paths to your layout
 dotnet new console -o MyAgentApp
 cd MyAgentApp
 
-# The framework: the LLM extension brings the core; use AITaskAgent.Core instead if you have no LLM steps
-dotnet add reference ../AITaskAgent/AITaskAgent.Extensions.Llm/AITaskAgent.Extensions.Llm.csproj
+# The framework: the LLM extension brings the core; use AITaskAgent.Core instead if you have no LLM steps.
+# --prerelease is needed while only preview versions exist.
+dotnet add package AITaskAgent.Extensions.Llm --prerelease
+# From a sibling checkout instead:
+# dotnet add reference ../AITaskAgent/AITaskAgent.Extensions.Llm/AITaskAgent.Extensions.Llm.csproj
+
 # Optional: declarative YAML pipelines and JavaScript steps
-# dotnet add reference ../AITaskAgent/AITaskAgent.Yaml/AITaskAgent.Yaml.csproj
-# dotnet add reference ../AITaskAgent/AITaskAgent.Extensions.Script/AITaskAgent.Extensions.Script.csproj
+# dotnet add package AITaskAgent.Yaml --prerelease
+# dotnet add package AITaskAgent.Extensions.Script --prerelease
 
 # One LLM provider per backend you intend to use (skip if you have no LLM steps)
-dotnet add reference ../AITaskAgent/OpenAILLmService/OpenAILLmService.csproj
-# dotnet add reference ../AITaskAgent/GeminiLlmService/GeminiLlmService.csproj
+dotnet add package AITaskAgent.Extensions.Llm.OpenAI --prerelease
+# dotnet add package AITaskAgent.Extensions.Llm.Gemini --prerelease
 
 # Generic host + configuration. The framework only references the *Abstractions*
 # packages, so the host implementation is yours to bring.
@@ -49,8 +50,7 @@ never copied and `IConfiguration` sees nothing at runtime:
 </ItemGroup>
 ```
 
-The framework targets `net10.0` with `LangVersion` 14. Your project must target
-`net10.0` or later.
+The framework targets `net10.0`. Your project must target `net10.0` or later.
 
 ## 2. Minimal pipeline, no LLM
 
@@ -82,7 +82,8 @@ var result = await pipeline.ExecuteAsync("GreetingPipeline", [step], "World");
 Console.WriteLine(result.HasError ? $"ERROR: {result.Error?.Message}" : result.Value);
 ```
 
-`dotnet run` prints `Hello, World!` between two `Pipeline` log lines.
+`dotnet run` prints `Hello, World!`, along with the framework's log lines (`Pipeline GreetingPipeline starting
+execution ...`).
 
 ## 3. Add an LLM provider
 
@@ -98,8 +99,10 @@ Current `ILlmService.Name` values: `openai` (`OpenAILLmService.OpenAILlmService`
 `openai-responses` (`OpenAILLmService.OpenAIResponsesLlmService`), `openrouter` (`OpenAILLmService.OpenRouterLlmService`),
 `azure-openai` (`OpenAILLmService.AzureOpenAILlmService`), `azure-openai-responses`
 (`OpenAILLmService.AzureOpenAIResponsesLlmService`), `gemini` (`GeminiLlmService.GeminiLlmService`), `ollama`
-(`AITaskAgent.Ollama.OllamaLlmService`, project `OllamaLlmService`; see its [README](../../OllamaLlmService/README.md)) and `claude-code`
-(`AITaskAgent.ClaudeCode.ClaudeCodeLlmService`, project `ClaudeCodeLlmService`). The OpenAI family is described in
+(`AITaskAgent.Ollama.OllamaLlmService`, project `OllamaLlmService`; see its [README](../../OllamaLlmService/README.md)), `claude-code`
+(`AITaskAgent.ClaudeCode.ClaudeCodeLlmService`, project `ClaudeCodeLlmService`, registered with `AddClaudeCodeLlmService()`) and
+`copilot-cli` (`AITaskAgent.CopilotCli.CopilotCliLlmService`, project `CopilotCliLlmService`, registered with
+`AddCopilotCliLlmService()`). The OpenAI family is described in
 [`OpenAILLmService/README.md`](../../OpenAILLmService/README.md).
 
 `appsettings.json`:
@@ -136,7 +139,7 @@ several partial matches throw. No match throws. With only `OpenAILlmService` reg
 itself (`GetEx`/`BindEx`), for every string value under `LlmProviders`. You do
 not need your own substitution pass. Keep real keys out of `appsettings.json`:
 either export the variable, or put the literal in `appsettings.Development.json`
-(covered by `.gitignore`).
+and exclude that file in your `.gitignore` (this repository's does).
 
 `Program.cs`:
 
@@ -175,9 +178,9 @@ var agent = env.GetAgent();   // the default profile, as an agent
   the `IStepRegistry`) plus the LLM extension (`AddAITaskAgentLlm()`: `ConfigureLlmEnvironmentOptions`,
   conversation storage, tools and the `LlmPipelineContextFactory`). Full table in
   [Installation](installation.md#basic-setup).
-- **`provider.UseAITaskAgent()`** — forces creation of those singletons and copies
-  every DI-registered `ITool` into `AvailableTools.Instance`. Omit it and the
-  first `PipelineContextFactory.Create()` throws
+- **`provider.UseAITaskAgent()`** — applies the observability switches, forces creation of those
+  singletons and copies every DI-registered `ITool` into `AvailableTools.Instance`. Until something
+  has built the `PipelineContextFactory` singleton, the static `PipelineContextFactory.Create()` throws
   `InvalidOperationException: PipelineContextFactory is not initialized.`
 
 The order in which you register `ILlmService` relative to `AddAITaskAgent()` does

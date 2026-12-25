@@ -16,6 +16,7 @@ every provider.
 Both types live in `AITaskAgent.LLM.Models` (package `AITaskAgent.Extensions.Llm`).
 
 ```csharp
+// Shape only (abridged: bodies, constants and attributes left out), not compilable as written.
 public enum AttachmentKind { Image, Pdf }
 
 public sealed record MessageAttachment
@@ -41,8 +42,10 @@ attachments.
 ## Attaching to a message
 
 ```csharp
+using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Models;
 
+var conversation = new ConversationContext();
 var image = MessageAttachment.FromBytes(
     AttachmentKind.Image, "image/png", await File.ReadAllBytesAsync("invoice.png"), "invoice.png");
 
@@ -64,11 +67,23 @@ attachment property. There are two ways to get an attachment in front of the mod
    sent again with every later request of that conversation, until the sliding window drops it.
 
    ```csharp
-   var context = LlmPipelineContextFactory.Create(conversation);
-   context.Conversation.AddUserMessage("Invoice received from the customer.", [image]);
+   using AITaskAgent.LLM.Configuration;
+   using AITaskAgent.LLM.Conversation.Context;
+   using AITaskAgent.LLM.Models;
+   using AITaskAgent.LLM.Results;
+   using AITaskAgent.LLM.Steps;
 
-   var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
-       "ReadInvoice", agent, "Extract the invoice number, date and total from the attached image.");
+   // agent: the LlmAgent the step runs as (see Configuration); image: the attachment built above.
+   static (LlmPipelineContext Context, BaseLlmStep<LlmStringStepResult, LlmStringStepResult> Step) ReadInvoice(
+       ConversationContext conversation, LlmAgent agent, MessageAttachment image)
+   {
+       var context = LlmPipelineContextFactory.Create(conversation);
+       context.Conversation.AddUserMessage("Invoice received from the customer.", [image]);
+
+       var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
+           "ReadInvoice", agent, "Extract the invoice number, date and total from the attached image.");
+       return (context, step);
+   }
    ```
 
    A step that runs on a fresh conversation (`StatelessTemplateLlmStep`, a `YamlLlmStep` with
@@ -82,25 +97,33 @@ attachment property. There are two ways to get an attachment in front of the mod
    history.
 
    ```csharp
-   step.Hooks = new LlmStepHooks
-   {
-       OnConversationCreated = args =>
+   using AITaskAgent.LLM.Models;
+   using AITaskAgent.LLM.Steps;
+
+   static void AttachForOneTurn(BaseLlmStep step, MessageAttachment image) =>
+       step.Hooks = new LlmStepHooks
        {
-           args.Conversation.AddUserMessage("Invoice received from the customer.", [image]);
-           return Task.CompletedTask;
-       }
-   };
+           OnConversationCreated = args =>
+           {
+               args.Conversation.AddUserMessage("Invoice received from the customer.", [image]);
+               return Task.CompletedTask;
+           }
+       };
    ```
+
+   The hook also fires again when a provider fallback restarts the turn; the fallback rewinds the
+   conversation to the bookmark first, so the attachment is not duplicated.
 
 ## Provider support
 
 | Provider service (`Name`) | Images | PDF | How they are sent |
 |---------------------------|--------|-----|-------------------|
-| `openai`, `azure-openai`, `openrouter` (chat completions) | Yes | **No** | `image_url` content parts with a data URL (`detail: auto`). A PDF fails the call with a non-retriable `NotSupportedException` |
+| `openai`, `azure-openai`, `openrouter` (chat completions) | Yes | **No** | `image_url` content parts with a data URL (`detail: auto`). A PDF fails the call with a `NotSupportedException` (marked non-retriable when the call is not streamed) |
 | `openai-responses`, `azure-openai-responses` (Responses API) | Yes | Yes | `input_image` / `input_file` parts with a data URL; a PDF without `Name` is sent as `document.pdf` |
-| `ollama` (native API) | Yes | **No** | Base64 strings in the message's `images` array. A PDF fails the call with a non-retriable `NotSupportedException` |
+| `ollama` (native API) | Yes | **No** | Base64 strings in the message's `images` array. A PDF fails the call with a `NotSupportedException` (marked non-retriable when the call is not streamed) |
 | `gemini` | Yes | Yes | Inline data parts (`InlineData` with the attachment's `MediaType`) |
 | `claude-code` | Yes | Yes | Written as temporary files that the model opens with Claude Code's `Read` tool (default `Attachments: Files`); see the [claude-code README](../../ClaudeCodeLlmService/README.md) |
+| `copilot-cli` | **No** | **No** | Not sent: the prompt carries only the text of the messages, and attachments are dropped without an error |
 
 Notes per provider:
 
@@ -109,11 +132,12 @@ Notes per provider:
 - **Whether a model accepts images** is the model's business: the services send them whenever the
   message has them. A text-only model behind an OpenAI-compatible endpoint answers with the provider's
   own error.
-- **claude-code** accepts images (png, jpeg, webp, gif), PDF and text media types. An attachment on a
+- **claude-code** accepts images (png, jpeg, webp, gif), PDF, `application/json` and `text/*` media types. An attachment on a
   non-user message, an unsupported media type, or one over `MaxAttachmentBytes` (default 20 MiB,
   decoded) fails the call with `NotSupportedException`. With `Attachments: Reject` any attachment
   fails the call. The temporary folder is deleted after the call.
-- **Gemini** passes the media type through unchanged; the framework does not check it.
+- **Gemini** passes the media type through unchanged; the framework does not check it. It sends the
+  attachments of a message whatever its role.
 
 ## Token budget
 
@@ -131,20 +155,21 @@ the usage of the response.
 ## Logging and storage
 
 - The base64 content is kept out of logs: `MessageAttachment.ToString()` prints kind, media type,
-  name and size only, and the OpenAI-family and Ollama services replace base64 payloads in their
-  request logs with their length. If you write a provider service, do the same before logging a
+  name and size only, and the OpenAI-family, Ollama and Gemini services replace base64 payloads in
+  their trace request logs with their length. If you write a provider service, do the same before logging a
   request body.
 - Attachments are part of the `Message`, so a stored conversation keeps them: the YAML storage writes
   kind, media type, name and base64 explicitly. Expect large conversation files when you store images.
 - The JSON view of messages that hooks receive (`ConfigureRequest`, `SelectConversation`) lists role,
-  content and tool calls; it does not include attachments.
+  content, name, tool call id and tool calls; it does not include attachments.
 
 ## Pitfalls
 
-- A PDF through chat completions or Ollama fails the call, and the error is not retried. Use a
-  Responses or Gemini provider for PDFs, or send the text.
+- A PDF through chat completions or Ollama fails the call (marked non-retriable only when the call is
+  not streamed). Use a Responses or Gemini provider for PDFs, or send the text.
 - An attachment added to the shared conversation is re-sent with every later request until the sliding
-  window drops it, and it is billed each time. Prefer the one-turn pattern when the model only needs it
+  window drops it (never, when it is among the first `KeepFirstNMessages` messages, which the window
+  always keeps), and it is billed each time. Prefer the one-turn pattern when the model only needs it
   once.
 - The token estimate is coarse; with a tight `AITaskAgent:Conversation:SlidingWindowMaxTokens` the
   window can drop an image earlier or later than you expect.

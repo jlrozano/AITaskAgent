@@ -52,10 +52,15 @@ public class WeatherTool : LlmTool
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson);
-        var weather = await FetchWeatherAsync(args.Location);
+        var args = JsonSerializer.Deserialize<WeatherArgs>(argumentsJson,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var weather = await FetchWeatherAsync(args.Location, cancellationToken);
         return JsonSerializer.Serialize(weather);
     }
+
+    // Your weather source goes here.
+    private static Task<object> FetchWeatherAsync(string location, CancellationToken cancellationToken) =>
+        Task.FromResult<object>(new { location, temperatureC = 18 });
 }
 
 record WeatherArgs(string Location);
@@ -231,7 +236,8 @@ Qualified aliases of the form `Source:name` are not created by the framework: th
 designer, in `Samples/WorkflowDesigner.Core/Engine/EngineTools.cs`) registers them as `ToolAlias`
 services. The name the model sees is still `ITool.Name`.
 
-Requested calls are matched against `Tools` by `Name`, ignoring case, and run one after
+Requested calls (duplicates within one response removed) are matched against the turn's tools
+(`EffectiveTools`, plus `load_skill` when skills need it) by `Name`, ignoring case, and run one after
 another. An unknown name, or an exception thrown by the tool, is reported back to the model as the
 tool message (`Error: Tool '...' not found` / `Error executing tool: ...`); it does not fail the step.
 
@@ -271,9 +277,10 @@ var all = tools.GetAllTools();
 
 ## Observability
 
-Tools that extend `LlmTool` emit observability data automatically. A type that implements `ITool`
-directly emits **nothing** — the events, metrics and traces below live in `LlmTool.ExecuteAsync`,
-so a hand-rolled `ITool` must raise them itself or go unobserved.
+The step's tool loop runs every tool through `ToolInvoker`, so the metrics and the trace below are
+recorded for any `ITool`. The **events** are not: `ToolStartedEvent` / `ToolCompletedEvent` are sent by
+`LlmTool.ExecuteAsync` (and by `McpToolWrapper`), so a type that implements `ITool` directly sends no
+tool events unless it raises them itself.
 
 ### Events
 

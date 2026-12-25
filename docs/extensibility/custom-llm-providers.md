@@ -6,7 +6,7 @@ A provider is an implementation of `ILlmService`. It is a **protocol adapter**: 
 `LlmRequest` into an HTTP call and the answer back into an `LlmResult`. It holds no configuration
 of its own — connection details arrive on every request — and it does not price the call.
 
-Four projects ship with the repository, with these `ILlmService.Name` values (the `ServiceType` of a provider):
+Five projects ship with the repository, with these `ILlmService.Name` values (the `ServiceType` of a provider):
 
 - [`OpenAILlmService`](../../OpenAILLmService/OpenAILlmService.cs) (`openai`) — raw HTTP against any
   OpenAI-compatible chat-completions endpoint (OpenAI, OpenRouter, Groq, NVIDIA, LM Studio). The same project has the variants
@@ -17,11 +17,13 @@ Four projects ship with the repository, with these `ILlmService.Name` values (th
 - [`GeminiLlmService`](../../GeminiLlmService/GeminiLlmService.cs) (`gemini`) — the Google GenAI SDK, with
   rate limiting, retry policy, file and cache managers.
 - `ClaudeCodeLlmService` (`claude-code`) — runs the Claude Code CLI as a program instead of calling an
-  HTTP API, so it declares no `BaseUrl`.
+  HTTP API, so its `BaseUrl` is optional and is the path of the executable, not a URL (default `claude`, looked up in PATH).
+- `CopilotCliLlmService` (`copilot-cli`) — runs the GitHub Copilot CLI as a program; its required `BaseUrl` is the
+  absolute path of the native `copilot` executable.
 
 Each has a README with its configuration: [OpenAI-compatible](../../OpenAILLmService/README.md),
 [Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md),
-[claude-code](../../ClaudeCodeLlmService/README.md).
+[claude-code](../../ClaudeCodeLlmService/README.md), [copilot-cli](../../CopilotCliLlmService/README.md).
 
 They are the best reference material.
 
@@ -49,14 +51,15 @@ public interface ILlmService
 
     Task<LlmModelList> ListModelsAsync(
         LlmModelListRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default)
+        => Task.FromException<LlmModelList>(LlmModelListHttp.NotSupported(Name));
 }
 ```
 
 ### `Describe` and `ListModelsAsync`: the provider describes itself
 
 Both are default interface members, so they must be called **through the interface**. `Describe()` returns the JSON Schema of the properties a
-provider of your service takes (`LlmProviderSchema`: a flat schema whose property names are the configuration keys, with `x-path`, `x-scope`, `x-secret`, `required`, `default`
+provider of your service takes (`LlmProviderSchema`: a flat schema whose property names are the configuration keys, with `x-path`, `x-scope`, `x-secret`, `x-reasoning`, `required`, `default`
 and `additionalProperties: false` when you ignore options you do not list), plus `CanListModels` and `AllowsCustomModel`. The default is the generic description (`BaseUrl`
 required, `ApiKey` an optional secret, no listing). The binder (`LlmProviderSchemaBinder`) checks the required properties against your schema and fills the provider-level
 defaults (`BaseUrl`, `ApiKey`, `ApiVersion`) into the bound `LlmProvider`, so a service that needs no URL (a program) or has its own default endpoint can say so; the error is
@@ -115,7 +118,8 @@ instead of throwing, so the step's retry and fallback machinery can decide what 
 if (!httpResponse.IsSuccessStatusCode)
 {
     var statusCode = (int)httpResponse.StatusCode;
-    var ex = new HttpRequestException($"HTTP {statusCode}: {rawJson}");
+    // Pass the status: the circuit breaker reads it to keep client errors (400, 401...) out of its count.
+    var ex = new HttpRequestException($"HTTP {statusCode}: {rawJson}", null, httpResponse.StatusCode);
     return LlmResult.Failure(ex, IsRetriable(statusCode));   // 429, 500, 502, 503, 504
 }
 ```
@@ -211,7 +215,7 @@ public sealed class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmSer
         {
             var status = (int)httpResponse.StatusCode;
             return LlmResult.Failure(
-                new HttpRequestException($"HTTP {status}: {rawJson}"),
+                new HttpRequestException($"HTTP {status}: {rawJson}", null, httpResponse.StatusCode),
                 isRetriable: status is 429 or 500 or 502 or 503 or 504);
         }
 
@@ -279,7 +283,7 @@ public sealed class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmSer
 }
 ```
 
-The shipped HTTP services estimate tokens as `ceil(length / 4)`. `GeminiLlmService` additionally exposes
+The shipped services estimate tokens as `ceil(length / 4)`. `GeminiLlmService` additionally exposes
 `CountTokensExactAsync` for when an exact number matters.
 
 ## Streaming
@@ -391,7 +395,7 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
 ```
 
 Binding fails at startup — deliberately, and loudly — when `ServiceType` matches no registered
-service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a profile names an unknown provider, when a profile omits
+service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a profile names no provider or an unknown one, when a profile omits
 `Model`, or when `DefaultProfile` is not among the configured profiles (checked only when at least one profile is configured).
 
 ## See also
@@ -399,4 +403,4 @@ service, when a property the service's schema requires is missing (`BaseUrl` for
 - [LLM Steps](../guides/llm-steps.md)
 - [Attachments](../guides/attachments.md)
 - [Open Weight Models](../guides/open-weight-models.md)
-- Provider READMEs: [OpenAI-compatible](../../OpenAILLmService/README.md), [Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md), [claude-code](../../ClaudeCodeLlmService/README.md)
+- Provider READMEs: [OpenAI-compatible](../../OpenAILLmService/README.md), [Ollama](../../OllamaLlmService/README.md), [Gemini](../../GeminiLlmService/README.md), [claude-code](../../ClaudeCodeLlmService/README.md), [copilot-cli](../../CopilotCliLlmService/README.md)

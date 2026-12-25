@@ -29,7 +29,7 @@ The `appsettings.json` is already preconfigured with OpenRouter (provider `OpenR
 You only need your OpenRouter API key (it is expanded from `${OPENROUTER_API_KEY}`):
 
 ```bash
-# Windows
+# Windows (cmd)
 set OPENROUTER_API_KEY=sk-or-v1-...
 
 # Linux/macOS
@@ -74,7 +74,7 @@ export OPENAI_API_KEY=sk-...
 ### 3. Run
 
 ```bash
-dotnet run
+dotnet run --project Samples/YamlPipelineDemo   # from the repository root
 ```
 
 `Program.cs` loads `appsettings.development.json` (optional) without checking `DOTNET_ENVIRONMENT`, and then the environment variables.

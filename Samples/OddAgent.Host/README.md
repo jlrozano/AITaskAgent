@@ -5,9 +5,11 @@ Minimal API that serves the ODD agent (`Samples/OddAgent`) to a chat: `POST /tur
 ## Run
 
 ```powershell
-copy ..\OddAgent\odd.settings.example.json odd.settings.json   # provider, models per role, maxCostUsd; Verifier must differ from Coder
-$env:ODD_LLM_API_KEY = "..."                                     # the key is never read from a file
+# from the repository root
+copy Samples\OddAgent\odd.settings.example.json <config>\odd.settings.json   # provider, models per role, maxCostUsd; Verifier must differ from Coder
+$env:ODD_LLM_API_KEY = "..."                                                   # the key is never read from a file
 $env:ODD_HOST_RepoRoot = "<path of the repository the agent works on>"
+$env:ODD_HOST_SettingsFile = "<config>\odd.settings.json"                      # absolute: a relative path resolves against the content root
 dotnet run --project Samples\OddAgent.Host
 ```
 

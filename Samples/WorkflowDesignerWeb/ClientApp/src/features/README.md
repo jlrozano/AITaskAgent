@@ -4,14 +4,15 @@ Each folder of `src/features/` is an independent module that plugs into the appl
 `src/features/<feature>/index.ts`. The application (`src/app/`) only knows what that `index.ts` exports; everything else in
 the folder is private and can be reorganized without notice.
 
-The components that exist today are *stubs*: they fix the props contract (in the header comment of each file) and use the
-real hooks, so the wiring is already tested (`src/app/App.test.tsx`). Whoever implements a feature replaces the stub **keeping
-the exported name and its props**.
+The exported components fix the props contract (in the header comment of each file) and use the real hooks; the wiring is
+tested in `src/app/` (`App.test.tsx` and the other `*.test.tsx` there). Whoever reworks a feature **keeps the exported name and
+its props**.
 
 ## Common rules
 
 1. **Allowed dependencies** (downward only):
-   - `src/state` (hooks `useWorkflow`, `useCatalog`, `useEnvironment`, `useRun`, `usePackages`, `useApi`).
+   - `src/state` (hooks such as `useWorkflow`, `useCatalog`, `useEnvironment`, `useRun`, `usePackages`, `useApi`; the full list is
+     what `src/state/index.ts` exports).
    - `src/domain` (pure functions: tree, `documentToGraph`, edits, validation, layout).
    - `src/shared` (`ui/`, `hooks/`, `dnd.ts`, `theme.tsx`) and the **types** of `src/api/types.ts`.
 2. **Forbidden**:
@@ -27,7 +28,7 @@ the exported name and its props**.
 3. **Size**: no component of more than ~150 lines, nor one that mixes data, state and presentation. Non-trivial logic → a
    feature's own hook (`useXxx.ts`) or a pure function in `domain/`.
 4. **Styles**: a feature's own `.css` file, imported from its root component, with classes prefixed by the feature name
-   (`canvas-…`, `inspector-…`). The `stub…` classes disappear together with the stub.
+   (`canvas-…`, `inspector-…`).
 
 ## Contract per feature
 
@@ -42,6 +43,9 @@ the exported name and its props**.
 | `library` | `LibraryView` `{ route, navigate, ConfigPanel, TemplatePreview }`, `ConfigLibraryActions` | `useLibraryConfigs`, `useLibraryTemplates`, `usePackages`, `useSecrets`, `useTemplateUi`, `useApi` | View `#/library/configs\|templates/<nombre>`: configurations (list, editor, import, export, rename, delete) and templates (`TemplatesTab`: list, detail with preview, insert, edit description and parameters, rename, delete, import, export). `ConfigPanel` is the app's `EnvironmentPanel` (in `library` mode) and `TemplatePreview` is the `ReadOnlyWorkflowCanvas`; `ConfigLibraryActions` (save as and apply configuration) goes in `EnvironmentPanel` as `extraActions`. |
 | `templates` | `TemplateDialogs` `{ ParametersForm }` | `useTemplateUi`, `useTemplateInsert`, `usePackages`, `useWorkflow`, `useApi` | The dialogs that other features request through `useTemplateUi()` without importing them: insert a template (parameters with the inspector's fields, prefix, target) and «Guardar como plantilla…» (candidates for parameters). Mounted by `App`. |
 | `workflows` | `ValidationIndicator`, `YamlPreview` | `useWorkflow`, `usePackages`, `useApi` | Validation (server errors and warnings) and live YAML. |
+| `plugins` | `AddPluginButton` `{ onInstall, size? }` | `usePlugins`, `useInstalledSummary`, `useCatalog`, `useToast` | «Añadir plugin…» (uploads `.nupkg` files or a folder to the local repository). The «Plugins instalados» view (`PluginsView`) is loaded by `App` lazily from its own file. |
+| `settings` | `AppSettingsControl` | `useApi`, `usePlugins`, `useToast` | The «Ajustes» (Settings) button of the header: NuGet sources and cache. |
+| `workspace` | `WorkspaceControl`, `abbreviatePath` | `useWorkspace`, `usePackages`, `useWorkflow`, `useRun`, `useToast` | The Workspace control of the header and its «Abrir workspace» dialog. |
 
 ## How a feature is tested
 

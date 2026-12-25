@@ -101,7 +101,8 @@ exports.finalAnswer = function (args) {
 ```
 
 `args` is the **data view** of the slot's arguments (`HookData` in AITaskAgent.Core: `step.name`, `input`, `result`, `attempt`, `message`, `response`…)
-plus `args.vars`. The writable members (`args.result`, `args.message`, `args.error`, `args.finalAnswerPrompt`) can be changed inside or reassigned; the
+plus `args.vars`. The writable members (`args.result`, `args.message`, `args.error`, `args.finalAnswerPrompt`, `args.useHistory`, and those of the
+synchronous slots below) can be changed inside or reassigned; the
 changes come back as a patch the host applies to the real arguments (`args.result` keeps its result object, type and metrics); a read-only member throws a
 `TypeError` naming it. The function must not return anything (a returned value, a `Promise` included, is an error). It runs where a C# hook of the slot runs
 (at the end of the step's method, with the step's own value already in `args`), in the run's worker with the validators' limits; a run whose only JavaScript
@@ -110,8 +111,8 @@ itself, an object with methods; `JsHookSlots.Unsupported(slot)` says so); `selec
 
 **Synchronous slots** (`enrichActivityBefore/After`, `enrichStarted/Completed`, `configureRequest`). Their delegates are synchronous
 (`Action<TArgs>`, `Func<TArgs, T>`), so the host waits for the worker with a bounded blocking wait: the call runs on the thread pool (`Task.Run`, no
-synchronization context captured) and the caller thread blocks at most `TimeoutMs` + 2 s kill grace + 10 s (queueing behind another call of the run and a
-respawn); when that expires the call is cancelled (the worker is killed and the next call starts another) and the hook fails. The arguments are read and the
+synchronization context captured) and the call is cancelled after `TimeoutMs` + 2 s kill grace + 10 s (queueing behind another call of the run and a
+respawn): the worker is killed (the next call starts another) and the hook fails. The caller thread waits at most one second more for the call to end. The arguments are read and the
 patch is applied on the caller thread, so a late answer is never applied. What they see: `enrich*` the activity (`activity { traceId, spanId,
 parentSpanId, operationName }` read-only, `displayName` and `tags` writable and applied with `Activity.DisplayName`/`SetTag`) or the event (`event` read-only,
 `additionalData` and `suppressFromUser` writable; the event is rebuilt with `with`, and a completed event that is not the framework's `StepCompletedEvent`

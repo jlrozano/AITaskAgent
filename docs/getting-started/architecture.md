@@ -19,10 +19,13 @@ on Core, so it creates every step through the registry without knowing what an L
 adds the JavaScript `ScriptStep`, which runs in a worker process of its own (`AITaskAgent.Extensions.Script.Worker`, the only project that references ClearScript). FileTools and
 McpIntegration depend on the LLM extension, because what they contribute are tools.
 
-Three more projects complete the set. `AITaskAgent.Extensions.CSharp` references Core and adds `CSharpStep` (C# written in the pipeline,
+More projects complete the set. `AITaskAgent.Extensions.CSharp` references Core and adds `CSharpStep` (C# written in the pipeline,
 compiled with Roslyn by the host; `CSharpExtension`, `AddCSharpExtension()` / `AddCSharpUnit()`). `AITaskAgent.NugetLoader`
-references `AITaskAgent.Abstractions` only: the NuGet resolver and plugin loader (`NugetResolver`, `PluginLoader`). `OllamaLlmService`
-references the LLM extension and is one more `ILlmService` provider (`ollama`), next to `OpenAILLmService` and `GeminiLlmService`.
+references `AITaskAgent.Abstractions` only: the NuGet resolver and plugin loader (`NugetResolver`, `PluginLoader`). The
+`ILlmService` providers reference the LLM extension: `OpenAILLmService` (the OpenAI family), `GeminiLlmService`,
+`OllamaLlmService`, `ClaudeCodeLlmService` and `CopilotCliLlmService`. So do `AITaskAgent.Extensions.Agents` (the agent
+coordinator, `AddAgentCoordination()`) and `AITaskAgent.Extensions.Llm.AspNetCore` (HTTP endpoints for editing the LLM
+configuration).
 
 The LLM, Script, FileTools and MCP projects each ship an [extension](../extensibility/custom-extensions.md)
 (`IExtension`) that registers its services and, when it has any, its steps in the single `IStepRegistry`: the LLM one

@@ -1,8 +1,8 @@
 # AITaskAgent.Extensions.Llm.CopilotCli
 
 AITaskAgent LLM provider (`ServiceType: "copilot-cli"`) backed by the GitHub Copilot CLI: each call runs the `copilot`
-program (`copilot -p`) in a fresh empty working folder, with every tool kind denied, and reads the answer and the usage from
-its output.
+program (`copilot -p`) in a fresh empty working folder, with every tool kind denied, and reads the answer from its JSON
+output and the usage from the usage file the CLI writes.
 
 The `copilot` CLI must be installed and logged in on the machine that runs the host: the provider has no API key and uses
 the CLI's stored login.

@@ -129,7 +129,8 @@ objects), so tags are configured from C#.
 ## Lifecycle
 
 1. **System prompt.** When `TagHandlers` is not empty, the step appends a section
-   `## IN-TEXT ACTION TAGS (NOT TOOLS)` to the system prompt (after the tool guidelines): a short
+   `## IN-TEXT ACTION TAGS (NOT TOOLS)` to the system prompt (after the tool guidelines and the skills
+   section): a short
    explanation that tags are typed, not called, followed by each handler's `GetInstructions()`. The
    `BuildSystemMessage` hook runs before this, so it does not see that section.
 2. **Opening tag.** The scanner reads the response as it arrives. As soon as it recognizes the opening
@@ -160,7 +161,9 @@ which is what gets persisted.
 - One line break right after the opening tag and one right before the closing tag are removed from
   the body, so a file written by a tag does not start with an empty line.
 - Self-closing tags (`<name/>`) and single-quoted attributes are not recognized: the text passes
-  through as plain text.
+  through as plain text. Written with a space (`<name />`), the tag is taken as an opening tag: unless a
+  `</name>` follows, it never closes and comes back as plain text at the end of the response (see
+  Lifecycle, step 5).
 - An opening tag whose name matches no registered handler is plain text.
 
 ## Errors and cancellation
@@ -188,7 +191,7 @@ before `OnCompleteTagAsync` with the same arguments, must not throw or change st
 | Handler | Package | Tag | Registered by default |
 |---------|---------|-----|-----------------------|
 | `RequestUserInputTagHandler` | `AITaskAgent.Extensions.Llm` | `<request_user_input>` | No |
-| `WriteFileTagHandler` | `FileTools` (namespace `AITaskAgent.FileTools.Streaming`) | `<write_file>` | No |
+| `WriteFileTagHandler` | `AITaskAgent.Extensions.Llm.FileTools` (project `FileTools`, namespace `AITaskAgent.FileTools.Streaming`) | `<write_file>` | No |
 
 - **`RequestUserInputTagHandler`** is the tag form of `RequestUserInputTool`, for providers that do not
   run the framework's tools. Its body is the same JSON request; the step suspends its turn once the

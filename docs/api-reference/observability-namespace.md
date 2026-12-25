@@ -3,7 +3,7 @@
 `AITaskAgent.Observability.*`
 
 > Assemblies: the contracts (`IEventChannel`, `IProgressEvent`, `IEventSubscription`, `StepStatus`) and the base events live in
-> `AITaskAgent.Abstractions`; `EventChannel` and the obsolete tracers (see [Deprecated types](#deprecated-types)) in `AITaskAgent.Core`; the five LLM events (`LlmResponseEvent`,
+> `AITaskAgent.Abstractions`; `EventChannel` and the obsolete tracers (see [Deprecated types](#deprecated-types)) in `AITaskAgent.Core`; the six LLM events (`LlmRequestEvent`, `LlmResponseEvent`,
 > `ToolStartedEvent`, `ToolCompletedEvent`, `TagStartedEvent`, `TagCompletedEvent`) in `AITaskAgent.Extensions.Llm`. The namespace is the
 > same everywhere.
 
@@ -115,7 +115,8 @@ with the template `IProgressEvent.CommonLogFormat`
 (`"{EventType} from {StepName} | CorrelationId: {CorrelationId}"`), the same thing the default
 interface implementation of `IProgressEvent.WriteLog` does for events that do not derive from this
 record (such as `StepProgressEvent`). Override it in a derived event to log its own payload;
-`LlmResponseEvent` is the only built-in event that does.
+`LlmRequestEvent` and `LlmResponseEvent` do, and so do the agent events of `AITaskAgent.Extensions.Agents`
+(through `AgentEventBase` and `CoordinatorQuestionEventBase`).
 
 ---
 
@@ -365,12 +366,38 @@ public sealed record LoopExhaustedEvent : ProgressEventBase
 
 ### LLM Events
 
+#### LlmRequestEvent
+
+Emitted by `BaseLlmStep` on the first attempt of an invocation (again after a switch to a fallback, which restarts at
+attempt 1), once it has built the request and before calling the model. Retries within a round do not emit it.
+
+```csharp
+public sealed record LlmRequestEvent : ProgressEventBase
+{
+    public const int MaxTextChars = 16384;
+    public override string EventType => "llm.request";
+    public string? SystemPrompt { get; init; }
+    public string? UserMessage { get; init; }
+    public string? Model { get; init; }
+    public IReadOnlyList<string> Tools { get; init; } = [];   // names of the tools offered
+    public int HistoryMessages { get; init; }                 // messages in the conversation, the user message included
+    public bool Truncated { get; init; }
+
+    public static string? Clip(string? text, ref bool truncated);   // cuts to MaxTextChars
+    public override void WriteLog(ILogger logger, LogLevel level);  // common fields + Model, text sizes and tool count; never the prompts
+}
+```
+
+It carries the real prompts, each cut to `MaxTextChars` characters (`Truncated` says so); a consumer decides whether to
+forward them.
+
 #### LlmResponseEvent
 
 ```csharp
 public sealed record LlmResponseEvent : ProgressEventBase
 {
     public override string EventType => "llm.response";
+    public string? StepPath { get; init; }
     public required string Content { get; init; }
     public FinishReason FinishReason { get; init; } = FinishReason.Streaming;
     public int ChoiceIndex { get; init; }
@@ -385,7 +412,9 @@ public sealed record LlmResponseEvent : ProgressEventBase
     public string? Provider { get; init; }
     public List<ToolCall>? ToolCalls { get; init; }
 
-    public override void WriteLog(ILogger logger, LogLevel level);   // common fields + IsThinking, FinishReason, Content, TokensUsed
+    // A streaming chunk (or level Trace): a trace line with IsThinking, FinishReason, Content and TokensUsed.
+    // The final event: a line at the level with FinishReason, the content's length and TokensUsed, not the content.
+    public override void WriteLog(ILogger logger, LogLevel level);
 }
 ```
 
@@ -405,6 +434,7 @@ reports no split, no cache figure or the model has no price in `LlmProvider.Mode
 public sealed record ToolStartedEvent : ProgressEventBase
 {
     public override string EventType => "tool.started";
+    public string? StepPath { get; init; }
     public required string ToolName { get; init; }
     public Dictionary<string, object>? AdditionalData { get; init; }
     public string? Display { get; init; }
@@ -417,6 +447,7 @@ public sealed record ToolStartedEvent : ProgressEventBase
 public sealed record ToolCompletedEvent : ProgressEventBase
 {
     public override string EventType => "tool.completed";
+    public string? StepPath { get; init; }
     public required string ToolName { get; init; }
     public bool Success { get; init; }
     public TimeSpan Duration { get; init; }
@@ -555,7 +586,7 @@ override, the attached `Enrichable` and the `enrich*` hooks. See [Middlewares](.
 
 `AITaskAgent.Core.AITaskAgentConstants.EventTypes` centralises the well-known strings:
 `pipeline.started`, `pipeline.completed`, `pipeline.suspended`, `step.started`, `step.completed`,
-`step.validation`, `step.routing`, `tool.started`, `tool.completed`, `llm.response`, `tag.started`,
+`step.validation`, `step.routing`, `tool.started`, `tool.completed`, `llm.request`, `llm.response`, `tag.started`,
 `tag.completed`, `loop.exhausted`.
 
 `branch.started`, `branch.completed`, `pipeline.resuming`, `pipeline.resumed`, `step.timeout` and
@@ -566,7 +597,11 @@ override, the attached `Enrichable` and the `enrich*` hooks. See [Middlewares](.
 ## Telemetry Tags
 
 ```csharp
-public static class AITaskAgentConstants.TelemetryTags
+namespace AITaskAgent.Core;   // assembly AITaskAgent.Abstractions
+
+public static partial class AITaskAgentConstants
+{
+public static class TelemetryTags
 {
     public const string PipelineName      = "pipeline.name";
     public const string StepName          = "step.name";
@@ -597,6 +632,7 @@ public static class AITaskAgentConstants.TelemetryTags
     public const string EventsActivitySourceName = "AITaskAgent.Events";
     public const string MeterName             = "AITaskAgent.Pipeline";
     public const string MeterVersion          = "1.0.0";
+}
 }
 ```
 

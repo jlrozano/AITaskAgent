@@ -56,13 +56,18 @@ show the user a half-written JSON object before anyone realises it was a tool ca
 So when nothing has been emitted yet and the first content looks like an embedded tool call, the
 provider buffers it per candidate instead of forwarding it. On `finish_reason` the buffer is parsed:
 if it really was a tool call, synthetic `ToolCallUpdate`s are produced; if not, the text is released
-unchanged. Nothing is lost either way.
+unchanged. Nothing is lost either way. The one exception is a stream that closes without a
+`finish_reason` in the middle of an embedded call whose JSON is incomplete: that call is discarded
+with a warning instead of being guessed or shown as text.
 
 ## Extending it
 
 Both stages are pluggable through `OpenAiPluginRegistry`:
 
 ```csharp
+using OpenAILLmService.Normalization;
+
+// MyReasoningExtractor and MyToolCallNormalizer are your own classes
 OpenAiPluginRegistry.RegisterExtractor(new MyReasoningExtractor());   // IReasoningExtractor
 OpenAiPluginRegistry.RegisterNormalizer(new MyToolCallNormalizer());  // IResponseNormalizer
 ```
@@ -113,7 +118,7 @@ the prompt filled the context window and was truncated at the front.
 Through `/v1` (the `Ollama` entry above, served by `OpenAILlmService`) the context window cannot be set
 per request: it is whatever the model's Modelfile or the server default says, and a longer prompt is
 truncated silently. The native service `OllamaLlmService` (`ServiceType: "ollama"`) calls `/api/chat`
-and sends `num_ctx` with every request, and fails with `OllamaContextTooSmallException` when an answer
+and sends the configured `num_ctx` with every request, and fails with `OllamaContextTooSmallException` when an answer
 comes back empty because the prompt did not fit:
 
 ```jsonc
@@ -135,6 +140,7 @@ Read-only tools get more rope than mutating ones — re-reading a file can be le
 repeating a write cannot — which is why a tool that only reads should say so:
 
 ```csharp
+// member of a tool that derives from LlmTool (an ITool of your own implements IsReadOnly instead)
 public override bool IsReadOnly => true;
 ```
 

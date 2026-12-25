@@ -9,10 +9,9 @@ using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Constants;
-using AITaskAgent.LLM.Models;
 using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
-using AITaskAgent.LLM.Tools.Abstractions;
+using AITaskAgent.LLM.Tools.Base;
 using AITaskAgent.Observability;
 using AITaskAgent.Observability.Events;
 using Microsoft.Extensions.Configuration;
@@ -23,7 +22,9 @@ using Newtonsoft.Json;
 
 try
 {
-    // Setup
+    // Setup. appsettings.json holds AITaskAgent:LlmProviders (see Getting started, Installation).
+    // Packages: Microsoft.Extensions.Configuration.Json and Microsoft.Extensions.Logging.Console.
+    IConfiguration configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
     var services = new ServiceCollection();
     services.AddSingleton<IConfiguration>(configuration);
     services.AddLogging(b => b.AddConsole());
@@ -93,22 +94,18 @@ catch (Exception ex)
     Console.WriteLine($"Error: {ex.Message}");
 }
 
-// Tool implementations
-public class CalculatorTool : ITool
+// Tool implementations. Deriving from LlmTool (not implementing ITool directly) is what makes a tool send the
+// ToolStartedEvent / ToolCompletedEvent the subscription above prints.
+public class CalculatorTool : LlmTool
 {
-    public string Name => "calculator";
-    public string Description => "Performs arithmetic: add, subtract, multiply, divide";
+    public override string Name => "calculator";
+    public override string Description => "Performs arithmetic: add, subtract, multiply, divide";
 
     // Pure computation, no side effects: the repeat detector judges it by the read-only rule
     // (cut on the 3rd identical call within the last 10 iterations, consecutive or not).
-    public bool IsReadOnly => true;
+    public override bool IsReadOnly => true;
 
-    // ParametersJsonSchema is a JSON Schema string.
-    public ToolDefinition GetDefinition() => new()
-    {
-        Name = Name,
-        Description = Description,
-        ParametersJsonSchema = """
+    protected override BinaryData ParametersSchema => BinaryData.FromString("""
         {
             "type": "object",
             "properties": {
@@ -118,16 +115,15 @@ public class CalculatorTool : ITool
             },
             "required": ["operation", "a", "b"]
         }
-        """
-    };
+        """);
 
-    public Task<string> ExecuteAsync(
+    protected override Task<string> InternalExecuteAsync(
         string argumentsJson,
         PipelineContext context,
-        string stepName,
         ILogger logger,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
+        // A recoverable problem goes back to the model as text; an exception would be a system failure.
         try
         {
             var args = JsonConvert.DeserializeObject<Args>(argumentsJson)!;
@@ -150,31 +146,25 @@ public class CalculatorTool : ITool
     record Args(string Operation, double A, double B);
 }
 
-public class WeatherTool : ITool
+public class WeatherTool : LlmTool
 {
-    public string Name => "weather";
-    public string Description => "Gets weather for a city";
-    public bool IsReadOnly => true;
+    public override string Name => "weather";
+    public override string Description => "Gets weather for a city";
+    public override bool IsReadOnly => true;
 
-    public ToolDefinition GetDefinition() => new()
-    {
-        Name = Name,
-        Description = Description,
-        ParametersJsonSchema = """
+    protected override BinaryData ParametersSchema => BinaryData.FromString("""
         {
             "type": "object",
             "properties": { "city": { "type": "string" } },
             "required": ["city"]
         }
-        """
-    };
+        """);
 
-    public Task<string> ExecuteAsync(
+    protected override Task<string> InternalExecuteAsync(
         string argumentsJson,
         PipelineContext context,
-        string stepName,
         ILogger logger,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         var args = JsonConvert.DeserializeObject<Args>(argumentsJson)!;
         // Simulated response
@@ -185,7 +175,8 @@ public class WeatherTool : ITool
 }
 ```
 
-**Output:**
+**Output** (illustrative: the answer, the token count, the cost and the model depend on the configured profile; the streamed
+text is printed only when the profile has `UseStreaming`):
 ```
 [Tool: calculator - OK]
 [Tool: weather - OK]
@@ -205,6 +196,7 @@ names and resolve them through `AvailableTools.Instance`, so those tools must be
 the step is constructed:
 
 ```csharp
+// also: using AITaskAgent.LLM.Tools.Implementation; using AITaskAgent.Support.Template;
 AvailableTools.Instance.Register(new CalculatorTool());
 
 var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(

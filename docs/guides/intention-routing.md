@@ -110,16 +110,16 @@ if (result is LlmIntentionResult { Value: Intention intention })
 ```csharp
 public sealed class Intention
 {
-    public string SelectedOption { get; init; }              // exactly one option Id
-    public string SelectionReason { get; init; }             // why the model chose it
-    public UserFeedbackInfo UserFeedback { get; init; }      // what to show the user
-    public string DetailedPrompt { get; init; }              // expanded prompt for the next step
-    public Dictionary<string, object> ExtraInformation { get; init; }
+    public string SelectedOption { get; init; } = string.Empty;          // exactly one option Id
+    public string SelectionReason { get; init; } = string.Empty;         // why the model chose it
+    public UserFeedbackInfo UserFeedback { get; init; } = new();         // what to show the user
+    public string DetailedPrompt { get; init; } = string.Empty;          // expanded prompt for the next step
+    public Dictionary<string, object> ExtraInformation { get; init; } = [];
 }
 
 public sealed class UserFeedbackInfo
 {
-    public string Message { get; init; }
+    public string Message { get; init; } = string.Empty;
     public bool NeedMoreInfo { get; init; }
     public List<Question>? Questions { get; init; }
     public bool AllowFreeText { get; init; } = true;
@@ -134,8 +134,8 @@ public sealed class Question
 
 public sealed class UserChoiceChip
 {
-    public string Id { get; init; }
-    public string Label { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
     public string? Description { get; init; }
 }
 ```
@@ -145,7 +145,9 @@ clarification question with selectable chips instead of a free-text prompt. When
 `UserFeedback.NeedMoreInfo` is true the analyzer serializes the feedback into the conversation as
 an assistant message, so the next turn continues from the clarification. In every successful case
 it first removes the raw JSON assistant reply that `BaseLlmStep` recorded, so without
-`NeedMoreInfo` the turn leaves only the user message in the conversation.
+`NeedMoreInfo` the turn leaves only the user message in the conversation. It only does this when
+the last message of the conversation is that reply; otherwise (a `selectConversation` hook chose a
+fresh conversation, for instance) it logs a warning and leaves the conversation as it is.
 
 Every property carries a `[Description]` attribute; those descriptions are what the model sees in
 the generated JSON schema, so they are part of the prompt contract, not just documentation.
@@ -190,6 +192,7 @@ public sealed class RouterStep(
   `StringComparer.OrdinalIgnoreCase`, because the key comes from a language model and casing cannot
   be relied on.
 - `Routes` is the live dictionary the router reads, so mutating it changes the available routes.
+  The router's `IRouterOptions.Options`, though, is a copy of the keys taken by the constructor.
 - If no route matches and `DefaultRoute` is null, the step throws
   `InvalidOperationException: No route for intention X and no default route`.
 - The selected step is appended to `input.NextSteps`, so the pipeline runs it next and then resumes
@@ -276,7 +279,9 @@ analyzer.SetVariable("customerType", "premium");
 ```
 
 With an `ITemplateProvider`, `promptTemplateName` is treated as a template **name** resolved by the
-provider instead of inline text (when it is omitted, the default `{{ input }}` is looked up as a
-name, and not being found, is sent unrendered — pass a name explicitly). `systemPromptTemplateName`
+provider first (when it is omitted, the default `{{ input }}` is looked up as a name). A value the
+provider does not have is rendered as inline text, except a single line ending in `.md`, which
+throws `InvalidOperationException` because a template file name is never sent as the prompt.
+`systemPromptTemplateName`
 is always inline text: the analyzer composes the system prompt itself and renders it without the
 provider. See [LLM Steps](llm-steps.md) for the template syntax.

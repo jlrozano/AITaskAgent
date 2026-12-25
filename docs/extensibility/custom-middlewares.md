@@ -9,6 +9,7 @@ Create middlewares to add cross-cutting concerns to pipeline execution.
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 
 public class PerformanceMiddleware(ILogger<PerformanceMiddleware> logger) : IPipelineMiddleware
@@ -100,6 +101,10 @@ From [PipelineVisualizer](../../Samples/PipelineVisualizer/Middleware/ContextBro
 per-execution subscribers never see it (see [Custom Events](custom-events.md)):
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Models;
+using Microsoft.Extensions.Logging;
+
 public sealed class ContextBroadcastMiddleware(
     ILogger<ContextBroadcastMiddleware> logger) : IPipelineMiddleware
 {
@@ -146,6 +151,9 @@ built service provider and apply to **every** pipeline execution in the process,
 order.
 
 ```csharp
+using AITaskAgent.Configuration;      // UseAITaskAgent
+using AITaskAgent.Core.Execution;     // RegisterPipelineMiddleware(s), PipelineMiddlewareRegistry
+
 var provider = services.BuildServiceProvider();
 provider.UseAITaskAgent();
 
@@ -183,13 +191,17 @@ runs structural and semantic validation between attempts. Two consequences:
 2. Its whole retry loop happens **inside** the single `next()` call made by the middlewares above
    it. A middleware wrapping `next` sees one invocation covering all attempts, not one per attempt.
 
+Between attempts it waits `IStep.MiillisecondsBetweenRetries` (100 ms by default; the misspelling is the member's real
+name), and that wait counts against the step timeout.
+
 A middleware also cannot see inside the step: to change what one step does at a fixed point (post-process its result,
 adjust an LLM request, validate an attempt) use a hook or a validator on that step instead; see
 [Hooks and Validators](../guides/hooks-and-validators.md).
 
 If your middleware needs per-attempt visibility, subscribe to the `step.started` events instead:
 `RetryMiddleware` emits one for every attempt after the first, with `AttemptNumber` set, precisely
-because `ObservabilityMiddleware` cannot see them.
+because `ObservabilityMiddleware` cannot see them. A switch to a fallback engine restarts the count at 1, so the first
+attempt on the fallback emits none.
 
 ```csharp
 eventChannel.Subscribe(async (evt, ct) =>

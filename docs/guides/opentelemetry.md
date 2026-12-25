@@ -111,6 +111,7 @@ dotnet add package OpenTelemetry.Exporter.OpenTelemetryProtocol
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Core;          // AITaskAgentConstants
+using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Metrics;
@@ -164,6 +165,12 @@ OTLP/HTTP port, 18890, in its start-up banner; the .NET exporter speaks gRPC by 
 `OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`:
 
 ```csharp
+using AITaskAgent.Core;          // AITaskAgentConstants
+using OpenTelemetry;             // WithLogging, UseOtlpExporter
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("MyAIAgent"))
     .WithTracing(tracing => tracing
@@ -173,7 +180,8 @@ builder.Services.AddOpenTelemetry()
     .UseOtlpExporter();   // endpoint from OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 ```
 
-`Samples/KitsDemo` does exactly this when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`DemoTelemetry.cs`). In the trace of a run
+`Samples/KitsDemo` does the same when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`DemoTelemetry.cs`), plus the
+`AlwaysOnSampler`, the `AITaskAgent.Events` source of the event bridge and scopes in the exported logs. In the trace of a run
 the spans nest as `Pipeline > Step > LLM.Invoke` and `Step > Tool.<name>`, and an agent as `Tool.agent_<name> > Agent.<name> >
 Step`. With the [event bridge](#bridging-events-to-traces) on, each event adds an `Event.*` span below. Starting the app with `dotnet run` while the variable is set also sends the .NET CLI's own telemetry,
 which shows up as a `dotnet-cli` resource; run the built DLL to avoid it.
@@ -216,9 +224,9 @@ builder.Services.AddOpenTelemetry()
 ### Query in Application Insights
 
 ```kusto
-// View pipeline traces
-traces
-| where customDimensions.["pipeline.name"] != ""
+// View pipeline spans (internal spans land in the dependencies table)
+dependencies
+| where customDimensions["pipeline.name"] != ""
 | project timestamp, operation_Name, customDimensions
 
 // LLM performance
@@ -377,6 +385,7 @@ AITaskAgent adds these tags to traces:
 | `llm.final_answer` | `LLM.Invoke` | `true` for the answer asked without tools after a tool limit (no iteration) |
 | `llm.fallback_index` | `LLM.Invoke` | Which fallback answered; absent for the main profile |
 | `llm.circuit_open` | `LLM.Invoke` | `true` when the circuit breaker rejected the call |
+| `llm.cancelled` | `LLM.Invoke` | `true` when the call was cancelled on request (the span is then not marked as an error) |
 | `llm.system_prompt`, `llm.messages`, `llm.content`, `llm.tool_calls` | `LLM.Invoke` | Only with `IncludeContent` |
 | `llm.has_tools` | `LLM.Invoke` | Whether the request offered tools |
 | `llm.finish_reason` | `LLM.Invoke` | Normalized finish reason |
@@ -395,13 +404,14 @@ AITaskAgent adds these tags to traces:
 | `agent.outcome` | `Agent.<name>` | `completed`, `failed`, `cancelled`, `waiting_user`, `waiting_coordinator`... |
 | `agent.task`, `agent.result` | `Agent.<name>` | Only with `IncludeContent` |
 
-Span events: `skill.activated` (`skill.name`) on the step, and `agent.question` / `agent.answered` (`question.id`, and the text
-in `content` with `IncludeContent`) on `Agent.<name>`.
+Span events: `skill.activated` (`skill.name`) on the step, and `agent.question` (`question.id`, `question.target`) /
+`agent.answered` (`question.id`, `question.answered_by`), with the text in `content` with `IncludeContent`, on `Agent.<name>`.
 
 Not every tag has a constant in `AITaskAgentConstants.TelemetryTags`; the names in this table are the contract.
 
-`AITaskAgentConstants.TelemetryTags` also declares `tool.count`, `step.attempt` and
-`step.max_retries`, but no activity currently sets them.
+`AITaskAgentConstants.TelemetryTags` also declares `tool.count` (`ToolCount`), `step.attempt` (`Attempt`) and
+`step.max_retries` (`MaxRetries`), but no span of the `AITaskAgent` source sets them (the event bridge's spans carry
+`step.attempt`, read from the events' `AttemptNumber`).
 
 > [!NOTE]
 > `AITaskAgent:Observability:EnableTracing` and `EnableMetrics` (default `true`) switch the
@@ -466,13 +476,10 @@ Create a `Meter` of your own and add it to the OpenTelemetry metrics pipeline ne
 step, a hook or a middleware:
 
 ```csharp
+using AITaskAgent.Core;          // AITaskAgentConstants
+using AITaskAgent.Core.Hooks;    // StepHooks
+using OpenTelemetry.Metrics;
 using System.Diagnostics.Metrics;
-
-public static class OrderMetrics
-{
-    public static readonly Meter Meter = new("MyApp.Orders", "1.0.0");
-    public static readonly Counter<long> Processed = Meter.CreateCounter<long>("myapp.orders.processed");
-}
 
 // A hook that counts the successful runs of a step.
 step.Hooks = new StepHooks
@@ -492,6 +499,12 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddMeter(AITaskAgentConstants.TelemetryTags.MeterName)
         .AddMeter("MyApp.Orders"));
+
+public static class OrderMetrics
+{
+    public static readonly Meter Meter = new("MyApp.Orders", "1.0.0");
+    public static readonly Counter<long> Processed = Meter.CreateCounter<long>("myapp.orders.processed");
+}
 ```
 
 `AITaskAgent:Observability:EnableMetrics` (`Telemetry.MetricsEnabled`) only switches off the framework's recordings, not
@@ -524,7 +537,7 @@ What it does:
 | Time | An event with a `Duration` becomes a span that ends at the event's timestamp and starts `Duration` earlier. It is a reconstruction of the work, not a second measurement: the work's own span (`Step.<name>`, `Tool.<name>`) is the measured one |
 | Status | `Error` when the event says `Success = false`, `IsValid = false` or is a `step.timeout`. A `pipeline.completed` of a run suspended for input is not an error |
 | Tags | `event.type`, `step.name`, `correlation.id`, `event.schema_version`, and the event's properties read **by name**: `event.success`, `step.path`, `step.attempt`, `pipeline.name`, `tool.name`, `llm.model`, `llm.provider`, `llm.tokens_used`, `llm.prompt_tokens`, `llm.completion_tokens`, `llm.cached_prompt_tokens`, `llm.cost_usd`, `llm.finish_reason`, `llm.tools`, `agent.name`, `agent.process_id`, `event.status`, `question.id`... A custom event with those property names is covered without code |
-| Content | `llm.content`, `llm.system_prompt`, `llm.user_message`, `event.display`, `event.data` (a tool's `parameters` and `result`), `validation.error`, `event.question`, `event.answer`, `command.arguments`, `agent.task`: only with `IncludeContent`, each cut at `MaxContentChars` with `...`. The `llm.content` of a streamed answer is the text of the chunks glued together: the chunks make no span, the bridge keeps their text (up to `MaxContentChars` per call, thinking chunks left out) and puts it on the span of the final `llm.response`, which has no content of its own; a final event that does carry `Content` keeps it. With `IncludeContent` off nothing is kept |
+| Content | `llm.content`, `llm.system_prompt`, `llm.user_message`, `event.display`, `event.data` (a tool's `parameters` and `result`), `validation.error`, `event.question`, `event.answer`, `command.arguments`, `event.message`, `agent.task`: only with `IncludeContent`, each cut at `MaxContentChars` with `...`. The `llm.content` of a streamed answer is the text of the chunks glued together: the chunks make no span, the bridge keeps their text (up to `MaxContentChars` per call, thinking chunks left out) and puts it on the span of the final `llm.response`, which has no content of its own; a final event that does carry `Content` keeps it. With `IncludeContent` off nothing is kept |
 | Cost | With nobody listening to `AITaskAgent.Events` the handler returns before touching the event. It never throws into the channel |
 
 Limits:
@@ -556,6 +569,10 @@ If the built-in tags are not what you need, there are two manual ways to get eve
   and step spans.
 
 ```csharp
+using AITaskAgent.Core;            // AITaskAgentConstants
+using AITaskAgent.Observability;   // IEventChannel
+using System.Diagnostics;
+
 var eventSource = new ActivitySource("MyApp.Events");
 
 using IDisposable bridge = eventChannel.Subscribe((evt, ct) =>
@@ -605,7 +622,12 @@ middlewares wrap the whole step, retries included:
 
 ```csharp
 using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Execution;   // RegisterPipelineMiddleware
 using AITaskAgent.Core.Models;
+using Microsoft.Extensions.Logging;
+
+// After building the provider (see Middlewares):
+provider.RegisterPipelineMiddleware<StepLogScopeMiddleware>();
 
 public sealed class StepLogScopeMiddleware(ILogger<StepLogScopeMiddleware> logger) : IPipelineMiddleware
 {
@@ -627,9 +649,6 @@ public sealed class StepLogScopeMiddleware(ILogger<StepLogScopeMiddleware> logge
         }
     }
 }
-
-// After building the provider (see Middlewares):
-provider.RegisterPipelineMiddleware<StepLogScopeMiddleware>();
 ```
 
 With Serilog (`Serilog.Extensions.Logging` turns a dictionary scope into properties), keep only the logs of one step:
@@ -658,6 +677,8 @@ using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.Steps;
 using AITaskAgent.Core.StepResults;
 using Azure.Monitor.OpenTelemetry.Exporter;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Metrics;
@@ -676,7 +697,7 @@ try
             .AddSource(AITaskAgentConstants.TelemetryTags.ActivitySourceName)
             .AddConsoleExporter()
             .AddAzureMonitorTraceExporter(o => 
-                o.ConnectionString = builder.Configuration["AppInsights:ConnectionString"]))
+                o.ConnectionString = builder.Configuration["ApplicationInsights:ConnectionString"]))
         .WithMetrics(m => m
             .AddMeter(AITaskAgentConstants.TelemetryTags.MeterName)
             .AddConsoleExporter());

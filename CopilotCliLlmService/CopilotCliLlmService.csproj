@@ -5,6 +5,7 @@
     <PackageId>AITaskAgent.Extensions.Llm.CopilotCli</PackageId>
     <RootNamespace>AITaskAgent.CopilotCli</RootNamespace>
     <Description>AITaskAgent LLM provider backed by the GitHub Copilot CLI.</Description>
+    <PackageTags>$(PackageTags);copilot;github-copilot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

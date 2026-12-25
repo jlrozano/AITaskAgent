@@ -45,8 +45,8 @@ request, the message and the response. Hooks can be set in C#, or named in YAML 
 ### Validator
 A check run on each attempt's result. Step validators (`IStepValidator`, `StepBase.AddValidator`, YAML `validators:`) are the semantic layer;
 result validators (`IResultValidator`, `StepBase.AddResultValidator`, YAML `resultValidators:`) join the result's own structural
-`ValidateAsync`. A failed validation consumes an attempt and feeds the error back; a validator bound by name (YAML or a registry) that throws ends the step
-without retry (`StepHookException`).
+`ValidateAsync`. A failed validation consumes an attempt and feeds the error back; a validator that throws ends the step without retry
+(one bound by name, from YAML or a registry, reports it as a `StepHookException`).
 
 ### Extension point
 The places where an application adds behaviour without changing the framework: custom steps, middlewares, hooks and validators, events, tools,
@@ -65,7 +65,9 @@ a host that loads it as a plugin compares it with what `Register` really registe
 See [Middlewares](middlewares.md) for the full chain, the two validation layers, and the four
 ways out of the retry loop.
 
-`FinalizeAsync` runs once, after the last attempt — success or final failure — never per attempt.
+`FinalizeAsync` runs once, after the last attempt — success, final failure or suspension — never per
+attempt. The one exception: a cancellation during the wait between two attempts leaves the retry loop
+without calling it.
 The retry loop happens inside Observability's single call, so only the first attempt's
 `StepStartedEvent` comes from the middleware; the rest are emitted by `RetryMiddleware` itself.
 

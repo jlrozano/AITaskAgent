@@ -6,7 +6,7 @@ stack limits, and the host never loads V8. Host functions and libraries are clos
 uses and the host grants it.
 
 The package also carries the script worker process (`AITaskAgent.Extensions.Script.Worker`), which it copies to the
-application's output and publish folders.
+application's output and publish folders. V8's native files come for `win-x64` and `linux-x64` only.
 
 ## Install
 

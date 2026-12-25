@@ -53,7 +53,7 @@ steps:
 | `message` | Question or reason shown to whoever resumes. Template text over `{ input, context }`; text without `{{` is literal |
 | `dataToReview` | What to look at. A path (`input.order`, `context.draft`, also as `{{ input.order }}`) keeps the JSON value it reaches; any other template text is rendered to a string. Not set: the whole input value |
 | `marker` | The result's `SuspendInfo`. Default `awaiting-input`; an empty value fails when the pipeline is built |
-| `outputSchema` | Optional schema the response must match (`inputSchema` is accepted and ignored) |
+| `outputSchema` | Optional schema the response must match (`inputSchema` is accepted and ignored by the step; when the `SuspendStep` is the pipeline's first step, `YamlPipeline` still checks a new run's input against it) |
 
 The first run returns an `AwaitingInputResult` (a `SuspendStepResult`): `SuspendInfo` is the
 marker, `Message` (also its `Value`) the rendered message, `DataToReview` the value to review.
@@ -62,13 +62,14 @@ text (`{{input}}`). A response that does not match `outputSchema` does not fail 
 suspends again with the validation errors in `RejectionReason`, and the caller can answer again.
 
 ```csharp
+// yamlPipeline: the YamlPipeline built from the definition above
 var context = provider.GetRequiredService<PipelineContextFactory>().NewContext();
-var first = await pipeline.ExecuteAsync(new JObject { ["orderId"] = 7 }, context);
+var first = await yamlPipeline.ExecuteAsync(new JObject { ["orderId"] = 7 }, context);
 
 if (first is AwaitingInputResult waiting)                // or first.SuspendInfo != null
 {
     // waiting.Message, waiting.DataToReview, PipelineResume.GetSuspendedStepPath(context) == "ask"
-    var resumed = await pipeline.ExecuteAsync(
+    var resumed = await yamlPipeline.ExecuteAsync(
         new JObject { ["approved"] = true, ["comment"] = "ok" }, context);
 }
 ```
@@ -89,20 +90,31 @@ A step suspends by returning a result whose `SuspendInfo` is set. `SuspendStepRe
 ready-made one:
 
 ```csharp
-protected override Task<IStepResult> ExecuteAsync(
-    IStepResult input, PipelineContext context, int attempt,
-    IStepResult? lastStepResult, CancellationToken cancellationToken)
-{
-    if (!PipelineResume.TryGetResumeResponse(context, out var response))
-    {
-        return Task.FromResult<IStepResult>(new SuspendStepResult(this, state: _draft)
-        {
-            SuspendInfo = "awaiting-approval",   // any non-null marker
-            DataToReview = _draft                // what the person should look at
-        });
-    }
+using AITaskAgent.Core.Abstractions;
+using AITaskAgent.Core.Execution;
+using AITaskAgent.Core.Models;
+using AITaskAgent.Core.StepResults;
+using AITaskAgent.Core.Steps;
 
-    return Task.FromResult<IStepResult>(new StepResult<string>(this, response!.Value as string));
+public sealed class ApprovalStep() : StepBase("Approval", typeof(IStepResult), typeof(StepResult<string>))
+{
+    private string? _draft = "Draft to approve";
+
+    protected override Task<IStepResult> ExecuteAsync(
+        IStepResult input, PipelineContext context, int attempt,
+        IStepResult? lastStepResult, CancellationToken cancellationToken)
+    {
+        if (!PipelineResume.TryGetResumeResponse(context, out var response))
+        {
+            return Task.FromResult<IStepResult>(new SuspendStepResult(this, state: _draft)
+            {
+                SuspendInfo = "awaiting-approval",   // any non-null marker
+                DataToReview = _draft                // what the person should look at
+            });
+        }
+
+        return Task.FromResult<IStepResult>(new StepResult<string>(this, response!.Value as string));
+    }
 }
 ```
 
@@ -118,6 +130,7 @@ step's validators do not run on it (they would reject an `AwaitingInputResult` o
 `StepBase` implements `IResume` against itself, so a step overrides two hooks:
 
 ```csharp
+// Members of a StepBase subclass such as ApprovalStep above (with a `string? _answer` field as well).
 protected override Task<object?> SaveStateAsync()
     => Task.FromResult<object?>(_draft);
 
@@ -368,6 +381,18 @@ Rules that follow from the implementation:
 registered in the process) instead of injecting the factory, because the factory itself depends on `IPipelineContextStorage`:
 
 ```csharp
+using AITaskAgent.Core.Execution;
+using AITaskAgent.Core.Models;
+
+// Your own store (a database table, Redis...): any type with these four operations.
+public interface IMyKeyValueStore
+{
+    Task PutAsync(string key, string value, CancellationToken ct);
+    Task<string?> GetAsync(string key, CancellationToken ct);
+    Task DeleteAsync(string key, CancellationToken ct);
+    Task ClearAsync(CancellationToken ct);
+}
+
 public sealed class KeyValueContextStorage(IMyKeyValueStore store) : IPipelineContextStorage
 {
     public Task SaveAsync(string correlationId, PipelineContext context, CancellationToken ct)

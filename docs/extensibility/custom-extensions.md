@@ -12,6 +12,7 @@ lives in `AITaskAgent.NugetLoader`; see [Plugins](plugins.md).
 ## The contract
 
 ```csharp
+// Shape of the contract, abridged (default bodies shown as comments): a reference, not code to compile.
 // namespace AITaskAgent.Core.Abstractions (assembly AITaskAgent.Abstractions)
 public interface IExtension
 {
@@ -33,7 +34,9 @@ public interface IExtensionBuilder
     IExtensionBuilder AddStep<TStep>(string? tag = null) where TStep : IStep;
     IExtensionBuilder AddStepsFromAssembly(Assembly assembly);
 
-    // Members with a default body (a builder that cannot do them throws NotSupportedException; Plugin returns null):
+    // Members with a default body: Plugin returns null; AddHook, AddResponseType, AddToolType, AddToolInstance,
+    // AddToolSourceInstance and AddTemplateSourceInstance throw NotSupportedException; the two *FromAssembly
+    // methods call AddHook / AddResponseType; AddScriptObject adds a RegisteredScriptObject to Services.
     PluginContext? Plugin { get; }
     IExtensionBuilder AddHook(string name, HookKind kind, MethodInfo method, string? description = null);
     IExtensionBuilder AddHooksFromAssembly(Assembly assembly);
@@ -54,8 +57,8 @@ Typed helpers live in the assemblies that own the types: `AddTool<T>()`, `AddToo
 `Register` runs once, when the application calls `services.AddExtension(...)`, and receives the service collection and that collection's step
 registry. `ConfigurationType` points to the extension's configuration class (its options, or the shape of its section), and `ConfigurationModel()`
 extracts its schema by reflection over the public properties with `set` or `init`, skipping `[JsonIgnore]`: it includes nested classes, lists and
-string-keyed dictionaries, and marks as required only `[Required]` or C# `required` members. LLM, FileTools and MCP declare one; Script has no
-configuration and returns `null`. Nothing in the framework validates configuration against it: it describes the configuration, for example to an
+string-keyed dictionaries, and marks as required only `[Required]` or C# `required` members. LLM, FileTools and MCP declare one; Script and C#
+have no configuration and return `null`. Nothing in the framework validates configuration against it: it describes the configuration, for example to an
 editor or a plugin host.
 
 ## An extension with a step and a service
@@ -124,12 +127,14 @@ steps:
 ## Hooks, validators and response types from an extension
 
 ```csharp
+using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Hooks;
 
 public static class OrderHooks
 {
+    // The "after" form of the PostProcess slot: it must return Task (a void method does not bind to the slot).
     [Hook(Description = "Stamps the result.")]                 // registered as "OrderHooks.Stamp"
-    public static void Stamp(PostProcessArgs args) { /* ... */ }
+    public static Task Stamp(PostProcessArgs args) { /* change args.Result */ return Task.CompletedTask; }
 
     [Validator(Description = "Rejects empty results.")]        // registered as "OrderHooks.NotEmpty"
     public static Task<(bool IsValid, string? Error)> NotEmpty(ValidateArgs args)
@@ -160,6 +165,7 @@ in [Hooks and validators](../guides/hooks-and-validators.md); the YAML side is i
 > reads it, so `outputSchema: Order` does not resolve until the host registers the schema itself:
 >
 > ```csharp
+> // using AITaskAgent.Core.Abstractions; using AITaskAgent.Core.Execution; using AITaskAgent.YAML.Schemas;
 > SchemaRegistry schemas = app.Services.GetRequiredService<SchemaRegistry>();
 > foreach (RegisteredResponseType r in app.Services.GetServices<RegisteredResponseType>())
 >     if (ResponseSchemaBuilder.Build(r.Type) is { } schema)
@@ -171,8 +177,8 @@ in [Hooks and validators](../guides/hooks-and-validators.md); the YAML side is i
 `AddExtension` is in `AITaskAgent.Configuration` and comes in two forms: with an instance (`services.AddExtension(new TextExtension())`) and generic
 (`services.AddExtension<TextExtension>()`, for extensions with a parameterless constructor). It is idempotent by `Name`: adding the same extension
 twice, or calling `AddFileTools()` or `AddAITaskAgentLlm()` twice, registers its services and steps once. Parameterized extensions must put the
-parameter in the name, as `McpExtension` does with `AITaskAgent.Mcp:{server}`; that one also uses `TryAdd`, so only the first MCP server of a
-collection takes effect.
+parameter in the name, as `McpExtension` does with `AITaskAgent.Mcp:{server}`; that one registers each server as a keyed `IMcpToolProvider`
+under its name and the unkeyed `IMcpToolProvider` with `TryAdd`, so an unkeyed resolution gets the first MCP server of the collection.
 
 Order matters in one case: `AddExtension` needs the step registry, which `AddAITaskAgentCore()` creates (or `GetOrAddStepRegistry()`, which
 `AddExtension` calls itself). If the application registered `IStepRegistry` by type or with a factory, `GetOrAddStepRegistry` throws, because the
@@ -183,11 +189,11 @@ registry must be an instance to be filled before the service provider exists.
 `IStepRegistry.Add` rejects with `ArgumentException` types that do not implement `IStep`, abstract types, interfaces and open generics, and with
 `InvalidOperationException` (naming both types) a tag already taken by another type; registering the same type with the same tag twice does nothing.
 The tag is the explicit one, else the class's `[StepTag]`, else the **class name**: a step without `[StepTag]` can be registered with
-`AddStep<T>()`. Only `AddStepsFromAssembly` (and `IStepRegistry.AddFromAssembly`) skips classes without `[StepTag]`. An unknown tag in `Create`
+`AddStep<T>()` (in a plugin host, whose builder is an `ExtensionCapture`, the fallback is the full class name instead; see [Plugins](plugins.md)). Only `AddStepsFromAssembly` (and `IStepRegistry.AddFromAssembly`) skips classes without `[StepTag]`. An unknown tag in `Create`
 throws `KeyNotFoundException` listing the registered tags in order.
 
-A design consequence: `TemplateLlmStep<,>` and `IntentionAnalyzerStep<>` are open generics and `RouterStep` requires its routes in the constructor, so
-they are not registrable, and `LlmExtension` only registers `YamlLlmStep` (tag `LlmStep`). If a step needs typed variants, write a concrete
+A design consequence: `TemplateLlmStep<,>` and `IntentionAnalyzerStep<>` are open generics (not registrable) and `RouterStep` requires its routes in
+the constructor (the registry could not create it), and `LlmExtension` only registers `YamlLlmStep` (tag `LlmStep`). If a step needs typed variants, write a concrete
 non-generic step configured through properties.
 
 A step that needs a specific context (for example a derived `PipelineContext` of your own) declares it with `RequiredContext`, and the pipeline fails

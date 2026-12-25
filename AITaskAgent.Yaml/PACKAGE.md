@@ -12,7 +12,9 @@ dotnet add package AITaskAgent.Yaml
 
 It depends on `AITaskAgent.Core`. The step types available in YAML are the ones registered by the extensions you add:
 `LlmStep` comes from `AITaskAgent.Extensions.Llm`, `ScriptStep` from `AITaskAgent.Extensions.Script`, `CSharpStep` from
-`AITaskAgent.Extensions.CSharp`.
+`AITaskAgent.Extensions.CSharp`. The example below therefore also needs `AITaskAgent.Extensions.Llm` (`AddAITaskAgent()`,
+`LlmStep` and a provider package) and `Microsoft.Extensions.Hosting` (the generic host), which are not dependencies of this
+package.
 
 ## Minimal example
 

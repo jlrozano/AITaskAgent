@@ -4,7 +4,8 @@ LLM support for AITaskAgent: LLM steps (`BaseLlmStep`, `TemplateLlmStep`, the YA
 configuration, conversations, tools, tag handlers and skills. A step never names a model or an endpoint: it runs
 as an **agent** on a **profile**, and the profile names a **provider**, so changing vendor or model is configuration.
 The former configuration keys `Roles`, `DefaultRole` and `RoleDefaults` are read as `Profiles`, `DefaultProfile` and
-`ProfileDefaults` until 1.0, with a warning; `LlmEnvironmentMigrator.Migrate` rewrites a file with the new keys.
+`ProfileDefaults` until 1.0, with a warning; `LlmEnvironmentMigrator.Migrate` rewrites an environment (a `JsonObject`) in
+place with the new keys.
 
 This package has no provider of its own: add one (`AITaskAgent.Extensions.Llm.OpenAI`, `.Gemini`, `.Ollama`, `.ClaudeCode`,
 `.CopilotCli`) or register your own `ILlmService`.
@@ -15,16 +16,17 @@ This package has no provider of its own: add one (`AITaskAgent.Extensions.Llm.Op
 dotnet add package AITaskAgent.Extensions.Llm
 ```
 
-It depends on `AITaskAgent.Core`.
+It depends on `AITaskAgent.Core`. The example below also uses the generic host, which is not a dependency of the package:
+add `Microsoft.Extensions.Hosting` too.
 
 ## Minimal example
 
 ```json
-"AITaskAgent": { "LlmProviders": {
+{ "AITaskAgent": { "LlmProviders": {
   "Providers": { "OpenAI": { "ServiceType": "openai", "ApiKey": "${OPENAI_API_KEY}" } },
   "DefaultProfile": "default",
   "Profiles": { "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" } }
-} }
+} } }
 ```
 
 ```csharp

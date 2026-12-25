@@ -2,7 +2,7 @@
 
 OpenAILLmService contains the AITaskAgent provider services for OpenAI and for every API that speaks
 the OpenAI protocol. The services call the HTTP API directly, without an OpenAI SDK. Five services
-share one transport, which provides the cached HTTP clients, retries, a concurrency gate per endpoint,
+share one transport, which provides the cached HTTP clients, retries, a concurrency gate per base URL and model,
 timeouts and key-safe logging. They differ in the wire format and in how they address and authenticate.
 
 | Service class (namespace `OpenAILLmService`) | `Name` (`ServiceType`) | API |
@@ -30,15 +30,19 @@ timeouts and key-safe logging. They differ in the wire format and in how they ad
   [Concurrency and throttling](#concurrency-and-throttling)).
 - **Attachments.** Images on every service; PDF only on the Responses services. See
   [Attachments](../docs/guides/attachments.md).
-- **Model listing** with `GET {BaseUrl}/models` (OpenRouter also returns context window and prices).
+- **Model listing** with `GET {BaseUrl}/models` (OpenRouter also returns context window and prices); the Azure
+  services list the resource's deployments, priced from the public Azure retail prices.
 
 ## Registration
 
 Register every service you configure a provider for, before building the service provider:
 
 ```csharp
+using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
+var services = new ServiceCollection();
 services.AddAITaskAgent();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAIResponsesLlmService>();   // only if a provider uses it
@@ -62,6 +66,7 @@ matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
       "Providers": {
         "OpenAI": {
           "ServiceType": "openai",
+          "BaseUrl": "https://api.openai.com/v1",
           "ApiKey": "${OPENAI_API_KEY}",
           "Inference": { "Options": { "MaxConcurrentRequests": 4 } },
           "Models": [
@@ -102,7 +107,7 @@ matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
 
 | Property | `openai`, `openai-responses` | `openrouter` | `azure-openai` | `azure-openai-responses` |
 |----------|------------------------------|--------------|----------------|--------------------------|
-| `BaseUrl` | Optional, default `https://api.openai.com/v1` | **Required** (e.g. `https://openrouter.ai/api/v1`) | **Required**: the resource endpoint | **Required**: the resource endpoint |
+| `BaseUrl` | `openai`: **required** (e.g. `https://api.openai.com/v1`; no default, so a compatible server's key never goes to OpenAI). `openai-responses`: optional, default `https://api.openai.com/v1` | **Required** (e.g. `https://openrouter.ai/api/v1`) | **Required**: the resource endpoint | **Required**: the resource endpoint |
 | `ApiKey` | Bearer token; may be empty for a local server | Bearer token | `api-key` header | `api-key` header |
 | `ApiVersion` | Not used | Not used | **Required**, sent as `api-version` | Empty: v1 API (`/openai/v1/responses`); set: legacy API (`/openai/responses?api-version=…`) |
 | Profile `Model` | Model name | Model name | **Deployment name** | **Deployment name** |
@@ -118,7 +123,7 @@ Set them in the provider's or the profile's `Inference`; the profile wins.
 
 | Setting | Chat completions | Responses API |
 |---------|------------------|---------------|
-| `Temperature`, `TopP` | `temperature`, `top_p` | Sent only when the model is not a reasoning model, or its effort is `none` |
+| `Temperature`, `TopP` | `temperature`, `top_p` | With a reasoning effort set, sent only when it is `none`; without one, only when there is no `reasoning` option and the model name does not look like a reasoning model |
 | `MaxTokens` | `max_tokens`; `max_completion_tokens` when `UseMaxCompletionTokens` is true or the model name looks like a reasoning model | `max_output_tokens` |
 | `Stop` | `stop` | Not sent |
 | `UseMaxCompletionTokens` | See `MaxTokens` | Not used |
@@ -145,6 +150,8 @@ name (`o` and a digit) at the start or after a separator (`o3`, `openai/o4-mini`
 | `reasoning_summary` | — | Responses only: sent as `reasoning.summary` |
 | `reasoning` | — | Responses only: the API's reasoning object, sent as is; the two keys above fill the fields it leaves out |
 | `verbosity` | — | Responses only: sent as `text.verbosity` |
+| `PricingRegion` | — | Azure services, provider only: the region whose retail prices fill the model listing (e.g. `westeurope`). Empty: a region named in the host of `BaseUrl`, else `eastus`. Never sent in a request |
+| `PricingDeploymentType` | `Global` | Azure services, provider only: `Global`, `DataZone` or `Regional`, the deployment type whose prices fill the model listing. Never sent in a request |
 
 Any **other** key is copied as is into the request body. That is how vendor-specific fields reach the
 API (for example `n` for several candidates, `tool_choice`, `reasoning_effort` on chat completions,
@@ -177,10 +184,16 @@ chain and circuit breaker; see [Resilience](../docs/guides/resilience.md)).
 
 ## Model listing
 
-`ListModelsAsync` asks `GET {BaseUrl}/models` with the key as a bearer token (`openai`,
-`openai-responses`, `openrouter`). The OpenAI protocol returns identifiers only; OpenRouter's listing
-also fills the context window and the input, output and cached-input prices. The Azure services do not
-list models: a profile's `Model` is a deployment name, which the data-plane API does not enumerate.
+`ListModelsAsync` asks `GET {BaseUrl}/models` with the key as a bearer token when one is set (`openai`,
+`openai-responses`, which uses its default `BaseUrl` when none is set, and `openrouter`). The OpenAI
+protocol returns identifiers only; OpenRouter's listing also fills the context window and the input,
+output and cached-input prices. The Azure services list the resource's deployments, since a profile's
+`Model` is a deployment name: `GET {BaseUrl}/openai/deployments?api-version=2022-12-01` with the
+`api-key` header, only the deployments whose status is `succeeded`, each with its underlying model. Their
+prices come from the public Azure Retail Prices API (`https://prices.azure.com/api/retail/prices`, no
+key; only the region is sent), for the region and deployment type of the `PricingRegion` and
+`PricingDeploymentType` options; a failure of that API leaves the list without prices. A resource that
+answers 404 or 400 to the deployments API cannot be listed: add its deployment names by hand.
 
 ## Usage and cost
 
@@ -210,7 +223,6 @@ To support another vendor whose endpoint, authentication or headers differ, deri
   token; neither knows the real model.
 - The Responses service sends `store: false` and the whole conversation on every call; it does not use
   `previous_response_id`.
-- The Azure services cannot list models.
 - `MaxConcurrentRequests` is decided by the first call for a base URL and model; changing it requires a
   new process.
 

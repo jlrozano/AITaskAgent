@@ -3,7 +3,7 @@
 OllamaLlmService is the AITaskAgent provider service for Ollama's **native** API (`POST {host}/api/chat`),
 not the OpenAI-compatible `/v1` endpoint. It exists for one reason: `/v1` cannot set the context
 window per request. A model whose Modelfile says `num_ctx 8192` silently truncates a longer prompt
-there and often answers nothing. This service sends `options.num_ctx` with every request, and turns
+there and often answers nothing. This service sends the configured `options.num_ctx` with every request, and turns
 an answer that came back empty because the prompt did not fit into a visible error.
 
 Use it for local models served by Ollama. You can also reach Ollama through `OpenAILlmService` at
@@ -25,8 +25,11 @@ context window is whatever the model's Modelfile or the server default says.
 ## Registration
 
 ```csharp
+using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
+var services = new ServiceCollection();
 services.AddAITaskAgent();
 services.AddSingleton<ILlmService, AITaskAgent.Ollama.OllamaLlmService>();
 ```
@@ -114,7 +117,7 @@ cannot be expressed (a PDF attachment) fails at once with a non-retriable `NotSu
 ## Tool calls
 
 Tools are sent in the native `tools` format and tool results as `tool` messages with `tool_name`. Ollama
-does not number tool calls, so the service generates the call ids. A stream that ends before Ollama's
+does not number tool calls, so the service generates the call ids (an `id` the server does send is kept). A stream that ends before Ollama's
 final `done` chunk finishes with `FinishReason.Other` and the raw finish reason
 `stream_closed_without_done`, so a cut answer is not taken for a normal stop.
 

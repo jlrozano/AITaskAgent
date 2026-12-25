@@ -31,12 +31,13 @@ services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();   // on
 
 ```json
 "AITaskAgent": { "LlmProviders": {
-  "Providers": { "OpenAI": { "ServiceType": "openai", "ApiKey": "${OPENAI_API_KEY}" } },
+  "Providers": { "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" } },
   "Profiles": { "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" } }
 } }
 ```
 
-`${OPENAI_API_KEY}` is read from the environment variable. For a third-party compatible server, set the provider's `BaseUrl`.
+`${OPENAI_API_KEY}` is read from the environment variable. `BaseUrl` is required by `openai` (Chat Completions has no
+default endpoint): OpenAI's own above, or the URL of a third-party compatible server.
 
 ## Documentation
 

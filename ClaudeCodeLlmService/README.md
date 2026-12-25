@@ -40,7 +40,7 @@ Use this provider when a profile should run on a Claude Code subscription instea
 Requirements:
 
 - Claude Code installed and logged in on the machine that runs the host (`claude` must work from a terminal).
-- A `ProjectReference` (or package reference) to `ClaudeCodeLlmService` from the host. The provider depends only on `AITaskAgent.Extensions.Llm`; `ToolMcpServer` (section 19) also uses `AITaskAgent.Core` types.
+- A `ProjectReference` to `ClaudeCodeLlmService`, or a reference to the package `AITaskAgent.Extensions.Llm.ClaudeCode`, from the host (the assembly and the namespace keep the names `ClaudeCodeLlmService` and `AITaskAgent.ClaudeCode`). The provider depends only on `AITaskAgent.Extensions.Llm`; `ToolMcpServer` (section 19) also uses `AITaskAgent.Core` types, which that package brings.
 
 ## 2. Quick start
 
@@ -99,7 +99,7 @@ The provider receives an `LlmRequest` like any other and reinterprets some of it
 | `Conversation.Metadata` | Session state (`claude-code.session`), the key of a live `InProcess` turn (`claude-code.live-turn`), the activity observer (`claude-code.activity-observer`) and the hooks (`claude-code.hooks`). |
 | `LlmProfile.Fallbacks` | Failures are typed `LlmProviderException`s, so the step moves to its fallback provider as with any other provider. |
 
-`Temperature`, `TopP`, `Stop` and the framework's reasoning effort have no equivalent in `claude -p` and are not read; Claude Code's own effort is set with the `Effort` option (`--effort`). The schema published by `Describe()` does not declare them either and has `additionalProperties: false`: a key in `Inference.Options` that is not in the schema is ignored.
+`Temperature`, `TopP` and `Stop` have no equivalent in `claude -p` and are not read. Reasoning is set with the `Effort` option (`--effort`), which `Describe()` marks as the schema's reasoning option (`x-reasoning`: `low`, `medium`, `high`, `xhigh`, `max`). The schema published by `Describe()` does not declare the sampling properties and has `additionalProperties: false`: a key in `Inference.Options` that is not in the schema is ignored.
 
 **Cost.** The cost of a call is the `total_cost_usd` that the CLI reports (`LlmResult.CostUsd`), not the one the framework would compute from the provider's `Models` list: `BaseLlmStep` only fills the cost from that list when the provider left it empty. Declaring prices in `Models` mainly avoids the host's "model without price" warning. The exception is streaming, where the step uses the list price (section 18).
 
@@ -212,7 +212,7 @@ The catalog of `LlmRequest.Tools` (name, description and compact JSON Schema) an
 
 The provider turns each tag into a `ToolCall` with id `cc_<16 hex>`, returns the text outside the tags as `Content` and sets `FinishReason.ToolCalls`. The framework runs the tools and calls again with the extended conversation. Without tools in the request, the mode only removes Claude Code's built-in tools.
 
-The reader is strict about what it accepts and tolerant about the rest. A name outside the catalog, a body that is not a JSON object, or a tag without `name` or without closing are **problems**, not exceptions: the provider logs a warning and makes **one** more call with the rejected answer as an assistant turn and a `[system note]` saying what was wrong. It keeps the second reading unless it has problems and fewer calls than the first; if the second call fails, it uses what could be read from the first. With no readable call, the text is the answer. Usage of both calls is added together.
+The reader is strict about what it accepts and tolerant about the rest. A name outside the catalog, a body that is not a JSON object, or a tag without `name` or without closing are **problems**, not exceptions: the provider logs a warning and makes **one** more call with the rejected answer as an assistant turn and a `[system note]` saying what was wrong. It keeps the second reading unless it has problems and fewer calls than the first; if the second call fails, it uses what could be read from the first. With no readable call, the text is the answer. Usage of both calls is added together. In streaming, once the text before the first tag has reached the caller there is no second call (it would repeat that text): the provider warns and uses what could be read.
 
 With `SessionMode: Conversation`, each round resumes the same Claude Code session and sends only the tool results instead of the whole transcript. If the first answer of a round with a session could not be read, the session state is dropped and the correction call goes without a session.
 
@@ -296,7 +296,7 @@ How each exit of the framework loop affects the live turn:
 | Iteration limit without `onToolLimit`: returns `ToolIterationLimitExceededException` without calling the provider | Stays parked until the idle timeout, `Abandon` or the next call of the conversation. |
 | Iteration limit with `onToolLimit`: adds the final-answer prompt as a user message, sets `tool_choice: none` and calls again | Continuation with complete results; from then on every framework tool call is refused until `result`. |
 | Repetition detector stop: the calls are not added to the conversation; with `onToolLimit` it calls again | Without the hook it stays parked; with the hook, "loop stopped before running". |
-| A tool throws `ToolLoopStopRequestedException`: the result is added and the provider is not called again | Stays parked (idle timeout or `Abandon`). |
+| A tool throws `ToolLoopStopRequestedException`: the result is added; without `onToolLimit` the provider is not called again, with it the final-answer prompt is added as a user message and the provider is called with `tool_choice: none` | Without the hook it stays parked (idle timeout or `Abandon`); with the hook, continuation with complete results. |
 | Suspension after tools (`request_user_input`) | Stays parked. If the run resumes in the same host process before the idle timeout, the user's answer arrives after the results and the turn continues; otherwise, a new call. |
 | Suspension from a tag in the response, before running the calls | On resume the calls are not in the conversation: new call. |
 
@@ -394,6 +394,8 @@ A caller can see, while the call runs, every tool Claude Code executes. Implemen
 using AITaskAgent.ClaudeCode;
 using Microsoft.Extensions.Logging;
 
+conversation.Metadata[ClaudeCodeActivity.ObserverKey] = new LoggingObserver(logger);
+
 sealed class LoggingObserver(ILogger logger) : IClaudeCodeActivityObserver
 {
     public void OnToolUse(ClaudeCodeToolUse use) =>
@@ -402,8 +404,6 @@ sealed class LoggingObserver(ILogger logger) : IClaudeCodeActivityObserver
     public void OnToolResult(ClaudeCodeToolResult result) =>
         logger.LogInformation("{Tool} done in {Elapsed} (error: {IsError})", result.Name, result.Elapsed, result.IsError);
 }
-
-conversation.Metadata[ClaudeCodeActivity.ObserverKey] = new LoggingObserver(logger);
 ```
 
 The observer is called **synchronously on the thread that reads stdout**, so it must be fast and must not block. Each `tool_use` is notified once even if the stream repeats the block. `ClaudeCodeToolResult` carries the **full** content (non-text blocks appear as `[type]`), the name and arguments of the matching call, `IsError`, the time between call and result and `ParentToolUseId` when the call comes from a sub-agent. An observer that throws is dropped for the rest of that call with one warning; the call itself is not affected.
@@ -617,7 +617,7 @@ Classification order: turn or budget `subtype`, quota pattern, authentication pa
 
 ## 17. Usage and cost
 
-`service.Meter.Snapshot()` (`ClaudeCodeUsageMeter`) returns calls, failures, turns, tool calls (only with `Stream`), tokens (new input, cache write, cache read, output), accumulated list cost, elapsed time, usage per model and the last subscription utilization; `Reset()` zeroes it. Failures detected after the process started count as failed calls; configuration errors and cool-down blocks do not.
+`service.Meter.Snapshot()` (`ClaudeCodeUsageMeter`) returns calls, failures, turns, tool calls (only with `Stream`), tokens (new input, cache write, cache read, output), accumulated list cost, elapsed time, usage per model and the last subscription utilization; `Reset()` zeroes it. Failures from the process start on (a process that does not start included) count as failed calls; configuration errors, a missing executable and cool-down blocks do not.
 
 **Tokens.** The framework's `PromptTokens` is new input + cache write + cache read (everything sent to the model); `CachedPromptTokens` is the cache read. If `result.usage` is all zeros, `modelUsage` figures are summed. The reported model is the one in `modelUsage` with most output tokens.
 
@@ -656,7 +656,7 @@ The final chunk carries `IsComplete`, `FinishReason`, `RawFinishReason`, the tok
 
 **Cost in streaming.** `LlmStreamChunk` has no cost field, so the provider's `total_cost_usd` does not reach the step: `BaseLlmStep` prices the final chunk's tokens from the provider's `Models` list. Without a price there, the cost stays empty. `Meter` still records the list cost reported by the CLI.
 
-**Retriability in streaming.** `BaseLlmStep` wraps an exception thrown by a streaming provider in a new `LlmProviderException` whose `IsRetriable` comes from `LlmProviderFailure.IsClientError` (HTTP 4xx only), so a quota failure in streaming ends up marked retriable for the framework's retry and circuit-breaker logic.
+**Retriability in streaming.** `BaseLlmStep` wraps an exception thrown by a streaming provider in a new `LlmProviderException` whose `IsRetriable` comes from `LlmProviderFailure.IsClientError` (only an HTTP 4xx other than 408 and 429 is not retriable), so a quota failure in streaming ends up marked retriable for the framework's retry and circuit-breaker logic.
 
 **Reasoning.** Claude Code's `thinking` blocks arrive with empty text and only a `signature` (observed with 2.1.325), so there is no reasoning text to show. A `thinking_delta` with text would be emitted as `IsThinking`.
 

@@ -77,7 +77,9 @@ public sealed class AllowListTrust(IReadOnlySet<string> allowedIds) : ITrustPoli
     public ValueTask<bool> ApproveAsync(TrustRequest request, CancellationToken cancellationToken)
         => ValueTask.FromResult(allowedIds.Contains(request.Id) && request.NativeLibraries.Count == 0);
 }
-``` Before loading, every cached `.nupkg` is checked against the lock and every
+```
+
+Before loading, every cached `.nupkg` is checked against the lock and every
 extracted file against its `.nupkg`; a folder plugin's own assemblies are loaded from bytes checked against the tree, and its load context
 loads a private dependency only when it is a file of the approved tree with the approved hash.
 
@@ -104,7 +106,8 @@ Adding loads nothing: register the folder as a source of the loader (`Sources`) 
 - **Adding is live; removing and updating need a restart.** Load contexts are not collectible and `IStepRegistry` has no removal.
 - **The plugin's code runs in the host process**, with its permissions and its secrets in memory. Trust is the only barrier: no sandbox.
 - Extraction into the cache counts the bytes really written (`NugetOptions.MaxExtractedEntryBytes`, `MaxExtractedPackageBytes`,
-  `MaxPackageEntries`): a decompression bomb stops with `too_large`.
+  `MaxPackageEntries`; the loader sets the first two from `PluginLoaderOptions`): a decompression bomb stops with `too_large`, which the
+  loader reports as the problem `nuget-too-large`.
 - Several loaders or processes over one install folder keep each other's entries: every change re-reads `plugins.json` under
   `plugins.json.lock` (retried for up to 10 s); a reload that changes nothing writes nothing. Two installs of the same plugin at the same
   time end with whichever wrote last.

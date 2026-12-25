@@ -60,7 +60,7 @@ public interface IStep<TIn, TOut> : IStep
     Task<TOut> ExecuteAsync(
         TIn input,
         PipelineContext context,
-        int attempt,
+        int Attempt,              // parameter name as in the source
         TOut? lastStepResult,
         CancellationToken cancellationToken);
 
@@ -68,6 +68,11 @@ public interface IStep<TIn, TOut> : IStep
     new Type OutputType => typeof(TOut);
 }
 ```
+
+The interface also implements `IStep.ExecuteAsync` explicitly (a default member): it checks that the input is a `TIn` and the
+previous result (if any) a `TOut`, throwing `InvalidOperationException` otherwise, and forwards to the typed overload.
+
+**Source:** [IStep.cs](../../AITaskAgent.Abstractions/Abstractions/IStep.cs)
 
 ---
 
@@ -204,12 +209,19 @@ public interface IFactory<T> where T : class
     T GetService(string key);
 }
 
-public interface IPipelineContextStorage
+public interface IPipelineContextStorage                  // AITaskAgent.Core.Execution
 {
     Task SaveAsync(string correlationId, PipelineContext context, CancellationToken cancellationToken);
     Task<PipelineContext?> LoadAsync(string correlationId, CancellationToken cancellationToken);
     Task DeleteAsync(string correlationId, CancellationToken cancellationToken);
     Task ClearAsync(CancellationToken cancellationToken);
+}
+
+public interface ITimeoutAware                            // implemented by StepBase
+{
+    // Called by the timeout middleware when the step's own limit expires, before it is cancelled.
+    // true: the step ends by itself (not cancelled, not a timeout); false: cancel it and report the timeout.
+    Task<bool> OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken);
 }
 ```
 
@@ -239,9 +251,9 @@ The interfaces a host or an extension implements to plug behaviour into the engi
 public interface IStepRegistry
 {
     void Add(Type stepType, string? tag = null);          // tag: explicit, else [StepTag], else the class name
-    void Add<TStep>(string? tag = null) where TStep : IStep;
+    void Add<TStep>(string? tag = null) where TStep : IStep => Add(typeof(TStep), tag);
     int AddFromAssembly(Assembly assembly);               // only classes with [StepTag]
-    bool TryGetType(string tag, out Type? stepType);
+    bool TryGetType(string tag, [NotNullWhen(true)] out Type? stepType);
     IReadOnlyDictionary<string, Type> GetRegisteredTypes();
     IStep Create(string tag, JObject? config = null, IServiceProvider? services = null);
     StepDescription Describe(string tag);                 // TagName, Description, StepType, Parameters (JSON Schema)
@@ -329,7 +341,7 @@ public interface IDisplayable                             // text templates of t
 | `IHookRegistry`, `IResultValidator`, `IValidatorFactory`, `IHookFactory` | DI; read by the YAML binder | [Hooks and validators](../guides/hooks-and-validators.md) |
 | `IExecStepPolicy` | DI; resolved by `ExecStep` on every execution | [YAML pipelines](../guides/yaml-pipelines.md#execstep-running-an-external-executable) |
 | `IPersistableContextState` | Implemented by a derived `PipelineContext`; read by `PipelineContextSerializer` | [Human in the loop](../guides/human-in-the-loop.md#persisting-a-context-of-your-own) |
-| `IPipelineRuntime` | Implemented by `PipelineRuntimeBase` (`Pipeline`); exposed as `PipelineContext.Runtime` (falls back to an `IPipelineRuntime` service) and used internally by `ParallelStep`, `LoopStep` and router steps to run their children | [Steps](../guides/steps.md) |
+| `IPipelineRuntime` | Implemented by `PipelineRuntimeBase` (`Pipeline`); exposed as `PipelineContext.Runtime` (falls back to an `IPipelineRuntime` service, if one is registered) and used by `ParallelStep` and `LoopStep` to run their children, by `StepCommand`, and by `AgentSession` (`AITaskAgent.Extensions.Agents`) | [Steps](../guides/steps.md) |
 | `IDisplayable` | Implemented by `StepBase` (and tools) | [Event system](../guides/event-system.md#display-text) |
 
 ---
@@ -422,6 +434,7 @@ Lookups are case-insensitive; `moduleName` filters by the assembly name that dec
 ## Template Interfaces
 
 ```csharp
+// AITaskAgent.Support.Template (assembly AITaskAgent.Core)
 public interface ITemplateRendered
 {
     string Render(string template, object obj);

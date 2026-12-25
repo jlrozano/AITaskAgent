@@ -57,7 +57,8 @@ The project acts as an **"interactive AI agent"** that lets users perform advanc
 
 1. **Start**:
    ```bash
-   dotnet run
+   dotnet run --project Samples/FileToolsTestApp            # from the repository root
+   dotnet run --project Samples/FileToolsTestApp -- gemini  # a profile name skips the profile menu
    ```
 2. **Interaction**:
    ```text

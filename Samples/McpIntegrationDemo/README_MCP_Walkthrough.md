@@ -72,8 +72,9 @@ disconnected or disposed: keep the instance you connected for as long as you use
 
 - MCP tool names carry no server prefix: a tool with the same name as another registered tool replaces it in
   `AvailableTools`.
-- MCP tool calls emit `ToolStartedEvent`/`ToolCompletedEvent` but no tool span or tool metrics (`McpToolWrapper` does
-  not derive from `LlmTool`).
+- `McpToolWrapper` emits `ToolStartedEvent`/`ToolCompletedEvent` itself. The `Tool.<name>` span and the tool metrics
+  come from `ToolInvoker`, which an LLM step's tool loop uses for every `ITool`; this sample calls `ITool.ExecuteAsync`
+  directly, so its tool calls get neither.
 - SDK: `ModelContextProtocol.Core` `2.5.0` (client only).
 
 ## See also

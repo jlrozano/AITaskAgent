@@ -6,7 +6,8 @@
     <IsPackable>true</IsPackable>
     <PackageId>AITaskAgent.NugetLoader</PackageId>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>AITaskAgent NuGet loader: resolves and loads workflow packages and plugins declared by an application.</Description>
+    <Description>AITaskAgent NuGet loader: resolves NuGet packages with a lock file and loads plugins (a package or a folder of DLLs) at run time, after a trust policy approves them.</Description>
+    <PackageTags>$(PackageTags);nuget;plugins</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>

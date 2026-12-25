@@ -11,11 +11,13 @@ From v2 registration is split by assembly. The two-step shape is unchanged: `Add
 // AITaskAgent.Core
 public static IServiceCollection AddAITaskAgentCore(this IServiceCollection services);
 public static IServiceProvider   UseAITaskAgentCore(this IServiceProvider serviceProvider);
+public static IServiceCollection AddAITaskAgentEventTelemetry(this IServiceCollection services,
+    Action<EventTelemetryOptions>? configure = null);                                  // turns on Observability:EventTelemetry
 
 // AITaskAgent.Extensions.Llm
 public static IServiceCollection AddAITaskAgent(this IServiceCollection services);      // Core + LLM
 public static IServiceCollection AddAITaskAgentLlm(this IServiceCollection services);   // only the LLM extension
-public static IServiceProvider   UseAITaskAgent(this IServiceProvider serviceProvider); // UseCore + register ITools
+public static IServiceProvider   UseAITaskAgent(this IServiceProvider serviceProvider); // UseCore + conversation storage + register ITools
 
 // AITaskAgent.Yaml
 public static IServiceCollection AddAITaskAgentYaml(this IServiceCollection services);
@@ -39,10 +41,12 @@ that only runs YAML pipelines with `ScriptStep`) uses `AddAITaskAgentCore()` and
 `AddAITaskAgent*` forms take no `IConfiguration` argument: they bind `AITaskAgentOptions` from the `IConfiguration`
 already present in DI, under the `AITaskAgent` root section.
 
-`UseAITaskAgent()` forces creation of the `IPipeline` and `PipelineContextFactory` singletons
-(the factory publishes itself to a static field used by `PipelineContextFactory.Create`) and
-registers every `ITool` resolvable from DI into `AvailableTools.Instance`. Skipping it leaves
-`PipelineContextFactory.Create` throwing `InvalidOperationException`.
+`UseAITaskAgentCore()` applies the process-wide observability switches (`EnableTracing`, `EnableMetrics`, `IncludeContent`,
+`MaxContentChars`), forces creation of the `IPipeline` and `PipelineContextFactory` singletons
+(the factory publishes itself to a static field used by `PipelineContextFactory.Create`) and builds the `EventTelemetryBridge`
+when `Observability:EventTelemetry:Enabled` is on. `UseAITaskAgent()` does all of that, builds the `IConversationStorage` (so a
+wrong `Storage:Conversation` fails at startup) and registers every `ITool` resolvable from DI into `AvailableTools.Instance`.
+Skipping it leaves `PipelineContextFactory.Create` throwing `InvalidOperationException` until something resolves the factory.
 
 `AddExtension` runs `IExtension.Register` against the collection and its step registry and is idempotent by
 `IExtension.Name`: a second extension with the same name is ignored, so calling `AddFileTools()` twice no longer
@@ -97,7 +101,10 @@ public interface IExtensionBuilder
 }
 ```
 
-The builder that `services.AddExtension(...)` hands to `Register` implements every method above. Note that its `AddResponseType` only
+The builder that `services.AddExtension(...)` hands to `Register` implements every method above except `Plugin` (always `null` there),
+`AddHooksFromAssembly`, `AddResponseTypesFromAssembly` and `AddScriptObject`, which keep their default bodies. Its `AddHook` puts the
+method in the collection's `HookRegistry` (source `di`), and `AddToolType` / `AddToolInstance` / `AddToolSourceInstance` register
+singletons under `ITool` / `IToolSource`, so a tool type added there is built by DI. Note that its `AddResponseType` only
 registers a `RegisteredResponseType(Name, Type)` service that no framework code reads: the host has to add the schema to `SchemaRegistry`
 itself (see [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension)). The default bodies that throw
 `NotSupportedException` (`AddHook`, `AddResponseType`, `AddToolType`, `AddToolInstance`, `AddToolSourceInstance`,
@@ -106,7 +113,8 @@ itself (see [Custom extensions](../extensibility/custom-extensions.md#hooks-vali
 `AddHook` / `AddResponseType`; `AddScriptObject` by default adds a `RegisteredScriptObject` to `Services`. `ITool` and the typed tool
 forms live in `AITaskAgent.Extensions.Llm`.
 
-`ExtensionInfo` is the declaration returned by `Info()`: `Entries` (a list of `ExtensionEntry(Kind, Name, Type?, Description?)`), `Of(kind)`,
+`ExtensionInfo` is the declaration returned by `Info()`: `Entries` (a list of `ExtensionEntry(string Kind, string Name, string? Type = null, string? Description = null)`, where `Type` is a
+class's full name), `Of(kind)`,
 `With(...)`, `Merge(...)` and the static `Difference(declared, actual)`; `ExtensionInfo.Empty` is the default. The kinds are the constants of
 `ExtensionKinds` (`step`, `tool`, `toolSource`, `hook`, `validator`, `resultValidator`, `responseType`, `templateSource`, `configuration`,
 `rootSection`, `scriptObject`, `scriptLibrary`). `ExtensionCapture` is an `IExtensionBuilder` that registers nothing and only keeps what
@@ -118,21 +126,26 @@ plugin can compare it with `Info()` through `ExtensionInfo.Difference`.
 
 ### Registered Services
 
-Core (`AddAITaskAgentCore`) registers the options, `IPipeline`, `ITemplateRendered`, `IEventChannel`, `IPipelineContextStorage`, `PipelineContextFactory`, `ICacheService` and the `IStepRegistry`; the LLM extension adds the `LlmEnvironment` binding, `IConversationStorage`, `ITools`, the transient `ConversationContext` and replaces the factory with `LlmPipelineContextFactory` (only if the registered one is the core's).
+Core (`AddAITaskAgentCore`) registers the options, `IPipeline`, `ITemplateRendered`, `IEventChannel`, `EventTelemetryBridge`, `IPipelineContextStorage`, `PipelineContextFactory`, `ICacheService` and the `IStepRegistry`; the LLM extension adds `ILlmEnvironmentValidator`, the `LlmEnvironment` binding, `ILlmAgentResolver`, `IConversationStorage`, `ITools`, `LlmCircuitBreakerRegistry`, the transient `ConversationContext`, the LLM steps of its assembly, and replaces the factory with `LlmPipelineContextFactory` (only if the registered one is the core's).
 
 | Service | Implementation | Lifetime |
 |---------|----------------|----------|
 | `IOptions<AITaskAgentOptions>` | Bound from `AITaskAgent` section | Singleton |
 | `IOptions<PipelineOptions>` | Derived from `AITaskAgentOptions.Timeouts` | Singleton |
 | `IConfigureOptions<LlmEnvironment>` | Binds `AITaskAgent:LlmProviders` | Singleton |
+| `ILlmEnvironmentValidator` | `LlmEnvironmentValidator` (`AddLlmEnvironmentValidator`) | Singleton (`TryAdd`) |
+| `ILlmAgentResolver` | The current `IOptionsMonitor<LlmEnvironment>` value | Transient (`TryAdd`) |
 | `IPipeline` | `Pipeline` | Singleton (`TryAdd`) |
 | `ITemplateRendered` | `TinyTemplateRendered` | Singleton (`TryAdd`) |
 | `IEventChannel` | `EventChannel` | Singleton (`TryAdd`) |
+| `EventTelemetryBridge` | - (built by `UseAITaskAgentCore` only when `Observability:EventTelemetry:Enabled`) | Singleton (`TryAdd`) |
+| `IStepRegistry` | `StepRegistry` instance with the core's `[StepTag]` steps (`GetOrAddStepRegistry`) | Singleton |
 | `IPipelineContextStorage` | Chosen by `AITaskAgent:Storage:Context`: `memory` (default, `InMemoryPipelineContextStorage`) or `file` (`FilePipelineContextStorage`, needs `Directory`) | Singleton (`TryAdd`) |
 | `PipelineContextFactory` | - | Singleton (`TryAdd`) |
 | `ICacheService` | `MemoryCacheService` (registered, but no framework code consumes it) | Singleton (`TryAdd`) |
 | `IConversationStorage` | Chosen by `AITaskAgent:Storage:Conversation`: `memory` (default, `InMemoryConversationStorage`), `file` (JSON) or `yaml` (needs `Directory`) | Singleton (`TryAdd`) |
 | `ITools` | `AvailableTools.Instance` | Singleton |
+| `LlmCircuitBreakerRegistry` | - | Singleton (`TryAdd`) |
 | `ConversationContext` | - | Transient |
 
 > `AddAITaskAgent()` registers `LlmCircuitBreakerRegistry` (singleton, `TryAdd`): one
@@ -145,6 +158,13 @@ Core (`AddAITaskAgentCore`) registers the options, `IPipeline`, `ITemplateRender
 ### Usage
 
 ```csharp
+using AITaskAgent.Configuration;
+using AITaskAgent.LLM.Abstractions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+IConfiguration configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
+
 var services = new ServiceCollection();
 services.AddSingleton<IConfiguration>(configuration);
 services.AddLogging();
@@ -162,6 +182,9 @@ provider.UseAITaskAgent();
 The same shape works on a host builder:
 
 ```csharp
+using AITaskAgent.Configuration;
+using Microsoft.Extensions.Hosting;
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddAITaskAgent();
 var app = builder.Build();
@@ -176,6 +199,10 @@ app.Services.UseAITaskAgent();
 // AITaskAgent.Core
 public class PipelineContextFactory
 {
+    public PipelineContextFactory(IEventChannel? eventChannel, IServiceProvider serviceProvider, IPipelineContextStorage storage);
+
+    protected IServiceProvider ServiceProvider { get; }
+
     public static PipelineContext Create(
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null);
 
@@ -189,11 +216,20 @@ public class PipelineContextFactory
 }
 
 // AITaskAgent.Extensions.Llm (namespace AITaskAgent.LLM.Conversation.Context)
-public class LlmPipelineContextFactory : PipelineContextFactory
+public class LlmPipelineContextFactory(
+    IEventChannel? eventChannel, IServiceProvider serviceProvider, IPipelineContextStorage storage)
+    : PipelineContextFactory(eventChannel, serviceProvider, storage)
 {
     public static LlmPipelineContext Create(
         ConversationContext? conversation = null,
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null);
+
+    // A new context whose conversation is the stored one with that id (a new, empty one with that id when none is stored)
+    public static Task<LlmPipelineContext> CreateForConversationAsync(
+        IServiceProvider services,
+        string conversationId,
+        IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null,
+        CancellationToken cancellationToken = default);
 }
 ```
 
@@ -203,11 +239,14 @@ are supplied, the context gets its own `EventChannel` instead of the shared sing
 from that run stay isolated.
 
 ```csharp
+using AITaskAgent.LLM.Conversation.Context;
+
+var conversation = new ConversationContext();   // or one loaded from IConversationStorage
 var context = LlmPipelineContextFactory.Create(conversation);
 context.Metadata["userId"] = "user-123";
 ```
 
-`CreateFromId` rehydrates a suspended context from `IPipelineContextStorage`.
+`CreateFromId` rehydrates a suspended context from `IPipelineContextStorage` (`KeyNotFoundException` when nothing is stored under the id).
 
 ---
 
@@ -225,10 +264,11 @@ public static IServiceProvider RegisterPipelineMiddlewares(
 ```
 
 The middleware is resolved from DI, or created with `ActivatorUtilities` when it is not registered,
-and then stored in the static `PipelineMiddlewareRegistry`. Middlewares are global — they apply to
-every pipeline execution in the process, in registration order.
+and then stored in the static `PipelineMiddlewareRegistry` (the same instance registered twice is kept once). Middlewares are
+global — they apply to every pipeline execution in the process, in registration order.
 
 ```csharp
+// ContextBroadcastMiddleware is a sample class (Samples/PipelineVisualizer); app is the built host.
 app.Services.UseAITaskAgent();
 app.Services.RegisterPipelineMiddleware<ContextBroadcastMiddleware>();
 ```
@@ -241,6 +281,10 @@ There is no `ILlmProviderResolver`. The bound configuration is a single `LlmEnvi
 read through `IOptions<T>`:
 
 ```csharp
+using AITaskAgent.LLM.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
 var env = serviceProvider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 
 LlmProfile profile = env.GetProfile("default"); // model + inference + fallbacks

@@ -5,6 +5,7 @@
     <PackageId>AITaskAgent.Extensions.Llm.OpenAI</PackageId>
     <TargetFramework>net10.0</TargetFramework>
     <Description>AITaskAgent LLM provider for OpenAI-compatible APIs.</Description>
+    <PackageTags>$(PackageTags);openai;azure-openai;openrouter</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>

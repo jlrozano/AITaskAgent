@@ -1,13 +1,14 @@
 # MCP Integration
 
-`McpIntegration` (project `McpIntegration/McpIntegration.csproj`, namespaces `McpIntegration.*`) connects to servers
+`McpIntegration` (package `AITaskAgent.Extensions.Llm.Mcp`, project `McpIntegration/McpIntegration.csproj`, namespaces
+`McpIntegration.*`) connects to servers
 that speak the [Model Context Protocol](https://modelcontextprotocol.io) and exposes each tool they offer as an
 `ITool`, so an LLM step can call it like a local tool. It is built on the official MCP C# SDK, client
 package only (`ModelContextProtocol.Core` `2.5.0`, without the hosting and DI extensions of `ModelContextProtocol`).
 
 Use it when the tools you need already exist as an MCP server (a local process started over stdio, or a remote HTTP
 endpoint). For tools you write yourself in .NET, derive from `LlmTool` instead (see [Tools](tools.md)): you get
-spans, metrics and hooks that MCP tools do not have.
+the `LlmTool` hooks, which MCP tools do not have (spans and metrics come from the step's tool loop for both).
 
 ## Configuring a server
 
@@ -118,7 +119,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();
+builder.Services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();   // package AITaskAgent.Extensions.Llm.OpenAI
 builder.Services.AddAITaskAgent();
 builder.Services.AddMcpToolProvider("everything", b => b
     .WithStdioTransport("npx", "-y", "@modelcontextprotocol/server-everything"));
@@ -156,7 +157,8 @@ prefix. Consequences:
 
 - `AvailableTools` keys tools by name (case-insensitive) and `Register` overwrites: if two servers, or a server and a
   local tool, expose the same name, the last one registered wins and the other is no longer reachable through the
-  registry.
+  registry. In a YAML step an `ITool` registered in DI with the same name is found before the registry, so it wins
+  over the MCP tool.
 - `McpIntegration` does not create qualified names (`server:tool`). The framework's `ToolAlias` record (another lookup
   name for a tool in a YAML step's `tools: [...]`) is a DI service, and MCP tools only exist after the provider is
   built and connected, so the library registers no aliases for them.
@@ -202,6 +204,6 @@ list them in a step.
 ## See also
 
 - [Tools](tools.md) — `ITool`, `LlmTool`, and how steps call tools
-- [OpenTelemetry](opentelemetry.md) — the tool spans and metrics that MCP calls do not produce
+- [OpenTelemetry](opentelemetry.md) — the tool spans and metrics, which the step's tool loop records for MCP calls too
 - [File tools](file-tools.md) — the built-in file system tools
 - [`Samples/McpIntegrationDemo`](../../Samples/McpIntegrationDemo/README_MCP_Walkthrough.md) — connecting to a public test server and calling a tool through two LLM providers

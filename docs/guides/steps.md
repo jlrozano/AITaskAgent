@@ -27,6 +27,7 @@ var cancellable = new ActionStep<StepResult<string>>(
     async (input, context, attempt, lastResult, cancellationToken) =>
         await auditLog.WriteAsync(input.Value, cancellationToken));
 
+// An exception thrown by a (non fire-and-forget) action becomes an error ActionResult.
 // Fire-and-forget variant: returns immediately, exceptions are logged, not propagated
 var background = new ActionStep<StepResult<string>>(
     "NotifyAsync",
@@ -46,7 +47,8 @@ var step = new DelegatedStep<StepResult<string>, StepResult<string>>(
         Task.FromResult(new StepResult<string>(self, input.Value!.ToUpperInvariant())));
 ```
 
-Exceptions thrown by the delegate are converted into an error result rather than escaping.
+Exceptions thrown by the delegate are converted into an error result rather than escaping. The result
+carries the exception, so `RetryMiddleware` treats it as fatal and does not retry it.
 
 ### TypedStep
 
@@ -302,11 +304,14 @@ Two layers run after each attempt, both handled by `RetryMiddleware`:
 public sealed class MyResult(IStep step) : StepResult<string>(step)
 {
     public override Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
-        => Task.FromResult(string.IsNullOrEmpty(Value)
-            ? (false, (string?)"Value cannot be empty")
-            : (true, (string?)null));
+        => string.IsNullOrEmpty(Value)
+            ? Task.FromResult<(bool IsValid, string? Error)>((false, "Value cannot be empty"))
+            : base.ValidateAsync(context);   // runs the result validators attached by the step
 }
 ```
+
+An override must call `base.ValidateAsync` once its own check passes, or the result validators the step
+attaches (`AddResultValidator`, below) are skipped.
 
 **2. Semantic** — pluggable validators attached to the *step*:
 
@@ -322,8 +327,8 @@ step.AddValidator(new BusinessRuleValidator());
 IReadOnlyList<IStepValidator> current = step.Validators;
 ```
 
-`AddValidator` / `Validators` live on `StepBase`, whose `ValidateAsync` runs the validators in order
-and stops at the first failure. Steps that implement `IStep` directly (`SwitchStep`, `RouterStep`)
+`AddValidator` / `Validators` live on `StepBase`, whose `IStep.ValidateAsync` calls the protected virtual
+`Validate`, which runs the validators in order and stops at the first failure. Steps that implement `IStep` directly (`SwitchStep`, `RouterStep`)
 have no validator list.
 
 `IStepValidator` is deliberately decoupled from Core so validators can ship from external modules.
@@ -351,12 +356,13 @@ step.DisplayEnd   = "{{ output.rows }} rows in {{ durationMs }} ms";
 ### Hooks
 
 `StepBase.Hooks` (a `StepHooks`, replaced as a whole, one delegate per slot) holds the code the host attaches to a
-step's extension points: `PostProcess`, `OnFinalize`, `EnrichActivityBefore` / `EnrichActivityAfter`,
-`EnrichStarted` and `EnrichCompleted`. A step type declares its own hooks class with
+step's extension points: `PostProcess`, `OnFinalize`, `OnTimeout`, `EnrichActivityBefore` /
+`EnrichActivityAfter`, `EnrichStarted` and `EnrichCompleted`. A step type declares its own hooks class with
 `[HooksType(typeof(...))]`; LLM steps use `LlmStepHooks` (see [LLM Steps](llm-steps.md#hooks)). In C# the
-slots that wrap built-in behaviour (`PostProcess`, and `BuildUserMessage` or `ParseResponse` in LLM
-steps) are `HookAround` delegates that receive `next`, the built-in behaviour. The forms without `next`
-exist in the declarative layers (JavaScript and YAML); see
+slots that wrap built-in behaviour (`PostProcess`, and `BuildUserMessage`, `BuildSystemMessage` or
+`ParseResponse` in LLM steps) are `HookAround` delegates that receive `next`, the built-in behaviour. The
+form without `next` is available in C# through `HookForms.After` (namespace `AITaskAgent.Core.Hooks`) and in
+the declarative layers (JavaScript and YAML); see
 [Hooks and Validators on Any Step](yaml-pipelines.md#hooks-and-validators-on-any-step).
 
 Each slot holds a single delegate (hooks are not chained), and binding `hooks:` from YAML replaces the whole `Hooks` object the constructor may

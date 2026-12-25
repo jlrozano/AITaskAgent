@@ -113,7 +113,7 @@ Both are executed by `RetryMiddleware`; if one fails, it emits a `StepValidation
 
 **Rationale:**
 - **Thread-safety:** The technical context is a C# record, but not deeply immutable: `Metadata` is a mutable `ConcurrentDictionary` shared with the branches (like `StepResults` and the `EventChannel`, all thread-safe), and `CloneForBranch()` gives each parallel branch its own copy of the path state
-- **Context Scoping:** When cloning, we allow filtering the history. Sub-agents do not need the whole previous conversation
+- **Context Scoping:** Cloning copies the whole conversation; a step that should not see it chooses another one (`GetConversationContext` or the `SelectConversation` hook of `LlmStepHooks`)
 - **Isolation:** Each parallel branch owns its own instance (`CloneForBranch()` is virtual and keeps the derived type, with the conversation cloned), avoiding corruption
 
 ### Use of Reflection
@@ -175,7 +175,7 @@ The framework follows a **Pipeline** architecture where each task is decomposed 
 1. **Template Method Pattern**: The base classes control the observability flow; the derived classes implement the specific logic.
 2. **Virtual Hooks**: Methods that derived classes can override to enrich metrics, events and traces.
 3. **Separation of Responsibilities**: Logs, Traces, Metrics and Events are independent pillars.
-4. **Extensibility**: Designed as an extensible library (by project reference) - all base classes can be derived from.
+4. **Extensibility**: Designed as an extensible library (NuGet package `AITaskAgent.Core` or project reference) - all base classes can be derived from.
 
 ---
 
@@ -355,7 +355,7 @@ and changes only when advancing through the *fallback* chain.
 | Method | Access | Type | Description |
 |--------|--------|------|-------------|
 | `BuildUserMessageAsync()` | protected | virtual | Builds the user message (by default, `Prompt`) |
-| `BuildSystemMessageAsync()` | protected | virtual | Builds the system message (by default, `SystemPrompt`) |
+| `BuildSystemMessageAsync()` | protected | virtual | Builds the system message (by default, the agent's `SystemPrompt` followed by the step's) |
 | `GetConversationContext()` | protected | virtual | Chooses the step's conversation (by default, the pipeline's) |
 | `BuildLlmRequestAsync()` | protected | virtual | Fully customizes the request |
 | `ConfigureLlmRequest()` | protected | virtual | Minor adjustments to the already built request |
@@ -375,7 +375,8 @@ of the step's lifecycle, so you can adjust a step **without subclassing it**:
 | Slots | Delegate record | When |
 |-------|-----------------|------|
 | `PostProcess`, `OnFinalize` | `StepHooks` | After each successful attempt (before validation); once with the final result |
-| `EnrichActivityBefore/After`, `EnrichStarted`, `EnrichCompleted` | `StepHooks` | Around the first attempt, to add span tags and event data |
+| `OnTimeout` (code only) | `StepHooks` | When the step's own time limit expires, before it is cancelled |
+| `EnrichActivityBefore/After`, `EnrichStarted`, `EnrichCompleted` | `StepHooks` | Once per step: before the first attempt, and after the retry loop with its final result, to add span tags and event data |
 | `BuildUserMessage`, `BuildSystemMessage`, `ConfigureRequest`, `ParseResponse`, `SelectConversation`, `OnConversationCreated`, `OnToolLimit` | `LlmStepHooks` | Inside an LLM invocation |
 
 ```csharp
@@ -393,10 +394,11 @@ step.AddValidator(new DelegateValidator("HasValue", step, args =>
     Task.FromResult<(bool IsValid, string? Error)>(args.Result.Value is null ? (false, "No value.") : (true, null))));
 ```
 
-The same slots, validators (`validators:`) and result validators (`resultValidators:`) can be named from YAML, in C# or
-JavaScript. For the enrichment points the order is: the step's override, then `Enrichable` (an `IEnrichable` attached to the
-step), then the hook. A hook that throws in an enrichment slot is logged and ignored; any other hook that throws ends
-the step with a `StepHookException` and no retry.
+The same slots (except `OnTimeout`, which is set from code only), validators (`validators:`) and result validators
+(`resultValidators:`) can be named from YAML, in C# or JavaScript. For the enrichment points the order is: the step's
+override, then `Enrichable` (an `IEnrichable` attached to the step), then the hook. A hook that throws in an enrichment
+slot is logged and ignored (an override or an `Enrichable` that throws is not caught); an `OnTimeout` hook that throws is
+logged and counts as `false`; any other hook that throws ends the step with a `StepHookException` and no retry.
 
 The full reference (every slot, its signature, when it runs, what it may change, how errors and retries behave, how to
 register hooks from code, YAML, JavaScript and extensions, and how to write your own) is
@@ -482,7 +484,10 @@ hooks. Compute the data from the result, not from fields: one step instance serv
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
+using AITaskAgent.Core.StepResults;
+using AITaskAgent.Core.Steps;
 using AITaskAgent.Observability.Events;
+using MyProject.Results;
 using System.Diagnostics;
 
 public class DataValidationStep(string name = "DataValidation")
@@ -520,8 +525,9 @@ public class DataValidationStep(string name = "DataValidation")
 ```
 
 `EnrichActivityBefore` and `EnrichActivityAfter` are declared `protected internal` in `StepBase`; from your own assembly
-you override them as `protected override`. Only the first attempt is enriched, and an exception thrown by an override
-fails the step (a hook that throws is only logged); see [Event System](../docs/guides/event-system.md#enriching-events).
+you override them as `protected override`. Enrichment runs once per step: the before points before the first attempt (the
+`StepStartedEvent` of a retry is not enriched) and the after points with the final result of the retry loop. An exception
+thrown by an override or by an attached `Enrichable` fails the step (a hook that throws is only logged); see [Event System](../docs/guides/event-system.md#enriching-events).
 
 There is no metrics hook: metrics are native `System.Diagnostics.Metrics` instruments that the framework records (see [Metrics](#metrics)).
 
@@ -730,7 +736,7 @@ The model is offered the agent's tools (`agent.Tools`) plus the Step's own, whic
 ```csharp
 var sentimentStep = new SentimentAnalysisStep(agent)
 {
-    Tools = [new WeatherTool(), new SearchTool()]
+    Tools = [new WeatherTool()]
 };
 ```
 
@@ -770,7 +776,8 @@ ObservabilityMiddleware.InvokeAsync()
 │
 ├─4. TimeoutMiddleware (step.Timeout or DefaultStepTimeout)
 │   └─ RetryMiddleware [RETRY LOOP: MaxRetries attempts in total]
-│       ├─ Attempt > 1: EVENTS: StepStartedEvent { AttemptNumber } (not enriched)
+│       ├─ Attempt > 1: waits MiillisecondsBetweenRetries (100 ms by default; counts against the timeout;
+│       │   not after a fallback switch), then EVENTS: StepStartedEvent { AttemptNumber } (not enriched)
 │       │
 │       ├─ step.ExecuteAsync(input, context, attempt, lastStepResult) ← YOUR LOGIC
 │       │   └─ StepBase: postProcess hook on a result without error
@@ -858,7 +865,7 @@ LlmTool.ExecuteAsync(argumentsJson, context, stepName, logger, cancellationToken
 │
 ├─ InternalExecuteAsync(argumentsJson, context, logger, ct) ← YOUR LOGIC
 │
-├─ LOGS: LogError + rethrow on failure
+├─ LOGS: LogError (LogWarning for a ToolErrorException) + rethrow on failure
 │
 ├─ TRACES HOOK: EnrichActivityAfter
 │
@@ -911,7 +918,7 @@ Pipeline.ExecuteAsync(name, steps, input, context, ...)
 
 `Display` is the optional text a step or tool wants shown for that moment (see [Display text](../docs/guides/event-system.md#display-text)); it is null unless a template was declared.
 
-There are more events in `Observability/Events/` (`StepRoutingEvent`, `TagStartedEvent`/`TagCompletedEvent`, `PipelineSuspendedEvent`/`PipelineResumingEvent`/`PipelineResumedEvent`, `BranchStartedEvent`/`BranchCompletedEvent`, `LoopExhaustedEvent`, `StepCachedHitEvent`, `StepTimeoutEvent`).
+There are more events in `AITaskAgent.Abstractions/Observability/Events/` (`StepRoutingEvent`, `PipelineSuspendedEvent`/`PipelineResumingEvent`/`PipelineResumedEvent`, `BranchStartedEvent`/`BranchCompletedEvent`, `LoopExhaustedEvent`, `StepCachedHitEvent`, `StepTimeoutEvent`) and in `AITaskAgent.Extensions.Llm/Observability/Events/` (`TagStartedEvent`/`TagCompletedEvent`, and `LlmRequestEvent`, which an LLM step sends with the prompts it is about to send, only on the first attempt of a round, not on retries).
 
 ### Logging Events
 
@@ -927,7 +934,7 @@ without it. To add data to the framework's own `step.started` / `step.completed`
 `EnrichStarted` / `EnrichCompleted` hooks or the overrides above. See [Custom Events](../docs/extensibility/custom-events.md).
 
 The default level depends on how the channel is created: `EventChannelOptions.EventLogLevel` is `None`, DI registration
-(`AddAITaskAgent`) uses `ObservabilityOptions.EventLogLevel` (`Debug` by default) and the
+(`AddAITaskAgentCore`, which `AddAITaskAgent` calls) uses `ObservabilityOptions.EventLogLevel` (`Debug` by default) and the
 `new EventChannel()` constructor uses `Information`.
 
 ### Subscribing to Events (System.Threading.Channels)
@@ -1005,8 +1012,9 @@ The framework does not expose a collector of its own: it registers native `Syste
 Meter `AITaskAgent.Pipeline` (version `1.0.0`) and the traces in the `ActivitySource` `AITaskAgent`. They are collected with
 any `MeterListener` or with OpenTelemetry (`AddMeter("AITaskAgent.Pipeline")`, `AddSource("AITaskAgent")`). The
 instruments are `internal`: to record metrics of your own, create your own `Meter`
-([OpenTelemetry - Adding your own metrics](../docs/guides/opentelemetry.md#adding-your-own-metrics)). MCP tools
-(`McpToolWrapper`) record no tool metrics.
+([OpenTelemetry - Adding your own metrics](../docs/guides/opentelemetry.md#adding-your-own-metrics)). The tool
+instruments are recorded by `ToolInvoker`, which the LLM step's tool loop uses for every `ITool`, so MCP tools
+(`McpToolWrapper`) are measured too.
 
 | Instrument | Type | Recorded from | Tags |
 |------------|------|---------------|------|
@@ -1020,8 +1028,8 @@ instruments are `internal`: to record metrics of your own, create your own `Mete
 | `aitaskagent.llm.tokens` | Counter | `BaseLlmStep` | `llm.model`, `llm.provider` |
 | `aitaskagent.llm.cost` | Counter | `BaseLlmStep` | `llm.model`, `llm.provider` |
 | `aitaskagent.llm.duration` | Histogram (ms) | `BaseLlmStep` | `llm.model`, `llm.provider` |
-| `aitaskagent.tool.executions` | Counter | `LlmTool` | `tool.name`, `step.success` |
-| `aitaskagent.tool.duration` | Histogram (ms) | `LlmTool` | `tool.name` |
+| `aitaskagent.tool.executions` | Counter | `ToolInvoker` | `tool.name`, `step.success` |
+| `aitaskagent.tool.duration` | Histogram (ms) | `ToolInvoker` | `tool.name` |
 
 ---
 

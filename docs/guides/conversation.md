@@ -11,7 +11,7 @@
 var conversation = services.GetRequiredService<ConversationContext>();
 
 // Manual creation
-var conversation = new ConversationContext(
+var manual = new ConversationContext(
     maxTokens: 4000,
     tokenCounter: text => text.Length / 4,   // Approximate
     logger: loggerFactory.CreateLogger<ConversationContext>()
@@ -21,8 +21,12 @@ var conversation = new ConversationContext(
 The DI registration is **transient** and pre-configured with the `AITaskAgent:Conversation` section
 (`config.Conversation`): `MaxTokens` plus `ConversationOptions`, so `KeepFirstNMessages` and
 `UseBookmarks` are respected, with the registered `ILlmService.EstimateTokenCount` as the token
-counter (falling back to `NullLlmService` when no provider is registered). The 4000 limit is only
-the fallback of `LlmPipelineContextFactory` when no `AITaskAgentOptions` is available. A context
+counter (falling back to `NullLlmService` when no provider is registered). The conversation of a
+context built by `LlmPipelineContextFactory` (the pipeline's default context, `Create()`) takes
+`KeepFirstNMessages` and `UseBookmarks` from the options but keeps the constructor's `maxTokens`
+(4000) and default token counter; `CreateForConversationAsync` gives a new conversation the configured
+`MaxTokens`. That limit is only the default of `GetRecentMessages` and `GetMessagesWithSlidingWindow`
+when they are called without one: the requests of LLM steps use `SlidingWindowMaxTokens`. A context
 you construct by hand without the `conversationOptions` argument keeps the defaults (2 and `true`).
 
 To persist and reload conversations between runs, see [Conversation storage](conversation-storage.md)
@@ -121,7 +125,7 @@ var messages = conversation.GetMessagesForRequest(
 );
 
 // Keeps first N messages (ConversationOptions.KeepFirstNMessages) + recent messages
-var messages = conversation.History.GetMessagesWithSlidingWindow(
+var windowed = conversation.History.GetMessagesWithSlidingWindow(
     keepFirstN: 2,
     maxTokens: 8192
 );

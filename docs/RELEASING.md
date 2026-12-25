@@ -1,7 +1,8 @@
 # Releasing
 
 A release publishes the 16 NuGet packages of the framework to nuget.org and the two front-end kits to npmjs.com. It is driven by
-a git tag: `.github/workflows/release.yml` runs on every tag `v*`, builds, runs the main test suites, packs and publishes.
+a git tag: `.github/workflows/release.yml` runs on every tag `v*`, builds, runs every .NET test project and the tests of both kits,
+packs and publishes.
 
 ## What is published
 
@@ -55,14 +56,30 @@ versions never go to nuget.org.
 
 ## Releasing a version
 
-1. Make sure `master` has everything, builds, and the suites pass (`Tests/AITaskAgent.Tests.csproj`,
-   `AITaskAgent.Extensions.Agents.Tests`, `Samples/KitsDemo.Tests`, `npm test` in both kits).
+1. Make sure `master` has everything, builds, and the suites pass: `dotnet test AITaskAgent.slnx` (the 18 test projects of the
+   solution, which is what the workflow runs, in Release) and `npm test` in both kits.
 2. Optionally check the packages locally: `dotnet pack AITaskAgent.slnx -c Release -o <folder>` (use `dotnet pack`: the script
    package relies on the `_IsPacking` property it sets, see `AITaskAgent.Extensions.Script.csproj`).
 3. Tag and push the tag: `git tag v0.1.0` and `git push origin v0.1.0`.
 4. Follow the run in the Actions tab. The packages are also uploaded as a workflow artifact. A re-run is safe for NuGet
    (`--skip-duplicate`); npm refuses a version that already exists, so a failure after the NuGet push needs a new version or a
    manual `npm publish` of the kit that was left out.
+
+### What the workflow tests
+
+`dotnet test AITaskAgent.slnx -c Release` runs every test project of the solution; none is left out, because none needs anything a
+clean `windows-latest` runner lacks:
+
+- the CLI providers run against their fakes (`ClaudeCodeLlmService.FakeClaude`, `CopilotCliLlmService.FakeCopilot`), built with
+  the solution; the tests that call the real Claude Code are skipped unless `AITASK_CLAUDE_CODE_LIVE=1` is set
+  (`ClaudeCodeLlmService.Tests/LiveTests.cs`);
+- the HTTP providers and the hosts are tested in process (fake handlers, `TestServer`), with no network service and no Docker;
+- `Samples/OddAgent.Tests/OddRealDotnetTests.cs` drives the real `dotnet` SDK with an offline restore and does nothing when the
+  packages it needs are not in the NuGet cache.
+
+A test host that makes no progress for 15 minutes is killed (`--blame-hang-timeout`), so a hang fails the job with the name of the
+test. The front-end tests of the designer (`Samples/WorkflowDesignerWeb/ClientApp`, vitest) are not part of the release: that SPA is a
+sample and is not published.
 
 nuget.org validates and indexes new packages, which takes a few minutes before they can be installed. A published version cannot be
 deleted from nuget.org, only unlisted; npm allows `npm unpublish` only within 72 hours.

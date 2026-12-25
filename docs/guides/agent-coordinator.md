@@ -8,7 +8,7 @@ the principal, and a sub-agent can stop to ask a question, either to the user or
 can ask the user too: its turn ends, the flow waits, and the next user message is the answer.
 
 The coordinator also reads what the user writes before the principal does: a `/name` is a command, which runs aside and
-answers the user, or a skill, which enters the principal's next turn (see [What the user types](#what-the-user-types-commands-and-skills)).
+answers the user, or a skill, which enters the principal's next turn (see [What the user types](#what-the-user-types-commands-skills-and-agents)).
 With agent creation on, an agent creator joins the catalog and the principal can launch agents created during the
 conversation or kept in a library (see [Agents beyond the catalog](#agents-beyond-the-catalog)).
 
@@ -21,14 +21,23 @@ turn, and read their results when it is told they finished.
 
 ```csharp
 using AITaskAgent.Agents;
+using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
+using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Conversation.Context;
 using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
+using AITaskAgent.Observability;
 using Microsoft.Extensions.DependencyInjection;
 
-// LlmAgent agent = resolver.GetAgent("default");   // an agent of the configuration (ILlmAgentResolver), as in the LLM steps guide
+// From the host: services (IServiceCollection, before it is built), provider (the IServiceProvider built from it)
+// and eventChannel (IEventChannel).
+services.AddAgentCoordination();            // optional: AgentFlowRegistry for the host (see "Host integration")
+
+IPipeline pipeline = provider.GetRequiredService<IPipeline>();
+// An agent of the configuration (ILlmAgentResolver), as in the LLM steps guide
+LlmAgent agent = provider.GetRequiredService<ILlmAgentResolver>().GetAgent("default");
 
 // Prompts must render the input: the coordinator hands every task and every notice over as the step input.
 TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, string system) =>
@@ -46,8 +55,6 @@ var coordinator = new AgentCoordinatorStep(
         new AgentCatalogEntry("writer", "Drafts text from notes it is given.", LlmStep("Writer", "You write drafts."))
     ],
     new AgentCoordinatorOptions { WakePolicy = AgentWakePolicy.AllCompleted });
-
-services.AddAgentCoordination();            // optional: AgentFlowRegistry for the host (see "Host integration")
 
 var context = new LlmPipelineContext(eventChannel, provider);   // an LlmPipelineContext is required
 var result = await pipeline.ExecuteAsync(
@@ -120,6 +127,9 @@ frontmatter, in file-name order. A file that does not follow the format throws `
 first time it is resolved. `configure` returns the catalog changed, typically with its common tools and skills:
 
 ```csharp
+using AITaskAgent.Agents;
+
+// services: the host's IServiceCollection
 services.AddAgentsFromDirectory("agents", catalog => catalog.WithCommon(tools: ["get_current_time"]));
 ```
 
@@ -146,6 +156,10 @@ skills join `Options.SharedTools` and `Options.SharedSkills`. An agent that does
 `InvalidOperationException`, with everything that is missing.
 
 ```csharp
+using AITaskAgent.Agents;
+using Microsoft.Extensions.DependencyInjection;
+
+// provider: the host's IServiceProvider
 var catalog = provider.GetRequiredService<AgentCatalog>().Without(["creator"]);
 var coordinator = AgentCoordinatorStep.FromCatalog(
     "Coordinator", catalog, "principal", AgentResolution.FromServices(provider),
@@ -154,7 +168,8 @@ var coordinator = AgentCoordinatorStep.FromCatalog(
 ```
 
 The agent creator can come from the same folder: `AgentCreationOptions.CreatorAgent` is an `LlmAgent`, and
-`catalog.ToAgent("creator", resolution)` builds it, as the demo does. `Samples/KitsDemo/Agents/Prompts/catalog` has five
+`catalog.ToAgent("creator", resolution)` builds it (the demo builds it with `AgentCatalog.Build` on the catalog's
+`creator` specification). `Samples/KitsDemo/Agents/Prompts/catalog` has five
 examples.
 
 ### Who can launch an agent
@@ -240,11 +255,12 @@ afterwards replace them. A tool of your own with the same name as one of these m
 | `run_plan` (`RunPlanTool`) | Runs a plan of agent steps in sequence and in parallel, or a workflow of `WorkflowsDirectory` by name, as one process (`p-N`) whose steps are processes `p-N.M`; it may first ask the user to confirm it (see [Plans and workflows](#plans-and-workflows)) |
 | `launch_agent` (`LaunchNamedAgentTool`, only with `Options.Creation`) | Launches an agent by name (`agent`, `task`, optional `inputs`): of the conversation, of the library, or of the catalog; returns a `processId` at once, as `agent_<name>` |
 
-`ask_user` is added only to a principal whose step returns plain text (`IStepResult<string>`), for the reason given below
-for the agents. A principal with a typed output does not get it and cannot ask the user this way.
+`ask_user` and `present_result` are added only to a principal whose step returns plain text (`IStepResult<string>`), for
+the reason given below for the agents (both end the turn with the tool's text as the answer). A principal with a typed
+output gets neither: it cannot ask the user this way nor present a result verbatim.
 
-`ForAgent` builds the launch tool name as `agent_` plus the agent name in lower case, with every character that is
-not a letter, a digit or `_` replaced by `_`, cut to 64 characters.
+`ForAgent` builds the launch tool name as `agent_` plus the agent name, trimmed and in lower case, with every character
+that is not an ASCII letter, an ASCII digit or `_` replaced by `_`, cut to 64 characters.
 
 **Each sub-agent:**
 
@@ -253,7 +269,7 @@ not a letter, a digit or `_` replaced by `_`, cut to 64 characters.
 | Its own tools | Each one is wrapped in `AgentInboxToolDecorator`, which appends messages sent to the process to the tool result |
 | `Options.SharedTools` | Added to every sub-agent (catalog, conversation, library) that has no tool of that name, wrapped the same way; never to the principal nor to the agent creator. `Options.SharedSkills` go the same way, as auto skills |
 | `ask_user` | Asks the user; arguments `question` and, optionally, `options`; ends the agent's turn (see [Questions from sub-agents](#questions-from-sub-agents)) |
-| `ask_coordinator` | Asks the principal; argument `question`; ends the agent's turn. A process launched by a command of the user gets an error text instead: it asks the user |
+| `ask_coordinator` | Asks the principal; argument `question`; ends the agent's turn. A process of the user (the creator run by `/create-agent`, `AgentProcessInfo.CommandId` set) gets an error text instead: it asks the user. An agent the user launched with `/name task` is a process of the principal and can ask it |
 
 **The agent creator** (only with `Options.Creation.CreatorAgent`) is an agent of the catalog like the others, and also has
 `list_models` (what a new agent may have) and `define_agent` (validates and creates it); see
@@ -282,7 +298,7 @@ Tool arguments that do not parse also come back as an error text, not as an exce
 | `WakePolicy` | `EachCompletion` | `EachCompletion`: every completion wakes the principal. `AllCompleted`: completions are held until no worker is running, then delivered together. User messages and questions to the coordinator always wake it |
 | `ResultDelivery` | `Reference` | `Reference`: the notice names the process and the principal reads the result with `read_agent_results`. `Inline`: the result or the error is in the notice |
 | `UserQuestionTimeout` | `null` | How long a question to the user may wait, whether a sub-agent or the principal asked it. `null` means no limit of its own; a value must be positive (zero or negative makes the constructor throw `ArgumentOutOfRangeException`) |
-| `Creation` | `null` | Agents beyond the catalog (`AgentCreationOptions`, see [Agents beyond the catalog](#agents-beyond-the-catalog)). `null`: off; the principal has only its catalog, and only `/help` is a command of the coordinator |
+| `Creation` | `null` | Agents beyond the catalog (`AgentCreationOptions`, see [Agents beyond the catalog](#agents-beyond-the-catalog)). `null`: off; the principal has only its catalog, and only `/help` and `/cancel` are commands of the coordinator |
 | `IdleTimeout` | `null` | How long the flow may stay at rest (only waiting for the user) before the coordinator closes it and ends the run suspended, with the state of the flow saved (see [Rest, saved state and resuming](#rest-saved-state-and-resuming)). `null`: the coordinator never closes by itself. A value must be positive, as for `UserQuestionTimeout` |
 | `SharedTools` | empty | Tools every sub-agent gets besides its own (see [Tools](#tools)). Deduplicated by name, ignoring case; a `SuspendTool` or a reserved name makes the constructor throw |
 | `SharedSkills` | empty | Skills every sub-agent gets besides its own, as auto skills (indexed in its system prompt and read with `load_skill`); a skill with `disable-model-invocation: true` is left out |
@@ -325,13 +341,13 @@ Ids involved:
 | Id | Where it comes from |
 |---|---|
 | Flow id | The run's `PipelineContext.CorrelationId` |
-| Process id | `p-1`, `p-2`, ... in launch order, per flow |
+| Process id | `p-1`, `p-2`, ... in launch order, per flow (per conversation with a result store, see [Results across flows](#results-across-flows-the-result-store)); the steps of a plan are `p-N.M` |
 | Question id | `q-` plus 8 hex characters, new for each question |
 
 **To the user.** The host answers with `AgentFlowRegistry.AnswerQuestion(flowId, processId, questionId, answer)`
 or `AgentSession.AnswerQuestion(processId, questionId, answer)`. It returns `false`, and queues nothing, when the
-session is closed, the principal no longer runs (activation limit, pending native suspension), or the process is not
-waiting for that question. The principal cannot answer a question addressed to the user: `answer_agent_question`
+session is closed, the principal no longer runs (activation limit, pending native suspension), the step's time limit
+has expired and the flow is draining, or the process is not waiting for that question. The principal cannot answer a question addressed to the user: `answer_agent_question`
 refuses it.
 
 **To the coordinator.** The principal is woken with a `[Questions from agents]` section naming the process and the
@@ -599,8 +615,8 @@ launched the creator:
   coordinator (`ask_coordinator` answers that the task comes from the user); the user cancels it with `/cancel`.
 
 A name already used by an agent of the catalog, of the conversation or of the library is refused, and so is the name of a
-step of the coordinator (the coordinator, its principal, the step of an agent of the catalog, `AgentCreator`), compared
-ignoring case: the step of a created agent is named as the agent. The creator does not write skills, and its instructions
+step of the coordinator (the coordinator, its principal, the step of an agent of the catalog, `AgentCreator`, `plan`),
+compared ignoring case: the step of a created agent is named as the agent. The creator does not write skills, and its instructions
 tell it to say what the new agent cannot do rather than invent a tool.
 
 **The conversation.** The conversation key is chosen by the host: `AgentConversation.SetKey(context, key)` before the
@@ -617,7 +633,8 @@ place; a temporary file a crash left behind is removed by a later add or update 
 (`{name}.json`): the first update of one writes it as `.md` and removes the JSON, and when both exist the `.md` wins.
 `FileAgentLibrary.PinModel` (a function from a profile's name to an `AgentModelChoice`, or `null` to keep the profile)
 fixes the provider and model of an agent when it is added or updated; set it on the `FileAgentLibrary` the host passes as
-`Creation.Library`, since `AddAgentLibrary` does not set it. A file it cannot read (a bad format, a field of another type,
+`Creation.Library`, or register the library with `AddAgentLibrary(folder, pinModel: true)`, which pins each profile to
+the provider and model the `ILlmAgentResolver` gives it (without `pinModel`, agents keep their profile). A file it cannot read (a bad format, a field of another type,
 a format version it does not know) is skipped with a warning; the warnings go to
 the logger the library was given, and a library given as `LibraryDirectory` is opened by each flow with the logger of the
 coordinator. `AgentSpecification` compares by content, its tool and skill lists included.
@@ -625,12 +642,15 @@ coordinator. `AgentSpecification` compares by content, its tool and skill lists 
 ## Host integration
 
 The package ships **no HTTP endpoints**. The host builds whatever transport it needs over these three pieces.
-`Samples/KitsDemo` has a worked example (folder `Agents/`, tab *Agentes*): the flow runs in the background, every
+`Samples/KitsDemo` has a worked example (folder `Agents/`, tab *Agents*): the flow runs in the background, every
 POST returns at once, and one SSE stream per session carries what happens. Its README describes the protocol.
 
-**`AddAgentCoordination()`** registers `AgentFlowRegistry` and an `InMemoryConversationAgentRegistry` as the
-`IConversationAgentRegistry`, as singletons. It is optional: without it the coordinator works the same and the session is
-reachable in process. `AddAgentLibrary(folder)` registers a `FileAgentLibrary` (one agent file, `.md`, per agent).
+**`AddAgentCoordination()`** registers `AgentFlowRegistry`, an `InMemoryConversationAgentRegistry` as the
+`IConversationAgentRegistry` and an `InMemoryAgentResultStore` as the `IAgentResultStore`, as singletons (each only if the
+host has not registered one), plus the `AgentResultPurgeService` (see
+[Results across flows](#results-across-flows-the-result-store)). It is optional: without it the coordinator works the
+same and the session is reachable in process. `AddAgentLibrary(folder, pinModel)` registers a `FileAgentLibrary` (one
+agent file, `.md`, per agent).
 
 **`AgentFlowRegistry`** finds running coordinators by flow id (the run's `CorrelationId`). A coordinator
 registers when it starts and is removed when it returns, so an id that is not there has not started its
@@ -645,16 +665,19 @@ coordinator or has finished it.
 | `CancelProcess(flowId, processId)` | Cancels a process for the user, whoever launched it: a running one is stopped, a waiting or queued one ends at once; the principal is told as of any finished process. `false` when the flow has no running coordinator, there is no such process, it had already ended or the coordinator is closing |
 | `GetSnapshot(flowId)` | An `AgentFlowSnapshot`, or `null` when the flow has no running coordinator |
 
-`AgentFlowSnapshot` holds `FlowId`, `CoordinatorName`, `PrincipalActivations`, `RunningWorkers`, `IsClosed`, a list of
-`AgentProcessInfo` (`ProcessId`, `AgentName`, `Task`, `State`, `Activations`, `StartedAt`, `EndedAt`, `Error`), the
+`AgentFlowSnapshot` holds `FlowId`, `CoordinatorName`, `PrincipalActivations`, `RunningWorkers`, `IsClosed`, the
+`Processes` (`AgentProcessInfo`: `ProcessId`, `AgentName`, `Task`, `State`, `Activations`, `StartedAt`, `EndedAt`, `Error`), the
 `PendingQuestions` (`AgentQuestionInfo`: flow, process and question ids, agent, `Target`, question text, `AskedAt`,
 and `Options`, empty for an open question and for a question to the coordinator) and
 `PrincipalQuestion`. `PendingQuestions` are the questions of processes only. `PrincipalQuestion` is the open question
-of the principal (`AgentPrincipalQuestionInfo`: `FlowId`, `QuestionId`, `Question`, `Options`, `AskedAt`), or `null`
-when it has none. With agent creation on, `CreatedAgents` (`CreatedAgentInfo`: name, description, origin, provider, model,
-tools, skills, `CreatedAt`, `Available` and the `Unavailable` reason) lists the agents of the conversation and of the library as
+of the principal (`AgentPrincipalQuestionInfo`: `FlowId`, `QuestionId`, `Question`, `Options`, `AskedAt`, and `Plan` when
+it asks to confirm a plan), or `null` when it has none. With agent creation on, `CreatedAgents` (`CreatedAgentInfo`: name,
+description, origin, provider, model, tools, skills, `CreatedAt`, `Available` and the `Unavailable` reason, `Profile`,
+`UserInvocable` and `DisableModelInvocation`) lists the agents of the conversation and of the library as
 the flow last read them; `Commands` (`AgentCommandInfo`) lists the commands of the user that run aside. `AgentProcessInfo` also
-has `Origin` (`Catalog`, `Conversation`, `Library`) and `CommandId` (the command of the user that launched it, or `null`).
+has `Origin` (`Catalog`, `Conversation`, `Library`), `CommandId` (the `/create-agent` command of the user that launched
+it, or `null`), `LaunchCommandId` (the `/name task` command that launched it, or `null`), and `PlanId`, `PlanStepId` and
+`Plan` for plans (see [Plans and workflows](#plans-and-workflows)).
 `CloseReason` (`AgentCloseReason?`) is `null` while the flow runs and says why the coordinator closed it
 keeping its state: `Idle` (it only waited for the user) or `StepTimeout` (the time limit of the step expired).
 Process states: `Running`, `Queued`, `WaitingUser`, `WaitingCoordinator`, `Completed`, `Failed`, `Cancelled`.
@@ -663,12 +686,16 @@ Process states: `Running`, `Queued`, `WaitingUser`, `WaitingCoordinator`, `Compl
 parallel step). It is false before the coordinator starts and after it returns, and for the context of one of its agents:
 what runs inside an agent (a tool, a step) must not post messages as the user, answer the user's questions or cancel
 processes. `AgentSession` has the same `PostUserMessage`, `AnswerQuestion`, `CancelProcess` and `GetSnapshot`, plus
-`FlowId`, `CoordinatorName` and `CoordinatorPath`.
+`FlowId`, `CoordinatorName`, `CoordinatorPath` and `GetSlashEntries()`.
 
 Two coordinators running at the same time in one run share the flow id; only the first is registered in the
 registry (the second logs a warning and is reachable only in process).
 
 ```csharp
+using AITaskAgent.Agents;
+using Microsoft.Extensions.DependencyInjection;
+
+// provider: the host's IServiceProvider (with AddAgentCoordination()); flowId: the run's CorrelationId
 var registry = provider.GetRequiredService<AgentFlowRegistry>();
 
 registry.PostUserMessage(flowId, "Focus on the second topic.");
@@ -698,7 +725,7 @@ active. The close:
 - keeps the processes that wait for an answer as they are (no `Cancelled` completion);
 - ends the step with a suspended result: an `AwaitingInputResult` whose `SuspendInfo` is
   `AgentCoordinatorStep.RestSuspendMarker`, whose message is the question the flow waits on and whose `DataToReview` is
-  the `AgentFlowSnapshot` of that moment, with `CloseReason` = `Idle`. `AgentCoordinatorStep.GetRestSnapshot(result)`
+  the `AgentFlowSnapshot` of that moment, as a JSON object, with `CloseReason` = `Idle`. `AgentCoordinatorStep.GetRestSnapshot(result)`
   reads the snapshot, also from the result as a storage gives it back, and returns `null` for any other result.
 
 For the pipeline this is a suspension like any other: it sends `PipelineSuspendedEvent`, saves the context in the
@@ -758,6 +785,8 @@ the context's metadata. The step's `SaveStateAsync` returns only the header that
 steps with it, and the input of that execution is the response:
 
 ```csharp
+// pipeline (IPipeline), coordinator, input, context, runTimeout, flowId (the run's CorrelationId),
+// storage (the registered IPipelineContextStorage) and cancellationToken come from the host.
 var result = await pipeline.ExecuteAsync("flow", [coordinator], input, context, pipelineTimeout: runTimeout);
 if (AgentCoordinatorStep.GetRestSnapshot(result) is { } idle)
 {
@@ -785,7 +814,7 @@ The coordinator builds a new session with the same flow id, process ids and ques
 finished is still readable with `read_agent_results`. The timeouts of the open questions start again with what was left
 of them: the time the flow was closed does not count. The re-activations saved by a close with the time up are started
 again, in the order they had. The resumed execution has the whole time limit of the step again. When the resumed flow
-ends, the pipeline deletes the stored context. The catalog must still have the agents of the saved processes: a process whose agent is gone is left out with
+ends without an error, the pipeline deletes the stored context (a resumed run that fails keeps it). The catalog must still have the agents of the saved processes: a process whose agent is gone is left out with
 a warning. A process of a created agent is rebuilt from its saved specification, checked against the options of now; one
 that no longer fits is left out the same way. The agents of the conversation saved with the flow go back to its registry
 (those it already has are left as they are, and so is one the library has now: another flow of the conversation kept it
@@ -838,10 +867,10 @@ Subscribe by `CorrelationId` as in the [Event System](event-system.md).
 | `CoordinatorAnsweredEvent` (`coordinator.answered`) | A user message answered the principal's question; sent just before the activation that carries the message, so later than the message | `QuestionId`, `Answer` (the text of the message) |
 | `CoordinatorQuestionTimedOutEvent` (`coordinator.question_timed_out`) | The principal's question timed out; sent just before the activation that carries the notice | `QuestionId`, `Timeout` |
 | `CommandStartedEvent` (`command.started`) | A command of the user started | `CommandId` (`c-1`, `c-2`...), `Command`, `Arguments` |
-| `CommandCompletedEvent` (`command.completed`) | A command ended; for `/create-agent`, when its process ends | `CommandId`, `Command`, `Status` (`Succeeded`, `Failed`), `Code`, `Args`, `Data` (see [the outcome of a command](#what-the-user-types-commands-and-skills)), `Message` (English text for the user), `ProcessId` |
+| `CommandCompletedEvent` (`command.completed`) | A command ended; for `/create-agent`, when its process ends | `CommandId`, `Command`, `Status` (`Succeeded`, `Failed`), `Code`, `Args`, `Data` (see [the outcome of a command](#what-the-user-types-commands-skills-and-agents)), `Message` (English text for the user), `ProcessId` |
 | `SlashInputUnknownEvent` (`command.unknown`) | The user typed a `/name` that is not a command, a skill or an agent | `Name`, `Entries`, `Code`, `Args` (`name`, `suggestion`), `Message` |
 | `SkillActivatedEvent` (`skill.activated`) | Skills the user called enter the principal's next activation; sent just before it | `Skills` |
-| `AgentCreatedEvent` (`agent.created`) | The creator created an agent, or `/save-agent` kept one in the library | `AgentName`, `Description`, `Origin`, `Provider`, `Model`, `Tools`, `Skills`, `ProcessId` (the creator's), `CommandId` |
+| `AgentCreatedEvent` (`agent.created`) | The creator created an agent, or `/save-agent` kept one in the library | `AgentName`, `Description`, `Origin`, `Provider`, `Model`, `Profile`, `Tools`, `Skills`, `ProcessId` (the creator's), `CommandId` |
 
 The command, skill and creation events derive from `CoordinatorEventBase` (`StepPath`: the coordinator's path, or the
 principal's activation for `SkillActivatedEvent`) and carry no process of the catalog.
@@ -955,8 +984,8 @@ the steps, and `run_plan` has the coordinator run them in that order, each one w
 ```
 
 `steps` run in sequence; an `AgentStep` (`agent`, `task`) runs an agent, a `ParallelStep` (`branches`) runs its
-branches at the same time and a `GroupStep` (`steps`) runs a sequence inside a branch. A step without `type` is an
-agent step when it has `agent`, a group when it has `steps` and a parallel block when it has `branches`. Any other type
+branches at the same time and a `GroupStep` (`steps`) runs a sequence inside a branch. A step without `type` is a
+group when it has `steps`, else a parallel block when it has `branches`, else an agent step when it has `agent`. Any other type
 (`ExecStep`, `ScriptStep`...) or an unknown property refuses the whole plan with an error text that names it, and
 nothing starts; so does an agent that does not exist, a plan deeper than 8 levels or longer than 60 steps, and a plan
 whose agent steps would pass `MaxTotalAgents`. `brief` is what every step must know: each agent receives it before its
@@ -1027,7 +1056,7 @@ services), the processes belong to the conversation instead:
 - Without a key nothing is stored and the flow numbers its processes as before.
 
 `AddAgentCoordination()` registers an `InMemoryAgentResultStore`. `AddAgentResultStore(directory, configure)` replaces it
-with a `FileAgentResultStore`: one JSON per process in a folder per conversation, written to a temporary file and moved
+with a `FileAgentResultStore` (with no `directory`, with a new `InMemoryAgentResultStore`): one JSON per process in a folder per conversation, written to a temporary file and moved
 into place, so a crash never leaves half a record; a file that does not parse is skipped with a warning, and the
 counter is rebuilt from the records when its own file is missing. Writes go out of the session's lock, in order, and a
 flow waits for them when it closes; a store that fails is logged (a warning the first time) and the flow goes on.
@@ -1045,7 +1074,10 @@ No instruction for a model is written in the package's code except the descripti
 they return, which are part of each tool's contract. The rest are Markdown templates of the framework's template
 system, served by `AgentPromptProvider` (an `ITemplateProvider`) and rendered by `TinyTemplateRendered`, with its
 `{{ name }}` syntax. One file per text, embedded in the package under `Prompts/`: the creator's instructions
-(`creator.md`), every header and notice of the principal's wake-up message (`wake-*.md`, `no-answer-advice.md`), what
+(`creator.md`) and its task for `/create-agent` (`creator-task-library.md`, `creator-task-conversation.md`), every
+header and notice of the principal's wake-up message (`wake-*.md`, `no-answer-advice.md`), the input of an agent whose
+question got no answer in time (`agent-no-answer.md`), the message of a skill the user called with no text
+(`skill-called.md`), what
 an agent launched with inputs receives (`inputs.md`, `inputs-item.md`), the blocks of messages to an agent
 (`inbox-*.md`, `coordinator-message.md`), the notes about commands and plans (`note-*.md`), the texts that end a turn with a
 question (`agent-question-stop.md`, `principal-question-asked.md`, `question-options.md`) and those of plans: the
@@ -1067,9 +1099,9 @@ never interpreted. Includes written in a template itself work, relative to the o
 
 `Options.PromptsDirectory` replaces the templates **file by file**: the provider looks up `<name>.md` there first and
 in the package after. The constructor loads it: a missing folder throws `DirectoryNotFoundException`, a file whose
-name is not a template is skipped with a warning, and each override is rendered once with a sample of its model, so a
+name is not a template is ignored, and each override is rendered once with a sample of its model, so a
 wrong placeholder throws `AgentPromptException` there and not in the middle of a flow. A file is read as UTF-8, line
-endings become `\n` and trailing line breaks are dropped. Only the body for now: a file has no front matter.
+endings become `\n` and trailing line breaks are dropped. A file is only the body: no front matter is read.
 
 Keep the headers of the wake-up message recognisable if you change them: the principal's prompt (yours) refers to them,
 and a scripted model that parses them (as the demo's does) has to change with them.

@@ -42,8 +42,8 @@ defined fail in `UseAITaskAgent()` with a message naming the key. See
 ```csharp
 public interface IConversationStorage
 {
-    Task SaveConversationAsync(ConversationContext conversation, CancellationToken ct = default);
-    Task<ConversationContext?> GetConversationAsync(string conversationId, CancellationToken ct = default);
+    Task SaveConversationAsync(ConversationContext conversation, CancellationToken cancellationToken = default);
+    Task<ConversationContext?> GetConversationAsync(string conversationId, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -137,9 +137,10 @@ The `basePath` is required — there is no default.
 does:
 
 ```csharp
-public class RedisConversationStorage : IConversationStorage
+// Sketch: IDatabase comes from StackExchange.Redis; how _redis is obtained is up to the host.
+public class RedisConversationStorage(IDatabase redis) : IConversationStorage
 {
-    private readonly IDatabase _redis;
+    private readonly IDatabase _redis = redis;
 
     private sealed record Snapshot(string Id, int MaxTokens, List<Message> Messages,
         Dictionary<string, object?> Metadata, DateTime StartedAt, DateTime LastActivityAt);

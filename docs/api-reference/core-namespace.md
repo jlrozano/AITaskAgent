@@ -54,7 +54,9 @@ var result = await pipeline.ExecuteAsync(
 ```
 
 `subscribers` creates an `EventChannel` local to that execution, so concurrent runs never see each
-other's events. When omitted, the context uses the singleton `IEventChannel`.
+other's events. When omitted, the context uses the singleton `IEventChannel`. It is only used when `context` is `null`
+(the pipeline then builds the context through `PipelineContextFactory.NewContext(subscribers)`); with a context of your own,
+`subscribers` is ignored.
 
 `Pipeline` derives from `PipelineRuntimeBase`, the public base of `IPipelineRuntime`
 (`ILoggerFactory LoggerFactory { get; }` plus `ExecuteStepsWithNextStepsAsync(...)`), which is the
@@ -111,7 +113,7 @@ take `PipelineContext`, the base class, and the record's polymorphism is enough 
 - `Runtime` is the engine executing the context, assigned by the pipeline when a run starts and
   propagated to branch clones; it is `null` before a run and on a context just loaded from storage.
   Composite steps run their children through it (falling back to an `IPipelineRuntime` from
-  `ServiceProvider`), and the context's loggers come from `Runtime.LoggerFactory` first.
+  `ServiceProvider`, which the core registration does not add), and the context's loggers come from `Runtime.LoggerFactory` first.
   `EventChannel`, `ServiceProvider` and `Runtime` are not serialized.
 - The path is mutated only by the framework (`AddPathPart` / `RemovePathPart` are `internal`; the assemblies that
   need them get `InternalsVisibleTo`).
@@ -133,6 +135,8 @@ public class PipelineContextFactory
         IServiceProvider serviceProvider,
         IPipelineContextStorage storage);
 
+    protected IServiceProvider ServiceProvider { get; }   // the provider it was built with
+
     public static PipelineContext Create(
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null);
 
@@ -142,7 +146,7 @@ public class PipelineContextFactory
 
     protected virtual PipelineContext CreateContext(IEventChannel? eventChannel);
 
-    public static Task<PipelineContext> CreateFromId(string id);
+    public static Task<PipelineContext> CreateFromId(string id);   // KeyNotFoundException when nothing is stored under id
 }
 ```
 
@@ -157,7 +161,7 @@ Abstract base for all steps. Note that enrichment is now **composition**: `StepB
 
 ```csharp
 public abstract class StepBase(string name, Type inputType, Type outputType)
-    : IStep, IEnrichable, IResume, IFallbackable, IDisplayable
+    : IStep, IEnrichable, IResume, IFallbackable, IDisplayable, ITimeoutAware
 {
     public string Name { get; protected internal set; }
     public int MaxRetries { get; set; } = 3;
@@ -204,6 +208,11 @@ public abstract class StepBase(string name, Type inputType, Type outputType)
         IStepResult input, IStepResult result, PipelineContext context, int attempt, CancellationToken cancellationToken);
 
     protected virtual Task FinalizeAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken);
+
+    // ITimeoutAware: the step's own time limit expired, before it is cancelled; true = the step ends by itself.
+    // Default dispatches Hooks.OnTimeout, else false.
+    protected virtual Task<bool> OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken);
+
     protected virtual Task<(bool IsValid, string? Error)> Validate(IStepResult result, PipelineContext context, CancellationToken cancellationToken);
 
     protected virtual Task<object?> SaveStateAsync();
@@ -224,9 +233,10 @@ number properties; `[StringLength]`, `[MinLength]` and `[MaxLength]` are also ap
 
 `StepBase.Hooks` holds a `StepHooks` record (`AITaskAgent.Core.Hooks`): the YAML `hooks:` slots. A hook is the default
 implementation of the matching virtual method of the step, one layer above the built-in behaviour. The slots of `StepHooks` are
-`PostProcess`, `OnFinalize`, `EnrichActivityBefore`, `EnrichActivityAfter`, `EnrichStarted` and `EnrichCompleted`; `BaseLlmStep`
+`PostProcess`, `OnFinalize`, `OnTimeout`, `EnrichActivityBefore`, `EnrichActivityAfter`, `EnrichStarted` and `EnrichCompleted`;
+`OnTimeout` (`Func<TimeoutArgs, Task<bool>>`) is `[HookCodeOnly]`: it is set from C# only and is not a YAML `hooks:` key. `BaseLlmStep`
 declares `[HooksType(typeof(LlmStepHooks))]`, so its `Hooks` is an `LlmStepHooks` (extra slots such as `BuildUserMessage`,
-`BuildSystemMessage`, `ConfigureRequest`, `ParseResponse`; `BaseLlmStep.LlmHooks` exposes it).
+`BuildSystemMessage`, `ConfigureRequest`, `ParseResponse`; the `protected` property `BaseLlmStep.LlmHooks` exposes it).
 
 The C# slots that replace a built-in behaviour (`PostProcess`, and the `BuildUserMessage`, `BuildSystemMessage` and `ParseResponse` slots
 of `LlmStepHooks`) are typed `HookAround<TArgs, T>`: they receive `next`, the built-in behaviour. The other slots are plain
@@ -240,8 +250,8 @@ is what the JavaScript and YAML hooks use, bound through `HookForms.After`.
 | `ResultValidatorAttribute` | On `Task<(bool IsValid, string? Error)> M(ResultValidateArgs)`: a result validator (YAML `resultValidators:`) |
 | `ResponseTypeAttribute` | On a public class: names its JSON schema `Name` (or the class name) for `outputSchema` / `schema:Name`. Read by plugin loaders and C# units; in a plain host `AddResponseTypesFromAssembly` only registers a `RegisteredResponseType` service, and the host must add the schema to `SchemaRegistry` itself (see [Custom extensions](../extensibility/custom-extensions.md#hooks-validators-and-response-types-from-an-extension)) |
 | `IResultValidator` | `string Id` + `ValidateAsync(IStepResult, PipelineContext, CancellationToken)`: validates the response itself; attached with `AddResultValidator` |
-| `IHookRegistry` / `HookRegistry` | Named delegates by `HookKind` (`Hook`, `StepValidator`, `ResultValidator`): `TryGet(name, kind, delegateType, out hook)`, `List()`; `HookRegistry.Add(name, kind, hook, description?, source)` rejects a duplicate name; `services.GetOrAddHookRegistry()` returns the collection's instance |
-| `PostProcessArgs`, `FinalizeArgs`, `EnrichActivityArgs`, `EnrichStartedArgs`, `EnrichCompletedArgs`, `ValidateArgs`, `ResultValidateArgs` | Argument records of the `StepHooks` slots and of validator methods |
+| `IHookRegistry` / `HookRegistry` | Named delegates by `HookKind` (`Hook`, `StepValidator`, `ResultValidator`): `TryGet(name, kind, delegateType, out hook)`, `List()`; `HookRegistry.Add(name, kind, hook, description = null, source = "host")` rejects a duplicate name; `services.GetOrAddHookRegistry()` returns the collection's instance |
+| `PostProcessArgs`, `FinalizeArgs`, `TimeoutArgs`, `EnrichActivityArgs`, `EnrichStartedArgs`, `EnrichCompletedArgs`, `ValidateArgs`, `ResultValidateArgs` | Argument records of the `StepHooks` slots and of validator methods |
 | `HookForms` | `HookForms.After` adapts a hook of the "after" form (no `next`) to a `HookAround` slot |
 | `HookSlots` | `HookSlots.For(stepType)`: the slots a step type exposes (its `[HooksType]`) |
 | `StepHookException` | Wraps an exception thrown by a hook or a validator bound by name: a fatal error of the step, never retried |
@@ -269,8 +279,8 @@ public abstract class TypedStep<TIn, TOut>(string name)
     protected abstract Task<TOut> ExecuteAsync(
         TIn input,
         PipelineContext context,
-        int attempt,
-        TOut? lastStepResult,
+        int Attempt,              // parameter names as in the source
+        TOut? LastStepResult,
         CancellationToken cancellationToken);
 }
 ```
@@ -369,7 +379,7 @@ declared declaratively — see [YAML pipelines](../guides/yaml-pipelines.md).
 | `ParallelResult` | `IReadOnlyDictionary<string, IStepResult>` | Branch results keyed by step name |
 | `BreakStepResult` | `object` | Signals an enclosing loop to stop |
 | `SuspendStepResult` | `object` | Carries `DataToReview` while a step is suspended |
-| `JsonStepResult` | `JToken` | Result of declarative steps: carries an optional `JsonSchema` (NJsonSchema) and validates its value at run time; `static Validate(JToken?, JsonSchema?)` returns the list of violations |
+| `JsonStepResult` | `JToken` | Result of declarative steps: carries an optional `JsonSchema` (NJsonSchema) and validates its value at run time; `static Validate(JToken?, JsonSchema?)` returns `(bool IsValid, string? Error)`, with the violations listed in `Error` |
 
 `ParallelResult` exposes `GetResult(name)`, `GetResult<T>(name)` and an indexer that returns the
 branch's `Value` directly (`parallelResult["FetchUsers"]`).
@@ -392,6 +402,7 @@ Beyond `IStep`/`IStepResult`, `AITaskAgent.Core.Abstractions` (assembly `AITaskA
 | `IStepActivator` | Step instantiation strategy (`DefaultStepActivator`) |
 | `IFallbackable` | `bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)` |
 | `IResume` | `SaveStateAsync` / `RestoreStateAsync` for suspended steps |
+| `ITimeoutAware` | `Task<bool> OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken)`: asked by the timeout middleware when the step's own limit expires, before cancelling it; `true` lets the step end by itself (`StepBase` implements it) |
 | `IFactory<T>` / `Factory<T>` | Resolve a service by a string key (defaults to its `Name` property) |
 | `IPipeline` | The executor contract |
 | `IStepRegistry` | Single, injectable registry of step types by tag (explicit, else `[StepTag]`, else the class name; only `AddFromAssembly` requires `[StepTag]`): `Add`, `AddFromAssembly`, `TryGetType`, `Create(tag, JObject?, IServiceProvider?)` (without a provider only constructors callable with default values are tried; if none, `InvalidOperationException`), `Describe(tag)`, `Describe(Type)`, `GetRegisteredTypes()` |
