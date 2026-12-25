@@ -549,6 +549,9 @@ public sealed class ClaudeCodeServiceTests : IDisposable
         var results = await Task.WhenAll(calls);
 
         Assert.All(results, r => Assert.True(r.IsSuccess, r.Error?.Message));
+        // The fake writes its record after its answer, so the last one may land just after the call returned.
+        for (var wait = 0; wait < 100 && _h.Calls().Count < 6; wait++)
+            await Task.Delay(50);
         var spans = _h.Calls().Select(c => (Start: DateTimeOffset.Parse(c["start"]!.Value<string>()!, System.Globalization.CultureInfo.InvariantCulture), End: DateTimeOffset.Parse(c["end"]!.Value<string>()!, System.Globalization.CultureInfo.InvariantCulture))).ToList();
         Assert.Equal(6, spans.Count);
         // Process start-up is outside the span measured by the fake, so allow a few ms of slack when looking for overlap.
@@ -711,7 +714,9 @@ public sealed class ClaudeCodeServiceTests : IDisposable
     [Fact]
     public void Allowed_commands_become_narrow_rules_of_the_command_tool_with_the_path_normalized()
     {
-        var exe = Harness.FakeExe.Replace('/', '\\');
+        // On Windows the path is given with backslashes to check that the rule is written with forward slashes; elsewhere a
+        // backslash is not a separator and the path is given as it is.
+        var exe = OperatingSystem.IsWindows() ? Harness.FakeExe.Replace('/', '\\') : Harness.FakeExe;
         var shell = OperatingSystem.IsWindows() ? "PowerShell" : "Bash";
         using var command = BuildCommand(new { AllowedCommands = new[] { exe } });
 

@@ -751,11 +751,13 @@ internal static class FakeInteractive
 
     private static void Append(string path, string text)
     {
-        for (var attempt = 0; attempt < 20; attempt++)
+        // Exclusive open: on Linux FileMode.Append seeks to the end without O_APPEND, so two writers overwrite each other.
+        for (var attempt = 0; attempt < 200; attempt++)
         {
             try
             {
-                File.AppendAllText(path, text);
+                using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.None);
+                file.Write(System.Text.Encoding.UTF8.GetBytes(text));
                 return;
             }
             catch (IOException)
