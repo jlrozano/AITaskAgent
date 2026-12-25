@@ -121,9 +121,9 @@ Terminal middleware that handles retry logic:
    skipped after a fallback switch
 5. Calls `step.FinalizeAsync(...)` on completion (in `StepBase`: the virtual `FinalizeAsync`, then the `onFinalize` hook)
 
-One exit skips the finalization: when the token is cancelled during the wait between attempts, the
-`OperationCanceledException` of that wait escapes the middleware without calling `FinalizeAsync`. A cancellation
-thrown by the step itself is finalized and returned as an error result, as below.
+A cancellation of the token is finalized wherever it arrives: inside the step, during the wait between attempts, while
+a validator runs or while a retry or validation event is sent. The step is finalized once with an error result that
+carries the `OperationCanceledException`, and that result is returned.
 
 An exception thrown by a validator (any type except `OperationCanceledException`) is fatal too: the step is finalized
 and an error result returned, without retry. Hooks that run inside `step.ExecuteAsync` (`postProcess` and the LLM slots)

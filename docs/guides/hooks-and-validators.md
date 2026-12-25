@@ -348,9 +348,9 @@ Consequences worth knowing:
 
 - `onFinalize` runs **before** `enrichActivityAfter` and `enrichCompleted`: `FinalizeAsync` happens inside the retry
   loop, the completion enrichment after it returns.
-- `FinalizeAsync` and `onFinalize` are **not** called when the token is cancelled during the wait between attempts
-  (`MillisecondsBetweenRetries`): the `OperationCanceledException` of that wait escapes `RetryMiddleware` without
-  finalizing. A cancellation thrown by the step itself is finalized.
+- `FinalizeAsync` and `onFinalize` also run when the token is cancelled outside the step: during the wait between
+  attempts (`MillisecondsBetweenRetries`) or while a validator runs. The step is finalized once with an error result
+  that carries the `OperationCanceledException`, as when the step itself is cancelled.
 - The enrichment covers **only the first attempt**: the `step.started` event of each retry is built by `RetryMiddleware`
   and goes through no enrichment.
 - When an exception escapes the retry loop, `enrichActivityAfter` and `enrichCompleted` are **not** called; the failed

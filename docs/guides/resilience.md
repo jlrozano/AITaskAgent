@@ -147,8 +147,8 @@ Before every attempt after the first, `RetryMiddleware` waits `IStep.Millisecond
 (default 100 ms; a value of 0 or less disables the wait). The wait counts
 against the step timeout, because `TimeoutMiddleware` wraps retry, and a fallback switch resets the
 attempt counter to 1, so it never waits. It is a fixed pause, not an exponential backoff: the feedback
-loop is what is expected to fix the failure. If the token is cancelled during that wait, the
-`OperationCanceledException` escapes the middleware without finalizing the step (no `FinalizeAsync`, no `onFinalize`).
+loop is what is expected to fix the failure. If the token is cancelled during that wait, the step is still finalized
+(`FinalizeAsync`, then `onFinalize`) with an error result that carries the `OperationCanceledException`.
 
 Any exception thrown by a validator (structural or semantic), other than an `OperationCanceledException`, is fatal: the
 step is finalized and an error result is returned, with no retry.
