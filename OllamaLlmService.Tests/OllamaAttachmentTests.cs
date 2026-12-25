@@ -90,7 +90,7 @@ public class OllamaAttachmentTests
         Assert.False(result.IsSuccess);
         Assert.False(result.IsRetriable);
         Assert.IsType<NotSupportedException>(result.Error);
-        Assert.Contains("no admite PDF", result.Error!.Message);
+        Assert.Contains("does not accept PDF", result.Error!.Message);
         Assert.Empty(handler.Bodies);
     }
 
@@ -103,7 +103,7 @@ public class OllamaAttachmentTests
         {
             await foreach (var _ in service.InvokeStreamingAsync(Request("lee", Pdf()), CancellationToken.None)) { }
         });
-        Assert.Contains("no admite PDF", ex.Message);
+        Assert.Contains("does not accept PDF", ex.Message);
     }
 
     [Fact]

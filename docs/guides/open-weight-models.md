@@ -74,9 +74,9 @@ OpenAiPluginRegistry.RegisterNormalizer(new MyToolCallNormalizer());  // IRespon
 
 - `IReasoningExtractor` works during streaming: `ProcessChunk` per delta, `Flush` at the end, and
   `NormalizeAssembled` for the non-streaming path. Extractors chain — one's output content is the
-  next one's input.
+  next one's input — in registration order, after the built-in `<think>` extractor.
 - `IResponseNormalizer` runs once the response is assembled, and receives the available tool names
-  (`NormalizationContext`).
+  (`NormalizationContext`). Normalizers also run in registration order, after the built-in XML tool-call one.
 
 Both lists are `ConcurrentBag`s, so the order in which several registered plugins run is not the
 registration order.

@@ -1,20 +1,24 @@
 using AITaskAgent.LLM.Models;
-using System.Collections.Concurrent;
 
 namespace OpenAILLmService.Normalization;
 
 /// <summary>
 /// Registry that extends the behaviour of the OpenAI chat-completions service
-/// (reasoning extractors and response normalizers). Registration is process-wide.
+/// (reasoning extractors and response normalizers). Registration is process-wide, and they run in registration order:
+/// the built-in ones first, then the ones added through <see cref="RegisterExtractor"/> and <see cref="RegisterNormalizer"/>.
 /// </summary>
 public static class OpenAiPluginRegistry
 {
-    private static readonly ConcurrentBag<IReasoningExtractor> _extractors =
+    private static readonly object Gate = new();
+
+    // Copy-on-write arrays: a registration swaps the array under the lock, a call reads whichever array is current, so
+    // enumeration needs no lock and always sees the registration order.
+    private static IReasoningExtractor[] _extractors =
     [
         new ThinkTagReasoningExtractor()
     ];
 
-    private static readonly ConcurrentBag<IResponseNormalizer> _normalizers =
+    private static IResponseNormalizer[] _normalizers =
     [
         new XmlToolCallNormalizer()
     ];
@@ -25,7 +29,7 @@ public static class OpenAiPluginRegistry
     public static LlmResponse ApplyExtractors(LlmResponse response)
     {
         var current = response;
-        foreach (var extractor in _extractors)
+        foreach (var extractor in Volatile.Read(ref _extractors))
             current = extractor.NormalizeAssembled(current);
         return current;
     }
@@ -36,7 +40,7 @@ public static class OpenAiPluginRegistry
     public static LlmResponse ApplyNormalizers(LlmResponse response, NormalizationContext context)
     {
         var current = response;
-        foreach (var normalizer in _normalizers)
+        foreach (var normalizer in Volatile.Read(ref _normalizers))
             current = normalizer.Normalize(current, context);
         return current;
     }
@@ -51,7 +55,7 @@ public static class OpenAiPluginRegistry
         var currentDelta      = delta;
         var totalReasoning    = new System.Text.StringBuilder();
 
-        foreach (var extractor in _extractors)
+        foreach (var extractor in Volatile.Read(ref _extractors))
         {
             var result = extractor.ProcessChunk(currentDelta, ctx);
             totalReasoning.Append(result.Reasoning);
@@ -74,7 +78,7 @@ public static class OpenAiPluginRegistry
         var totalContent   = new System.Text.StringBuilder();
         var totalReasoning = new System.Text.StringBuilder();
 
-        foreach (var extractor in _extractors)
+        foreach (var extractor in Volatile.Read(ref _extractors))
         {
             var result = extractor.Flush(ctx);
             totalContent.Append(result.Content);
@@ -88,8 +92,17 @@ public static class OpenAiPluginRegistry
         };
     }
 
-    /// <summary>Adds an extractor to the registry, next to the built-in ones.</summary>
-    public static void RegisterExtractor(IReasoningExtractor extractor)  => _extractors.Add(extractor);
-    /// <summary>Adds a normalizer to the registry, next to the built-in ones.</summary>
-    public static void RegisterNormalizer(IResponseNormalizer normalizer) => _normalizers.Add(normalizer);
+    /// <summary>Adds an extractor to the registry; it runs after the built-in one and the ones registered before it.</summary>
+    public static void RegisterExtractor(IReasoningExtractor extractor)
+    {
+        ArgumentNullException.ThrowIfNull(extractor);
+        lock (Gate) _extractors = [.. _extractors, extractor];
+    }
+
+    /// <summary>Adds a normalizer to the registry; it runs after the built-in one and the ones registered before it.</summary>
+    public static void RegisterNormalizer(IResponseNormalizer normalizer)
+    {
+        ArgumentNullException.ThrowIfNull(normalizer);
+        lock (Gate) _normalizers = [.. _normalizers, normalizer];
+    }
 }

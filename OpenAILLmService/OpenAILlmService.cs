@@ -1378,8 +1378,8 @@ public class OpenAILlmService : ILlmService, IDisposable
         if ((completionTokens ?? 0) <= 1 && (promptTokens ?? 0) > 0 && _logger.IsEnabled(LogLevel.Warning))
             _logger.LogWarning(
                 "Empty completion for model {Model}: prompt_tokens={Prompt}, completion_tokens={Completion}, total={Total}. " +
-                "Posible TRUNCADO DE CONTEXTO: el prompt llenó la ventana (cap del proveedor) sin dejar espacio de generación; " +
-                "el system prompt y los mensajes antiguos pueden haberse descartado.",
+                "Possible CONTEXT TRUNCATION: the prompt filled the window (the provider's cap) and left no room to generate; " +
+                "the system prompt and the oldest messages may have been dropped.",
                 request.Model, promptTokens, completionTokens, totalTokens);
         else if (_logger.IsEnabled(LogLevel.Warning))
             _logger.LogWarning(

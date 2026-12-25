@@ -7,8 +7,8 @@ namespace OpenAILLmService;
 internal static class AttachmentWire
 {
     internal const string PdfNeedsResponsesApi =
-        "PDF solo con Responses API: la API de chat completions no admite ficheros PDF. " +
-        "Use el servicio Responses (OpenAIResponses / AzureOpenAIResponses) o adjunte el contenido como texto o imagen.";
+        "PDF only with the Responses API: the chat completions API does not accept PDF files. " +
+        "Use the Responses service (OpenAIResponses / AzureOpenAIResponses) or attach the content as text or an image.";
 
     /// <summary>Chat completions: <c>content</c> of a user message. A plain string when there are no attachments; a PDF attachment throws <see cref="NotSupportedException"/> (it needs the Responses API).</summary>
     public static JToken ChatUserContent(Message message)
