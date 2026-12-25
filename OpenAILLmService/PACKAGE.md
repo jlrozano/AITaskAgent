@@ -21,6 +21,9 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
@@ -29,6 +32,7 @@ services.AddAITaskAgent();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();   // one registration per service you configure
 ```
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": { "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" } },

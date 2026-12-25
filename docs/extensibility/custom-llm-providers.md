@@ -78,6 +78,7 @@ substring that matches several services (`azure` with `azure-openai` and `azure-
 registered) is a startup error. No match means the binder throws at startup rather than silently
 sending the prompt to another vendor.
 
+<!-- snippet: signatures -->
 ```csharp
 public class OpenAILlmService : ILlmService, IDisposable
 {
@@ -87,9 +88,11 @@ public class OpenAILlmService : ILlmService, IDisposable
 ```
 
 ```json
-"Providers": {
-  "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
-  "Gemini":     { "ServiceType": "gemini", "BaseUrl": "https://generativelanguage.googleapis.com/", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" }
+{
+  "Providers": {
+    "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
+    "Gemini":     { "ServiceType": "gemini", "BaseUrl": "https://generativelanguage.googleapis.com/", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" }
+  }
 }
 ```
 
@@ -99,6 +102,7 @@ public class OpenAILlmService : ILlmService, IDisposable
 never sees the model catalogue. `LlmResult.Success(...)` does accept a `costUsd`, but `BaseLlmStep` only prices the call when the
 result carries none (`result.CostUsd is null`), so leaving it out is the usual path:
 
+<!-- snippet: skip excerpt of a private helper of BaseLlmStep; CostUsd has an internal setter, so it cannot compile from user code -->
 ```csharp
 // private helper in BaseLlmStep: priced by the model the service reports, then by the requested one
 result.CostUsd = PriceOf(provider, result.Model, model, result.PromptTokens, result.CompletionTokens, result.CachedPromptTokens);
@@ -114,6 +118,12 @@ pricing takes care of itself.
 `LlmResult` implements the Result pattern. Return `LlmResult.Failure(exception, isRetriable)`
 instead of throwing, so the step's retry and fallback machinery can decide what to do:
 
+<!-- snippet: context
+HttpResponseMessage httpResponse = null!;
+string rawJson = "";
+bool IsRetriable(int status) => status is 429 or 500 or 502 or 503 or 504;
+LlmResult ParseSuccess(string json) => throw new NotImplementedException();
+-->
 ```csharp
 if (!httpResponse.IsSuccessStatusCode)
 {
@@ -122,13 +132,15 @@ if (!httpResponse.IsSuccessStatusCode)
     var ex = new HttpRequestException($"HTTP {statusCode}: {rawJson}", null, httpResponse.StatusCode);
     return LlmResult.Failure(ex, IsRetriable(statusCode));   // 429, 500, 502, 503, 504
 }
+
+return ParseSuccess(rawJson);
 ```
 
 ## Reading the request
 
 Everything the call needs is on `LlmRequest`, which itself derives from `LlmInferenceSettings`:
 
-```csharp
+```text
 request.Model            // string, required
 request.BaseUrl          // from LlmProvider
 request.ApiKey
@@ -143,6 +155,9 @@ request.Options          // JObject: everything vendor-specific
 
 Vendor-specific parameters are read from `Options` with `GetOption<T>` (case-insensitive):
 
+<!-- snippet: context
+LlmRequest request = null!;
+-->
 ```csharp
 var topK           = request.GetOption<int?>("TopK");
 var enableThinking = request.GetOption<bool?>("EnableThinking");
@@ -155,6 +170,12 @@ typed facade properties (`Temperature`, `MaxTokens`, `UseStreaming`, `JsonSuppor
 service has already translated, and its own settings (`MaxConcurrentRequests`, the retry keys); some
 endpoints reject unknown fields with a 400, so those must not be forwarded raw.
 
+<!-- snippet: context
+using Newtonsoft.Json.Linq;
+LlmRequest request = null!;
+HashSet<string> FrameworkFacadeOptionKeys = [];
+JObject body = new();
+-->
 ```csharp
 foreach (var prop in request.Options.Properties())
     if (!FrameworkFacadeOptionKeys.Contains(prop.Name))   // your own set of keys you translate yourself
@@ -163,6 +184,63 @@ foreach (var prop in request.Options.Properties())
 
 ## Basic implementation
 
+<!-- snippet: name custom-service -->
+<!-- snippet: context
+using System.Runtime.CompilerServices;
+
+// The other half of the partial class below, and the DTOs of the vendor's API.
+public sealed partial class CustomLlmService
+{
+    private HttpClient GetOrCreateClient(string? baseUrl, string? apiKey) => new();
+
+    private IAsyncEnumerable<SseDelta> ReadServerSentEventsAsync(LlmRequest request, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
+
+    private int? totalTokens, promptTokens, completionTokens;
+}
+
+public sealed record SseDelta(string Text, bool IsReasoning, int Index);
+
+public sealed class ApiResponse
+{
+    public List<ApiChoice> Choices { get; set; } = [];
+    public ApiUsage? Usage { get; set; }
+    public string? Model { get; set; }
+}
+
+public sealed class ApiChoice
+{
+    public int Index { get; set; }
+    public string? FinishReason { get; set; }
+    public ApiMessage Message { get; set; } = new();
+}
+
+public sealed class ApiMessage
+{
+    public string? Content { get; set; }
+    public string? Reasoning { get; set; }
+    public List<ApiToolCall>? ToolCalls { get; set; }
+}
+
+public sealed class ApiToolCall
+{
+    public string Id { get; set; } = "";
+    public ApiFunction Function { get; set; } = new();
+}
+
+public sealed class ApiFunction
+{
+    public string Name { get; set; } = "";
+    public string Arguments { get; set; } = "";
+}
+
+public sealed class ApiUsage
+{
+    public int? TotalTokens { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CompletionTokens { get; set; }
+}
+-->
 ```csharp
 using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Constants;
@@ -173,9 +251,9 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 
 // Sketch: GetOrCreateClient, ApiResponse, ReadServerSentEventsAsync and the streamed token counters
-// stand for your own HTTP client cache, response DTOs and SSE reader.
+// stand for your own HTTP client cache, response DTOs and SSE reader (the other half of this partial class).
 
-public sealed class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmService
+public sealed partial class CustomLlmService(ILogger<CustomLlmService> logger) : ILlmService
 {
     public string Name => "custom";
 
@@ -342,6 +420,10 @@ them. It returns the raw text, and the step scans it for action tags (see
 Register every implementation as `ILlmService`. Multiple registrations are expected: the
 configuration binder picks per provider by `Name`.
 
+<!-- snippet: with custom-service -->
+<!-- snippet: context
+IServiceCollection services = new ServiceCollection();
+-->
 ```csharp
 services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();

@@ -148,6 +148,15 @@ Prefer an `IExtension`: discovery cannot register services, and the declaration 
 
 ## Loading plugins with `PluginLoader`
 
+<!-- snippet: with allow-list-trust -->
+<!-- snippet: context
+WebApplication app = null!;
+string localRepositoryFolder = "";
+string dataDir = "";
+string pluginFolder = "";
+ILogger logger = null!;
+void Log(LoadReport report) { }
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.NugetLoader;
@@ -204,6 +213,7 @@ the static `PluginLoader.InspectFolder(folder)` (manifest, tree hash and contrib
 
 ### Trust policy
 
+<!-- snippet: name allow-list-trust -->
 ```csharp
 using AITaskAgent.NugetLoader;
 
@@ -224,6 +234,11 @@ was already approved.
 
 The loader registers **steps only**. Everything else in a `LoadedPlugin` is for the host:
 
+<!-- snippet: context
+WebApplicationBuilder builder = null!;
+WebApplication app = null!;
+PluginLoader plugins = null!;
+-->
 ```csharp
 // Fragment. using AITaskAgent.Configuration; AITaskAgent.Core.Execution; AITaskAgent.Core.Hooks; AITaskAgent.NugetLoader; AITaskAgent.YAML.Schemas;
 // Before building the provider: keep the hook registry instance the YAML engine will use.

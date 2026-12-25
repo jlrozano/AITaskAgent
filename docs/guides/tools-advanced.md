@@ -1,5 +1,22 @@
 # Tools - Advanced Guide
 
+<!-- snippet-context: common
+using System.Diagnostics;
+using System.Text.Json;
+abstract partial class EnrichedTool : LlmTool
+{
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    HttpClient httpClient = null!;
+    string url = "";
+    string[] items = [];
+    bool invalidInput, notFound;
+}
+-->
+<!-- snippet-context: step-inputs
+LlmAgent agent = null!;
+string prompt = "";
+-->
+
 ## Overview
 
 This guide covers advanced topics for creating and using tools in AITaskAgent Framework, including the `LlmTool` base class, recursive execution, observability, and best practices.
@@ -34,6 +51,7 @@ The tail runs in a `finally`, so a tool that throws still records its metrics an
 
 The `ExecuteAsync()` method is **non-virtual** (you cannot override it). It controls the execution flow and calls your implementation at the right time (simplified outline, not the real body):
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract class LlmTool : ITool, IDisplayable
 {
@@ -69,6 +87,7 @@ public abstract class LlmTool : ITool, IDisplayable
 
 You must implement these abstract members:
 
+<!-- snippet: name weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
@@ -180,6 +199,8 @@ Customize observability data by overriding virtual hooks:
 
 Add custom tags **before** your tool executes:
 
+<!-- snippet: with common weather-tool -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override void EnrichActivityBefore(
     Activity? activity,
@@ -196,6 +217,8 @@ protected override void EnrichActivityBefore(
 
 Add result-specific tags **after** execution:
 
+<!-- snippet: with common weather-tool -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override void EnrichActivityAfter(
     Activity? activity,
@@ -213,6 +236,8 @@ protected override void EnrichActivityAfter(
 
 Add custom data to the started event:
 
+<!-- snippet: with common weather-tool -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override ToolStartedEvent EnrichStartedEvent(
     ToolStartedEvent baseEvent,
@@ -238,6 +263,8 @@ protected override ToolStartedEvent EnrichStartedEvent(
 
 Add custom data to the completed event:
 
+<!-- snippet: with common weather-tool -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override ToolCompletedEvent EnrichCompletedEvent(
     ToolCompletedEvent baseEvent,
@@ -300,6 +327,7 @@ Iteration 1:
 
 Prevent infinite loops by limiting iterations:
 
+<!-- snippet: with step-inputs -->
 ```csharp
 var llmStep = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", agent, prompt)
 {
@@ -400,6 +428,7 @@ response, tells the model the action is done).
 
 ## Complete Example with Enrichment
 
+<!-- snippet: name db-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
@@ -528,6 +557,8 @@ record QueryResult(List<object> Rows, int Count, bool Truncated);
 
 **Option 1: Throw exceptions** (recommended for system errors):
 
+<!-- snippet: with common -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override async Task<string> InternalExecuteAsync(
     string argumentsJson,
@@ -535,15 +566,18 @@ protected override async Task<string> InternalExecuteAsync(
     ILogger logger,
     CancellationToken cancellationToken)
 {
+    // LlmTool catches the exception, logs it, sends the error event and re-throws
     if (invalidInput)
         throw new ArgumentException("Invalid input");
-    
-    // LlmTool catches exception, logs it, sends error event, re-throws
+
+    return "ok";
 }
 ```
 
 **Option 2: Return error messages** (for recoverable errors):
 
+<!-- snippet: with common -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override async Task<string> InternalExecuteAsync(
     string argumentsJson,
@@ -553,8 +587,9 @@ protected override async Task<string> InternalExecuteAsync(
 {
     if (notFound)
         return "Error: Resource not found";
-    
+
     // LLM can see the error and potentially retry or adjust
+    return "ok";
 }
 ```
 
@@ -582,6 +617,7 @@ propagates.
 ### 1. Keep Tools Focused
 
 ❌ **Bad**: One tool does everything
+<!-- snippet: skip class shells: the abstract members of LlmTool are elided on purpose -->
 ```csharp
 public class MegaTool : LlmTool
 {
@@ -590,6 +626,7 @@ public class MegaTool : LlmTool
 ```
 
 ✅ **Good**: One tool, one purpose
+<!-- snippet: skip class shells: the abstract members of LlmTool are elided on purpose -->
 ```csharp
 public class WeatherTool : LlmTool { }
 public class CalculatorTool : LlmTool { }
@@ -599,6 +636,11 @@ public class EmailTool : LlmTool { }
 ### 2. Return Structured Data
 
 ✅ **Good**: Return JSON for complex data
+<!-- snippet: context
+using System.Text.Json;
+-->
+<!-- snippet: in class ToolBody -->
+<!-- snippet: in string Result() -->
 ```csharp
 return JsonSerializer.Serialize(new
 {
@@ -609,12 +651,16 @@ return JsonSerializer.Serialize(new
 ```
 
 ❌ **Bad**: Return plain text that's hard to parse
+<!-- snippet: in class ToolBody -->
+<!-- snippet: in string Result() -->
 ```csharp
 return "It's 22 degrees and sunny with 65% humidity";
 ```
 
 ### 3. Validate Input
 
+<!-- snippet: with common db-tool -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override async Task<string> InternalExecuteAsync(
     string argumentsJson,
@@ -635,7 +681,7 @@ protected override async Task<string> InternalExecuteAsync(
     ArgumentNullException.ThrowIfNull(args);
     ArgumentException.ThrowIfNullOrWhiteSpace(args.Query);
     
-    // ... rest of logic
+    return "{}";   // ... rest of logic
 }
 ```
 
@@ -660,6 +706,8 @@ protected override async Task<string> InternalExecuteAsync(
 
 ### 5. Handle Cancellation
 
+<!-- snippet: with common -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
 ```csharp
 protected override async Task<string> InternalExecuteAsync(
     string argumentsJson,
@@ -676,6 +724,8 @@ protected override async Task<string> InternalExecuteAsync(
         cancellationToken.ThrowIfCancellationRequested();
         // ... process item
     }
+
+    return "done";
 }
 ```
 
@@ -694,6 +744,12 @@ protected override async Task<string> InternalExecuteAsync(
 4. JSON schema too complex
 
 **Solutions**:
+<!-- snippet: context
+IServiceProvider provider = null!;
+LlmAgent agent = null!;
+string prompt = "";
+LlmTool myTool = null!;
+-->
 ```csharp
 // 1. Verify registration
 var tools = provider.GetRequiredService<ITools>();
@@ -705,7 +761,11 @@ var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Agent", ag
 {
     Tools = [myTool]
 };
+```
 
+<!-- snippet: with common -->
+<!-- snippet: in abstract partial class EnrichedTool : LlmTool -->
+```csharp
 // 3. Improve description, and add behavioural guidance
 public override string Description =>
     "Gets current weather for ANY city in the world.";
@@ -728,6 +788,11 @@ prompt repeats `Description`), so it is the right place for "when should I reach
 3. Tool has a bug and always fails
 
 **Solutions**:
+<!-- snippet: context
+using System.Text.Json;
+-->
+<!-- snippet: in class ToolBody -->
+<!-- snippet: in string Result(object actualData, bool success, string result, string errorMessage, LlmAgent agent, string prompt) -->
 ```csharp
 // 1. Return complete, structured data
 return JsonSerializer.Serialize(new

@@ -6,6 +6,7 @@
 
 Base interface for all pipeline steps.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IStep
 {
@@ -52,6 +53,7 @@ expose a non-null `Resume`, otherwise the pipeline throws. `StepBase` returns it
 
 Strongly-typed step interface.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IStep<TIn, TOut> : IStep
     where TIn : IStepResult
@@ -80,6 +82,7 @@ previous result (if any) a `TOut`, throwing `InvalidOperationException` otherwis
 
 Result of step execution.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IStepResult
 {
@@ -117,6 +120,7 @@ Optional observability hooks. It is no longer a step interface (`IEnrichableStep
 longer derives from `IStep` — enrichment is attached by composition through `StepBase.Enrichable`,
 or by overriding the corresponding `protected virtual` hooks on `StepBase`.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IEnrichable
 {
@@ -135,6 +139,7 @@ public interface IEnrichable
 
 Middleware for pipeline execution.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IPipelineMiddleware
 {
@@ -153,6 +158,7 @@ public interface IPipelineMiddleware
 
 ### IPipeline
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IPipeline
 {
@@ -174,6 +180,7 @@ public interface IPipeline
 
 ### Supporting Core Interfaces
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IStepError
 {
@@ -246,6 +253,7 @@ saved context. The implementation registered by `AddAITaskAgent*` is chosen by `
 
 The interfaces a host or an extension implements to plug behaviour into the engine.
 
+<!-- snippet: signatures -->
 ```csharp
 // AITaskAgent.Core.Abstractions (assembly AITaskAgent.Abstractions)
 public interface IStepRegistry
@@ -352,6 +360,7 @@ public interface IDisplayable                             // text templates of t
 
 Provider-agnostic LLM service.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface ILlmService
 {
@@ -386,6 +395,7 @@ public interface ILlmService
 
 Tool invocable by LLMs.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface ITool
 {
@@ -414,6 +424,7 @@ public interface ITool
 
 The registry contract (formerly `IToolRegistry`).
 
+<!-- snippet: signatures -->
 ```csharp
 public interface ITools
 {
@@ -433,6 +444,7 @@ Lookups are case-insensitive; `moduleName` filters by the assembly name that dec
 
 ## Template Interfaces
 
+<!-- snippet: signatures -->
 ```csharp
 // AITaskAgent.Support.Template (assembly AITaskAgent.Core)
 public interface ITemplateRendered
@@ -458,6 +470,7 @@ public interface ITemplateProvider
 
 Async event pub/sub with correlation-based routing.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IEventChannel
 {
@@ -489,6 +502,7 @@ subscription to a single pipeline execution, while `null` makes it global.
 
 Base interface for events.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IProgressEvent
 {

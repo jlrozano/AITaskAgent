@@ -17,6 +17,9 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.ClaudeCode;
 using AITaskAgent.Configuration;
@@ -25,6 +28,7 @@ services.AddAITaskAgent();
 services.AddClaudeCodeLlmService();   // registers the "claude-code" ILlmService
 ```
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": { "ClaudeCode": { "ServiceType": "claude-code" } },

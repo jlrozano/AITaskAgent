@@ -35,6 +35,9 @@ About the transports: `Sse` speaks only the legacy SSE transport; `StreamableHtt
 `AddMcpToolProvider` (`McpIntegration.Extensions`) builds the configuration with a fluent builder and registers it as
 an `McpExtension`:
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using McpIntegration.Configuration;
 using McpIntegration.Extensions;
@@ -61,6 +64,9 @@ What each call registers (`ServiceCollectionExtensions.RegisterProvider`):
 - an **unkeyed** transient `IMcpToolProvider`, added with `TryAddTransient`, so it is always the **first** server
   registered. Later calls do not replace it.
 
+<!-- snippet: context
+IServiceProvider sp = null!;
+-->
 ```csharp
 var everything = sp.GetRequiredKeyedService<IMcpToolProvider>("everything");
 var remote     = sp.GetRequiredKeyedService<IMcpToolProvider>("remote");
@@ -76,6 +82,9 @@ the builder yourself, as `Samples/McpIntegrationDemo/Program.cs` does with its `
 
 ## Lifecycle
 
+<!-- snippet: context
+IServiceProvider sp = null!;
+-->
 ```csharp
 await using var provider = sp.GetRequiredKeyedService<IMcpToolProvider>("everything");
 await provider.ConnectAsync();                       // starts the process or opens the HTTP session

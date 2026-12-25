@@ -12,13 +12,14 @@ Create tools that LLMs can invoke to perform actions. You can use `LlmTool` (rec
 
 ### Basic Example
 
+<!-- snippet: name llm-weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
-public class WeatherTool : LlmTool
+public partial class WeatherTool : LlmTool
 {
     public override string Name => "get_weather";
     public override string Description => "Gets current weather for a location";
@@ -102,19 +103,20 @@ cut. The candidate is marked with `LlmResponse.ToolLoopStopMessage` (and the ste
 can also end the loop itself by throwing `ToolLoopStopRequestedException`.
 
 ```csharp
-public class ReadFileTool : LlmTool
+public abstract class ReadFileTool : LlmTool
 {
     public override string Name => "read_file";
     public override string Description => "Reads a text file";
     public override bool IsReadOnly => true;    // cut on the 3rd identical read within 10 iterations
-    // ...
+    // ParametersSchema and InternalExecuteAsync left out (hence abstract)
 }
 
-public class WriteFileTool : LlmTool
+public abstract class WriteFileTool : LlmTool
 {
     public override string Name => "write_file";
     public override string Description => "Writes a text file";
     // IsReadOnly stays false: cut when the same call set comes 3 iterations in a row
+    // ParametersSchema and InternalExecuteAsync left out (hence abstract)
 }
 ```
 
@@ -128,6 +130,7 @@ opposed to `Description`, which travels in the `ToolDefinition` handed to the mo
 `BaseLlmStep` adds one line per tool to the system prompt (`- **name**: ...`) with its `UsageGuidelines`, or its
 `Description` when it has none.
 
+<!-- snippet: in abstract class X : LlmTool -->
 ```csharp
 public override string? UsageGuidelines =>
     "Call read_file before proposing an edit. Never guess file contents.";
@@ -137,11 +140,12 @@ public override string? UsageGuidelines =>
 
 Add custom telemetry data using enrichment hooks:
 
+<!-- snippet: with llm-weather-tool -->
 ```csharp
 using AITaskAgent.Observability.Events;   // ToolStartedEvent
 using System.Diagnostics;                  // Activity
 
-public class WeatherTool : LlmTool
+public partial class WeatherTool : LlmTool
 {
     // ... Name, Description, ParametersSchema, InternalExecuteAsync, WeatherArgs, WeatherResult as above ...
     
@@ -199,6 +203,7 @@ receives as the call's error. Pass the token to every I/O call, or the limit can
 
 ## Implementing ITool
 
+<!-- snippet: name weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Models;
@@ -270,6 +275,16 @@ public class WeatherTool : ITool
 
 Use constructor injection:
 
+<!-- snippet: name database-tool -->
+<!-- snippet: with weather-tool -->
+<!-- snippet: context
+// Stands for the data access library of your choice (Dapper, EF Core, ...).
+static class DbConnectionExtensions
+{
+    public static Task<IEnumerable<object>> QueryAsync(this IDbConnection db, string sql, CancellationToken cancellationToken) =>
+        Task.FromResult<IEnumerable<object>>([]);
+}
+-->
 ```csharp
 using System.Data;   // plus the usings of the previous example
 
@@ -325,6 +340,13 @@ public class DatabaseTool(IDbConnection db, ILogger<DatabaseTool> logger) : IToo
 
 Any `BaseLlmStep` exposes a settable `Tools` collection:
 
+<!-- snippet: with database-tool -->
+<!-- snippet: context
+LlmAgent agent = null!;
+string prompt = "";
+IDbConnection db = null!;
+ILogger<DatabaseTool> logger = null!;
+-->
 ```csharp
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Assistant", agent, prompt)
 {
@@ -341,6 +363,10 @@ An `LlmAgent` can also carry `Tools`: a step that runs as that agent offers them
 registered as `ITools` by `AddAITaskAgent()`, using the process-wide `AvailableTools.Instance`, and
 `UseAITaskAgent()` registers into it every `ITool` resolvable from DI.
 
+<!-- snippet: with database-tool -->
+<!-- snippet: context
+IServiceCollection services = new ServiceCollection();
+-->
 ```csharp
 services.AddSingleton<ITool, WeatherTool>();
 services.AddSingleton<ITool, DatabaseTool>();
@@ -352,12 +378,16 @@ provider.UseAITaskAgent();     // copies the ITool registrations into AvailableT
 
 Or register directly:
 
+<!-- snippet: with weather-tool -->
 ```csharp
 AvailableTools.Instance.Register(new WeatherTool());
 ```
 
 Reading back:
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+-->
 ```csharp
 var tools = serviceProvider.GetRequiredService<ITools>();
 
@@ -399,6 +429,7 @@ configuration section.
 
 ## Testing Tools
 
+<!-- snippet: with weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;

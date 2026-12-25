@@ -145,6 +145,17 @@ finalized and returned as an error result without asking for a fallback.
 Global middlewares are registered once, not passed per execution. `ExecuteAsync` has no
 `userMiddlewares` parameter.
 
+<!-- snippet: with logging-mw -->
+<!-- snippet: context
+IServiceProvider provider = null!;
+ILogger<LoggingMiddleware> logger = null!;
+IPipelineMiddleware m1 = null!, m2 = null!;
+sealed class MetricsMiddleware : IPipelineMiddleware
+{
+    public Task<IStepResult> InvokeAsync(IStep step, IStepResult input, PipelineContext context, Func<CancellationToken, Task<IStepResult>> next, CancellationToken cancellationToken)
+        => next(cancellationToken);
+}
+-->
 ```csharp
 using AITaskAgent.Core.Execution;
 
@@ -163,6 +174,7 @@ order, ahead of the internal middlewares. Duplicate instances are ignored.
 
 ## Creating a Custom Middleware
 
+<!-- snippet: name logging-mw -->
 ```csharp
 using System.Diagnostics;
 using AITaskAgent.Core.Abstractions;
@@ -215,6 +227,7 @@ and a complete version of this middleware are in [Custom Middleware Example](../
 define and send events of your own in [Custom Events](../extensibility/custom-events.md). Excerpt: the helpers
 `SerializeStepResults` and `SerializeMetadata` are in the sample (`Samples/PipelineVisualizer/Middleware/ContextBroadcastMiddleware.cs`):
 
+<!-- snippet: skip excerpt of a sample class: ContextSnapshotEvent and the helpers SerializeStepResults / SerializeMetadata live in the sample -->
 ```csharp
 public sealed class ContextBroadcastMiddleware(
     ILogger<ContextBroadcastMiddleware> logger) : IPipelineMiddleware

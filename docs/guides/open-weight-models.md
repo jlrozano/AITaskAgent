@@ -66,6 +66,19 @@ with a warning instead of being guessed or shown as text.
 
 Both stages are pluggable through `OpenAiPluginRegistry`:
 
+<!-- snippet: context
+class MyReasoningExtractor : IReasoningExtractor
+{
+    public ChunkResult ProcessChunk(string delta, TagExtractionContext ctx) => throw new NotImplementedException();
+    public ChunkResult Flush(TagExtractionContext ctx) => throw new NotImplementedException();
+    public LlmResponse NormalizeAssembled(LlmResponse response) => response;
+}
+
+class MyToolCallNormalizer : IResponseNormalizer
+{
+    public LlmResponse Normalize(LlmResponse response, NormalizationContext ctx) => response;
+}
+-->
 ```csharp
 using OpenAILLmService.Normalization;
 
@@ -91,16 +104,18 @@ and there is no way to unregister.
 ## Configuration that helps
 
 ```jsonc
-"Providers": {
-  "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
-  "Groq":       { "ServiceType": "openai", "BaseUrl": "https://api.groq.com/openai/v1", "ApiKey": "${GROQ_API_KEY}" },
-  "Ollama":     { "ServiceType": "openai", "BaseUrl": "http://localhost:11434/v1",      "ApiKey": "ollama" }
-},
-"Profiles": {
-  "thinking": {
-    "Provider": "OpenRouter",
-    "Model": "minimax/minimax-m2.5:free",
-    "Inference": { "Temperature": 0.7, "Options": { "enable_thinking": true } }
+{
+  "Providers": {
+    "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" },
+    "Groq":       { "ServiceType": "openai", "BaseUrl": "https://api.groq.com/openai/v1", "ApiKey": "${GROQ_API_KEY}" },
+    "Ollama":     { "ServiceType": "openai", "BaseUrl": "http://localhost:11434/v1",      "ApiKey": "ollama" }
+  },
+  "Profiles": {
+    "thinking": {
+      "Provider": "OpenRouter",
+      "Model": "minimax/minimax-m2.5:free",
+      "Inference": { "Temperature": 0.7, "Options": { "enable_thinking": true } }
+    }
   }
 }
 ```
@@ -124,8 +139,10 @@ and sends the configured `num_ctx` with every request, and fails with `OllamaCon
 comes back empty because the prompt did not fit:
 
 ```jsonc
-"Providers": {
-  "Ollama": { "ServiceType": "ollama", "BaseUrl": "http://localhost:11434", "Inference": { "Options": { "num_ctx": 32768 } } }
+{
+  "Providers": {
+    "Ollama": { "ServiceType": "ollama", "BaseUrl": "http://localhost:11434", "Inference": { "Options": { "num_ctx": 32768 } } }
+  }
 }
 ```
 
@@ -141,6 +158,7 @@ telling the model why so it can answer with what it has (see [Tools](tools.md#re
 Read-only tools get more rope than mutating ones — re-reading a file can be legitimate exploration,
 repeating a write cannot — which is why a tool that only reads should say so:
 
+<!-- snippet: in abstract class MyTool : LlmTool -->
 ```csharp
 // member of a tool that derives from LlmTool (an ITool of your own implements IsReadOnly instead)
 public override bool IsReadOnly => true;

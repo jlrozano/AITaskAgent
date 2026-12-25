@@ -61,7 +61,13 @@ Resuming takes the pipeline input as the response: a `JToken` or an object stays
 text (`{{input}}`). A response that does not match `outputSchema` does not fail the run: the step
 suspends again with the validation errors in `RejectionReason`, and the caller can answer again.
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+YamlPipeline yamlPipeline = null!;
+-->
 ```csharp
+using Newtonsoft.Json.Linq;
+
 // yamlPipeline: the YamlPipeline built from the definition above
 var context = provider.GetRequiredService<PipelineContextFactory>().NewContext();
 var first = await yamlPipeline.ExecuteAsync(new JObject { ["orderId"] = 7 }, context);
@@ -129,6 +135,16 @@ step's validators do not run on it (they would reject an `AwaitingInputResult` o
 
 `StepBase` implements `IResume` against itself, so a step overrides two hooks:
 
+<!-- snippet: context
+abstract class ApprovalBase() : StepBase("Approval", typeof(IStepResult), typeof(IStepResult))
+{
+    protected string? _draft;
+    protected string? _answer;
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        => throw new NotImplementedException();
+}
+-->
+<!-- snippet: in abstract class ApprovalDemo : ApprovalBase -->
 ```csharp
 // Members of a StepBase subclass such as ApprovalStep above (with a `string? _answer` field as well).
 protected override Task<object?> SaveStateAsync()
@@ -156,6 +172,11 @@ A step is not the only code that may need an answer. A tool the model calls, a t
 none of them returns the step's result, so none of them can return a `SuspendStepResult`. They ask
 instead, through the context:
 
+<!-- snippet: context
+PipelineContext context = null!;
+List<string> options = [];
+string schemaJson = "{}";
+-->
 ```csharp
 bool accepted = PipelineSuspension.Request(context, new SuspensionRequest
 {
@@ -233,6 +254,13 @@ like `SuspendStep`.
 - A tag whose body is not a valid request (not JSON, no question) is not lost: the run suspends with
   the raw text as `Message` and the marker `user-input-raw`, and a warning is logged.
 
+<!-- snippet: context
+BaseLlmStep step = null!;
+IPipeline pipeline = null!;
+IReadOnlyList<IStep> steps = [];
+StepResult<string> input = null!;
+PipelineContext context = null!;
+-->
 ```csharp
 step.Tools = [.. step.Tools, new RequestUserInputTool()];
 
@@ -267,7 +295,15 @@ When a run ends suspended, the pipeline itself saves the context in the register
 propagates out of `ExecuteAsync`; with no storage registered it only logs a warning), and deletes it when a
 resumed run completes without error (a failed resume keeps it). Resuming is then two calls:
 
+<!-- snippet: context
+IPipelineContextStorage storage = null!;
+string correlationId = "";
+CancellationToken ct = default;
+YamlPipeline yamlPipeline = null!;
+-->
 ```csharp
+using Newtonsoft.Json.Linq;
+
 // 1. Later — in this process or another one — load it back by the same id.
 var resumed = await storage.LoadAsync(correlationId, ct)      // or PipelineContextFactory.CreateFromId(correlationId)
               ?? throw new KeyNotFoundException(correlationId);
@@ -413,6 +449,12 @@ public sealed class KeyValueContextStorage(IMyKeyValueStore store) : IPipelineCo
 A run can start on a context built beforehand, with metadata and the conversation of a previous
 session:
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+string conversationId = "";
+YamlPipeline yamlPipeline = null!;
+object input = null!;
+-->
 ```csharp
 var context = await LlmPipelineContextFactory.CreateForConversationAsync(provider, conversationId);
 context.Metadata["customer"] = "ACME";                    // {{context.customer}} in prompts

@@ -7,6 +7,9 @@ function, in a fresh V8 context, with time and memory limits per call. Grammar a
 [YAML guide](../docs/guides/yaml-pipelines.md#scriptstep-javascript-declarable); architecture in
 [ARCHITECTURE-v2](../docs/ARCHITECTURE-v2.md#scriptstep-one-process-per-run).
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddAITaskAgentCore().AddScriptExtension();
 ```

@@ -5,6 +5,9 @@ previous result, `NextSteps`). It is meant for YAML packages and visual workflow
 C# project; in a C# application, write a [custom step](../docs/extensibility/custom-steps.md) instead. Roslyn and
 `NJsonSchema.CodeGeneration.CSharp` live only here; the framework and the YAML engine do not reference them.
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddAITaskAgentCore().AddAITaskAgentYaml();
 services.AddCSharpExtension();          // registers the CSharpStep tag (idempotent)

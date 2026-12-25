@@ -996,6 +996,7 @@ Since packages (§12) these sections live in each package's `config.json`, with 
 (`Samples/WorkflowDesigner.Core/Workspace/EnvironmentSections.cs:16-28`):
 
 ```json
+{
 "Storage": {
   "Context":      { "Type": "memory | file", "Directory": "" },
   "Conversation": { "Type": "memory | file | yaml", "Directory": "" }
@@ -1003,6 +1004,7 @@ Since packages (§12) these sections live in each package's `config.json`, with 
 "FileTools": { "Enabled": true, "RootDirectory": "", "AdditionalAllowedDirectories": [ "${HOME}/docs" ] },
 "Mcp": [ { "Name": "x", "TransportType": "Stdio", "Command": "", "Arguments": [], "WorkingDirectory": "",
            "EnvironmentVariables": { "K": "v" }, "Url": "", "Headers": { "Authorization": "..." }, "TimeoutSeconds": 30 } ]
+}
 ```
 
 - `Storage` binds to the framework's `AITaskAgent:Storage` (default: `memory`). If a type is `file` (or `yaml`), the
@@ -1207,7 +1209,7 @@ model calls, so the designer sets its own and reports which limit was hit.
 `ClientApp/src/features/environment/EnvironmentEditor.tsx:23`):
 
 ```json
-"Timeouts": { "DefaultWorkflowTimeout": 1800, "DefaultStepTimeout": 300, "DefaultToolTimeout": 120, "Steps": { "LlmStep": 600, "ScriptStep": 20 } }
+{ "Timeouts": { "DefaultWorkflowTimeout": 1800, "DefaultStepTimeout": 300, "DefaultToolTimeout": 120, "Steps": { "LlmStep": 600, "ScriptStep": 20 } } }
 ```
 
 - **Defaults** (when the section or a field is absent; shown in the UI and published in `GET /api/catalog` → `timeouts`):
@@ -1842,6 +1844,7 @@ involved) and in the shared designer Core, so the CLI and the Web behave the sam
   `generated/schema.<name>.cs` per schema class, `csharp/shared.cs` (verbatim, its own file path in diagnostics) and `generated/Steps.g.cs`.
   Simplified shape of the generated steps (the real file uses fully qualified names):
 
+<!-- snippet: skip pseudo-code: simplified shape of the generated file (the body is shown as "...") -->
 ```csharp
 // Pseudo-code: shape of generated/Steps.g.cs
 namespace Workflow;

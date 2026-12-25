@@ -46,6 +46,8 @@ This framework is built on fundamental architectural decisions that guarantee ro
 
 **Usage:**
 ```csharp
+using System.Diagnostics;
+
 // Honours AITaskAgent:Observability:EnableTracing (null while tracing is off); the current span becomes the parent.
 using Activity? activity = Telemetry.StartActivity("Operation");
 activity?.SetTag(AITaskAgentConstants.TelemetryTags.StepName, "MyStep");
@@ -379,6 +381,9 @@ of the step's lifecycle, so you can adjust a step **without subclassing it**:
 | `EnrichActivityBefore/After`, `EnrichStarted`, `EnrichCompleted` | `StepHooks` | Once per step: before the first attempt, and after the retry loop with its final result, to add span tags and event data |
 | `BuildUserMessage`, `BuildSystemMessage`, `ConfigureRequest`, `ParseResponse`, `SelectConversation`, `OnConversationCreated`, `OnToolLimit` | `LlmStepHooks` | Inside an LLM invocation |
 
+<!-- snippet: context
+StepBase step = null!;
+-->
 ```csharp
 using AITaskAgent.Core.Hooks;
 using AITaskAgent.Observability.Events;
@@ -413,6 +418,7 @@ register hooks from code, YAML, JavaScript and extensions, and how to write your
 
 Each Step needs a result type that extends `StepResult` (normally `StepResult<T>`, with the content in `Value`):
 
+<!-- snippet: name dv-result -->
 ```csharp
 namespace MyProject.Results;
 
@@ -432,6 +438,8 @@ public class DataValidationResult(IStep step) : StepResult<DataValidation>(step)
 
 ### Step 2: Create the Step
 
+<!-- snippet: name data-validation-step -->
+<!-- snippet: with dv-result -->
 ```csharp
 namespace MyProject.Steps;
 
@@ -481,6 +489,7 @@ If your Step has specific data, add it to its span and events. You can do it wit
 step itself. An override must call `base`: the base implementation is what runs the attached `Enrichable` and the
 hooks. Compute the data from the result, not from fields: one step instance serves concurrent runs.
 
+<!-- snippet: with dv-result -->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -520,7 +529,9 @@ public class DataValidationStep(string name = "DataValidation")
         return base.EnrichCompletedEvent(enriched, result, context);
     }
 
-    // ExecuteAsync: as in Step 2.
+    protected override Task<DataValidationResult> ExecuteAsync(StepResult<object> input, PipelineContext context, int attempt,
+        DataValidationResult? lastStepResult, CancellationToken cancellationToken)
+        => throw new NotImplementedException();   // the body of Step 2
 }
 ```
 
@@ -541,8 +552,9 @@ For Steps that interact with LLMs, extend `BaseLlmStep`:
 
 **IMPORTANT:** The LLM content goes in `Value`. Create a DTO for the JSON data and use `LlmStepResult<T>`.
 
+<!-- snippet: name sent-result -->
 ```csharp
-namespace MiProyecto.Results;
+namespace MyProject.Results;
 
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -590,6 +602,10 @@ public sealed class SentimentAnalysisResult(IStep step) : LlmStepResult<Sentimen
 ```
 
 **Accessing the data:**
+<!-- snippet: with sent-result -->
+<!-- snippet: context
+MyProject.Results.SentimentAnalysisResult result = null!;
+-->
 ```csharp
 // CORRECT: access through Value
 string sentiment = result.Value?.Sentiment ?? "unknown";
@@ -604,15 +620,17 @@ decimal? cost = result.CostUsd;
 
 The LLM service is not injected into the Step: it comes from the `LlmAgent` the step runs as (`agent.Profile.Provider.Service`); its profile also provides the model, inference settings and *fallbacks*, and the agent its own system prompt, tools and skills.
 
+<!-- snippet: name sentiment-step -->
+<!-- snippet: with sent-result -->
 ```csharp
-namespace MiProyecto.Steps;
+namespace MyProject.Steps;
 
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
 using AITaskAgent.Core.StepResults;
 using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Steps;
-using MiProyecto.Results;
+using MyProject.Results;
 
 /// <summary>
 /// Step that analyses the sentiment of a text with an LLM.
@@ -659,6 +677,7 @@ public class SentimentAnalysisStep(LlmAgent agent, string name = "SentimentAnaly
 
 Tools are functions that the LLM can invoke during its execution:
 
+<!-- snippet: name weather-tool -->
 ```csharp
 namespace MyProject.Tools;
 
@@ -733,6 +752,12 @@ public class WeatherTool : LlmTool
 
 The model is offered the agent's tools (`agent.Tools`) plus the Step's own, which can be assigned on the Step itself:
 
+<!-- snippet: with sentiment-step weather-tool -->
+<!-- snippet: context
+using MyProject.Steps;
+using MyProject.Tools;
+LlmAgent agent = null!;
+-->
 ```csharp
 var sentimentStep = new SentimentAnalysisStep(agent)
 {
@@ -941,6 +966,10 @@ The default level depends on how the channel is created: `EventChannelOptions.Ev
 
 `EventChannel` uses `System.Threading.Channels` for asynchronous event delivery:
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+CancellationToken cancellationToken = default;
+-->
 ```csharp
 // Get the channel (registered in DI as IEventChannel, or context.EventChannel)
 IEventChannel eventChannel = serviceProvider.GetRequiredService<IEventChannel>();
@@ -984,6 +1013,11 @@ Both accept an optional `correlationId` to receive only the events of one run.
 
 ### SSE (Server-Sent Events) Integration
 
+<!-- snippet: in class EventsController(IEventChannel _eventChannel) : Microsoft.AspNetCore.Mvc.ControllerBase -->
+<!-- snippet: context
+using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
+-->
 ```csharp
 // In an ASP.NET Core controller
 [HttpGet("events")]
@@ -1037,6 +1071,18 @@ instruments are recorded by `ToolInvoker`, which the LLM step's tool loop uses f
 
 ### Creating and Running a Pipeline
 
+<!-- snippet: with data-validation-step sentiment-step -->
+<!-- snippet: context
+using MyProject.Steps;
+LlmAgent agent = null!;
+ILoggerFactory loggerFactory = null!;
+IEventChannel myEventChannel = null!;
+class SaveResultsStep() : StepBase("SaveResults", typeof(object), typeof(object))
+{
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        => Task.FromResult(input);
+}
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Execution;

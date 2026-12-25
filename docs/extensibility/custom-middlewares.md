@@ -6,6 +6,7 @@ Create middlewares to add cross-cutting concerns to pipeline execution.
 
 ## Implementing IPipelineMiddleware
 
+<!-- snippet: name performance-middleware -->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -53,6 +54,7 @@ The framework already records step metrics on the `AITaskAgent.Pipeline` meter. 
 `Meter` you create (and add it to OpenTelemetry with `AddMeter`; see
 [OpenTelemetry - Adding your own metrics](../guides/opentelemetry.md#adding-your-own-metrics)):
 
+<!-- snippet: name outcome-middleware -->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -100,6 +102,17 @@ From [PipelineVisualizer](../../Samples/PipelineVisualizer/Middleware/ContextBro
 [Custom Middleware Example](../examples/custom-middleware.md)); always copy `context.CorrelationId` into it, or
 per-execution subscribers never see it (see [Custom Events](custom-events.md)):
 
+<!-- snippet: context
+// The event is defined in the Custom Middleware Example.
+public sealed record ContextSnapshotEvent : ProgressEventBase
+{
+    public override string EventType => "context.snapshot";
+
+    public required string CurrentPath { get; init; }
+    public required Dictionary<string, object?> StepResults { get; init; }
+    public required Dictionary<string, object?> Metadata { get; init; }
+}
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -150,6 +163,10 @@ public sealed class ContextBroadcastMiddleware(
 built service provider and apply to **every** pipeline execution in the process, in registration
 order.
 
+<!-- snippet: with performance-middleware outcome-middleware -->
+<!-- snippet: context
+IServiceCollection services = new ServiceCollection();
+-->
 ```csharp
 using AITaskAgent.Configuration;      // UseAITaskAgent
 using AITaskAgent.Core.Execution;     // RegisterPipelineMiddleware(s), PipelineMiddlewareRegistry
@@ -203,6 +220,10 @@ If your middleware needs per-attempt visibility, subscribe to the `step.started`
 because `ObservabilityMiddleware` cannot see them. A switch to a fallback engine restarts the count at 1, so the first
 attempt on the fallback emits none.
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+ILogger logger = null!;
+-->
 ```csharp
 eventChannel.Subscribe(async (evt, ct) =>
 {

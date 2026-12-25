@@ -51,6 +51,7 @@ implements `OnCompleteTagAsync` as a template method: it calls your `InternalOnC
 measures it, logs the outcome and emits a `TagCompletedEvent` whether the action succeeded or threw.
 To report a failure, throw.
 
+<!-- snippet: name note-handler -->
 ```csharp
 using System.Collections.Concurrent;
 using AITaskAgent.Core.Models;
@@ -112,6 +113,11 @@ responses of concurrent runs that share the step. Keep it thread-safe, and keep 
 Handlers are registered per step through `BaseLlmStep.TagHandlers` (`List<ITagHandler>`, settable in
 an object initializer):
 
+<!-- snippet: with note-handler -->
+<!-- snippet: context
+ILoggerFactory loggerFactory = null!;
+LlmAgent agent = null!;
+-->
 ```csharp
 var notes = new NoteTagHandler(loggerFactory.CreateLogger<NoteTagHandler>());
 

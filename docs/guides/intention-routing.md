@@ -25,6 +25,13 @@ The model is **string-based and runtime-defined**. There is no `IntentionRouterS
 
 ## IntentionAnalyzerStep
 
+<!-- snippet-context: common
+LlmAgent agent = null!;
+List<IntentionOption> options = [];
+IPipeline pipeline = null!;
+-->
+
+<!-- snippet: signatures -->
 ```csharp
 public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResult>, IRouterOptions
     where TIn : IStepResult
@@ -32,6 +39,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
 
 ### Constructor
 
+<!-- snippet: signatures IntentionAnalyzerStep -->
 ```csharp
 public IntentionAnalyzerStep(
     string name,
@@ -40,7 +48,7 @@ public IntentionAnalyzerStep(
     string? promptTemplateName = null,
     string? systemPromptTemplateName = null,
     ITemplateProvider? templateProvider = null,
-    IList<string>? tools = null)
+    IList<string>? tools = null);
 ```
 
 | Parameter | Notes |
@@ -73,6 +81,10 @@ never asked to pick from options it has not been shown.
 
 ### Usage
 
+<!-- snippet: context
+LlmEnvironment env = null!;
+IPipeline pipeline = null!;
+-->
 ```csharp
 using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
@@ -107,6 +119,7 @@ if (result is LlmIntentionResult { Value: Intention intention })
 
 ## The `Intention` payload
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class Intention
 {
@@ -159,6 +172,7 @@ the generated JSON schema, so they are part of the prompt contract, not just doc
 `LlmIntentionResult` overrides `ValidateAsync` and checks the chosen option against the catalogue
 exposed by the step through `IRouterOptions`:
 
+<!-- snippet: skip excerpt of the body of LlmIntentionResult.ValidateAsync (the library's own code), not a standalone block -->
 ```csharp
 if (_step is IRouterOptions options &&
     !options.Options.Any(o => intention.SelectedOption.Equals(o, StringComparison.OrdinalIgnoreCase)))
@@ -180,6 +194,7 @@ A `StepValidationEvent` with `ValidationType = "structural"` is emitted for each
 
 ## RouterStep
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class RouterStep(
     string name,
@@ -200,6 +215,9 @@ public sealed class RouterStep(
 
 ### Usage
 
+<!-- snippet: context
+IStep salesStep1 = null!, salesStep2 = null!, supportStep = null!, faqStep = null!, fallbackStep = null!;
+-->
 ```csharp
 var router = new RouterStep(
     name: "RouteIntent",
@@ -214,6 +232,10 @@ var router = new RouterStep(
 
 ### Complete pipeline
 
+<!-- snippet: with common -->
+<!-- snippet: context
+RouterStep router = null!;
+-->
 ```csharp
 var result = await pipeline.ExecuteAsync(
     name: "IntentionBasedRouting",
@@ -243,6 +265,9 @@ failing the step.
 
 `RouterStep` inherits event emission from `SwitchStep`, producing a `StepRoutingEvent`:
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+-->
 ```csharp
 using var subscription = eventChannel.Subscribe(async (evt, ct) =>
 {
@@ -268,6 +293,7 @@ exposed to it is:
 - `{{ input }}` — the step input's `Value`
 - `{{ context.<key> }}` — pipeline metadata merged with step variables (step variables win)
 
+<!-- snippet: with common -->
 ```csharp
 var analyzer = new IntentionAnalyzerStep<LlmStringStepResult>(
     name: "AnalyzeIntent",

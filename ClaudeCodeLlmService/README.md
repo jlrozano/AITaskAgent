@@ -46,6 +46,9 @@ Requirements:
 
 Register the service:
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.ClaudeCode;
 
@@ -222,6 +225,7 @@ The framework tools of the request are offered to Claude Code as **native** tool
 
 Towards the framework this is the `Tags` contract (the provider returns calls and the framework calls back with results), with native calls and one process per turn instead of one per round. No new framework contract is involved: the provider works with `Tools`, the conversation with its metadata, and `Options`.
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "Options": { "ToolMode": "InProcess", "InProcessIdleTimeoutSeconds": 900 }
 ```
@@ -269,6 +273,9 @@ A turn ends through one of these paths:
 - **Cancellation, timeout or monitor stop** of the invocation reading it, and any exception in it.
 - **Host exit**: an `AppDomain.ProcessExit` handler kills every live process tree.
 
+<!-- snippet: context
+LlmPipelineContext context = null!;
+-->
 ```csharp
 using AITaskAgent.ClaudeCode;
 
@@ -348,6 +355,10 @@ The provider can register Claude Code **hooks** whose code is a callback in the 
 
 **Registration.** Put a `ClaudeCodeHooks` instance in `Conversation.Metadata["claude-code.hooks"]` (`ClaudeCodeHooks.Key`) before the call and remove it when the step ends. It is a live, non-serializable object: if the conversation is saved or cloned with the key set, a reference travels, not the hooks. An empty instance means no hooks.
 
+<!-- snippet: context
+ConversationContext conversation = null!;
+ILogger logger = null!;
+-->
 ```csharp
 using System.Text.RegularExpressions;
 using AITaskAgent.ClaudeCode;
@@ -390,6 +401,11 @@ The API has two levels. The generic one is `new ClaudeCodeHook(event, callback, 
 
 A caller can see, while the call runs, every tool Claude Code executes. Implement `IClaudeCodeActivityObserver` (`OnToolUse`, `OnToolResult` and, optionally, `OnAssistantText` for every non-empty `text` or `thinking` block) and put it in `Conversation.Metadata["claude-code.activity-observer"]` (`ClaudeCodeActivity.ObserverKey`):
 
+<!-- snippet: name logging-observer -->
+<!-- snippet: context
+ConversationContext conversation = null!;
+ILogger logger = null!;
+-->
 ```csharp
 using AITaskAgent.ClaudeCode;
 using Microsoft.Extensions.Logging;
@@ -425,6 +441,7 @@ The monitor exists only with `OutputMode: Stream`. In `Native` and `InProcess` a
 
 **Files Claude Code wrote.** `ClaudeCodeWriteRecorder` (`ClaudeCodeWrites.cs`) is an observer that optionally forwards everything to an inner observer and, after the call, lists in `Files` the files written successfully with `Write` or `Edit`, once each and with the path resolved. A denied or failed attempt does not appear. `ClaudeCodeWrites.From(results)` does the same over results already collected.
 
+<!-- snippet: with logging-observer -->
 ```csharp
 var recorder = new ClaudeCodeWriteRecorder(inner: new LoggingObserver(logger));
 conversation.Metadata[ClaudeCodeActivity.ObserverKey] = recorder;
@@ -461,6 +478,10 @@ Details:
 
 The sweep runs at the start of a call with a session, at most once per hour per folder and process; it deletes sessions **in the index** unused for `SessionRetentionHours` (168 by default). Other sessions of the user are never touched. To delete the session of a finished conversation now:
 
+<!-- snippet: context
+ConversationContext conversation = null!;
+ILogger logger = null!;
+-->
 ```csharp
 using AITaskAgent.ClaudeCode;
 
@@ -527,6 +548,7 @@ Uses Claude Code's permission-rule syntax: an absolute path with `//` (`//c/repo
 
 Gives Claude Code specific executables and nothing else, typically a read-only query tool:
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "Options": { "AllowedCommands": [ "C:/tools/query-tool.exe" ] }
 ```
@@ -539,6 +561,7 @@ Observed with 2.1.325 on Windows: there is no `Bash` tool, there is `PowerShell`
 
 By default Claude Code writes nothing: no shell, `Write`/`Edit`/`NotebookEdit` denied and `dontAsk`. The output is the text it returns, and the host persists it. `WritableDirs` is a list of absolute folders where Claude Code may create and edit text files with its own `Write` and `Edit` tools, and nowhere else:
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "Options": { "WritableDirs": [ "C:/output/reports" ] }
 ```
@@ -666,6 +689,9 @@ With `InProcess` (section 7) framework tools are served from the host process an
 
 A console host builds the server and runs it on stdin/stdout:
 
+<!-- snippet: context
+IEnumerable<ITool> BuildMyReadOnlyTools() => [];
+-->
 ```csharp
 using AITaskAgent.ClaudeCode.Mcp;
 using AITaskAgent.Core.Models;
@@ -684,6 +710,7 @@ await server.RunAsync(Console.In, Console.Out);
 
 `contextFactory` returns the `PipelineContext` each tool call runs with; `PipelineContextFactory.Create()` uses the last `PipelineContextFactory` built in the process, so the host must have built one. Then declare the host in the profile's options; Claude Code starts it through the generated `--mcp-config`:
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "Options": {
   "AddDirs": [ "D:/repos/project" ],

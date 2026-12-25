@@ -17,6 +17,9 @@ It depends on `AITaskAgent.Core`. To declare the step in YAML, add `AITaskAgent.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.CSharp;

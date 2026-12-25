@@ -112,6 +112,14 @@ see [Resilience](resilience.md).
 
 ## PipelineContext Usage
 
+<!-- snippet: context
+PipelineContext context = null!;
+CancellationToken ct = default;
+sealed record MyEvent : ProgressEventBase
+{
+    public override string EventType => "my.event";
+}
+-->
 ```csharp
 // Access conversation (LlmPipelineContext only; inside a step use context.AsLlmContext(Name).Conversation)
 ((LlmPipelineContext)context).Conversation.AddUserMessage("Hello");
@@ -125,7 +133,7 @@ context.Metadata["userId"] = "123";
 var prev = context.StepResults["AnalyzeText"];
 
 // Send event
-await context.SendEventAsync(new MyEvent { ... }, ct);
+await context.SendEventAsync(new MyEvent { /* ... */ }, ct);
 
 // Resolve a service from inside a step
 var storage = context.ServiceProvider.GetRequiredService<IConversationStorage>();

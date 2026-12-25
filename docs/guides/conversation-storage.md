@@ -17,9 +17,11 @@ default) with `TryAddSingleton`, so a registration of your own wins whether you 
 `AddAITaskAgent()` (TryAdd keeps it) or after it (the last registration is resolved):
 
 ```json
-"AITaskAgent": {
-  "Storage": {
-    "Conversation": { "Type": "yaml", "Directory": "${APP_DATA}/conversations" }
+{
+  "AITaskAgent": {
+    "Storage": {
+      "Conversation": { "Type": "yaml", "Directory": "${APP_DATA}/conversations" }
+    }
   }
 }
 ```
@@ -39,6 +41,7 @@ defined fail in `UseAITaskAgent()` with a message naming the key. See
 
 ## IConversationStorage Interface
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IConversationStorage
 {
@@ -55,6 +58,9 @@ Stores each conversation as a separate JSON file.
 
 ### Configuration
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddSingleton<IConversationStorage>(
     new FileConversationStorage("./data/conversations"));
@@ -75,6 +81,9 @@ loaded conversation uses the built-in 4-characters-per-token estimator.
 
 ### Usage
 
+<!-- snippet: context
+ConversationContext context = null!;
+-->
 ```csharp
 var storage = new FileConversationStorage("./conversations");
 
@@ -102,6 +111,9 @@ await storage.DeleteConversationAsync(context.ConversationId);
 
 Stores conversations in a thread-safe dictionary. Data is lost on restart.
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddSingleton<IConversationStorage, InMemoryConversationStorage>();
 ```
@@ -121,6 +133,9 @@ invalid is dropped on load.
 Both file storages keep attachments inside the conversation file, so a conversation with images can
 produce large files; see [Attachments](attachments.md).
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddSingleton<IConversationStorage>(
     new YamlFileConversationStorage("./data/conversations"));
@@ -136,7 +151,21 @@ The `basePath` is required — there is no default.
 `Messages` is read-only. Persist the messages and rebuild the context, as `FileConversationStorage`
 does:
 
+<!-- snippet: context
+public interface IDatabase
+{
+    Task StringSetAsync(string key, string value);
+    Task<RedisValue> StringGetAsync(string key);
+}
+public readonly record struct RedisValue(string? Value)
+{
+    public bool IsNull => Value is null;
+    public static implicit operator string?(RedisValue v) => v.Value;
+}
+-->
 ```csharp
+using Newtonsoft.Json;
+
 // Sketch: IDatabase comes from StackExchange.Redis; how _redis is obtained is up to the host.
 public class RedisConversationStorage(IDatabase redis) : IConversationStorage
 {
@@ -198,6 +227,12 @@ To rehydrate a conversation before the pipeline starts, build the context from t
 storage by id. `CreateForConversationAsync` loads it, or starts an empty conversation with that id
 when the storage does not have it, and the LLM steps of the run see its messages as history:
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+string conversationId = "";
+YamlPipeline yamlPipeline = null!;
+object input = null!;
+-->
 ```csharp
 var context = await LlmPipelineContextFactory.CreateForConversationAsync(provider, conversationId);
 context.Metadata["customer"] = "ACME";           // initial values, {{context.customer}} in prompts
@@ -209,6 +244,10 @@ await provider.GetRequiredService<IConversationStorage>().SaveConversationAsync(
 
 The same by hand, with a storage you hold yourself:
 
+<!-- snippet: context
+IConversationStorage storage = null!;
+string conversationId = "";
+-->
 ```csharp
 var existing = await storage.GetConversationAsync(conversationId);
 var context = LlmPipelineContextFactory.Create(existing ?? new ConversationContext());

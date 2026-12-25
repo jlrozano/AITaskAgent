@@ -11,6 +11,7 @@ lives in `AITaskAgent.NugetLoader`; see [Plugins](plugins.md).
 
 ## The contract
 
+<!-- snippet: signatures -->
 ```csharp
 // Shape of the contract, abridged (default bodies shown as comments): a reference, not code to compile.
 // namespace AITaskAgent.Core.Abstractions (assembly AITaskAgent.Abstractions)
@@ -20,9 +21,9 @@ public interface IExtension
     void Register(IExtensionBuilder builder);
 
     Type? ConfigurationType => null;                       // the class whose properties are its configuration, if any
-    JsonSchema? ConfigurationModel() => /* schema of ConfigurationType, or null */;
+    JsonSchema? ConfigurationModel();                      // default: the schema of ConfigurationType, or null
     ExtensionInfo Info() => ExtensionInfo.Empty;           // declaration of what Register registers (used by plugin hosts)
-    IReadOnlyDictionary<string, string?> ConfigurationDefaults(PluginContext context) => /* empty */;
+    IReadOnlyDictionary<string, string?> ConfigurationDefaults(PluginContext context);   // default: empty
     IReadOnlyList<string> RootSections => [];
 }
 

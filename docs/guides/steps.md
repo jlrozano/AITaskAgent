@@ -5,6 +5,42 @@
 Steps are the building blocks of pipelines. Each step receives input, performs work, and produces
 output.
 
+<!-- snippet-context: common
+public interface IAuditLog { Task WriteAsync(string? text, CancellationToken cancellationToken = default); }
+public interface INotifier { Task SendAsync(string? text); }
+public class InputResult(IStep step) : StepResult<int>(step);
+public class OutputResult(IStep step) : StepResult<int>(step);
+public class OrdersResult(IStep step) : StepResult<string>(step);
+public class AnalysisInfo { public string Type { get; set; } = ""; }
+public class AnalysisResult(IStep step) : StepResult<AnalysisInfo>(step);
+public abstract class StubStep(string name) : StepBase(name, typeof(IStepResult), typeof(IStepResult))
+{
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        => throw new NotImplementedException();
+}
+public class Step1() : StubStep("Step1");
+public class Step2() : StubStep("Step2");
+public class Step3() : StubStep("Step3");
+public class SearchStep() : StubStep("Search");
+public class OrderStep() : StubStep("Order");
+public class DefaultStep() : StubStep("Default");
+public class FetchUserStep() : StubStep("FetchUserStep");
+public class FetchOrdersStep() : StubStep("FetchOrdersStep");
+public class FetchPreferencesStep() : StubStep("FetchPreferencesStep");
+public class AdditionalStep() : StubStep("Additional");
+public class MyEnricher : IEnrichable
+{
+    public StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context) => baseEvent;
+    public IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context) => baseEvent;
+}
+public class BusinessRuleValidator : IStepValidator
+{
+    public string Id => "business-rule";
+    public Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
+        => Task.FromResult<(bool IsValid, string? Error)>((true, null));
+}
+-->
+
 ## Step Types
 
 ### ActionStep
@@ -12,6 +48,11 @@ output.
 A side-effecting step. It does **not** transform the value: it runs an action and returns an
 `ActionResult` describing success or failure.
 
+<!-- snippet: with common -->
+<!-- snippet: context
+IAuditLog auditLog = null!;
+INotifier notifier = null!;
+-->
 ```csharp
 var step = new ActionStep<StepResult<string>>(
     "AuditInput",
@@ -54,6 +95,8 @@ carries the exception, so `RetryMiddleware` treats it as fatal and does not retr
 
 Base class for custom steps:
 
+<!-- snippet: with common -->
+<!-- snippet: name my-step -->
 ```csharp
 public class MyStep : TypedStep<InputResult, OutputResult>
 {
@@ -80,6 +123,7 @@ Sequential execution of sub-steps, in the **same** pipeline context. The group c
 receives, puts its own steps there and returns that result; the parent pipeline runs them in order and then resumes. Any
 `NextSteps` the previous step had added are therefore discarded.
 
+<!-- snippet: with common -->
 ```csharp
 var group = new GroupStep("ProcessGroup", [new Step1(), new Step2(), new Step3()]);
 
@@ -95,6 +139,7 @@ by [YAML pipelines](yaml-pipelines.md).
 
 Concurrent execution with result aggregation. The collection is called **`Branches`**.
 
+<!-- snippet: with common -->
 ```csharp
 var parallel = new ParallelStep("FetchAll",
     new FetchUserStep(),
@@ -127,6 +172,12 @@ var typed = new ParallelStep<StepResult<string>>("FetchAll", new FetchUserStep()
 
 **Accessing results:**
 
+<!-- snippet: with common -->
+<!-- snippet: context
+IPipeline pipeline = null!;
+ParallelStep parallel = null!;
+InputResult input = null!;
+-->
 ```csharp
 var result = await pipeline.ExecuteAsync(name: "Fan-out", steps: [parallel], input: input);
 
@@ -150,6 +201,9 @@ is reached. A `BreakStep` that breaks (no `When`, or a truthy one) ends the iter
 also in the middle of `Steps` or among the next steps a step scheduled: the steps after it do not
 run. Each iteration receives the previous iteration's final result as input.
 
+<!-- snippet: context
+IStep draftStep = null!, criticStep = null!, maybeBreakStep = null!;
+-->
 ```csharp
 var loop = new LoopStep(
     name: "RefineUntilGoodEnough",
@@ -197,6 +251,7 @@ is rejected when it is set (in YAML, when the pipeline is built). See [YAML pipe
 
 Dynamic routing based on input:
 
+<!-- snippet: with common -->
 ```csharp
 var router = new SwitchStep<AnalysisResult>(
     "RouteByIntent",
@@ -251,13 +306,18 @@ process, not isolated, with the host's permissions.
 
 `MaxRetries` is a settable property on `StepBase` (default `3`), not a virtual member:
 
+<!-- snippet: with common -->
 ```csharp
-public class MyStep : TypedStep<In, Out>
+public class MyStep : TypedStep<InputResult, OutputResult>
 {
     public MyStep() : base("MyStep")
     {
         MaxRetries = 5;
     }
+
+    protected override Task<OutputResult> ExecuteAsync(
+        InputResult input, PipelineContext context, int attempt, OutputResult? lastResult, CancellationToken ct)
+        => Task.FromResult(CreateResult(input.Value));
 }
 
 // or from the outside
@@ -272,7 +332,10 @@ in your step:
 public sealed class PatientStep() : StepBase("Patient", typeof(IStepResult), typeof(IStepResult)), IStep
 {
     int IStep.MillisecondsBetweenRetries => 2000;   // 0 disables the pause
-    // ...
+
+    protected override Task<IStepResult> ExecuteAsync(
+        IStepResult input, PipelineContext context, int attempt, IStepResult? lastResult, CancellationToken ct)
+        => Task.FromResult(input);
 }
 ```
 
@@ -280,12 +343,17 @@ See [Resilience](resilience.md) for which failures are retried at all.
 
 ### Timeout
 
+<!-- snippet: with my-step -->
+<!-- snippet: context
+IPipeline pipeline = null!;
+InputResult input = null!;
+-->
 ```csharp
 // Step-level: StepBase.Timeout is a virtual get/set property
 var step = new MyStep { Timeout = TimeSpan.FromSeconds(30) };
 
 // Pipeline-level
-await pipeline.ExecuteAsync(..., pipelineTimeout: TimeSpan.FromMinutes(5));
+await pipeline.ExecuteAsync("Demo", [step], input, pipelineTimeout: TimeSpan.FromMinutes(5));
 ```
 
 A null step timeout falls back to `IPipeline.DefaultStepTimeout`, which `Pipeline` always resolves
@@ -315,6 +383,7 @@ attaches (`AddResultValidator`, below) are skipped.
 
 **2. Semantic** — pluggable validators attached to the *step*:
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IStepValidator
 {
@@ -322,7 +391,13 @@ public interface IStepValidator
     Task<(bool IsValid, string? Error)> ValidateAsync(
         IStepResult result, PipelineContext context, CancellationToken cancellationToken);
 }
+```
 
+<!-- snippet: with common -->
+<!-- snippet: context
+StepBase step = null!;
+-->
+```csharp
 step.AddValidator(new BusinessRuleValidator());
 IReadOnlyList<IStepValidator> current = step.Validators;
 ```
@@ -348,6 +423,9 @@ Every `StepBase` step has `DisplayStart` and `DisplayEnd` (string templates, nul
 template engine over `step`, `input`, `context` and `data` (and `output`, `success`, `error`, `durationMs` at the
 end); see [Display text](event-system.md#display-text) for the model, examples and limits.
 
+<!-- snippet: context
+StepBase step = null!;
+-->
 ```csharp
 step.DisplayStart = "Reading {{ input.fileName }}";
 step.DisplayEnd   = "{{ output.rows }} rows in {{ durationMs }} ms";
@@ -373,6 +451,7 @@ have set. Signatures, execution order, what happens when a hook throws, and how 
 
 `StepBase` implements `IEnrichable` and exposes an `Enrichable` property for composition:
 
+<!-- snippet: with my-step -->
 ```csharp
 var step = new MyStep { Enrichable = new MyEnricher() };
 ```
@@ -383,8 +462,19 @@ The old `IEnrichableStep` interface no longer exists. See [Event System](event-s
 
 Steps can return additional steps to execute:
 
+<!-- snippet: with common -->
+<!-- snippet: context
+class MyResult(IStep step) : StepResult<int>(step);
+abstract class NextStepsBase() : TypedStep<InputResult, MyResult>("NextSteps")
+{
+    protected int value;
+    protected bool needsMoreProcessing;
+}
+-->
+<!-- snippet: in abstract class NextStepsDemo : NextStepsBase -->
 ```csharp
-protected override async Task<MyResult> ExecuteAsync(...)
+protected override async Task<MyResult> ExecuteAsync(
+    InputResult input, PipelineContext context, int attempt, MyResult? lastResult, CancellationToken ct)
 {
     var result = CreateResult(value);
 

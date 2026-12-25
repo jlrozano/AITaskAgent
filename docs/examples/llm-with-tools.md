@@ -195,6 +195,21 @@ Model:  gpt-4o
 names and resolve them through `AvailableTools.Instance`, so those tools must be registered before
 the step is constructed:
 
+<!-- snippet: context
+LlmAgent agent = null!;
+
+// The tool of the complete example above.
+class CalculatorTool : LlmTool
+{
+    public override string Name => "calculator";
+    public override string Description => "Performs arithmetic: add, subtract, multiply, divide";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+
+    protected override Task<string> InternalExecuteAsync(
+        string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken)
+        => Task.FromResult("");
+}
+-->
 ```csharp
 // also: using AITaskAgent.LLM.Tools.Implementation; using AITaskAgent.Support.Template;
 AvailableTools.Instance.Register(new CalculatorTool());

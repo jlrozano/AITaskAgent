@@ -15,6 +15,9 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
@@ -23,6 +26,7 @@ services.AddAITaskAgent();
 services.AddSingleton<ILlmService, AITaskAgent.Ollama.OllamaLlmService>();
 ```
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": {

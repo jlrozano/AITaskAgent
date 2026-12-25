@@ -15,6 +15,22 @@ Every LLM step runs as an `LlmAgent`: a model profile (`LlmProfile`: the provide
 
 ## BaseLlmStep
 
+<!-- snippet-context: tools
+public abstract class StubTool : LlmTool
+{
+    public override string Name => GetType().Name;
+    public override string Description => "Stub tool.";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+    protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken)
+        => Task.FromResult("");
+}
+public class SearchTool : StubTool;
+public class CalculatorTool : StubTool;
+public class WebSearchTool : StubTool;
+public class DatabaseQueryTool : StubTool;
+-->
+
+<!-- snippet: signatures -->
 ```csharp
 public class BaseLlmStep<TIn, TOut>(
     string name,
@@ -25,6 +41,10 @@ public class BaseLlmStep<TIn, TOut>(
     where TOut : ILlmStepResult
 ```
 
+<!-- snippet: with tools -->
+<!-- snippet: context
+LlmEnvironment env = null!;
+-->
 ```csharp
 var agent = env.GetAgent("default");
 
@@ -70,6 +90,7 @@ the step's winning; inference is the profile's, with the agent's overrides on to
 
 Renders prompts through a template engine, with step-scoped variables.
 
+<!-- snippet: signatures TemplateLlmStep -->
 ```csharp
 public TemplateLlmStep(
     string name,
@@ -77,9 +98,12 @@ public TemplateLlmStep(
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
     string? promptTemplateString = null,
-    string? systemTemplateString = null)
+    string? systemTemplateString = null);
 ```
 
+<!-- snippet: context
+LlmAgent agent = null!;
+-->
 ```csharp
 var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "TemplatedAnalysis",
@@ -137,6 +161,7 @@ and `{{# comments #}}`.
 
 ### FileTemplateProvider
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class FileTemplateProvider(
     string folderPath,
@@ -199,6 +224,7 @@ the profile's `Fallbacks` (or the global `FallbackProviders` list when the profi
 `RetryMiddleware` then **resets the attempt counter to 1**, so a fresh provider gets a full retry
 budget instead of inheriting the exhausted one.
 
+<!-- snippet: signatures BaseLlmStep -->
 ```csharp
 protected ILlmService GetLlmService(PipelineContext context);          // current provider's service
 protected string GetModel(PipelineContext context);                    // current model
@@ -232,6 +258,9 @@ built-in behaviour produced, wrap a plain callback with `HookForms.After` (names
 `AITaskAgent.Core.Hooks`): it runs `next` first, stores its value in the arguments (`Message`, or
 `Result`/`Error`) and continues with whatever your callback leaves there.
 
+<!-- snippet: context
+LlmAgent agent = null!;
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Hooks;
@@ -291,6 +320,10 @@ enrichment point of their own. See [OpenTelemetry](opentelemetry.md).
 
 Tools are executed iteratively until the LLM returns a response without tool calls:
 
+<!-- snippet: with tools -->
+<!-- snippet: context
+LlmAgent agent = null!;
+-->
 ```csharp
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     "ResearchAgent", agent, "Research the topic the user asked about.")
@@ -312,15 +345,21 @@ Streaming is an inference setting on the profile (its entry in the configuration
 request you build:
 
 ```json
-"Profiles": {
-  "default": {
-    "Provider": "Gemini",
-    "Model": "gemini-2.5-flash",
-    "Inference": { "UseStreaming": true }
+{
+  "Profiles": {
+    "default": {
+      "Provider": "Gemini",
+      "Model": "gemini-2.5-flash",
+      "Inference": { "UseStreaming": true }
+    }
   }
 }
 ```
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+PipelineContext context = null!;
+-->
 ```csharp
 using var subscription = eventChannel.Subscribe(async (evt, ct) =>
 {
@@ -347,6 +386,7 @@ is never emitted, and the handler's placeholder is emitted where the tag closes.
 `ILlmService.InvokeAsync` returns `Task<LlmResult>` — **not** `LlmResponse`, which is now a single
 candidate.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface ILlmService
 {
@@ -362,6 +402,7 @@ public interface ILlmService
 }
 ```
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class LlmResult
 {
@@ -423,7 +464,12 @@ property as required, `[Range]` sets minimum/maximum on integer and floating-poi
 `[StringLength]`, `[MinLength]`, `[MaxLength]`, `[RegularExpression]`, `[EmailAddress]` and `[Url]`
 map to their schema keywords; `[ExcludeFromLlmSchema]` hides a property:
 
+<!-- snippet: context
+LlmAgent agent = null!;
+-->
 ```csharp
+using System.ComponentModel;
+
 public sealed class Analysis
 {
     [Description("Overall sentiment: positive, neutral or negative.")]

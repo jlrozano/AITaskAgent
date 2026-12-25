@@ -20,6 +20,7 @@ Tools are functions that LLMs can call to perform actions or get information. Th
 
 The recommended way to create tools is by extending `LlmTool`:
 
+<!-- snippet: name weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Tools.Base;
@@ -79,6 +80,7 @@ record WeatherArgs(string Location);
 `ITool` also has an optional `UsageGuidelines` property (`string?`, `null` by default): behavioural guidance
 on when and how to use the tool, injected into the system prompt. The example below does not override it.
 
+<!-- snippet: name calculator-tool -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Models;
@@ -152,6 +154,13 @@ public class CalculatorTool : ITool
 
 When a step keeps its tool traffic summarized between turns (`ToolResultRetention.Summarize`, see [Conversation](conversation.md#tool-result-retention)), each consumed result is replaced by `SummarizeResult(argumentsJson, result)`. The default gives the name, the bounded arguments, the size and the start of the result; override it to keep what matters in one line:
 
+<!-- snippet: context
+abstract partial class OrdersTool : LlmTool
+{
+    static int CountOf(string result) => result.Length;
+}
+-->
+<!-- snippet: in abstract partial class OrdersTool : LlmTool -->
 ```csharp
 public override string SummarizeResult(string argumentsJson, string result) => $"read_orders → {CountOf(result)} orders";
 ```
@@ -193,6 +202,7 @@ from the context's service provider, whose default is `Timeout.InfiniteTimeSpan`
 no limit either when the options are not registered. Zero, a negative
 value or `Timeout.InfiniteTimeSpan` means no limit for that tool.
 
+<!-- snippet: with weather-tool -->
 ```csharp
 var weather = new WeatherTool { ExecutionTimeout = TimeSpan.FromSeconds(30) };
 ```
@@ -212,6 +222,24 @@ same request exists as a tag (`RequestUserInputTagHandler`); see [Tag Handlers](
 
 ## Using Tools in an LLM Step
 
+<!-- snippet: with weather-tool -->
+<!-- snippet: context
+LlmEnvironment env = null!;
+sealed class CalculatorTool : LlmTool
+{
+    public override string Name => "calculator";
+    public override string Description => "Performs arithmetic";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+    protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken) => Task.FromResult("");
+}
+sealed class WebSearchTool : LlmTool
+{
+    public override string Name => "web_search";
+    public override string Description => "Searches the web";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+    protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken) => Task.FromResult("");
+}
+-->
 ```csharp
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "Assistant",
@@ -259,6 +287,17 @@ public interface ITools
 `AddAITaskAgent()` registers `ITools` as `AvailableTools.Instance`. `UseAITaskAgent()` then walks
 every `ITool` registered in DI and calls `Register` on it:
 
+<!-- snippet: with calculator-tool -->
+<!-- snippet: context
+IServiceCollection services = null!;
+sealed class WebSearchTool : LlmTool
+{
+    public override string Name => "web_search";
+    public override string Description => "Searches the web";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{}");
+    protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken) => Task.FromResult("");
+}
+-->
 ```csharp
 // Registration
 services.AddSingleton<ITool, CalculatorTool>();
@@ -292,6 +331,9 @@ tool events unless it raises them itself.
 Both events also have `Display`, the text the tool wants shown, rendered from its `DisplayStart` / `DisplayEnd`
 templates (properties of `LlmTool` and `McpToolWrapper`) or from the host's `IDisplayTextProvider` by tool name:
 
+<!-- snippet: context
+LlmTool tool = null!;
+-->
 ```csharp
 tool.DisplayStart = "Querying {{ args.table }}";                       // args: the call arguments (JSON parsed)
 tool.DisplayEnd   = "{{ tool }}: {{ result.rows }} rows ({{ durationMs }} ms)";   // result, success, error, durationMs
@@ -300,6 +342,9 @@ tool.DisplayEnd   = "{{ tool }}: {{ result.rows }} rows ({{ durationMs }} ms)"; 
 The model, limits and guarantees (never throws, 500 characters, no includes) are in
 [Display text](event-system.md#display-text).
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+-->
 ```csharp
 using var subscription = eventChannel.Subscribe(async (evt, ct) =>
 {

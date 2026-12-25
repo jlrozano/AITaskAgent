@@ -74,6 +74,10 @@ Only the `IConfiguration` overload reads `appsettings.json`; `AddFileTools()` do
 }
 ```
 
+<!-- snippet: context
+IServiceCollection services = null!;
+IConfiguration configuration = null!;
+-->
 ```csharp
 services.AddFileTools(configuration);
 ```
@@ -148,6 +152,10 @@ calling a tool:
 
 It is a tag handler, not a tool: `AddFileTools` does **not** register it. Add it to the step's `TagHandlers`:
 
+<!-- snippet: context
+LlmAgent agent = null!;
+IServiceProvider provider = null!;
+-->
 ```csharp
 var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "FileAgent",

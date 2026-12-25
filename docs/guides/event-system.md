@@ -20,6 +20,8 @@ every event. That is what makes a single channel safe for a server running many 
 Base interface for all events:
 
 ```csharp
+using System.Diagnostics;   // ActivityContext
+
 public interface IProgressEvent
 {
     const string CommonLogFormat = "{EventType} from {StepName} | CorrelationId: {CorrelationId}";
@@ -172,6 +174,14 @@ executions: a request handler subscribes with its own correlation id and sees on
 
 ### Sending events
 
+<!-- snippet: context
+PipelineContext context = null!;
+CancellationToken cancellationToken = default;
+sealed record MyEvent : ProgressEventBase
+{
+    public override string EventType => "my.event";
+}
+-->
 ```csharp
 await context.SendEventAsync(new MyEvent
 {
@@ -195,6 +205,10 @@ swallows delivery exceptions so event problems can never fail a pipeline.
 
 ### Handler-based
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+PipelineContext context = null!;
+-->
 ```csharp
 using AITaskAgent.LLM.Constants;          // FinishReason
 using AITaskAgent.Observability;          // IEventChannel, IProgressEvent
@@ -234,6 +248,12 @@ finishes delivering what was already buffered. `Dispose` does not wait for that;
 
 ### Reader-based (`await foreach`, SSE, WebSockets)
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+PipelineContext context = null!;
+CancellationToken cancellationToken = default;
+HttpResponse response = null!;
+-->
 ```csharp
 using AITaskAgent.Observability;
 using Newtonsoft.Json;
@@ -267,6 +287,11 @@ pipeline then creates a **local** `EventChannel` for that run (with an explicit 
 argument is ignored and a warning is logged), activates the handlers at start and completes them when execution
 finishes, giving full isolation between concurrent runs:
 
+<!-- snippet: context
+IPipeline pipeline = null!;
+IReadOnlyList<IStep> steps = null!;
+string input = "";
+-->
 ```csharp
 var result = await pipeline.ExecuteAsync(
     name: "MyPipeline",
@@ -349,6 +374,7 @@ lets a UI place an event inside a nested or parallel execution tree.
 ### Event Details
 
 #### StepCompletedEvent
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepCompletedEvent : ProgressEventBase, IStepCompletedEvent
 {
@@ -363,6 +389,7 @@ public sealed record StepCompletedEvent : ProgressEventBase, IStepCompletedEvent
 ```
 
 #### LlmResponseEvent
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmResponseEvent : ProgressEventBase
 {
@@ -389,6 +416,7 @@ public sealed record LlmResponseEvent : ProgressEventBase
 ```
 
 #### ToolCompletedEvent
+<!-- snippet: signatures -->
 ```csharp
 public sealed record ToolCompletedEvent : ProgressEventBase
 {
@@ -403,6 +431,7 @@ public sealed record ToolCompletedEvent : ProgressEventBase
 ```
 
 #### Branch events
+<!-- snippet: signatures -->
 ```csharp
 public sealed record BranchStartedEvent : ProgressEventBase
 {
@@ -415,6 +444,7 @@ public sealed record BranchStartedEvent : ProgressEventBase
 `BranchCompletedEvent` adds `Success`, `Duration` and `ErrorMessage`.
 
 #### LoopExhaustedEvent
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LoopExhaustedEvent : ProgressEventBase
 {
@@ -428,6 +458,7 @@ Emitted only when a `LoopStep` runs out of iterations without a `BreakStep` — 
 never converged. Treat it as a warning signal, not routine telemetry.
 
 #### StepTimeoutEvent
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepTimeoutEvent : ProgressEventBase
 {
@@ -479,6 +510,11 @@ enricher adds is visible. A step that fails with an exception renders its end te
 
 ### Examples
 
+<!-- snippet: context
+StepBase step = null!;
+BaseLlmStep llmStep = null!;
+LlmTool tool = null!;
+-->
 ```csharp
 // Deterministic step
 step.DisplayStart = "Reading {{ input.fileName }} for {{ context.customer }}";
@@ -493,6 +529,13 @@ tool.DisplayStart = "Querying {{ args.table }}";
 tool.DisplayEnd   = "{{ tool }}: {{ result.rows }} rows";
 ```
 
+<!-- snippet: context
+IServiceCollection services = null!;
+class MyCatalogProvider : IDisplayTextProvider
+{
+    public string? GetTemplate(DisplayKind kind, string name, DisplayPhase phase) => null;
+}
+-->
 ```csharp
 // Host catalog: templates by name, no subclassing
 services.AddSingleton<IDisplayTextProvider>(new MyCatalogProvider());
@@ -574,6 +617,15 @@ Events are immutable records. Build a new event with `with`, copy `AdditionalDat
 The first override below is the one `ExecStep` uses; the other two follow the same pattern (`_rowsRead` stands for a
 value your step computed):
 
+<!-- snippet: context
+using System.Diagnostics;
+abstract partial class RowsStep(string name) : StepBase(name, typeof(string), typeof(string))
+{
+    string Executable = "";
+    int _rowsRead;
+}
+-->
+<!-- snippet: in abstract partial class RowsStep : StepBase -->
 ```csharp
 protected override StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context)
 {
@@ -602,6 +654,9 @@ hooks of that method.
 
 ### Option A: hooks
 
+<!-- snippet: context
+StepBase step = null!;
+-->
 ```csharp
 using AITaskAgent.Core.Hooks;
 using AITaskAgent.Observability.Events;
@@ -648,6 +703,8 @@ Registration, the other slots and the JavaScript rules are in [Hooks and Validat
 methods; the two event methods must be implemented:
 
 ```csharp
+using System.Diagnostics;   // Activity
+
 public interface IEnrichable
 {
     void EnrichActivityBefore(Activity? activity, IStepResult input, PipelineContext context) { }

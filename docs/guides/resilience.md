@@ -35,6 +35,8 @@ Prevents cascading failures by tracking consecutive errors.
 
 ### Usage
 
+<!-- snippet: in class Fallback -->
+<!-- snippet: in async Task<object> FetchAsync(HttpClient httpClient, Func<string> GetCachedData) -->
 ```csharp
 using AITaskAgent.Resilience;
 
@@ -49,6 +51,7 @@ try
     {
         return await httpClient.GetAsync("https://api.example.com/data");
     });
+    return result;
 }
 catch (CircuitBreakerOpenException)
 {
@@ -93,6 +96,10 @@ Like `CircuitBreaker`, it is a standalone class, and the framework registers non
 
 ### Usage
 
+<!-- snippet: context
+CancellationToken cancellationToken = default;
+Func<Task> CallExternalApi = () => Task.CompletedTask;
+-->
 ```csharp
 using AITaskAgent.Resilience;
 
@@ -203,6 +210,12 @@ loop above. Its options are init-only:
 Presets: `RetryPolicy.Default` (the defaults above), `RetryPolicy.Aggressive` (5 attempts, 500 ms, ×1.5) and `RetryPolicy.Conservative`
 (2 attempts, 2 s, ×3).
 
+<!-- snippet: context
+HttpClient http = null!;
+string url = "";
+ILogger logger = null!;
+CancellationToken ct = default;
+-->
 ```csharp
 using AITaskAgent.Resilience;
 
@@ -228,6 +241,9 @@ constructor argument (`OpenAILlmService`, `OpenAIResponsesLlmService`, `AzureOpe
 override those values per call. Because the parameter is optional, registering a `RetryPolicy` singleton in DI changes
 it for every provider that DI constructs:
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddSingleton(new RetryPolicy { MaxAttempts = 3, InitialDelay = TimeSpan.FromSeconds(2), MaxDelay = TimeSpan.FromSeconds(30) });
 ```
@@ -261,14 +277,16 @@ the new provider starts from the same clean history the first one saw rather tha
 transcript of someone else's failure.
 
 ```json
-"Profiles": {
-  "default": {
-    "Provider": "Gemini",
-    "Model": "gemini-2.5-flash",
-    "Fallbacks": [
-      { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini" },
-      { "Provider": "Groq",       "Model": "qwen/qwen3-32b" }
-    ]
+{
+  "Profiles": {
+    "default": {
+      "Provider": "Gemini",
+      "Model": "gemini-2.5-flash",
+      "Fallbacks": [
+        { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini" },
+        { "Provider": "Groq",       "Model": "qwen/qwen3-32b" }
+      ]
+    }
   }
 }
 ```
@@ -286,6 +304,13 @@ Enforces execution time limits per step. Because Timeout wraps Retry in the chai
 
 ### Configuration
 
+<!-- snippet: context
+class SlowStep : StepBase
+{
+    public SlowStep() : base("slow", typeof(string), typeof(string)) { }
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken) => throw new NotImplementedException();
+}
+-->
 ```csharp
 // StepBase.Timeout is a virtual get/set property
 var step = new SlowStep { Timeout = TimeSpan.FromSeconds(30) };
@@ -318,6 +343,11 @@ cancelled; see [Middlewares](middlewares.md#telling-the-step-before-cancelling-i
 
 Pipeline-level timeout:
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+IStep step1 = null!;
+IStep step2 = null!;
+-->
 ```csharp
 var pipeline = provider.GetRequiredService<IPipeline>();
 
@@ -405,6 +435,9 @@ public sealed class RateLimitedLlmService(ILlmService inner, RateLimiter rateLim
 `AITaskAgentOptions`. The LLM steps use `CircuitBreaker` through `LlmCircuitBreakerRegistry`; for
 your own calls, and for `RateLimiter`, register the primitives yourself from those options:
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Resilience;

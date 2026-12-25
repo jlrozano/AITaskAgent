@@ -24,6 +24,7 @@ plus those, built in code or read from agent definition files. Every LLM step ru
 
 ### LlmEnvironment
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class LlmEnvironment : ILlmAgentResolver
 {
@@ -77,6 +78,7 @@ the entry's `SystemPrompt` and `Skills` (under `Profiles` those two are ignored,
 
 ### LlmProvider
 
+<!-- snippet: signatures -->
 ```csharp
 public class LlmProvider
 {
@@ -119,6 +121,7 @@ and all of them apply when it is null (a provider built in code).
 
 ### LlmProfile and LlmAgent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmProfile
 {
@@ -170,6 +173,7 @@ conversation to its initial bookmark on each switch. It only switches when the e
 A strongly-typed facade over a raw `JObject`. The typed properties are the parameters every vendor
 understands; anything vendor-specific travels in `Options` and is read back with `GetOption<T>`.
 
+<!-- snippet: signatures -->
 ```csharp
 public record LlmInferenceSettings
 {
@@ -190,6 +194,9 @@ public record LlmInferenceSettings
 }
 ```
 
+<!-- snippet: context
+LlmRequest request = null!;
+-->
 ```csharp
 // Inside an ILlmService implementation:
 var topK = request.GetOption<int?>("TopK");
@@ -199,15 +206,17 @@ var thinkingBudget = request.GetOption<int?>("ThinkingBudget");
 Configuration mirrors that split:
 
 ```json
-"Profiles": {
-  "default": {
-    "Provider": "Gemini",
-    "Model": "gemini-2.5-flash",
-    "Inference": {
-      "Temperature": 0.7,
-      "UseStreaming": true,
-      "Options": {
-        "ThinkingConfig": { "IncludeThoughts": true, "ThinkingBudget": 2048 }
+{
+  "Profiles": {
+    "default": {
+      "Provider": "Gemini",
+      "Model": "gemini-2.5-flash",
+      "Inference": {
+        "Temperature": 0.7,
+        "UseStreaming": true,
+        "Options": {
+          "ThinkingConfig": { "IncludeThoughts": true, "ThinkingBudget": 2048 }
+        }
       }
     }
   }
@@ -223,6 +232,7 @@ Configuration mirrors that split:
 Base class for LLM-powered steps. It is constructed from an `LlmAgent`, not from an `ILlmService` — the service comes
 from the provider of the agent's profile (or from the active fallback).
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract partial class BaseLlmStep(
     string name,
@@ -257,9 +267,9 @@ public abstract partial class BaseLlmStep(
     protected virtual Task<string?> BuildSystemMessageAsync(IStepResult input, PipelineContext context);
     protected virtual ConversationContext GetConversationContext(PipelineContext context);
     protected virtual void AddConversationToContext(PipelineContext context, ConversationContext conversation, ILlmStepResult result);
-    protected virtual Task<LlmRequest> BuildLlmRequestAsync(...);
+    protected virtual Task<LlmRequest> BuildLlmRequestAsync(IStepResult input, PipelineContext context, ConversationContext conversation, CancellationToken cancellationToken);
     protected virtual LlmRequest ConfigureLlmRequest(LlmRequest request, PipelineContext context);
-    protected virtual Task<(IStepResult? Result, string? Error)> ParseLlmResponseAsync(...);
+    protected virtual Task<(IStepResult? Result, string? Error)> ParseLlmResponseAsync(LlmResult response, PipelineContext context);
     public void SetAgent(LlmAgent newAgent);
     [Obsolete] protected internal void SetRole(LlmRole newRole);   // SetAgent(newRole.ToAgent())
 
@@ -270,7 +280,7 @@ public class BaseLlmStep<TIn, TOut>(
     string name,
     LlmAgent agent,
     string prompt,
-    string? systemPrompt = null) : BaseLlmStep(...), IStep<TIn, TOut>
+    string? systemPrompt = null) : BaseLlmStep(name, agent, typeof(TIn), typeof(TOut), prompt, systemPrompt), IStep<TIn, TOut>
     where TIn : IStepResult
     where TOut : ILlmStepResult;
 ```
@@ -283,6 +293,19 @@ agent is known (`YamlLlmStep` calls it once its configuration has been populated
 `BaseLlmStep` declares `RequiredContext => typeof(LlmPipelineContext)`: running it with a base `PipelineContext` fails
 before the first step runs. `GetConversationContext` reads the conversation through `context.AsLlmContext(Name)`.
 
+<!-- snippet: context
+LlmAgent agent = null!;
+string userPrompt = "What time is it?";
+
+class GetTimeTool : LlmTool
+{
+    public override string Name => "get_time";
+    public override string Description => "Returns the current time.";
+    protected override BinaryData ParametersSchema => BinaryData.FromString("{\"type\":\"object\",\"properties\":{}}");
+    protected override Task<string> InternalExecuteAsync(string argumentsJson, PipelineContext context, ILogger logger, CancellationToken cancellationToken)
+        => Task.FromResult(DateTime.Now.ToString("O"));
+}
+-->
 ```csharp
 // agent: an LlmAgent; GetTimeTool: an LlmTool of your own (as in Samples/SimpleChatDemo)
 var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", agent, userPrompt)
@@ -302,6 +325,7 @@ var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", age
 `LlmRequest` inherits from `LlmInferenceSettings`, so `Temperature`, `MaxTokens`, `UseStreaming`,
 `Options` and `GetOption<T>` are all available on it directly.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmRequest : LlmInferenceSettings
 {
@@ -336,6 +360,7 @@ What `ILlmService.InvokeAsync` returns: the whole call, including every candidat
 state. It implements the Result pattern — provider failures come back as `Error`/`IsRetriable`
 rather than as exceptions.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class LlmResult
 {
@@ -376,6 +401,7 @@ public sealed class LlmResult
 
 `LlmResponse` is now **one candidate**, not the whole response. `LlmChoice` no longer exists.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmResponse
 {
@@ -393,6 +419,7 @@ public sealed record LlmResponse
 
 ### LlmStreamChunk
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class LlmStreamChunk
 {
@@ -414,6 +441,7 @@ public sealed class LlmStreamChunk
 
 ### ToolCall / ToolDefinition
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record ToolCall
 {
@@ -436,6 +464,7 @@ public sealed record ToolDefinition
 
 ### FinishReason
 
+<!-- snippet: signatures -->
 ```csharp
 public enum FinishReason { Streaming, Stop, Length, ToolCalls, ContentFilter, Other }
 ```
@@ -445,6 +474,7 @@ only for `Other`, preserving the provider's original string.
 
 ### ILlmService
 
+<!-- snippet: signatures -->
 ```csharp
 // namespace AITaskAgent.LLM.Abstractions
 public interface ILlmService
@@ -470,6 +500,7 @@ the configuration against it when it binds `AITaskAgent:LlmProviders`. See
 
 ### Model listing
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmModelInfo(
     string Name,
@@ -489,6 +520,7 @@ or `models_failed`. Fields other than `Name` are filled only when the provider's
 
 ### Message and attachments
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record Message
 {
@@ -510,6 +542,7 @@ public sealed record Message
 
 ## Step Results
 
+<!-- snippet: signatures -->
 ```csharp
 public interface ILlmStepResult : IStepResult
 {
@@ -536,6 +569,7 @@ public interface ILlmStepResult<T> : ILlmStepResult, IStepResult<T> { }
 
 ## Tool Base Class
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract class LlmTool : ITool, IDisplayable
 {
@@ -588,6 +622,7 @@ the tool loop returns to the model as the call's error (the step is not cancelle
 
 ### Registry
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class AvailableTools : ITools
 {
@@ -612,6 +647,7 @@ case-insensitive, and `GetAllTools(moduleName)` filters by the assembly name dec
 
 The context LLM steps require. It extends the base `PipelineContext` with the conversation.
 
+<!-- snippet: signatures -->
 ```csharp
 // namespace AITaskAgent.LLM.Conversation.Context
 public record LlmPipelineContext : PipelineContext, IPersistableContextState   // the conversation is saved with a suspended run
@@ -659,6 +695,7 @@ concurrent branches never write into each other.
 
 ## ConversationContext
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class ConversationContext(
     int maxTokens = 4000,
@@ -708,15 +745,20 @@ public sealed class ConversationContext(
 | `RouterStep` | `SwitchStep<IRouterResult>` that routes by the analyzed intention |
 | `YamlLlmStep` | Declarative LLM step (tag `LlmStep`) created by the step registry from YAML; implements `IJsonSchemaStep`, resolves its agent (`profileName`, or the default profile) from `LlmEnvironment`, then from the `ILlmAgentResolver` registered in DI, after its configuration is populated, and fails while the pipeline is built if the name does not exist |
 
+<!-- snippet: signatures -->
 ```csharp
-public class TemplateLlmStep<TIn, TOut>(
-    string name,
-    LlmAgent agent,
-    ITemplateProvider? templateProvider = null,
-    IList<string>? tools = null,          // the step's own tool NAMES, resolved via AvailableTools.Instance
-    string? promptTemplateString = null,   // defaults to agent.PromptTemplate ?? "{name}_prompt.md"
-    string? systemTemplateString = null)  // defaults to none when the agent has a SystemPrompt, else "{name}_system.md"
-    : BaseLlmStep<TIn, TOut>(...);
+public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
+    where TIn : IStepResult
+    where TOut : ILlmStepResult
+{
+    public TemplateLlmStep(
+        string name,
+        LlmAgent agent,
+        ITemplateProvider? templateProvider = null,
+        IList<string>? tools = null,          // the step's own tool NAMES, resolved via AvailableTools.Instance
+        string? promptTemplateString = null,   // defaults to agent.PromptTemplate ?? "{name}_prompt.md"
+        string? systemTemplateString = null);  // defaults to none when the agent has a SystemPrompt, else "{name}_system.md"
+}
 
 public sealed class RouterStep(
     string name,
@@ -730,6 +772,7 @@ public sealed class RouterStep(
 `BaseLlmStep` is `[HooksType(typeof(LlmStepHooks))]`: its `Hooks` property takes an `LlmStepHooks`, the generic
 `StepHooks` plus these slots (namespace `AITaskAgent.LLM.Steps`):
 
+<!-- snippet: signatures -->
 ```csharp
 public record LlmStepHooks : StepHooks
 {
@@ -772,6 +815,7 @@ Built-in filters: `json`, `yaml`, `upcase`, `downcase`, `capitalize`, `strip` / 
 previous one's text; `default` also applies when the value is missing; an unknown filter leaves the value as it
 is and, when the renderer has a logger, logs a warning.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class FileTemplateProvider(
     string folderPath,
@@ -785,6 +829,7 @@ public sealed class FileTemplateProvider(
 Both the code-first path (`TemplateLlmStep`) and the declarative one (`YamlLlmStep`) render through
 the shared helper `PromptTemplateResolver`, so the template surface is identical:
 
+<!-- snippet: signatures -->
 ```csharp
 public static class PromptTemplateResolver
 {

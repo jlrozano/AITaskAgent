@@ -7,6 +7,7 @@ from PipelineVisualizer.
 
 Emits a snapshot of the pipeline context after each step:
 
+<!-- snippet: name snapshot-middleware -->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;
@@ -130,6 +131,13 @@ Serializing `IStepResult` is now viable precisely because a result carries `Step
 Middlewares are registered on the built service provider, not passed per execution. `services` holds the framework
 (`AddAITaskAgent()`) and `step1`, `step2`, `step3` are steps of your own, as in [Basic pipeline](basic-pipeline.md).
 
+<!-- snippet: with snapshot-middleware -->
+<!-- snippet: context
+IServiceCollection services = new ServiceCollection();
+IStep step1 = null!;
+IStep step2 = null!;
+IStep step3 = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Core.Execution;
@@ -201,6 +209,9 @@ whole retry loop happens inside the single `next()` call above.
 To observe individual attempts, listen for `StepStartedEvent`. `RetryMiddleware` emits one for
 every attempt after the first, carrying `AttemptNumber`, for exactly this reason.
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+-->
 ```csharp
 using var retryWatch = eventChannel.Subscribe((evt, ct) =>
 {
@@ -217,6 +228,7 @@ using var retryWatch = eventChannel.Subscribe((evt, ct) =>
 Use with SignalR or SSE for live updates. Scope the subscription to a single execution by passing
 its correlation id, so concurrent runs do not bleed into each other:
 
+<!-- snippet: with snapshot-middleware -->
 ```csharp
 using AITaskAgent.Observability;
 using Microsoft.AspNetCore.SignalR;

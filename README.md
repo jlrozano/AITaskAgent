@@ -1,5 +1,26 @@
 # AITaskAgent Framework
 
+<!-- snippet-context: stubs
+abstract class StubStep(string name) : StepBase(name, typeof(IStepResult), typeof(IStepResult))
+{
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken) => throw new NotImplementedException();
+}
+
+class ParseCsvStep() : StubStep("ParseCsv");
+class ParseJsonStep() : StubStep("ParseJson");
+class ValidateRowsStep() : StubStep("ValidateRows");
+class UnknownFileStep() : StubStep("UnknownFile");
+class SaveImportStep() : StubStep("SaveImport");
+class NormaliseStep() : StubStep("Normalise");
+class FetchUsersStep() : StubStep("FetchUsers");
+class FetchOrdersStep() : StubStep("FetchOrders");
+
+class MetricsMiddleware : IPipelineMiddleware
+{
+    public Task<IStepResult> InvokeAsync(IStep step, IStepResult input, PipelineContext context, Func<CancellationToken, Task<IStepResult>> next, CancellationToken cancellationToken) => next(cancellationToken);
+}
+-->
+
 > [!NOTE]
 > The framework is under active development and is not yet production-ready. APIs and behaviour may change without notice.
 
@@ -103,6 +124,10 @@ its own branch, a `GroupStep` kept in a dictionary keyed by extension. `SwitchSt
 the incoming file and, once the branch is done, the run continues at a common step. An unknown extension goes to an
 error branch instead, and since a pipeline stops at the first error result, that run ends there:
 
+<!-- snippet: with stubs -->
+<!-- snippet: context
+IPipeline pipeline = null!;
+-->
 ```csharp
 // Branches that are not part of the pipeline: one GroupStep per file extension.
 var branches = new Dictionary<string, IStep>(StringComparer.OrdinalIgnoreCase)
@@ -132,6 +157,12 @@ The dictionary can grow while the process runs. Here a NuGet package brings hand
 installs it, registers its steps in the step registry, and the host adds each handler to the dictionary. The next file
 of that type is routed to it, with no change to the pipeline and no restart:
 
+<!-- snippet: context
+IServiceProvider services = null!;
+PluginLoaderOptions loaderOptions = null!;
+ITrustPolicy trustPolicy = null!;
+var branches = new Dictionary<string, IStep>();
+-->
 ```csharp
 // Convention of this example: the package tags its handlers "handler:<extension>", e.g. [StepTag("handler:.xml")].
 IStepRegistry registry = services.GetRequiredService<IStepRegistry>();
@@ -158,17 +189,19 @@ model a step calls and how (provider, model, inference, fallbacks). Several prof
 is told and given (system prompt, tools, skills) is the agent's (`LlmAgent`, or an agent definition `.md`) or the step's.
 
 ```json
-"AITaskAgent": { "LlmProviders": {
-  "Providers": {
-    "Gemini":     { "ServiceType": "gemini", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" },
-    "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" }
-  },
-  "DefaultProfile": "default",
-  "Profiles": {
-    "default": { "Provider": "Gemini", "Model": "gemini-2.5-flash", "Inference": { "Temperature": 0.7, "UseStreaming": true } },
-    "cheap":   { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini",
-                 "Fallbacks": [ { "Provider": "Gemini", "Model": "gemini-2.5-flash" } ] }
-  } } }
+{
+  "AITaskAgent": { "LlmProviders": {
+    "Providers": {
+      "Gemini":     { "ServiceType": "gemini", "ApiKey": "${GEMINI_API_KEY}", "ApiVersion": "v1beta" },
+      "OpenRouter": { "ServiceType": "openrouter", "BaseUrl": "https://openrouter.ai/api/v1/", "ApiKey": "${OPENROUTER_API_KEY}" }
+    },
+    "DefaultProfile": "default",
+    "Profiles": {
+      "default": { "Provider": "Gemini", "Model": "gemini-2.5-flash", "Inference": { "Temperature": 0.7, "UseStreaming": true } },
+      "cheap":   { "Provider": "OpenRouter", "Model": "openai/gpt-4o-mini",
+                   "Fallbacks": [ { "Provider": "Gemini", "Model": "gemini-2.5-flash" } ] }
+    } } }
+}
 ```
 
 `ServiceType` is matched against the `Name` of a registered `ILlmService`. Configuration is validated at startup: an unknown
@@ -276,6 +309,12 @@ from a tool, tag handler or hook (the run pauses after the step that made the re
 any tool whose call pauses the run: the subclass turns the arguments into a `SuspensionRequest`, or into an error text the
 model can correct.
 
+<!-- snippet: context
+IPipeline pipeline = null!;
+IStep[] steps = [];
+IStepResult input = null!;
+PipelineContext context = null!;
+-->
 ```csharp
 var first = await pipeline.ExecuteAsync("approval", steps, input, context);
 if (first is AwaitingInputResult waiting) { /* show waiting.Message; store context */ }
@@ -325,6 +364,11 @@ steps:
     default: [ { id: other, type: ScriptStep, script: "return { note: 'unhandled' };" } ]
 ```
 
+<!-- snippet: context
+IServiceCollection services = null!;
+IStepResult input = null!;
+CancellationToken ct = default;
+-->
 ```csharp
 services.AddAITaskAgent();
 services.AddScriptExtension();      // optional
@@ -435,6 +479,14 @@ goes only to subscribers inside the process.
 `IEventChannel` is a DI singleton. Events route by `CorrelationId`: a subscriber with an id sees only that run; a subscriber
 with none sees everything. One channel is therefore safe for a server running many pipelines.
 
+<!-- snippet: context
+using Newtonsoft.Json;
+
+IServiceProvider provider = null!;
+PipelineContext context = null!;
+HttpResponse response = null!;
+CancellationToken ct = default;
+-->
 ```csharp
 var events = provider.GetRequiredService<IEventChannel>();
 using IDisposable sub = events.Subscribe(async (evt, ct) =>
@@ -508,8 +560,13 @@ hold customer data. Filter the channel in Serilog with the `AITaskAgent.Observab
 
 The framework emits spans on the `ActivitySource` named `AITaskAgent`. Wiring:
 
+<!-- snippet: context
+WebApplicationBuilder builder = null!;
+-->
 ```csharp
 using AITaskAgent.Core;   // AITaskAgentConstants
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 
 builder.Services.AddAITaskAgent();
 builder.Services.AddOpenTelemetry()
@@ -552,7 +609,12 @@ The event bridge is an optional extra: a subscriber of the channel that turns ev
 events (or those of tags, validation or plans) in the trace too, under the span that raised them. It is off by default.
 Enable it in configuration or in code, and register its source next to the framework's:
 
+<!-- snippet: context
+WebApplicationBuilder builder = null!;
+-->
 ```csharp
+using OpenTelemetry.Trace;
+
 builder.Services.AddAITaskAgentEventTelemetry();                  // or AITaskAgent:Observability:EventTelemetry:Enabled = true
 builder.Services.AddOpenTelemetry()
     .WithTracing(t => t.AddSource(AITaskAgentConstants.TelemetryTags.ActivitySourceName)
@@ -641,6 +703,10 @@ A step that YAML should declare carries `[StepTag("Name")]`; its public properti
 extension makes it available. `IExtension` has `Name`, `Register(IExtensionBuilder)` and optional `ConfigurationType` and
 `Info()`. `AddExtension` runs `Register` once per name.
 
+<!-- snippet: with stubs -->
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 public sealed class MyStepsExtension : IExtension
 {
@@ -673,6 +739,7 @@ is live; removing or updating needs a restart.
 
 ### Custom tools
 
+<!-- snippet: name weather-tool -->
 ```csharp
 using AITaskAgent.Core.Models;        // PipelineContext
 using AITaskAgent.LLM.Tools.Base;     // LlmTool
@@ -702,6 +769,10 @@ for a recoverable problem; throw for a system failure (the model then receives `
 An `IPipelineMiddleware` wraps every step of every run. Registration is global and runs in registration order, outside the
 internal middlewares. A middleware is shared by all runs, so keep it stateless.
 
+<!-- snippet: with stubs -->
+<!-- snippet: context
+IServiceProvider provider = null!;
+-->
 ```csharp
 provider.RegisterPipelineMiddleware<MetricsMiddleware>();   // or PipelineMiddlewareRegistry.Register(instance)
 ```
@@ -915,6 +986,10 @@ dotnet add package AITaskAgent.Extensions.Llm.OpenAI --prerelease
 
 See [Installation](https://github.com/jlrozano/AITaskAgent/blob/master/docs/getting-started/installation.md) for the package of each project.
 
+<!-- snippet: with stubs -->
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Core.Execution;
@@ -948,6 +1023,13 @@ var fetchAll = new ParallelStep("FetchAll", new FetchUsersStep(), new FetchOrder
 
 An LLM step needs a profile from configuration (see [LLM steps, profiles and providers](#llm-steps-profiles-and-providers)):
 
+<!-- snippet: with weather-tool -->
+<!-- snippet: context
+using Microsoft.Extensions.Options;
+
+IServiceProvider provider = null!;
+IPipeline pipeline = null!;
+-->
 ```csharp
 // also: using AITaskAgent.LLM.Configuration; using AITaskAgent.LLM.Results; using AITaskAgent.LLM.Steps; using Microsoft.Extensions.Options;
 var env = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;

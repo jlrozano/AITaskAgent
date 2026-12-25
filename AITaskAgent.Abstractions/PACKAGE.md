@@ -15,6 +15,9 @@ dotnet add package AITaskAgent.Abstractions
 
 An extension is the entry point a host or a plugin loader uses to register steps:
 
+<!-- snippet: context
+abstract class NormaliseStep(string name) : AITaskAgent.Core.Steps.StepBase(name, typeof(string), typeof(string));
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 

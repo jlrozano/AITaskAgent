@@ -188,6 +188,9 @@ Console.WriteLine($"Pipeline executed successfully: {!result.HasError}");
 
 ### Enable Debug Logging
 
+<!-- snippet: context
+WebApplicationBuilder builder = null!;
+-->
 ```csharp
 using Microsoft.Extensions.Logging;
 

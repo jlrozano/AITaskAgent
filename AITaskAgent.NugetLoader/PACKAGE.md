@@ -13,6 +13,10 @@ dotnet add package AITaskAgent.NugetLoader
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+string dataDir = "";
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.NugetLoader;

@@ -7,33 +7,52 @@
 From v2 registration is split by assembly. The two-step shape is unchanged: `Add...` on the collection, then
 `UseAITaskAgent()` on the **built** provider.
 
+<!-- snippet: signatures -->
 ```csharp
-// AITaskAgent.Core
-public static IServiceCollection AddAITaskAgentCore(this IServiceCollection services);
-public static IServiceProvider   UseAITaskAgentCore(this IServiceProvider serviceProvider);
-public static IServiceCollection AddAITaskAgentEventTelemetry(this IServiceCollection services,
-    Action<EventTelemetryOptions>? configure = null);                                  // turns on Observability:EventTelemetry
+// AITaskAgent.Core (namespace AITaskAgent.Configuration)
+public static class ServiceCollectionExtensions
+{
+    public static IServiceCollection AddAITaskAgentCore(this IServiceCollection services);
+    public static IServiceProvider   UseAITaskAgentCore(this IServiceProvider serviceProvider);
+    public static IServiceCollection AddAITaskAgentEventTelemetry(this IServiceCollection services,
+        Action<EventTelemetryOptions>? configure = null);                                  // turns on Observability:EventTelemetry
+}
 
-// AITaskAgent.Extensions.Llm
-public static IServiceCollection AddAITaskAgent(this IServiceCollection services);      // Core + LLM
-public static IServiceCollection AddAITaskAgentLlm(this IServiceCollection services);   // only the LLM extension
-public static IServiceProvider   UseAITaskAgent(this IServiceProvider serviceProvider); // UseCore + conversation storage + register ITools
+// AITaskAgent.Extensions.Llm (namespace AITaskAgent.Configuration)
+public static class LlmServiceCollectionExtensions
+{
+    public static IServiceCollection AddAITaskAgent(this IServiceCollection services);      // Core + LLM
+    public static IServiceCollection AddAITaskAgentLlm(this IServiceCollection services);   // only the LLM extension
+    public static IServiceProvider   UseAITaskAgent(this IServiceProvider serviceProvider); // UseCore + conversation storage + register ITools
+}
 
-// AITaskAgent.Yaml
-public static IServiceCollection AddAITaskAgentYaml(this IServiceCollection services);
+// AITaskAgent.Yaml (namespace AITaskAgent.YAML.Configuration)
+public static class YamlServiceCollectionExtensions
+{
+    public static IServiceCollection AddAITaskAgentYaml(this IServiceCollection services);
+}
 
-// AITaskAgent.Extensions.Script
-public static IServiceCollection AddScriptExtension(this IServiceCollection services);
+// AITaskAgent.Extensions.Script (namespace AITaskAgent.Script.Configuration)
+public static class ScriptServiceCollectionExtensions
+{
+    public static IServiceCollection AddScriptExtension(this IServiceCollection services);
+}
 
-// AITaskAgent.Extensions.CSharp
-public static IServiceCollection AddCSharpExtension(this IServiceCollection services);                          // registers the CSharpStep tag
-public static IServiceCollection AddCSharpUnit(this IServiceCollection services, CSharpUnit unit, string packageName); // registers the compiled unit
+// AITaskAgent.Extensions.CSharp (namespace AITaskAgent.CSharp)
+public static class CSharpServiceCollectionExtensions
+{
+    public static IServiceCollection AddCSharpExtension(this IServiceCollection services);                          // registers the CSharpStep tag
+    public static IServiceCollection AddCSharpUnit(this IServiceCollection services, CSharpUnit unit, string packageName); // registers the compiled unit
+}
 
-// AITaskAgent.Core: extensions and the step registry
-public static IServiceCollection AddExtension(this IServiceCollection services, IExtension extension);
-public static IServiceCollection AddExtension<TExtension>(this IServiceCollection services) where TExtension : IExtension, new();
-public static IStepRegistry      GetOrAddStepRegistry(this IServiceCollection services);
-public static HookRegistry       GetOrAddHookRegistry(this IServiceCollection services);
+// AITaskAgent.Core: extensions and the step registry (namespace AITaskAgent.Configuration)
+public static class ExtensionServiceCollectionExtensions
+{
+    public static IServiceCollection AddExtension(this IServiceCollection services, IExtension extension);
+    public static IServiceCollection AddExtension<TExtension>(this IServiceCollection services) where TExtension : IExtension, new();
+    public static IStepRegistry      GetOrAddStepRegistry(this IServiceCollection services);
+    public static HookRegistry       GetOrAddHookRegistry(this IServiceCollection services);
+}
 ```
 
 `AddAITaskAgent()` is `AddAITaskAgentCore()` plus `AddAITaskAgentLlm()`; an application without LLM steps (for instance one
@@ -66,6 +85,7 @@ The extensions shipped in this repository are `LlmExtension` (`AddAITaskAgentLlm
 
 `AITaskAgent.Core.Abstractions` (assembly `AITaskAgent.Abstractions`). Members with a body are default interface members.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IExtension
 {
@@ -195,6 +215,7 @@ app.Services.UseAITaskAgent();
 
 ## PipelineContextFactory
 
+<!-- snippet: signatures -->
 ```csharp
 // AITaskAgent.Core
 public class PipelineContextFactory
@@ -254,19 +275,32 @@ context.Metadata["userId"] = "user-123";
 
 `AITaskAgent.Core.Execution.ServiceProviderPipelineMiddlewareExtensions`
 
+<!-- snippet: signatures -->
 ```csharp
-public static IServiceProvider RegisterPipelineMiddleware<TMiddleware>(this IServiceProvider serviceProvider)
-    where TMiddleware : class, IPipelineMiddleware;
+public static class ServiceProviderPipelineMiddlewareExtensions
+{
+    public static IServiceProvider RegisterPipelineMiddleware<TMiddleware>(this IServiceProvider serviceProvider)
+        where TMiddleware : class, IPipelineMiddleware;
 
-public static IServiceProvider RegisterPipelineMiddlewares(
-    this IServiceProvider serviceProvider,
-    params Type[] middlewareTypes);
+    public static IServiceProvider RegisterPipelineMiddlewares(
+        this IServiceProvider serviceProvider,
+        params Type[] middlewareTypes);
+}
 ```
 
 The middleware is resolved from DI, or created with `ActivatorUtilities` when it is not registered,
 and then stored in the static `PipelineMiddlewareRegistry` (the same instance registered twice is kept once). Middlewares are
 global — they apply to every pipeline execution in the process, in registration order.
 
+<!-- snippet: context
+IHost app = null!;
+
+class ContextBroadcastMiddleware : IPipelineMiddleware
+{
+    public Task<IStepResult> InvokeAsync(IStep step, IStepResult input, PipelineContext context,
+        Func<CancellationToken, Task<IStepResult>> next, CancellationToken cancellationToken) => next(cancellationToken);
+}
+-->
 ```csharp
 // ContextBroadcastMiddleware is a sample class (Samples/PipelineVisualizer); app is the built host.
 app.Services.UseAITaskAgent();
@@ -280,6 +314,9 @@ app.Services.RegisterPipelineMiddleware<ContextBroadcastMiddleware>();
 There is no `ILlmProviderResolver`. The bound configuration is a single `LlmEnvironment` object
 read through `IOptions<T>`:
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+-->
 ```csharp
 using AITaskAgent.LLM.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -301,6 +338,7 @@ not among the configured profiles. See [LLM Namespace](llm-namespace.md).
 
 ## Configuration Keys
 
+<!-- snippet: signatures -->
 ```csharp
 public static class AITaskAgentConfigurationKeys
 {

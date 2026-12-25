@@ -13,6 +13,7 @@ Default implementation of `IEventChannel`. Subscriptions are routed by **`Correl
 subscription created with a correlation id only receives events from that pipeline execution, while
 `null` (the default) makes it global.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class EventChannel : IEventChannel, IAsyncDisposable
 {
@@ -37,6 +38,11 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
 The old generic `Subscribe<TEvent>(Func<TEvent, Task>)` and the capacity-only
 `Subscribe(int capacity)` are gone. Two forms remain:
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+PipelineContext context = null!;
+CancellationToken cancellationToken = default;
+-->
 ```csharp
 // 1. Callback form — the handler runs on a background loop fed by a bounded channel.
 using var subscription = eventChannel.Subscribe(async (evt, ct) =>
@@ -63,6 +69,7 @@ filtered by execution skip it. Events with
 logging: before routing, the channel calls `evt.WriteLog(logger, eventLogLevel)` for every event,
 unless the level is `LogLevel.None`, in which case nothing is logged.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IEventSubscription : IAsyncDisposable
 {
@@ -88,6 +95,7 @@ registration (`AddAITaskAgentCore`) and the channel `PipelineContextFactory` cre
 
 Base record for all events, implementing `IProgressEvent`.
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract record ProgressEventBase : IProgressEvent
 {
@@ -126,6 +134,7 @@ record (such as `StepProgressEvent`). Override it in a derived event to log its 
 
 #### PipelineStartedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record PipelineStartedEvent : ProgressEventBase
 {
@@ -137,6 +146,7 @@ public sealed record PipelineStartedEvent : ProgressEventBase
 
 #### PipelineCompletedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record PipelineCompletedEvent : ProgressEventBase
 {
@@ -150,6 +160,7 @@ public sealed record PipelineCompletedEvent : ProgressEventBase
 
 #### PipelineSuspendedEvent / PipelineResumingEvent / PipelineResumedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record PipelineSuspendedEvent : ProgressEventBase
 {
@@ -201,6 +212,7 @@ the answer through `PipelineSuspension.TryGetResponse`. See
 
 #### StepStartedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepStartedEvent : ProgressEventBase
 {
@@ -220,6 +232,7 @@ directly rather than going through `ObservabilityMiddleware` again.
 
 #### StepCompletedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepCompletedEvent : ProgressEventBase, IStepCompletedEvent
 {
@@ -247,6 +260,7 @@ public interface IStepCompletedEvent : IProgressEvent
 Implements `IProgressEvent` directly rather than deriving from `ProgressEventBase`, so `EventType`
 is a settable `required` property.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepProgressEvent : IProgressEvent
 {
@@ -266,6 +280,7 @@ public sealed record StepProgressEvent : IProgressEvent
 
 #### StepRoutingEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepRoutingEvent : ProgressEventBase
 {
@@ -277,6 +292,7 @@ public sealed record StepRoutingEvent : ProgressEventBase
 
 #### StepValidationEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepValidationEvent : ProgressEventBase
 {
@@ -294,6 +310,7 @@ The error property is `ValidationError` and the attempt counter is `AttemptNumbe
 
 #### StepTimeoutEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record StepTimeoutEvent : ProgressEventBase
 {
@@ -311,6 +328,7 @@ public sealed record StepTimeoutEvent : ProgressEventBase
 
 Emitted by `ParallelStep` around each branch, on the branch's cloned context.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record BranchStartedEvent : ProgressEventBase
 {
@@ -338,6 +356,7 @@ public sealed record BranchCompletedEvent : ProgressEventBase
 
 Emitted when a `LoopStep` reaches `MaxIterations` without a `BreakStepResult`.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LoopExhaustedEvent : ProgressEventBase
 {
@@ -357,6 +376,7 @@ public sealed record LoopExhaustedEvent : ProgressEventBase
 Emitted by `BaseLlmStep` on the first attempt of an invocation (again after a switch to a fallback, which restarts at
 attempt 1), once it has built the request and before calling the model. Retries within a round do not emit it.
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmRequestEvent : ProgressEventBase
 {
@@ -379,6 +399,7 @@ forward them.
 
 #### LlmResponseEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record LlmResponseEvent : ProgressEventBase
 {
@@ -416,6 +437,7 @@ reports no split, no cache figure or the model has no price in `LlmProvider.Mode
 
 #### ToolStartedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record ToolStartedEvent : ProgressEventBase
 {
@@ -429,6 +451,7 @@ public sealed record ToolStartedEvent : ProgressEventBase
 
 #### ToolCompletedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record ToolCompletedEvent : ProgressEventBase
 {
@@ -448,6 +471,7 @@ public sealed record ToolCompletedEvent : ProgressEventBase
 `StepStartedEvent`, `StepCompletedEvent`, `ToolStartedEvent` and `ToolCompletedEvent` carry `string? Display`: a short text rendered from a
 template, null when there is none or the template fails (a failure is logged as a warning and the event goes without it).
 
+<!-- snippet: signatures -->
 ```csharp
 namespace AITaskAgent.Observability;   // AITaskAgent.Abstractions
 
@@ -513,6 +537,7 @@ add one or two sentences saying what you did - never end your reply on the closi
 
 #### TagStartedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record TagStartedEvent : ProgressEventBase
 {
@@ -528,6 +553,7 @@ public sealed record TagStartedEvent : ProgressEventBase
 
 #### TagCompletedEvent
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed record TagCompletedEvent : ProgressEventBase
 {
@@ -582,6 +608,7 @@ their own event records (as `EventTypeName` where applicable).
 
 ## Telemetry Tags
 
+<!-- snippet: signatures -->
 ```csharp
 namespace AITaskAgent.Core;   // assembly AITaskAgent.Abstractions
 

@@ -1,5 +1,14 @@
 # Custom Events
 
+<!-- snippet-context: common
+IEventChannel eventChannel = null!;
+PipelineContext context = null!;
+CancellationToken cancellationToken = default;
+string correlationId = "";
+string Name = "MyStep";
+var order = new { Id = "A-1", Total = 10m };
+-->
+
 ## Overview
 
 Custom events extend the observability stream with information of your own: progress inside a long step, a domain
@@ -16,6 +25,7 @@ framework's own `step.started` / `step.completed` events instead, enrich them (h
 
 Derive a record from `ProgressEventBase` and give it a unique `EventType`:
 
+<!-- snippet: name order-event -->
 ```csharp
 using AITaskAgent.Observability;
 using AITaskAgent.Observability.Events;
@@ -38,6 +48,7 @@ public sealed record OrderApprovedEvent : ProgressEventBase
 
 Send it through `PipelineContext.SendEventAsync`, copying `CorrelationId` and `StepName` from where you are:
 
+<!-- snippet: with common order-event -->
 ```csharp
 await context.SendEventAsync(new OrderApprovedEvent
 {
@@ -58,6 +69,7 @@ without it is skipped by every subscriber filtered by execution, which is what a
 Handlers receive every event as `IProgressEvent`; filter by type. Pass the execution's correlation id to receive only
 that execution:
 
+<!-- snippet: with common order-event -->
 ```csharp
 using IDisposable subscription = eventChannel.Subscribe((evt, ct) =>
 {
@@ -78,6 +90,11 @@ that run alone when no context is passed; see [Event System - Per-execution subs
 For SSE or WebSockets use the reader form and serialize the event object; `JsonConvert.SerializeObject(object)` writes
 the runtime type, so your properties and `EventType` are included:
 
+<!-- snippet: with common -->
+<!-- snippet: context
+using Newtonsoft.Json;
+HttpResponse Response = null!;
+-->
 ```csharp
 Response.ContentType = "text/event-stream";
 
@@ -98,6 +115,7 @@ event in `{ type, eventType, stepName, correlationId, timestamp, data }` before 
 
 ## Base Class Reference
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract record ProgressEventBase : IProgressEvent
 {
@@ -130,7 +148,8 @@ Override it to add your own fields; the channel still decides whether and at whi
 ```csharp
 public sealed record DataProcessedEvent : ProgressEventBase
 {
-    // ...
+    public override string EventType => "data.processed";
+    public required int RecordsProcessed { get; init; }
 
     public override void WriteLog(ILogger logger, LogLevel level) =>
         logger.Log(level,
@@ -144,6 +163,7 @@ the same common-fields line from the interface's default implementation.
 
 ## Emitting Events from Steps
 
+<!-- snippet: name data-step -->
 ```csharp
 using AITaskAgent.Core.Models;
 using AITaskAgent.Core.StepResults;
@@ -195,6 +215,10 @@ public sealed class DataProcessingStep() : TypedStep<StepResult<List<DataRecord>
 
 A hook can send events too, without subclassing the step. `args.Context` is the run's context:
 
+<!-- snippet: with order-event -->
+<!-- snippet: context
+StepBase step = null!;
+-->
 ```csharp
 step.Hooks = new StepHooks
 {
@@ -268,6 +292,16 @@ Another complete example, `ContextSnapshotEvent` sent by a middleware after each
 There is no generic `Subscribe<TEvent>`. The handler receives every event as `IProgressEvent` and filters by type; an
 optional `correlationId` narrows the subscription to one pipeline execution.
 
+<!-- snippet: with data-step -->
+<!-- snippet: context
+IServiceProvider services = null!;
+AnalyticsClient analytics = null!;
+
+class AnalyticsClient
+{
+    public Task TrackAsync(string name, object data) => Task.CompletedTask;
+}
+-->
 ```csharp
 var eventChannel = services.GetRequiredService<IEventChannel>();
 
@@ -297,6 +331,11 @@ that. The handler gets `CancellationToken.None`, and an exception it throws is l
 `IPipeline.ExecuteAsync` also accepts a `subscribers` argument. When no `context` is passed, those handlers get an
 `EventChannel` created for that run alone, which is the cleanest way to isolate concurrent executions:
 
+<!-- snippet: context
+IPipeline pipeline = null!;
+IReadOnlyList<IStep> steps = [];
+string input = "";
+-->
 ```csharp
 await pipeline.ExecuteAsync(
     name: "MyPipeline",
@@ -307,6 +346,11 @@ await pipeline.ExecuteAsync(
 
 ## Event for Streaming Updates
 
+<!-- snippet: with common -->
+<!-- snippet: context
+List<string> items = [];
+Task ProcessItemAsync(string item, CancellationToken ct) => Task.CompletedTask;
+-->
 ```csharp
 public sealed record ProgressUpdateEvent : ProgressEventBase
 {

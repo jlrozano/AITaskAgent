@@ -40,6 +40,14 @@ the other extensions have filled.
 `Pipeline` is a **sealed class implementing `IPipeline`**, registered as a singleton by
 `AddAITaskAgentCore()` (which `AddAITaskAgent()` calls). Resolve it from DI — it is no longer a static executor.
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+IStep step1 = null!;
+IStep step2 = null!;
+IStepResult initialInput = null!;
+PipelineContext pipelineContext = null!;
+CancellationToken ct = default;
+-->
 ```csharp
 var pipeline = serviceProvider.GetRequiredService<IPipeline>();
 
@@ -208,10 +216,20 @@ The pipeline is a **Dynamic Execution Graph**:
 
 Any step can inject additional steps via `IStepResult.NextSteps`:
 
-```csharp
-protected override Task<MyResult> ExecuteAsync(...)
+<!-- snippet: context
+class MyResult(IStep step, string? value = null) : StepResult<string>(step, value);
+
+class AdditionalStep : StepBase
 {
-    MyResult result = CreateResult(value);         // or new MyResult(this, value): results take the producing step
+    public AdditionalStep() : base("additional", typeof(IStepResult), typeof(IStepResult)) { }
+    protected override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken) => throw new NotImplementedException();
+}
+-->
+<!-- snippet: in abstract class MyStep() : TypedStep<StepResult<string>, MyResult>("my") -->
+```csharp
+protected override Task<MyResult> ExecuteAsync(StepResult<string> input, PipelineContext context, int attempt, MyResult? lastStepResult, CancellationToken cancellationToken)
+{
+    MyResult result = CreateResult(input.Value);         // or new MyResult(this, value): results take the producing step
     result.NextSteps.Add(new AdditionalStep());  // Will execute next
     return Task.FromResult(result);
 }
@@ -278,6 +296,15 @@ See [the flow-control diagram](../assets/images/flow-control-nextsteps.png) for 
 relates to the other flow-control steps.
 
 **Usage pattern:**
+<!-- snippet: context
+record MyPayload(string Type);
+
+class MyInput(IStep step, MyPayload? value = null) : StepResult<MyPayload>(step, value);
+
+IStep stepA = null!;
+IStep stepB = null!;
+IStep defaultStep = null!;
+-->
 ```csharp
 var router = new SwitchStep<MyInput>("Router", (input, ctx) =>
 {
@@ -307,6 +334,12 @@ an `IntentionOption` catalogue — there is no enum type parameter.
 See [Intention Routing](../guides/intention-routing.md) for the full contract, including what
 happens when the model invents a route.
 
+<!-- snippet: context
+LlmAgent agent = null!;
+IStep salesPipeline = null!;
+IStep supportPipeline = null!;
+IStep faqPipeline = null!;
+-->
 ```csharp
 var options = new List<IntentionOption>
 {
@@ -338,6 +371,7 @@ var router = new RouterStep("Route", new Dictionary<string, IStep>
 
 ## Key Interfaces
 
+<!-- snippet: signatures -->
 ```csharp
 // Step execution
 public interface IStep { ... }   // includes RequiredContext

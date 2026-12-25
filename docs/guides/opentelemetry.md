@@ -1,5 +1,10 @@
 # OpenTelemetry Integration
 
+<!-- snippet-context: host
+WebApplicationBuilder builder = null!;
+StepBase step = null!;
+-->
+
 ## Overview
 
 AITaskAgent has built-in OpenTelemetry support. The framework emits traces via `System.Diagnostics.Activity` which are automatically captured by OpenTelemetry.
@@ -164,6 +169,7 @@ The UI is on `http://localhost:18888` and the OTLP/gRPC endpoint on `http://loca
 OTLP/HTTP port, 18890, in its start-up banner; the .NET exporter speaks gRPC by default). With
 `OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`:
 
+<!-- snippet: with host -->
 ```csharp
 using AITaskAgent.Core;          // AITaskAgentConstants
 using OpenTelemetry;             // WithLogging, UseOtlpExporter
@@ -192,8 +198,12 @@ which shows up as a `dotnet-cli` resource; run the built DLL to avoid it.
 
 ### Configuration
 
+<!-- snippet: with host -->
 ```csharp
 using Azure.Monitor.OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("MyAIAgent"))
@@ -243,8 +253,12 @@ Seq supports OTLP ingestion natively.
 
 ### Configuration
 
+<!-- snippet: with host -->
 ```csharp
 using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("MyAIAgent"))
@@ -282,7 +296,10 @@ services:
 
 ## Jaeger
 
+<!-- snippet: with host -->
 ```csharp
+using OpenTelemetry.Trace;
+
 builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddSource(AITaskAgentConstants.TelemetryTags.ActivitySourceName)
@@ -436,6 +453,7 @@ The `Step.<name>` span can be enriched per step, with the same three mechanisms 
 - for tools, the protected `EnrichActivityBefore` / `EnrichActivityAfter` of `LlmTool` on the `Tool.<name>` span (any other
   `ITool` can tag `Activity.Current`, which is that span while it runs).
 
+<!-- snippet: with host -->
 ```csharp
 using AITaskAgent.Core.Hooks;
 using System.Diagnostics;
@@ -457,6 +475,16 @@ Inside a step, a tool or a hook, open spans with `Telemetry.StartActivity` (`AIT
 framework's `ActivitySource`, so `AddSource("AITaskAgent")` already exports it, the current span (the step's) becomes its
 parent, and it returns `null` when `EnableTracing` is off:
 
+<!-- snippet: context
+string customerId = "";
+CancellationToken cancellationToken = default;
+OrdersRepository repository = null!;
+
+class OrdersRepository
+{
+    public Task<List<string>> FindAsync(string customerId, CancellationToken cancellationToken) => throw new NotImplementedException();
+}
+-->
 ```csharp
 using AITaskAgent.Core.Base;
 using System.Diagnostics;
@@ -475,6 +503,7 @@ need their own `AddSource(...)`.
 Create a `Meter` of your own and add it to the OpenTelemetry metrics pipeline next to the framework's; record from a
 step, a hook or a middleware:
 
+<!-- snippet: with host -->
 ```csharp
 using AITaskAgent.Core;          // AITaskAgentConstants
 using AITaskAgent.Core.Hooks;    // StepHooks
@@ -519,6 +548,7 @@ validation or plans) in the trace too.
 `ActivitySource`. It uses only `System.Diagnostics`: the framework references no OpenTelemetry package, so the host adds the
 exporter and `AddSource("AITaskAgent.Events")`. It is off by default; either of these turns it on (`UseAITaskAgent` starts it):
 
+<!-- snippet: with host -->
 ```csharp
 builder.Services.AddAITaskAgentEventTelemetry(options => options.IncludeContent = false);
 ```
@@ -568,6 +598,9 @@ If the built-in tags are not what you need, there are two manual ways to get eve
   when the event was created) or correlate through the `correlation.id` tag, which the framework also puts on its pipeline
   and step spans.
 
+<!-- snippet: context
+IEventChannel eventChannel = null!;
+-->
 ```csharp
 using AITaskAgent.Core;            // AITaskAgentConstants
 using AITaskAgent.Observability;   // IEventChannel
@@ -597,8 +630,13 @@ Events sent with `SuppressFromUser = true` never reach subscribers, so they cann
 
 `Pipeline` opens a logging scope around every step it executes:
 
+<!-- snippet: context
+ILogger logger = null!;
+PipelineContext context = null!;
+StepBase step = null!;
+-->
 ```csharp
-logger.BeginScope(new { Path = context.CurrentStepPath, Step = step.Name, context.CorrelationId })
+logger.BeginScope(new { Path = context.CurrentStepPath, Step = step.Name, context.CorrelationId });
 ```
 
 - **`Step`**: name of the step.
@@ -620,6 +658,9 @@ middlewares while a step runs are inside it, provided the logging provider recor
 To get properties every provider understands, open your own scope with a dictionary in a middleware. Registered
 middlewares wrap the whole step, retries included:
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Execution;   // RegisterPipelineMiddleware

@@ -218,6 +218,7 @@ user can decrypt (DPAPI and the key file belong to that user), and in memory the
 
 ## 6. Execution — `RunManager`
 
+<!-- snippet: signatures RunManager -->
 ```csharp
 // API summary (signatures only; not compilable).
 Task<string> StartAsync(RunRequest request, CancellationToken ct = default); // §9.5
@@ -404,6 +405,7 @@ has the slot `selectConversation` (`Func<SelectConversationArgs, Task>`, help to
 
 ## 8. Sessions — `SessionManager` and `SessionStore` (architecture §11)
 
+<!-- snippet: signatures SessionManager -->
 ```csharp
 // API summary (signatures only; not compilable).
 SessionDto Create(string packageId, string? title = null);         // PackageNotFoundException (404) / DuplicatePackageIdException (409)
@@ -489,23 +491,51 @@ working copy never leaves the API (`PackageSession.WorkDirectory` is `internal`)
 
 ### 9.2 `PackageArchive`, `PackageContents`, `PackageManifest`
 
+<!-- snippet: signatures -->
 ```csharp
 // API summary (signatures only; not compilable).
 static class PackageArchive {
-  PackageContents Read(string path | Stream | byte[], YamlReader? reader = null, PackageLimits? limits = null);
-  byte[] Write(PackageContents, YamlReader? = null, PackageLimits? = null);          // deterministic
-  void WriteFile(string path, PackageContents, YamlReader? = null, PackageLimits? = null, Action<string>? afterValidated = null); // atomic
-  void Validate(PackageContents, YamlReader? = null, PackageLimits? = null);
-  void ExtractTo(PackageContents, string directory);            // checks every path; never ExtractToDirectory
+  PackageContents Read(string path, YamlReader? reader = null, PackageLimits? limits = null);   // also Read(Stream zip, ...) and Read(byte[] zip, ...)
+  PackageContents Read(Stream zip, YamlReader? reader = null, PackageLimits? limits = null);
+  PackageContents Read(byte[] zip, YamlReader? reader = null, PackageLimits? limits = null);
+  byte[] Write(PackageContents contents, YamlReader? reader = null, PackageLimits? limits = null);          // deterministic
+  void WriteFile(string path, PackageContents contents, YamlReader? reader = null, PackageLimits? limits = null, Action<string>? afterValidated = null); // atomic
+  void Validate(PackageContents contents, YamlReader? reader = null, PackageLimits? limits = null);
+  void ExtractTo(PackageContents contents, string directory);   // checks every path; never ExtractToDirectory
   PackageContents FromDirectory(string directory);              // a working copy or `package unpack` → contents
-  string Sha256Of(string path | byte[]);                        // lowercase hex
+  string Sha256Of(string path);                                 // lowercase hex; also Sha256Of(byte[] bytes)
+  string Sha256Of(byte[] bytes);
 }
-sealed class PackageContents { PackageContents(PackageManifest); PackageManifest Manifest; IReadOnlyDictionary<string, byte[]> Entries; SchemaNames; PromptNames;
-  Set/SetText/Remove/Has/TryGet/TryGetText; SetManifest; Fingerprint(); SameAs(other); }
-sealed record PackageLimits { MaxZipBytes=20 MiB; MaxTotalBytes=50 MiB; MaxEntries=500; MaxEntryBytes=5 MiB; MaxRatio=100; RatioFromBytes=64 KiB }
-sealed class PackageManifest { Format, FormatVersion, Kind, Id, Name, Description?, CreatedAt, UpdatedAt, Generator?, CSharp?, Scripts?, Requires?, Templates? (JsonArray), Extra;
-  static Create(name, kind = "workflow", description = null); ToBytes(); static Parse(json); Clone(); }
-static class PackageFormat { Format, CurrentVersion = 1, KindWorkflow/KindConfig/KindTemplate, entry names, NewId(), IsValidId(id) }
+sealed class PackageContents {
+  PackageContents(PackageManifest manifest);
+  PackageManifest Manifest { get; }
+  IReadOnlyDictionary<string, byte[]> Entries { get; }
+  IReadOnlyList<string> SchemaNames { get; }
+  IReadOnlyList<string> PromptNames { get; }
+  void Set(string name, byte[] bytes);
+  void SetText(string name, string text);
+  bool Remove(string name);
+  bool Has(string name);
+  byte[]? TryGet(string name);
+  string? TryGetText(string name);
+  void SetManifest(PackageManifest manifest);
+  Dictionary<string, string> Fingerprint();
+  bool SameAs(PackageContents other);
+}
+sealed record PackageLimits { long MaxZipBytes; long MaxTotalBytes; int MaxEntries; long MaxEntryBytes; int MaxRatio; long RatioFromBytes; }   // 20 MiB, 50 MiB, 500, 5 MiB, 100, 64 KiB
+sealed class PackageManifest {
+  string Format { get; set; }  int FormatVersion { get; set; }  string Kind { get; set; }  string Id { get; set; }  string Name { get; set; }
+  string? Description { get; set; }  DateTimeOffset CreatedAt { get; set; }  DateTimeOffset UpdatedAt { get; set; }  string? Generator { get; set; }
+  ManifestCSharp? CSharp { get; set; }  List<ManifestScript>? Scripts { get; set; }  ManifestRequires? Requires { get; set; }
+  JsonArray? Templates { get; set; }  Dictionary<string, JsonElement>? Extra { get; set; }
+  static PackageManifest Create(string name, string kind = "workflow", string? description = null);
+  byte[] ToBytes();  static PackageManifest Parse(string json);  PackageManifest Clone();
+}
+static class PackageFormat {
+  const string Format; const int CurrentVersion;   // 1
+  const string KindWorkflow, KindConfig, KindTemplate;   // plus the entry names
+  static string NewId();  static bool IsValidId(string? id);
+}
 ```
 
 - Entries accepted according to `manifest.kind` (`Packages/PackageArchive.cs:496-538`): `workflow`: `manifest.json`, `workflow.yaml`,
@@ -540,6 +570,7 @@ Errors (all in `WorkflowDesigner.Core.Packages`, `Packages/PackageExceptions.cs`
 
 ### 9.3 `PackageStore`
 
+<!-- snippet: signatures PackageStore -->
 ```csharp
 // API summary (signatures only; not compilable).
 string WorkspaceDirectory, WorkflowsDirectory, DataDirectory, IndexPath;   string DataDirectoryOf(string packageId);
@@ -605,17 +636,22 @@ ExtractedPackage OpenFolder(string directory);                      // folder wi
 
 ### 9.4 Validation and tools per package
 
+<!-- snippet: signatures -->
 ```csharp
 // API summary (signatures only; not compilable).
-interface IPackageFolder { string PackageId; string PackageName; WorkspaceStore Workspace; ConfigStore Config; PackageManifest Manifest; }  // PackageSession and ExtractedPackage
+interface IPackageFolder { string PackageId { get; } string PackageName { get; } WorkspaceStore Workspace { get; } ConfigStore Config { get; } PackageManifest Manifest { get; } }  // PackageSession and ExtractedPackage
 
-WorkflowValidator:
-  Task<ValidationResult> ValidateAsync(string packageId, WorkflowDocument)       // the package must be open
-  Task<ValidationResult> ValidateYamlAsync(string packageId, string yaml)
-  Task<ValidationResult> ValidateAsync(IPackageFolder, WorkflowDocument)
-  Task<ValidationResult> ValidateYamlAsync(IPackageFolder, string yaml)
-  Task<ValidationResult> ValidatePackageAsync(IPackageFolder)                     // its own workflow.yaml (CLI validate)
-ToolCatalog:  new ToolCatalog(ILoggerFactory? = null, WorkflowDesignerOptions? = null);  Task<ToolListing> ListAsync(ConfigStore config, ct)
+class WorkflowValidator {
+  Task<ValidationResult> ValidateAsync(string packageId, WorkflowDocument document);       // the package must be open
+  Task<ValidationResult> ValidateYamlAsync(string packageId, string yaml);
+  Task<ValidationResult> ValidateAsync(IPackageFolder package, WorkflowDocument document);
+  Task<ValidationResult> ValidateYamlAsync(IPackageFolder package, string yaml);
+  Task<ValidationResult> ValidatePackageAsync(IPackageFolder package);                     // its own workflow.yaml (CLI validate)
+}
+class ToolCatalog {
+  ToolCatalog(ILoggerFactory? loggerFactory = null, WorkflowDesignerOptions? options = null);
+  Task<ToolListing> ListAsync(ConfigStore environment, CancellationToken cancellationToken = default);
+}
 ```
 
 Schemas, profiles and tools are checked against **the package**. `warnings` adds (additive, does not change `ok`) a
@@ -624,11 +660,15 @@ used if the `systemPrompt` or `userPrompt` of some step is exactly its name (`Va
 
 ### 9.5 Executions per package
 
+<!-- snippet: signatures -->
 ```csharp
 // API summary (signatures only; not compilable).
-record RunRequest { string? PackageId; PackageSource Source = Working; string? PackageFile; string? PackageDirectory;
-                    WorkflowDocument? Document; JsonNode? Input; RunContextRequest? Context;
-                    bool ExecTrusted = false; }   // JSON: package, source, document, input, context (PackageFile, PackageDirectory and ExecTrusted are [JsonIgnore])
+record RunRequest {
+  string? PackageId { get; init; }  PackageSource Source { get; init; }  // Working by default
+  string? PackageFile { get; init; }  string? PackageDirectory { get; init; }
+  WorkflowDocument? Document { get; init; }  JsonNode? Input { get; init; }  RunContextRequest? Context { get; init; }
+  bool ExecTrusted { get; init; }   // false by default
+}   // JSON: package, source, document, input, context (PackageFile, PackageDirectory and ExecTrusted are [JsonIgnore])
 enum PackageSource { Working, Saved }                                                           // JSON "working" | "saved"
 ```
 
@@ -660,12 +700,15 @@ InheritsAllEnvironment }`: names of the variables, never their values, and no `s
 
 Converts a workspace of the older flat layout (loose `workflows/*.yaml` and `environment.json`) into packages.
 
+<!-- snippet: signatures WorkspaceMigration -->
 ```csharp
 // API summary (signatures only; not compilable).
 bool IsLegacy();                              // there is an environment.json or workflows/*.yaml
 MigrationReport Run(bool dryRun = false);     // idempotent
-record MigrationReport { DryRun, Needed, LegacyDirectory?, Packages[] (name, id, file, created, schemas, prompts, missingSchemas),
-                         ConfigLibrary?, Sessions, SuspendedRuns, EncryptedKeysPending, Warnings[], Errors[] }
+record MigrationReport { bool DryRun; bool Needed; string? LegacyDirectory; IReadOnlyList<MigratedPackage> Packages; string? ConfigLibrary;
+                         int Sessions; int SuspendedRuns; bool EncryptedKeysPending; IReadOnlyList<string> Warnings; IReadOnlyList<string> Errors; }
+record MigratedPackage { string Name; string? Id; string File; bool Created; IReadOnlyList<string> Schemas; IReadOnlyList<string> Prompts;
+                         IReadOnlyList<string> MissingSchemas; }
 ```
 
 - Validates and builds everything in memory before writing (`dryRun` stops there). For each `workflows/<n>.yaml`: `workflows/<n>.zip`
@@ -694,33 +737,51 @@ Reference tests: `SecretsV2Tests`, `LibraryConfigTests` and `TemplateTests`.
 
 ### 10.1 Master password and `enc:v2:` (`Workspace/`)
 
+<!-- snippet: signatures -->
 ```csharp
 // API summary (signatures only; not compilable).
 // Registration: AddWorkflowDesigner adds MasterKeyProvider with TryAdd (it takes WorkflowDesignerOptions.MasterKey or WORKFLOW_DESIGNER_KEY),
 // and always LibraryStore and SecretsManager. ISecretProtector stays the user's protector (it only reads enc:v1).
-class WorkflowDesignerOptions { string? MasterKey; bool RequireMasterKeyForNewSecrets; }   // the second, false by default
+class WorkflowDesignerOptions { string? MasterKey { get; set; } bool RequireMasterKeyForNewSecrets { get; set; } }   // the second, false by default
 
 sealed class MasterKeyProvider {
-  const string EnvironmentVariable = "WORKFLOW_DESIGNER_KEY"; const string FromEnvironment/FromConfiguration/FromSession;   // "environment" | "configuration" | "session"
+  const string EnvironmentVariable = "WORKFLOW_DESIGNER_KEY";
+  const string FromEnvironment = "environment", FromConfiguration = "configuration", FromSession = "session";
   MasterKeyProvider(string? configuredPassword = null);   // configuration > environment variable; locked if there is neither
   static MasterKeyProvider ForPassword(string password);   // unlocked, source "session" (rekey, tests)
-  bool IsUnlocked; string? Source; int Iterations;          // Iterations = 600 000 (not user-configurable)
+  bool IsUnlocked { get; }  string? Source { get; }  int Iterations { get; }   // Iterations = 600 000 (not user-configurable)
   void Unlock(string password, IEnumerable<string>? verifiers = null);  // checks against the verifiers; WrongMasterKeyException if it opens none; without verifiers it accepts any
   void Lock();                                              // forgets the password and the derived keys, wherever they came from
 }
-sealed class SecretsManager(MasterKeyProvider, PackageStore, LibraryStore) {   // what /api/secrets/* uses
+sealed class SecretsManager(MasterKeyProvider keys, PackageStore packages, LibraryStore library) {   // what /api/secrets/* uses
   SecretsStatus Status();            // { unlocked, source, hasEncryptedSecrets, firstTime }  (firstTime = no verifier in packages or library)
   void Unlock(string password);      // keys.Unlock(password, KnownVerifiers())
   void Lock();
   IReadOnlyList<string> KnownVerifiers();   // Secrets.Verifier of the saved zips (index) and of the library configurations
 }
-sealed class PasswordSecretProtector : ISecretProtector { const int DefaultIterations = 600_000; MinIterations = 1_000; MaxIterations = 10_000_000; SaltSize = 16;
-  PasswordSecretProtector(MasterKeyProvider keys, byte[] salt, int iterations); static byte[] NewSalt(); string Format(byte[] payload); }
-static class ApiKeySecrets { const string Prefix = "enc:v1:", PrefixV2 = "enc:v2:";
-  IsEncrypted(v) /*v1 or v2*/; IsV1; IsV2; Encrypt(ISecretProtector, text) /*v1*/; EncryptV2(PasswordSecretProtector, text);
-  Decrypt(ISecretProtector, provider, value); Decrypt(ISecretProtector legacy, MasterKeyProvider? keys, provider, value) /*dispatches by prefix*/;
-  DecryptV2(MasterKeyProvider?, provider, subject, value); TryParseV2(value, out salt, out iterations, out payload); }
-static class ConfigSecrets { string? GetVerifier(JsonObject?); SetVerifier(JsonObject, string); Remove(JsonObject); }   // Secrets.Verifier section
+sealed class PasswordSecretProtector : ISecretProtector {
+  const int DefaultIterations = 600_000, MinIterations = 1_000, MaxIterations = 10_000_000, SaltSize = 16;
+  PasswordSecretProtector(MasterKeyProvider keys, byte[] salt, int iterations);
+  static byte[] NewSalt();
+  string Format(byte[] payload);
+}
+static class ApiKeySecrets {
+  const string Prefix = "enc:v1:", PrefixV2 = "enc:v2:";
+  static bool IsEncrypted(string? value);   // v1 or v2
+  static bool IsV1(string? value);
+  static bool IsV2(string? value);
+  static string Encrypt(ISecretProtector protector, string plaintext);   // v1
+  static string EncryptV2(PasswordSecretProtector protector, string plaintext);
+  static string Decrypt(ISecretProtector protector, string provider, string value);
+  static string Decrypt(ISecretProtector legacy, MasterKeyProvider? keys, string provider, string value);   // dispatches by prefix
+  static string DecryptV2(MasterKeyProvider? keys, string provider, string subject, string value);
+  static bool TryParseV2(string? value, out byte[] salt, out int iterations, out byte[] payload);
+}
+static class ConfigSecrets {   // Secrets.Verifier section
+  static string? GetVerifier(JsonObject? config);
+  static void SetVerifier(JsonObject config, string verifier);
+  static void Remove(JsonObject config);
+}
 ```
 
 - **Format**: `enc:v2:<saltB64url>.<iterations>.<base64(nonce[12] | tag[16] | ciphertext)>`, AES-256-GCM, key PBKDF2-HMAC-SHA256 with
@@ -753,17 +814,22 @@ static class ConfigSecrets { string? GetVerifier(JsonObject?); SetVerifier(JsonO
   password and pays no derivation cost.
 - **Export without keys and rekey** (`Packages/PackageSecrets.cs`):
 
+<!-- snippet: signatures -->
 ```csharp
 // API summary (signatures only; not compilable).
-PackageStore.Export(string packageId, SecretsExportMode secrets, StripStyle style = StripStyle.Variables) → ExportedPackage(FileName, Content, RequiredVariables?, Blanked?)
-// Keep = the saved zip as is. Strip: every secret (literal or encrypted) → ${WD_<SERVER>_<KEY>} (uppercase, non-alphanumerics to '_';
-// provider: WD_<PROVIDER>_APIKEY; MCP: WD_<SERVER>_<HEADER|VARIABLE>; clashes → suffix _2, _3) or "" with StripStyle.Empty (Blanked lists what was emptied).
-// ${VAR} and empty values are not touched; the Secrets section is removed. RequiredVariables sorted, no repeats.
-static PackageSecrets.Strip(PackageContents, StripStyle style = StripStyle.Variables) → StripResult(RequiredVariables, Blanked, Replaced)   // in place on the contents (CLI strip-secrets)
-static PackageSecrets.StripConfig(JsonObject, StripStyle style = StripStyle.Variables) → StripResult                            // on a config.json (library)
-PackageStore.Rekey(string packageId, RekeyRequest) → RekeyReport(Changed, Rekeyed, Failed[])                  // saved zip; PackageOpenException if open here; PackageReadOnlyException if another process holds it
-static PackageSecrets.RekeyFile(string zipPath, RekeyRequest, ISecretProtector legacy, YamlReader? = null)    // any zip (CLI package rekey)
-record RekeyRequest { string? OldPassword; required string NewPassword; }   // OldPassword null = the v2 values already use NewPassword (--from-v1)
+class PackageStore {
+  ExportedPackage Export(string packageId, SecretsExportMode secrets, StripStyle style = StripStyle.Variables);   // ExportedPackage(FileName, Content, RequiredVariables?, Blanked?)
+  // Keep = the saved zip as is. Strip: every secret (literal or encrypted) → ${WD_<SERVER>_<KEY>} (uppercase, non-alphanumerics to '_';
+  // provider: WD_<PROVIDER>_APIKEY; MCP: WD_<SERVER>_<HEADER|VARIABLE>; clashes → suffix _2, _3) or "" with StripStyle.Empty (Blanked lists what was emptied).
+  // ${VAR} and empty values are not touched; the Secrets section is removed. RequiredVariables sorted, no repeats.
+  RekeyReport Rekey(string packageId, RekeyRequest request);   // RekeyReport(Changed, Rekeyed, Failed[]); saved zip; PackageOpenException if open here; PackageReadOnlyException if another process holds it
+}
+static class PackageSecrets {
+  static StripResult Strip(PackageContents contents, StripStyle style = StripStyle.Variables);       // StripResult(RequiredVariables, Blanked, Replaced); in place on the contents (CLI strip-secrets)
+  static StripResult StripConfig(JsonObject config, StripStyle style = StripStyle.Variables);        // on a config.json (library)
+  static RekeyReport RekeyFile(string zipPath, RekeyRequest request, ISecretProtector legacy, YamlReader? reader = null);   // any zip (CLI package rekey)
+}
+record RekeyRequest { string? OldPassword { get; init; } required string NewPassword { get; init; } }   // OldPassword null = the v2 values already use NewPassword (--from-v1)
 ```
 
   `Rekey` reads the v1 values with the user's protector, the v2 ones with the old password, encrypts everything with the new one and a
@@ -782,12 +848,13 @@ record RekeyRequest { string? OldPassword; required string NewPassword; }   // O
 with the package reader and writer. Names per `WorkspaceStore.ValidateName`. `LibraryKind { Config, Template }`
 (`kind.Segment()` = `configs`|`templates` for the path; `LibraryKinds.TryParse`).
 
+<!-- snippet: signatures LibraryStore -->
 ```csharp
 // API summary (signatures only; not compilable).
-IReadOnlyList<LibraryItemSummary> List(LibraryKind);  LibraryItemSummary Get(kind, name);  bool Exists(kind, name);
-ExportedPackage Export(kind, name);                                  // GET /library/{kind}/{n}/export
-LibraryItemSummary Import(kind, Stream zip, string? name = null);    // validates everything before writing; other kind → InvalidPackageException("wrong-kind"); invalid template → "invalid-template"; id repeated in the folder → new id
-LibraryItemSummary Rename(kind, name, newName);  bool Delete(kind, name);   // touch no package
+IReadOnlyList<LibraryItemSummary> List(LibraryKind kind);  LibraryItemSummary Get(LibraryKind kind, string name);  bool Exists(LibraryKind kind, string name);
+ExportedPackage Export(LibraryKind kind, string name);                                  // GET /library/{kind}/{n}/export
+LibraryItemSummary Import(LibraryKind kind, Stream zip, string? name = null);    // validates everything before writing; other kind → InvalidPackageException("wrong-kind"); invalid template → "invalid-template"; id repeated in the folder → new id
+LibraryItemSummary Rename(LibraryKind kind, string name, string newName);  bool Delete(LibraryKind kind, string name);   // touch no package
 // Configurations
 LibraryItemSummary SaveConfigFromPackage(string name, IPackageFolder package, SecretsExportMode secrets, StripStyle style = StripStyle.Variables, string? description = null, bool overwrite = false);
 JsonObject ReadConfig(string name);                                  // masked, like a package's
@@ -824,14 +891,15 @@ IReadOnlyList<string> KnownVerifiers();  bool HasEncryptedSecrets();
 `EmitTemplateWithMap`, with the same round-trip guarantees as workflows. `TemplateDocument { Name, Description?, Parameters?, Steps }`
 (JSON camelCase).
 
+<!-- snippet: signatures LibraryStore -->
 ```csharp
 // API summary (signatures only; not compilable).
 Task<TemplateDetail> GetTemplateAsync(string name);                   // { manifest, template, layout?, parameters?, requires, schemas[], prompts[], sha256, warnings[] }
 Task<LibraryItemSummary> CreateTemplateAsync(string name, TemplateContent content);   // from scratch; LibraryNameConflictException if it exists
 Task<LibraryItemSummary> SaveTemplateAsync(string name, TemplateContent content);     // PUT /library/templates/{n}: metadata and content; keeps id and createdAt
 class TemplateContent { string? Description; JsonObject? Parameters; List<StepNode> Steps; WorkflowLayout? Layout; Dictionary<string,string>? Schemas; Dictionary<string,string>? Prompts; }  // replaces the whole content
-TemplateSelectionInfo SuggestTemplateParameters(PackageSession, IReadOnlyList<string> stepIds, WorkflowDocument? document = null);   // → { stepIds[], candidates[], schemas[], prompts[], warnings[] }
-Task<LibraryItemSummary> CreateTemplateFromSelectionAsync(PackageSession, CreateTemplateRequest);   // { name, description?, stepIds[], parameters[{key,name,description?}], document?, overwrite }
+TemplateSelectionInfo SuggestTemplateParameters(PackageSession session, IReadOnlyList<string> stepIds, WorkflowDocument? document = null);   // → { stepIds[], candidates[], schemas[], prompts[], warnings[] }
+Task<LibraryItemSummary> CreateTemplateFromSelectionAsync(PackageSession session, CreateTemplateRequest request);   // { name, description?, stepIds[], parameters[{key,name,description?}], document?, overwrite }
 Task<InstantiateResult> InstantiateAsync(string templateName, PackageSession target, InstantiateRequest request, IReadOnlyCollection<string>? availableTools = null);
 IReadOnlyList<TemplateOrigin> TemplateOrigins(PackageManifest manifest);   // { template, templateId?, sha256?, insertedAt?, stepIds[], status: unchanged|changed|missing }
 ```

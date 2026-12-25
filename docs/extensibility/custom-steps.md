@@ -1,5 +1,21 @@
 # Custom Steps
 
+<!-- snippet-context: step-host
+public sealed class PartialWork;
+public sealed class ApprovalDecision;
+
+public abstract partial class X : StepBase
+{
+    protected X() : base("x", typeof(IStepResult), typeof(IStepResult)) { }
+
+    protected IDisposable? _disposableResource;
+    protected List<string> _endpoints = [];
+    protected int _endpointIndex;
+    protected PartialWork? _partialWork;
+    protected ApprovalDecision? _approval;
+}
+-->
+
 ## Overview
 
 Create custom steps by extending `StepBase` or `TypedStep<TIn, TOut>`.
@@ -142,6 +158,11 @@ configuration contract is in [YAML pipelines](../guides/yaml-pipelines.md).
 
 A step whose logic needs more than the base `PipelineContext` (the LLM steps need the conversation) declares it by overriding `RequiredContext`:
 
+<!-- snippet: with step-host -->
+<!-- snippet: in abstract partial class X : StepBase -->
+<!-- snippet: context
+record MyDomainContext : PipelineContext;
+-->
 ```csharp
 public override Type? RequiredContext => typeof(MyDomainContext);   // MyDomainContext : PipelineContext
 ```
@@ -220,6 +241,16 @@ public class ObservableStep : TypedStep<StepResult<string>, StepResult<string>>
 
 Alternatively, attach an external enricher without touching the step's class:
 
+<!-- snippet: context
+StepBase step = null!;
+
+class MyEnricher : IEnrichable
+{
+    public StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context) => baseEvent;
+
+    public IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context) => baseEvent;
+}
+-->
 ```csharp
 step.Enrichable = new MyEnricher();   // StepBase's default hooks delegate to it
 ```
@@ -244,6 +275,14 @@ In C#, `PostProcess` is a `HookAround<PostProcessArgs, IStepResult>`: it receive
 [ScriptStep README](../../AITaskAgent.Extensions.Script/README.md)); in C# it is available too, adapted to the around slot with
 `HookForms.After<PostProcessArgs, IStepResult>(args => ...)` (`AITaskAgent.Core.Hooks`).
 
+<!-- snippet: context
+sealed class MyStep() : StepBase("My", typeof(IStepResult), typeof(IStepResult))
+{
+    protected override Task<IStepResult> ExecuteAsync(
+        IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        => Task.FromResult(input);
+}
+-->
 ```csharp
 var step = new MyStep { Hooks = new StepHooks
 {
@@ -268,6 +307,14 @@ covered in [Hooks and validators](../guides/hooks-and-validators.md).
 constructor arguments from DI. To use another activator, register your own registry **as an instance** before anything asks for it, so that
 `AddAITaskAgentCore()` and `AddExtension(...)` reuse it (`GetOrAddStepRegistry` throws if `IStepRegistry` was registered by type or factory):
 
+<!-- snippet: context
+IServiceCollection services = null!;
+
+class MyActivator : IStepActivator
+{
+    public object Create(Type stepType, IServiceProvider? serviceProvider) => throw new NotImplementedException();
+}
+-->
 ```csharp
 services.AddSingleton<IStepRegistry>(new StepRegistry(new MyActivator()));
 services.AddAITaskAgentCore();
@@ -281,8 +328,17 @@ add them with `registry.AddFromAssembly(typeof(StepRegistry).Assembly)`.
 A kind of step that needs something prepared once per pipeline run (the JavaScript steps compile all their scripts and start one worker process)
 implements `IPipelineRunHookProvider` and returns a shared `IPipelineRunHook`:
 
+<!-- snippet: context
+sealed class MyRunResources : IAsyncDisposable
+{
+    public static Task<MyRunResources> StartAsync(IReadOnlyList<KeyValuePair<string, IStep>> steps, CancellationToken cancellationToken) =>
+        Task.FromResult(new MyRunResources());
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+-->
 ```csharp
-// Sketch: MyRunResources stands for your own IAsyncDisposable, and MyStep's ExecuteAsync is left out.
+// Sketch: MyRunResources stands for your own IAsyncDisposable.
 public sealed class MyRunHook : IPipelineRunHook
 {
     public static readonly MyRunHook Instance = new();
@@ -299,7 +355,10 @@ public sealed class MyRunHook : IPipelineRunHook
 public sealed class MyStep() : StepBase("My", typeof(IStepResult), typeof(IStepResult)), IPipelineRunHookProvider
 {
     public IPipelineRunHook RunHook => MyRunHook.Instance;
-    // ...
+
+    protected override Task<IStepResult> ExecuteAsync(
+        IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        => Task.FromResult(input);
 }
 ```
 
@@ -344,6 +403,8 @@ consumes an attempt and feeds the error message back to the step's next attempt.
 
 Cleanup after all retries complete:
 
+<!-- snippet: with step-host -->
+<!-- snippet: in abstract partial class X : StepBase -->
 ```csharp
 protected override Task FinalizeAsync(
     IStepResult result, 
@@ -364,6 +425,9 @@ protected override Task FinalizeAsync(
 Instead of overriding `Validate`, semantic checks can be attached as `IStepValidator` instances.
 `StepBase.Validate` runs them in order and short-circuits on the first failure.
 
+<!-- snippet: context
+StepBase step = null!;
+-->
 ```csharp
 public sealed class NonEmptyValidator : IStepValidator
 {
@@ -387,6 +451,8 @@ resource. `RetryMiddleware` calls it only for **fatal** failures: when `ExecuteA
 validation. Returning `true` resets the attempt counter to 1 and runs again; returning `false` finalizes the step with the error.
 `BaseLlmStep` uses this to walk the fallbacks of its profile (`LlmProfile.Fallbacks`), and only for a provider failure (`LlmProviderException`).
 
+<!-- snippet: with step-host -->
+<!-- snippet: in abstract partial class X : StepBase -->
 ```csharp
 protected override bool SwitchToNextFallback(IStepResult error, PipelineContext context, int attempt)
 {
@@ -401,6 +467,8 @@ protected override bool SwitchToNextFallback(IStepResult error, PipelineContext 
 `IStep.Resume` is what makes a step suspendable. `StepBase` returns itself, so overriding
 `SaveStateAsync` / `RestoreStateAsync` is enough:
 
+<!-- snippet: with step-host -->
+<!-- snippet: in abstract partial class X : StepBase -->
 ```csharp
 protected override Task<object?> SaveStateAsync() => Task.FromResult<object?>(_partialWork);
 

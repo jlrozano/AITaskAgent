@@ -1,5 +1,23 @@
 # Hooks and Validators
 
+<!-- snippet-context: steps
+class MyStep() : TypedStep<StepResult<string>, StepResult<string>>("My")
+{
+    protected override Task<StepResult<string>> ExecuteAsync(
+        StepResult<string> input, PipelineContext context, int attempt, StepResult<string>? lastStepResult, CancellationToken cancellationToken)
+        => throw new NotImplementedException();
+}
+class MyLongStep(string name) : TypedStep<StepResult<string>, StepResult<string>>(name)
+{
+    public void RequestStop() { }
+    protected override Task<StepResult<string>> ExecuteAsync(
+        StepResult<string> input, PipelineContext context, int attempt, StepResult<string>? lastStepResult, CancellationToken cancellationToken)
+        => throw new NotImplementedException();
+}
+-->
+<!-- snippet-context: services
+IServiceCollection services = null!;
+-->
 ## Overview
 
 A **hook** is a delegate a step calls at a fixed point of its lifecycle (a *slot*: `postProcess`, `buildUserMessage`,
@@ -30,6 +48,7 @@ step when the work itself is different.
 
 ## Quick example
 
+<!-- snippet: with steps -->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Hooks;
@@ -102,19 +121,22 @@ Most slots have one delegate type. Four slots are *around* slots, typed `HookAro
 In C# you assign the around delegate directly, or convert an after-form delegate with `HookForms.After<TArgs, T>(...)`:
 
 ```csharp
-// Around: wraps the built-in parsing.
-ParseResponse = async (args, next) =>
+var hooks = new LlmStepHooks
 {
-    var (result, error) = await next();
-    return result is null && error is null ? (null, "Empty answer") : (result, error);
-},
+    // Around: wraps the built-in parsing.
+    ParseResponse = async (args, next) =>
+    {
+        var (result, error) = await next();
+        return result is null && error is null ? (null, "Empty answer") : (result, error);
+    },
 
-// After: the built-in message is already in args.Message.
-BuildUserMessage = HookForms.After<BuildMessageArgs, string?>(args =>
-{
-    args.Message += "\n\nAnswer in English.";
-    return Task.CompletedTask;
-}),
+    // After: the built-in message is already in args.Message.
+    BuildUserMessage = HookForms.After<BuildMessageArgs, string?>(args =>
+    {
+        args.Message += "\n\nAnswer in English.";
+        return Task.CompletedTask;
+    }),
+};
 ```
 
 From YAML the binder accepts a registered hook of **either** form for an around slot: a method `Task M(PostProcessArgs args)`
@@ -154,11 +176,17 @@ Notes per slot:
 - **`enrichStarted` / `enrichCompleted`** return the event to publish. Events are immutable records: build a new one with
   `with`. `StepStartedEvent.AdditionalData` may be null; copy it before adding keys:
 
+  <!-- snippet: context
+  StepBase step = null!;
+  -->
   ```csharp
-  EnrichStarted = args => args.BaseEvent with
+  step.Hooks = new StepHooks
   {
-      AdditionalData = new Dictionary<string, object>(args.BaseEvent.AdditionalData ?? []) { ["tenant"] = "acme" }
-  },
+      EnrichStarted = args => args.BaseEvent with
+      {
+          AdditionalData = new Dictionary<string, object>(args.BaseEvent.AdditionalData ?? []) { ["tenant"] = "acme" }
+      },
+  };
   ```
 
   Returning `null` keeps the incoming event. The display text (`Display`) is rendered **after** the enrichment, so the
@@ -179,6 +207,7 @@ running and its token is alive. `TimeoutArgs` carries `Step`, `Context`, `Timeou
 | `false` | The step is cancelled when the hook returns and reported as timed out (`StepTimeoutEvent`, error with a `TimeoutException`) |
 | `true` | The step is **not** cancelled: it is expected to end by itself, and whatever it returns (a success, an error, a suspension) is its result. Nothing else bounds it but the run's token |
 
+<!-- snippet: with steps -->
 ```csharp
 var step = new MyLongStep("Import")
 {
@@ -235,6 +264,9 @@ they run again after a fallback.
 - **`selectConversation`** is dispatched at the call site, after the virtual `GetConversationContext`, so overrides of that
   virtual cannot skip it. Its default (`UseHistory`) is what the virtual chose.
 
+<!-- snippet: context
+BaseLlmStep llmStep = null!;
+-->
 ```csharp
 using AITaskAgent.Core.Hooks;
 using AITaskAgent.LLM.Steps;
@@ -394,6 +426,9 @@ Assign the record and add validators on the step instance, as in the [quick exam
 replaced as a whole, never mutated; `StepHooks` and `LlmStepHooks` are records, so `with` gives you a copy with one
 slot changed:
 
+<!-- snippet: context
+BaseLlmStep llmStep = null!;
+-->
 ```csharp
 llmStep.Hooks = (llmStep.Hooks as LlmStepHooks ?? new LlmStepHooks()) with
 {
@@ -418,6 +453,7 @@ the registry. Names are unique across kinds in the registry: registering one twi
 **1. Registry, directly.** `GetOrAddHookRegistry()` (namespace `AITaskAgent.Configuration`) returns the collection's
 `HookRegistry`, creating it on first use, and the YAML registration keeps it:
 
+<!-- snippet: with order-hooks -->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Core.Hooks;
@@ -432,6 +468,8 @@ services.GetOrAddHookRegistry()
 `[ResultValidator]` and register the assembly from an `IExtension`. The name is `[Hook(Name = ...)]` or `Class.Method`
 (nested classes as `Outer.Inner.Method`, no namespace); validators are always `Class.Method`.
 
+<!-- snippet: name order-hooks -->
+<!-- snippet: with services -->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.Core.Abstractions;
@@ -445,6 +483,10 @@ public static class OrderHooks
         args.Context.Metadata["order.stampedAt"] = DateTimeOffset.UtcNow;
         return Task.CompletedTask;
     }
+
+    [Validator]
+    public static Task<(bool IsValid, string? Error)> TotalMatches(ValidateArgs args)
+        => Task.FromResult<(bool IsValid, string? Error)>((true, null));
 }
 
 public sealed class OrderExtension : IExtension
@@ -468,6 +510,15 @@ registered this way have source `di` in `IHookRegistry.List()`.
 
 **3. DI services, for validators.** Register an `IStepValidator` or `IResultValidator` and use its `Id` in YAML:
 
+<!-- snippet: with services -->
+<!-- snippet: context
+sealed class NoDuplicatesValidator : IStepValidator
+{
+    public string Id => "Findings.NoDuplicates";
+    public Task<(bool IsValid, string? Error)> ValidateAsync(IStepResult result, PipelineContext context, CancellationToken cancellationToken)
+        => Task.FromResult<(bool IsValid, string? Error)>((true, null));
+}
+-->
 ```csharp
 services.AddSingleton<IStepValidator, NoDuplicatesValidator>();   // Id => "Findings.NoDuplicates"
 ```
@@ -543,6 +594,7 @@ per-run state in `args.Context` (`Metadata`), never in static or instance fields
 **A family of hooks behind a prefix.** An `IHookFactory` (or `IValidatorFactory`) builds the delegate from the name when
 the pipeline is built, which is how `js:` works. It must return a delegate of one of `slot.AcceptedTypes`:
 
+<!-- snippet: with services -->
 ```csharp
 using AITaskAgent.Core.Hooks;
 using AITaskAgent.Core.Steps;
@@ -648,6 +700,14 @@ public interface IPipelineRunHookProvider
 - If `RunStartingAsync` throws, what earlier hooks prepared is released and the exception propagates out of
   `ExecuteAsync` before any step runs.
 
+<!-- snippet: context
+sealed class LookupCache : IAsyncDisposable
+{
+    public static Task<LookupCache> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(new LookupCache());
+    public string Find(string key) => key;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+-->
 ```csharp
 using AITaskAgent.Core.Abstractions;
 using AITaskAgent.Core.Models;

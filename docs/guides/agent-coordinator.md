@@ -19,6 +19,11 @@ The namespace is `AITaskAgent.Agents` (events in `AITaskAgent.Agents.Events`).
 A principal and two agents. The principal's prompt tells it to launch the agents it needs, end its
 turn, and read their results when it is told they finished.
 
+<!-- snippet: context
+IServiceCollection services = null!;
+IServiceProvider provider = null!;
+IEventChannel eventChannel = null!;
+-->
 ```csharp
 using AITaskAgent.Agents;
 using AITaskAgent.Core.Execution;
@@ -126,6 +131,9 @@ frontmatter, in file-name order. A file that does not follow the format throws `
 `services.AddAgentsFromDirectory(directory, configure)` registers the `AgentCatalog` of a folder as a singleton, read the
 first time it is resolved. `configure` returns the catalog changed, typically with its common tools and skills:
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Agents;
 
@@ -155,6 +163,9 @@ included, with its `AgentSpecification` (timeouts, hooks, the step's own system 
 skills join `Options.SharedTools` and `Options.SharedSkills`. An agent that does not resolve throws
 `InvalidOperationException`, with everything that is missing.
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+-->
 ```csharp
 using AITaskAgent.Agents;
 using Microsoft.Extensions.DependencyInjection;
@@ -691,6 +702,10 @@ processes. `AgentSession` has the same `PostUserMessage`, `AnswerQuestion`, `Can
 Two coordinators running at the same time in one run share the flow id; only the first is registered in the
 registry (the second logs a warning and is reachable only in process).
 
+<!-- snippet: context
+IServiceProvider provider = null!;
+string flowId = "";
+-->
 ```csharp
 using AITaskAgent.Agents;
 using Microsoft.Extensions.DependencyInjection;
@@ -784,6 +799,16 @@ the context's metadata. The step's `SaveStateAsync` returns only the header that
 **Resuming.** The host resumes the run as it resumes any suspended run: it loads the context and executes the same
 steps with it, and the input of that execution is the response:
 
+<!-- snippet: context
+IPipeline pipeline = null!;
+AgentCoordinatorStep coordinator = null!;
+IStepResult input = null!;
+PipelineContext context = null!;
+TimeSpan runTimeout = TimeSpan.FromMinutes(30);
+string flowId = "";
+IPipelineContextStorage storage = null!;
+CancellationToken cancellationToken = default;
+-->
 ```csharp
 // pipeline (IPipeline), coordinator, input, context, runTimeout, flowId (the run's CorrelationId),
 // storage (the registered IPipelineContextStorage) and cancellationToken come from the host.

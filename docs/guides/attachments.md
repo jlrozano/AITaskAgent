@@ -15,6 +15,7 @@ every provider.
 
 Both types live in `AITaskAgent.LLM.Models` (package `AITaskAgent.Extensions.Llm`).
 
+<!-- snippet: signatures -->
 ```csharp
 // Shape only (abridged: bodies, constants and attributes left out), not compilable as written.
 public enum AttachmentKind { Image, Pdf }

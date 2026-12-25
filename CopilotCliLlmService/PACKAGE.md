@@ -17,6 +17,9 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.CopilotCli;
@@ -25,6 +28,7 @@ services.AddAITaskAgent();
 services.AddCopilotCliLlmService();   // registers the "copilot-cli" ILlmService
 ```
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": { "Copilot": { "ServiceType": "copilot-cli", "BaseUrl": "<absolute path of the native copilot executable>" } },

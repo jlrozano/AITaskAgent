@@ -1,5 +1,9 @@
 # Basic Pipeline Example
 
+<!-- snippet-context: pipeline
+IPipeline pipeline = null!;
+-->
+
 ## Simple Sequential Pipeline
 
 ```csharp
@@ -87,6 +91,7 @@ Success: True
 via `CloneForBranch()`. The result is a `ParallelResult` keyed by branch step name. This and the next sections reuse
 `pipeline` and the `using` directives of the first example.
 
+<!-- snippet: with pipeline -->
 ```csharp
 using AITaskAgent.Core.Steps;
 using AITaskAgent.Core.StepResults;
@@ -163,6 +168,11 @@ depends on `ParallelStep.FailFast`:
 - `false`: the step reports **no** error, even if every branch failed; each failed branch keeps its own
   error in its entry of `ParallelResult.Value` (`HasError`, `Error`), and the caller decides.
 
+<!-- snippet: context
+IStep fetchUsers = null!;
+IStep fetchOrders = null!;
+IStep fetchSettings = null!;
+-->
 ```csharp
 var parallel = new ParallelStep<StepResult<string>>("FetchAll", fetchUsers, fetchOrders, fetchSettings)
 {
@@ -175,6 +185,7 @@ var parallel = new ParallelStep<StepResult<string>>("FetchAll", fetchUsers, fetc
 
 ## Pipeline with Context
 
+<!-- snippet: with pipeline -->
 ```csharp
 try
 {
@@ -227,6 +238,12 @@ pipeline skip the steps that already succeeded.
 
 Handlers passed as `subscribers` get an event channel scoped to that single execution:
 
+<!-- snippet: with pipeline -->
+<!-- snippet: context
+IStep step1 = null!;
+IStep step2 = null!;
+IStep step3 = null!;
+-->
 ```csharp
 var result = await pipeline.ExecuteAsync(
     name: "BasicPipeline",

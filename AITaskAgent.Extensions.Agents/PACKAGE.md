@@ -15,6 +15,12 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+LlmAgent agent = null!;
+IPipeline pipeline = null!;
+IEventChannel eventChannel = null!;
+IServiceProvider serviceProvider = null!;
+-->
 ```csharp
 using AITaskAgent.Agents;
 using AITaskAgent.Core.StepResults;

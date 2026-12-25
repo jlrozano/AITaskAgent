@@ -55,6 +55,11 @@ Context Caching allows you to store a large block of information (minimum 1024 t
 The service provides a `CacheManager` accessible through `svc.CacheManager` (and a `FileManager` for the Files API). Both are created from the credentials a request carries and belong to those of the most recent request, so they throw `InvalidOperationException` until the service has been invoked once.
 
 1. Creation: Upload content to create a cache.
+   <!-- snippet: context
+   GeminiLlmService.GeminiLlmService svc = null!;
+   string model = "";
+   List<Google.GenAI.Types.Content> contents = [];
+   -->
    ```csharp
    // svc: the GeminiLlmService, already invoked once; model: a model name, e.g. "gemini-2.5-flash"
    // contents: List<Google.GenAI.Types.Content>; minTokenCount defaults to 1024
@@ -71,6 +76,11 @@ The core utility of caching is attaching it to a long-running conversation so th
 
 You can link a conversation to a cache using the provided extension method. Once linked, every request made with that `ConversationContext` will automatically include the cache reference.
 
+<!-- snippet: context
+GeminiLlmService.GeminiLlmService svc = null!;
+ConversationContext conversation = null!;
+LlmRequest request = null!;
+-->
 ```csharp
 using GeminiLlmService;
 
@@ -91,6 +101,9 @@ var response = await svc.InvokeAsync(request);
 
 If you prefer not to use extension methods, you can set the metadata key directly:
 
+<!-- snippet: context
+ConversationContext conversation = null!;
+-->
 ```csharp
 conversation.Metadata["Gemini.CachedContentName"] = "cachedContents/xyz...";
 ```

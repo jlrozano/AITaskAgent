@@ -12,6 +12,7 @@
 The executor is no longer static. `Pipeline` is a `sealed class` implementing `IPipeline`,
 registered as a singleton by `AddAITaskAgent()` and resolved from DI.
 
+<!-- snippet: signatures -->
 ```csharp
 public interface IPipeline
 {
@@ -29,6 +30,7 @@ public interface IPipeline
 }
 ```
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class Pipeline : PipelineRuntimeBase, IPipeline
 {
@@ -44,6 +46,11 @@ There is exactly **one** `ExecuteAsync` overload. A shorter one used to exist, b
 parameter past the third had a default the two were ambiguous for any ordinary call; they were
 merged.
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+IStep step1 = null!;
+IStep step2 = null!;
+-->
 ```csharp
 var pipeline = serviceProvider.GetRequiredService<IPipeline>();
 
@@ -80,6 +87,7 @@ resumed run completes without error the saved context is deleted; a failed run k
 Shared state across steps. The base context carries no LLM state: it is a non-sealed `record` so that
 extensions derive from it (the LLM extension adds the conversation in `LlmPipelineContext`).
 
+<!-- snippet: signatures -->
 ```csharp
 public record PipelineContext
 {
@@ -127,6 +135,7 @@ helper, which is why `UseAITaskAgent()` must run on the built provider. Extensio
 from it and override `CreateContext`; `AddAITaskAgent()` registers `LlmPipelineContextFactory`, so the context it
 creates is an `LlmPipelineContext` at run time (the static return type is still `PipelineContext`).
 
+<!-- snippet: signatures -->
 ```csharp
 public class PipelineContextFactory
 {
@@ -159,6 +168,7 @@ public class PipelineContextFactory
 Abstract base for all steps. Note that enrichment is now **composition**: `StepBase` implements
 `IEnrichable` itself and also exposes an `Enrichable` property that the virtual hooks delegate to.
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract class StepBase(string name, Type inputType, Type outputType)
     : IStep, IEnrichable, IResume, IFallbackable, IDisplayable, ITimeoutAware
@@ -266,6 +276,7 @@ The complete guide (slots, order, exceptions, registration) is [Hooks and valida
 
 Strongly-typed step base.
 
+<!-- snippet: signatures -->
 ```csharp
 public abstract class TypedStep<TIn, TOut>(string name)
     : StepBase(name, typeof(TIn), typeof(TOut)), IStep<TIn, TOut>
@@ -306,6 +317,7 @@ public abstract class TypedStep<TIn, TOut>(string name)
 
 Signatures worth knowing:
 
+<!-- snippet: signatures -->
 ```csharp
 public sealed class ActionStep<TIn>(
     string name,

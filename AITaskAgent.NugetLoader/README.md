@@ -10,6 +10,18 @@ the contracts of Core and Llm (`ITemplateSource`, `ITool`, `IToolSource`) are re
 
 ## Using it from any application
 
+<!-- snippet: context
+WebApplication app = null!;
+string repositoryFolder = "", dataDir = "", pluginFolder = "";
+ILogger logger = null!;
+HookRegistry hookRegistry = null!;
+IReadOnlyList<LoadProblem> ToolNameClashes(LoadedPlugin plugin) => [];
+void RefreshCatalog(LoadReport report) { }
+class MyTrustDialog : ITrustPolicy
+{
+    public ValueTask<bool> ApproveAsync(TrustRequest request, CancellationToken cancellationToken) => ValueTask.FromResult(false);
+}
+-->
 ```csharp
 IStepRegistry registry = app.Services.GetRequiredService<IStepRegistry>();
 PluginLoader plugins = new(new PluginLoaderOptions

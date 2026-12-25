@@ -4,8 +4,16 @@
 
 `ConversationContext` manages message history for LLM interactions with features like bookmarks and sliding windows.
 
+<!-- snippet-context: conv
+ConversationContext conversation = null!;
+-->
+
 ## Creating a Conversation
 
+<!-- snippet: context
+IServiceProvider services = null!;
+ILoggerFactory loggerFactory = null!;
+-->
 ```csharp
 // Via DI (recommended)
 var conversation = services.GetRequiredService<ConversationContext>();
@@ -32,6 +40,7 @@ To persist and reload conversations between runs, see [Conversation storage](con
 
 ## Adding Messages
 
+<!-- snippet: with conv -->
 ```csharp
 // User message
 conversation.AddUserMessage("What is the weather?");
@@ -74,6 +83,7 @@ request, so providers read per-conversation switches from it. The Gemini service
 service keeps its session state there. `Clone()` copies the dictionary (a shallow copy: the values are
 shared).
 
+<!-- snippet: with conv -->
 ```csharp
 conversation.Metadata["Gemini.EnableGoogleSearch"] = true;
 ```
@@ -82,6 +92,11 @@ conversation.Metadata["Gemini.EnableGoogleSearch"] = true;
 
 Save and restore conversation state for retry scenarios:
 
+<!-- snippet: with conv -->
+<!-- snippet: context
+bool validated = false;
+string originalPrompt = "", correctedResponse = "";
+-->
 ```csharp
 // Create bookmark before LLM call
 var bookmark = conversation.CreateBookmark();
@@ -114,6 +129,7 @@ with it; the last group (the last message, plus the assistant tool-call message 
 is a tool result) is always sent; and a leading tool result whose assistant tool-call message was
 cut is dropped too. Tool-call names and arguments count towards the token estimate.
 
+<!-- snippet: with conv -->
 ```csharp
 // Get messages with sliding window
 var messages = conversation.GetMessagesForRequest(
@@ -145,8 +161,11 @@ The summary comes from the tool, without an LLM: `LlmTool.SummarizeResult(argume
 
 Set it for every step with `AITaskAgent:Conversation:ToolResultRetention` (`"Summarize"`) or for one step:
 
+<!-- snippet: context
+LlmAgent agent = null!;
+-->
 ```csharp
-var step = new TemplateLlmStep<In, Out>("Chat", agent) { ToolResultRetention = ToolResultRetention.Summarize }; // per step; null takes the option
+var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Chat", agent) { ToolResultRetention = ToolResultRetention.Summarize }; // per step; null takes the option
 ```
 
 Summarized results are a record of what was read, not a fresh copy: a later turn that needs the data again should call the tool again.
@@ -155,6 +174,7 @@ Summarized results are a record of what was read, not a fresh copy: a later turn
 
 Low-level access to message management:
 
+<!-- snippet: with conv -->
 ```csharp
 // Add message
 conversation.History.AddMessage(new Message
@@ -178,6 +198,7 @@ var clone = conversation.Clone();
 Conversation is part of `LlmPipelineContext` (`AITaskAgent.LLM.Conversation.Context`), the context LLM steps require; the base
 `PipelineContext` has no conversation:
 
+<!-- snippet: with conv -->
 ```csharp
 var context = LlmPipelineContextFactory.Create(conversation);
 
@@ -191,6 +212,10 @@ var branchContext = context.CloneForBranch();
 
 To continue a stored conversation, build the context from the registered `IConversationStorage`:
 
+<!-- snippet: context
+IServiceProvider serviceProvider = null!;
+string conversationId = "";
+-->
 ```csharp
 var context = await LlmPipelineContextFactory.CreateForConversationAsync(serviceProvider, conversationId);
 // ... run the pipeline with context ...
@@ -202,6 +227,9 @@ id. Saving `context.Conversation` back when the run ends is up to you; see
 
 ## Token Counting
 
+<!-- snippet: context
+ILlmService llmService = null!;
+-->
 ```csharp
 // Custom token counter
 var conversation = new ConversationContext(

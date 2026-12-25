@@ -14,6 +14,9 @@ It depends on `AITaskAgent.Extensions.Llm`.
 
 ## Minimal example
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 using AITaskAgent.Configuration;
 using AITaskAgent.LLM.Abstractions;
@@ -22,6 +25,7 @@ services.AddAITaskAgent();
 services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>();
 ```
 
+<!-- snippet: skip fragment of appsettings.json -->
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": { "Gemini": { "ServiceType": "gemini", "ApiKey": "${GEMINI_API_KEY}" } },

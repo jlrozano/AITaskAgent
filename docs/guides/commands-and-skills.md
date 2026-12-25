@@ -54,6 +54,17 @@ pipeline context's `ServiceProvider`).
 
 Two ready-made commands cover most cases:
 
+<!-- snippet: context
+BuildServer buildServer = null!;
+BuildServer server = null!;
+IStep summarizerStep = null!;
+
+class BuildServer
+{
+    public Task<string> GetStatusAsync(CancellationToken cancellationToken) => Task.FromResult("");
+    public Task<string> PingAsync() => Task.FromResult("");
+}
+-->
 ```csharp
 // Code.
 var clear = new DelegateCommand("clear", "Clears the conversation", ctx =>
@@ -96,6 +107,13 @@ a step with a conversation of its own.
 `ExecuteAsync(CommandContext)`. `ExecuteAsync` never throws for the command's own problems: an unknown name gives
 `NotFound`, an exception of the command a `Failed` result carrying it. Only the caller's cancellation propagates.
 
+<!-- snippet: context
+string userText = "";
+ICommandRegistry registry = null!;
+PipelineContext context = null!;
+CancellationToken ct = default;
+Func<string?, Task> ShowAsync = message => Task.CompletedTask;
+-->
 ```csharp
 if (SlashInput.TryParse(userText, out var input) && registry.GetCommand(input.Name) != null)
 {
@@ -111,6 +129,17 @@ its input, and a step that is a leaf of a flow does not orchestrate.
 
 ### Registration
 
+<!-- snippet: context
+IServiceCollection services = null!;
+DelegateCommand clear = new("clear", "Clears the conversation", ctx => CommandResult.Success("done"));
+
+class StatusCommand : ICommand
+{
+    public string Name => "status";
+    public string Description => "Shows the build status";
+    public Task<CommandResult> ExecuteAsync(CommandContext context, CancellationToken cancellationToken = default) => Task.FromResult(CommandResult.Success("ok"));
+}
+-->
 ```csharp
 services.AddCommand(clear);                 // an instance
 services.AddCommand<StatusCommand>();       // a type built by the container
@@ -215,6 +244,9 @@ Skills are written by people. The model reads them and never writes them.
 from its sources when it is built. It publishes every skill in the `/` space, whatever its `disable-model-invocation`,
 each entry with the skill's `UserInvocable`.
 
+<!-- snippet: context
+IServiceCollection services = null!;
+-->
 ```csharp
 services.AddSkillsFromDirectory(Path.Combine(AppContext.BaseDirectory, "skills"));
 services.AddSkill(new SkillDefinition { Name = "tone", Description = "House writing style", Instructions = "Write short sentences..." });
@@ -258,6 +290,12 @@ When the user types `/code-review src/Billing`, the host (or the agent coordinat
 the step that answers the user, and sends the arguments as the user message. A skill called with no arguments still needs a
 user message: the coordinator sends a line that names the call, and a host can do the same:
 
+<!-- snippet: context
+ISlashCatalog catalog = null!;
+string userText = "";
+PipelineContext context = null!;
+ISkillRegistry skillRegistry = null!;
+-->
 ```csharp
 if (catalog.TryResolve(userText, out var input, out var entry) && entry.Kind == SlashEntryKind.Skill)
 {
