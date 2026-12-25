@@ -726,6 +726,10 @@ public sealed class ClaudeCodeServiceTests : IDisposable
         // Named by hand in DisallowedTools, the shell the commands need is a configuration error, not a silent override.
         var ex = Assert.Throws<ArgumentException>(() => ClaudeCodeSettings.From(_h.Request("x", new { AllowedCommands = new[] { exe }, DisallowedTools = shell })));
         Assert.Contains("denies it", ex.Message);
+
+        // Whatever the case it is written in, as WritableDirs checks the write tools.
+        var lower = Assert.Throws<ArgumentException>(() => ClaudeCodeSettings.From(_h.Request("x", new { AllowedCommands = new[] { exe }, DisallowedTools = shell.ToLowerInvariant() })));
+        Assert.Contains("denies it", lower.Message);
     }
 
     [Fact]

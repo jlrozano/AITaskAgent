@@ -679,7 +679,7 @@ public sealed class ClaudeCodeSettings
             var shell = new ClaudeCodeSettings { CommandShell = commandShell }.EffectiveCommandShell;
             if (explicitDisallowed)
             {
-                if (disallowed.Contains(shell, StringComparer.Ordinal))
+                if (disallowed.Contains(shell, StringComparer.OrdinalIgnoreCase))
                     errors.Add($"{AllowedCommandsKey} needs the {shell} tool, and {DisallowedToolsKey} denies it: remove {shell} from {DisallowedToolsKey} or drop {AllowedCommandsKey}.");
             }
             else
