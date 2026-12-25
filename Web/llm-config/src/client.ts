@@ -1,5 +1,5 @@
-// Cliente de llm-config-protocol/1. `LlmConfigClient` es lo único que el editor necesita del servidor; `createHttpClient` lo
-// implementa sobre fetch. Un anfitrión puede sustituirlo por cualquier otra cosa (un mock, IPC...).
+// Client of llm-config-protocol/2. `LlmConfigClient` is all the editor needs from the server; `createHttpClient` implements it
+// over fetch. A host can replace it with anything else (a mock, IPC...).
 import type { Environment, EnvironmentBody, LlmConfigInfo, Provider, ProviderModels, SaveEnvironmentBody, ServiceType, TemplateInfo, ValidationResult } from "./protocol.ts";
 
 export interface EnvironmentResult {

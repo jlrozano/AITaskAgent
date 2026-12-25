@@ -27,8 +27,8 @@ export interface ChatClientOptions {
   /** Hook previo a la entrega de cada evento del servidor (también los reanudados); ver `TransformEvent`. */
   transformEvent?: TransformEvent;
   /**
-   * Textos que escribe el cliente (`clientBusy`, `clientConnectionLost`, `clientHttpError`, `clientHttpErrorBody`), en español
-   * por defecto. Admite el juego entero de `labels` de la vista: solo usa esas claves. Para cambiarlos después, `setLabels`.
+   * Texts the client writes (`clientBusy`, `clientConnectionLost`, `clientHttpError`, `clientHttpErrorBody`), English by
+   * default (`defaultLabels`). Accepts the view's whole `labels` set: it only uses those keys. To change them later, `setLabels`.
    */
   labels?: Partial<Labels>;
 }
