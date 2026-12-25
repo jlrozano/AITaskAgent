@@ -114,4 +114,29 @@ public sealed class CoreReleaseFixesTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => schemas.AddAsync(" ", "{ not json"));
     }
+    private sealed class AskingStep(string name) : StepBase(name, typeof(IStepResult), typeof(IStepResult))
+    {
+        protected override Task<IStepResult> ExecuteAsync(
+            IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+            => Task.FromResult<IStepResult>(new AwaitingInputResult(this, "question") { SuspendInfo = "question" });
+    }
+
+    /// <summary>
+    /// A suspension inside a ParallelStep branch does not stop the run (documented limitation), but the pipeline still
+    /// wrote the resume state into the shared metadata: after the run had finished, the context looked suspended and
+    /// the next ExecuteAsync on it was taken for a resume.
+    /// </summary>
+    [Fact]
+    public async Task A_suspension_inside_a_parallel_branch_leaves_no_resume_state()
+    {
+        WarningLoggerFactory loggers = new();
+        PipelineContext context = new();
+        ParallelStep parallel = new("Fan", new AskingStep("Ask"), new CountingStep("Other"));
+
+        IStepResult result = await new Pipeline(loggerFactory: loggers).ExecuteAsync("Test", [parallel], Seed(), context);
+
+        Assert.Null(result.SuspendInfo);
+        Assert.False(AITaskAgent.Core.Execution.PipelineResume.IsSuspended(context));
+        Assert.Contains(loggers.Warnings, w => w.Contains("parallel branch", StringComparison.Ordinal));
+    }
 }
