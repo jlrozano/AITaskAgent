@@ -7,6 +7,8 @@ using AITaskAgent.Core.Steps;
 using AITaskAgent.LLM.Results;
 using AITaskAgent.Observability;
 using AITaskAgent.Observability.Events;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Linq;
 
 namespace AITaskAgent.Tests;
@@ -191,6 +193,37 @@ public sealed class StepHooksTests
         HookProbeStep step = new() { Hooks = new StepHooks { EnrichActivityBefore = _ => throw new InvalidOperationException("x") } };
 
         ((IEnrichable)step).EnrichActivityBefore(null, Seed(), new PipelineContext());
+    }
+
+    private sealed class LoggingProbe : StepBase
+    {
+        public LoggingProbe() : base("LoggingProbe", typeof(IStepResult), typeof(StepResult<string>)) { }
+
+        protected override Task<IStepResult> ExecuteAsync(
+            IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
+        {
+            Logger.LogWarning("executed");
+            return Task.FromResult<IStepResult>(new StepResult<string>(this, "ok"));
+        }
+    }
+
+    /// <summary>
+    /// A failing enrichment hook runs before the step has its logger (ObservabilityMiddleware calls it before the
+    /// step executes). Reading Logger there used to store the null logger for good, so the step never logged again.
+    /// </summary>
+    [Fact]
+    public async Task A_hook_failing_before_the_first_execution_does_not_silence_the_step_logger()
+    {
+        WarningLoggerFactory loggers = new();
+        ServiceCollection services = new();
+        services.AddSingleton<ILoggerFactory>(loggers);
+        using var provider = services.BuildServiceProvider();
+        LoggingProbe step = new() { Hooks = new StepHooks { EnrichActivityBefore = _ => throw new InvalidOperationException("x") } };
+
+        IStepResult result = await Run(step, new PipelineContext(null, provider));
+
+        Assert.False(result.HasError, result.Error?.Message);
+        Assert.Contains("executed", loggers.Warnings);
     }
 
     // ── validators (semantic) ────────────────────────────────────────────────

@@ -64,9 +64,9 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
 
     /// <summary>
     /// Logger for this step, created from the context's service provider by <see cref="InitializeLogger"/> (at the start of
-    /// each execution). Read before that, it is a null logger, and that one is kept from then on.
+    /// each execution). Read before that, it is a null logger, but it is not kept: the first execution still creates the real one.
     /// </summary>
-    protected ILogger Logger => _logger ??= Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+    protected ILogger Logger => _logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     /// <summary>
     /// Initializes the logger from the context's service provider, unless <see cref="Logger"/> already has one.
@@ -293,9 +293,8 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     }
 
     /// <summary>
-    /// Finalization hook called once after all retries complete (success, final failure, or cancellation during an attempt),
-    /// before <see cref="StepHooks.OnFinalize"/>. It is not called when the cancellation arrives during the wait between
-    /// attempts or during validation: the <see cref="OperationCanceledException"/> propagates instead.
+    /// Finalization hook called once after all retries complete (success, final failure, or cancellation, also when the
+    /// cancellation arrives during the wait between attempts or during validation), before <see cref="StepHooks.OnFinalize"/>.
     /// Override in derived classes for cleanup logic (e.g., conversation cleanup in BaseLlmStep).
     /// <paramref name="result"/> is the step's final result (its output, or the last error).
     /// </summary>
