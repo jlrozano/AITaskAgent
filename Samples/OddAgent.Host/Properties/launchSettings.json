@@ -2,11 +2,11 @@
   "profiles": {
     "OddAgent.Host": {
       "commandName": "Project",
-      "launchBrowser": true,
+      "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
-      "applicationUrl": "https://localhost:52628;http://localhost:52629"
+      "applicationUrl": "http://127.0.0.1:5200"
     }
   }
 }
