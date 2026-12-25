@@ -59,12 +59,26 @@ show the model thinking without mixing it into the answer.
 A model that emits a tool call as text emits it token by token. Streaming it straight through would
 show the user a half-written JSON object before anyone realises it was a tool call.
 
-So when nothing has been emitted yet and the first content looks like an embedded tool call, the
-provider buffers it per candidate instead of forwarding it. On `finish_reason` the buffer is parsed:
-if it really was a tool call, synthetic `ToolCallUpdate`s are produced; if not, the text is released
-unchanged. Nothing is lost either way. The one exception is a stream that closes without a
+So the chat-completions provider (`OpenAILlmService`, and the Azure and OpenRouter services built on it)
+buffers a possible tool call per candidate instead of forwarding it. Content that starts as JSON
+(`{`, `[{`) or `<tool_call` is buffered from the start. When the step offers tools, the text is also
+watched for the GLM and XML notations: text before a `<|tool>` or `<tool>` tag that names an offered
+tool streams as usual, and from the tag on everything is buffered until the candidate closes; a tag
+still being written (`<read_` at the end of a chunk) is held until the next chunk says whether it
+names a tool, and so is trailing whitespace, because the non-streaming path trims the text around a
+call it removes. When the candidate closes, the registered normalizers (`XmlToolCallNormalizer`
+first) run on the streamed text plus the buffer, as they would on a non-streamed answer: the calls
+they find become synthetic `ToolCallUpdate`s and what is left of the buffer is released as text. A
+streamed answer therefore gives the same tool calls and the same content as a non-streamed one, and
+the markup of a recognised call never reaches the consumer. Text after a call is released only when
+the candidate closes. Nothing is lost either way. The one exception is a stream that closes without a
 `finish_reason` in the middle of an embedded call whose JSON is incomplete: that call is discarded
 with a warning instead of being guessed or shown as text.
+
+A normalizer can change only text that has not been streamed yet: if it rewrites text the consumer
+already received (other than leading whitespace), the streamed text stays as sent and a warning is
+logged. The OpenAI Responses API service, native Ollama, Gemini, Claude Code and Copilot CLI do not
+read tool calls from the message text, streamed or not.
 
 ## Extending it
 
@@ -81,11 +95,9 @@ OpenAiPluginRegistry.RegisterNormalizer(new MyToolCallNormalizer());  // IRespon
 - `IReasoningExtractor` works during streaming: `ProcessChunk` per delta, `Flush` at the end, and
   `NormalizeAssembled` for the non-streaming path. Extractors chain — one's output content is the
   next one's input — in registration order, after the built-in `<think>` extractor.
-- `IResponseNormalizer` runs once the response is assembled, and receives the available tool names
+- `IResponseNormalizer` runs once the response is assembled (when a streamed candidate closes, on the
+  text streamed plus what was held back), and receives the available tool names
   (`NormalizationContext`). Normalizers also run in registration order, after the built-in XML tool-call one.
-
-Both lists are `ConcurrentBag`s, so the order in which several registered plugins run is not the
-registration order.
 
 Two are registered out of the box: `ThinkTagReasoningExtractor` and `XmlToolCallNormalizer`.
 

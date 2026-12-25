@@ -10,8 +10,10 @@ public interface IResponseNormalizer
 {
     /// <summary>
     /// Normalizes a fully assembled <see cref="LlmResponse"/>.
-    /// <see cref="OpenAILlmService"/> applies it only to non-streaming chat-completions responses,
-    /// AFTER the <see cref="IReasoningExtractor"/> implementations have done their part; streamed answers are not normalized.
+    /// <see cref="OpenAILlmService"/> applies it to chat-completions responses AFTER the <see cref="IReasoningExtractor"/>
+    /// implementations have done their part: to the whole response without streaming, and when a streamed candidate closes,
+    /// to the text already streamed plus what was held back. There only text not yet streamed can still change; tool calls
+    /// it adds are sent as tool call updates.
     /// </summary>
     LlmResponse Normalize(LlmResponse response, NormalizationContext ctx);
 }

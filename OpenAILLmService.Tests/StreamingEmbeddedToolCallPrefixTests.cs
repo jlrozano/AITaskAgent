@@ -174,6 +174,86 @@ public class StreamingEmbeddedToolCallPrefixTests
         Assert.Equal(expected, OpenAILlmService.ClassifyContentPrefix(content).ToString());
     }
 
+    // Every notation the non-streaming path turns into a tool call must give the same call and the same content when
+    // streamed, wherever the chunks split it, and its markup must not reach the consumer as text.
+    [Theory]
+    [InlineData("Reading.", " <read_", "file><path>a.txt</path></read_file>")]
+    [InlineData("<|read_file>", "<arg_key>path<arg_value>a.txt", "<|/read_file|>")]
+    [InlineData("Sure. <tool_", "call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.txt\"}}", "</tool_call>")]
+    [InlineData("<tool_call>read_file\n<arg_key>path</arg_key>", "<arg_value>a.txt</arg_value>", "</tool_call>")]
+    [InlineData("Let me look. ", "<read-file path=\"a.txt\"></read-file>", " Done.")]
+    public async Task A_tool_call_written_as_text_streams_as_the_same_call_and_content_as_without_streaming(
+        string first, string second, string third)
+    {
+        await using var server = SseServer.Start(async s =>
+        {
+            await s.SendContentAsync(first);
+            await s.SendContentAsync(second);
+            await s.SendContentAsync(third);
+            await s.SendFinishAsync();
+        });
+
+        var chunks = await CollectAsync(server, withTool: true);
+        var expected = NonStreaming(first + second + third);
+
+        var expectedCall = Assert.Single(expected.ToolCalls!);
+        var call = Assert.Single(ToolCalls(chunks));
+        Assert.Equal(expectedCall.Name, call.FunctionName);
+        Assert.Equal(JObject.Parse(expectedCall.Arguments)["path"]?.ToString(), JObject.Parse(call.FunctionArgumentsUpdate!)["path"]?.ToString());
+        Assert.Equal(expected.Content, string.Concat(TextDeltas(chunks)));
+        Assert.DoesNotContain(TextDeltas(chunks), d => d.Contains('<') || d.Contains("a.txt"));
+    }
+
+    [Fact]
+    public async Task Text_with_angle_brackets_that_name_no_tool_still_streams()
+    {
+        await using var server = SseServer.Start(async s =>
+        {
+            await s.SendContentAsync("if a <");
+            await s.SendContentAsync(" b then ");
+            await s.SendContentAsync("<b>bold</b> stays");
+            await s.SendFinishAsync();
+        });
+
+        var chunks = await CollectAsync(server, withTool: true);
+
+        Assert.True(TextDeltas(chunks).Count > 1);
+        Assert.Equal("if a < b then <b>bold</b> stays", string.Concat(TextDeltas(chunks)));
+        Assert.Empty(ToolCalls(chunks));
+    }
+
+    [Fact]
+    public async Task A_registered_normalizer_also_runs_on_a_streamed_answer()
+    {
+        OpenAILLmService.Normalization.OpenAiPluginRegistry.RegisterNormalizer(new MarkerNormalizer());
+        await using var server = SseServer.Start(async s =>
+        {
+            await s.SendContentAsync("please ");
+            await s.SendContentAsync(MarkerNormalizer.Marker);
+            await s.SendFinishAsync();
+        });
+
+        var chunks = await CollectAsync(server, withTool: true);
+
+        var call = Assert.Single(ToolCalls(chunks));
+        Assert.Equal("read_file", call.FunctionName);
+    }
+
+    /// <summary>Adds a call when the answer holds its marker: a normalizer of the user's own, which only this test triggers.</summary>
+    private sealed class MarkerNormalizer : OpenAILLmService.Normalization.IResponseNormalizer
+    {
+        public const string Marker = "MARKER-7f3c-normalizer";
+
+        public LlmResponse Normalize(LlmResponse response, OpenAILLmService.Normalization.NormalizationContext ctx)
+            => response.Content.Contains(Marker) && response.ToolCalls is not { Count: > 0 }
+                ? response with { ToolCalls = [new ToolCall { Id = "m1", Name = "read_file", Arguments = """{"path":"m"}""" }] }
+                : response;
+    }
+
+    private static LlmResponse NonStreaming(string content) => Service().ProcessChoice(
+        new JObject { ["index"] = 0, ["message"] = new JObject { ["content"] = content }, ["finish_reason"] = "stop" },
+        new OpenAILLmService.Normalization.NormalizationContext("test", ["read_file"]));
+
     // -------------------------------------------------------------------------
 
     private static OpenAILlmService Service() => new(NullLogger<OpenAILlmService>.Instance);

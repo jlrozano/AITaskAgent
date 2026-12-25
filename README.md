@@ -258,7 +258,7 @@ system prompt. An option the model invents fails validation; the valid names are
 ### Open-weight models
 
 Many open-weight models write tool calls into the message text, or reason inside `<think>` tags. The OpenAI-compatible
-provider recovers both: `ToolCallXmlParser` recognises five notations and only matches tool names the step offers, and
+provider recovers both: `ToolCallXmlParser` recognises five notations, streamed or not, and only matches tool names the step offers, and
 `ThinkTagReasoningExtractor` separates reasoning from content in streaming too, where a tag can be split across chunks.
 Both stages are pluggable through `OpenAiPluginRegistry`, which is process-wide.
 

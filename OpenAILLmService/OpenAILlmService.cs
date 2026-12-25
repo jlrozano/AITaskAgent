@@ -951,8 +951,27 @@ public class OpenAILlmService : ILlmService, IDisposable
         return ctx;
     }
 
-    // Buffer for tool calls embedded in content (JSON-in-content, e.g. Nemotron)
+    // Buffer for tool calls embedded in content (JSON-in-content, e.g. Nemotron; GLM and XML notations from their tag on)
     var embeddedToolCallBuffers = new Dictionary<int, StringBuilder>();
+
+    // Tools offered and the normalization context: the same normalizers as the non-streaming path run when a choice closes.
+    var offeredTools  = request.Tools?.Select(t => t.Name).ToList() ?? [];
+    var streamNormCtx = new NormalizationContext(Name, offeredTools);
+
+    // Per choice, the text already yielded: the normalizers see it plus what is still buffered.
+    var streamedText = new Dictionary<int, StringBuilder>();
+
+    string? Streamed(int idx, string? text)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            if (!streamedText.TryGetValue(idx, out var sb))
+                streamedText[idx] = sb = new StringBuilder();
+            sb.Append(text);
+        }
+
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
 
     // Per-choice prefix not yet decided: a '[' (plus whitespace) that may open an array of
     // tool calls or be plain text ("[V] ...", "[link](...)"). The next chunk decides.
@@ -983,22 +1002,42 @@ public class OpenAILlmService : ILlmService, IDisposable
             return null;
         }
 
-        if (textYieldedChoices.Contains(idx) && !undecidedPrefixBuffers.ContainsKey(idx))
-            return content;
+        if (offeredTools.Count == 0 && textYieldedChoices.Contains(idx) && !undecidedPrefixBuffers.ContainsKey(idx))
+            return Streamed(idx, content);
+
+        var candidate = undecidedPrefixBuffers.Remove(idx, out var pending) ? pending + content : content;
 
         // Decided on the accumulated prefix, not on the single chunk (RF-111)
-        var candidate = undecidedPrefixBuffers.Remove(idx, out var pending) ? pending + content : content;
-        switch (ClassifyContentPrefix(candidate))
+        if (!textYieldedChoices.Contains(idx))
         {
-            case ContentPrefixKind.ToolCall:
-                embeddedToolCallBuffers[idx] = new StringBuilder(candidate);
-                return null;
-            case ContentPrefixKind.Undecided when !endOfStream:
-                undecidedPrefixBuffers[idx] = candidate;
-                return null;
-            default:
-                return candidate;
+            switch (ClassifyContentPrefix(candidate))
+            {
+                case ContentPrefixKind.ToolCall:
+                    embeddedToolCallBuffers[idx] = new StringBuilder(candidate);
+                    return null;
+                case ContentPrefixKind.Undecided when !endOfStream:
+                    undecidedPrefixBuffers[idx] = candidate;
+                    return null;
+            }
         }
+
+        if (offeredTools.Count == 0 || endOfStream)
+            return Streamed(idx, candidate);
+
+        // With tools offered, a GLM or XML call may start anywhere in the text: the text before it streams, the call
+        // and what follows it are buffered until the choice closes, and a tag still being written is held until the
+        // next chunk says whether it names a tool. Trailing whitespace waits too, as the non-streaming path trims the
+        // text around a call it removes.
+        var (start, kind) = FindToolCallMarkup(candidate, offeredTools);
+        var before = kind == ContentPrefixKind.Text ? candidate : candidate[..start];
+        var text   = before.TrimEnd();
+        var rest   = candidate[text.Length..];
+        if (kind == ContentPrefixKind.ToolCall)
+            embeddedToolCallBuffers[idx] = new StringBuilder(rest);
+        else if (rest.Length > 0)
+            undecidedPrefixBuffers[idx] = rest;
+
+        return Streamed(idx, text);
     }
 
     // Stream token accumulator. The `usage` block may arrive in the finish_reason
@@ -1056,31 +1095,63 @@ public class OpenAILlmService : ILlmService, IDisposable
             }
         }
 
-        // ── Drain the buffer of tool calls embedded in content (RF-111) ─────────
-        if (embeddedToolCallBuffers.Remove(idx, out var embeddedBuf) && embeddedBuf.Length > 0)
+        // ── Normalize the choice and drain the buffer of tool calls embedded in content (RF-111) ─────────
+        // The registered normalizers (the XML/GLM/JSON tool-call one first) see what the non-streaming path would:
+        // the text already yielded plus what is buffered. Only text that was not yielded yet can still change.
+        var bufferedContent = embeddedToolCallBuffers.Remove(idx, out var embeddedBuf) ? embeddedBuf.ToString() : string.Empty;
+        var alreadyStreamed = streamedText.TryGetValue(idx, out var streamedSb) ? streamedSb.ToString() : string.Empty;
+        List<ToolCall> embeddedCalls = [];
+        var remainingText = bufferedContent;
+        if (!nativeToolCalls.ContainsKey(idx))
         {
-            var bufferedContent = embeddedBuf.ToString();
-
-            var availableNames  = request.Tools?.Select(t => t.Name).ToHashSet() ?? [];
-            var embeddedCalls   = ToolCallXmlParser.ParseToolCalls(bufferedContent, availableNames);
-
-            if (embeddedCalls.Count > 0)
+            var full       = alreadyStreamed + bufferedContent;
+            var normalized = OpenAiPluginRegistry.ApplyNormalizers(new LlmResponse { Index = idx, Content = full }, streamNormCtx);
+            embeddedCalls  = normalized.ToolCalls ?? [];
+            if (!string.Equals(normalized.Content, full, StringComparison.Ordinal))
             {
-                hasYieldedToolCalls = true;
+                if (normalized.Content.StartsWith(alreadyStreamed, StringComparison.Ordinal))
+                    remainingText = normalized.Content[alreadyStreamed.Length..];
+                else if (normalized.Content.StartsWith(alreadyStreamed.TrimStart(), StringComparison.Ordinal))
+                    remainingText = normalized.Content[alreadyStreamed.TrimStart().Length..];
+                else if (_logger.IsEnabled(LogLevel.Warning))
+                    _logger.LogWarning(
+                        "A response normalizer changed text of choice {Choice} from model {Model} that had already been streamed: " +
+                        "the streamed text stays as it was sent.",
+                        idx, request.Model);
+            }
+        }
+
+        if (embeddedCalls.Count > 0)
+        {
+            if (remainingText.Length > 0)
+            {
+                textYieldedChoices.Add(idx);
+                Streamed(idx, remainingText);
                 yield return new LlmStreamChunk
                 {
-                    ChoiceIndex     = idx,
-                    Delta           = string.Empty,
-                    ToolCallUpdates = [.. embeddedCalls.Select((tc, i) => new ToolCallUpdate
-                    {
-                        Index                   = i,
-                        ToolCallId              = tc.Id,
-                        FunctionName            = tc.Name,
-                        FunctionArgumentsUpdate = tc.Arguments
-                    })]
+                    ChoiceIndex = idx,
+                    Delta       = remainingText,
+                    IsThinking  = false
                 };
             }
-            else if (streamClosed && availableNames.Count > 0 && IsIncompleteToolCall(bufferedContent))
+
+            hasYieldedToolCalls = true;
+            yield return new LlmStreamChunk
+            {
+                ChoiceIndex     = idx,
+                Delta           = string.Empty,
+                ToolCallUpdates = [.. embeddedCalls.Select((tc, i) => new ToolCallUpdate
+                {
+                    Index                   = i,
+                    ToolCallId              = tc.Id,
+                    FunctionName            = tc.Name,
+                    FunctionArgumentsUpdate = tc.Arguments
+                })]
+            };
+        }
+        else if (bufferedContent.Length > 0)
+        {
+            if (streamClosed && offeredTools.Count > 0 && IsIncompleteToolCall(bufferedContent))
             {
                 if (_logger.IsEnabled(LogLevel.Warning))
                     _logger.LogWarning(
@@ -1091,13 +1162,17 @@ public class OpenAILlmService : ILlmService, IDisposable
             else
             {
                 // Not tool calls - yield as text (fallback)
-                textYieldedChoices.Add(idx);
-                yield return new LlmStreamChunk
+                if (remainingText.Length > 0)
                 {
-                    ChoiceIndex = idx,
-                    Delta       = bufferedContent,
-                    IsThinking  = false
-                };
+                    textYieldedChoices.Add(idx);
+                    Streamed(idx, remainingText);
+                    yield return new LlmStreamChunk
+                    {
+                        ChoiceIndex = idx,
+                        Delta       = remainingText,
+                        IsThinking  = false
+                    };
+                }
             }
         }
 
@@ -1247,18 +1322,20 @@ public class OpenAILlmService : ILlmService, IDisposable
             {
                 if (hasNativeReasoning)
                 {
-                    // The provider already split the reasoning - yield the clean content, preceded
-                    // by the undecided prefix if there is one, so it is neither lost nor reordered
-                    var nativeText = undecidedPrefixBuffers.Remove(choiceIndex, out var pendingPrefix)
-                        ? pendingPrefix + textDelta
-                        : textDelta;
-                    textYieldedChoices.Add(choiceIndex);
-                    yield return new LlmStreamChunk
+                    // The provider already split the reasoning - the clean content skips the <think> extractor
+                    // but is routed like any other, so a held prefix is neither lost nor reordered and a tool
+                    // call written in it is still recognised
+                    var nativeText = RouteContent(choiceIndex, textDelta, endOfStream: false);
+                    if (nativeText != null)
                     {
-                        ChoiceIndex = choiceIndex,
-                        Delta       = nativeText,
-                        IsThinking  = false
-                    };
+                        textYieldedChoices.Add(choiceIndex);
+                        yield return new LlmStreamChunk
+                        {
+                            ChoiceIndex = choiceIndex,
+                            Delta       = nativeText,
+                            IsThinking  = false
+                        };
+                    }
                 }
                 else
                 {
@@ -1578,6 +1655,43 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (rest.Length == 0) return ContentPrefixKind.Undecided;
         return rest[0] == '{' ? ContentPrefixKind.ToolCall : ContentPrefixKind.Text;
     }
+
+    /// <summary>
+    /// Where the first tool call written as markup starts in streamed text, for the tools offered: <c>&lt;tool_call</c>,
+    /// GLM's <c>&lt;|tool&gt;</c> or an XML tag named after a tool (case and <c>-</c>/<c>_</c> ignored, as
+    /// <see cref="ToolCallXmlParser"/> matches them). <see cref="ContentPrefixKind.Undecided"/> when the text ends in a
+    /// tag still being written that may name one; <see cref="ContentPrefixKind.Text"/> (start unused) when there is none.
+    /// </summary>
+    internal static (int Start, ContentPrefixKind Kind) FindToolCallMarkup(string text, IReadOnlyCollection<string> toolNames)
+    {
+        for (var i = text.IndexOf('<'); i >= 0; i = text.IndexOf('<', i + 1))
+        {
+            var nameStart = i + 1;
+            if (nameStart < text.Length && text[nameStart] == '|')
+                nameStart++;
+
+            var nameEnd = nameStart;
+            while (nameEnd < text.Length && (char.IsLetterOrDigit(text[nameEnd]) || text[nameEnd] is '_' or '-' or '.'))
+                nameEnd++;
+
+            var name = NormalizeToolName(text[nameStart..nameEnd]);
+            if (nameEnd == text.Length)
+            {
+                // The tag is still being written: held while it may become a tool's name.
+                if (name.Length == 0 || "tool_call".StartsWith(name, StringComparison.Ordinal)
+                    || toolNames.Any(t => NormalizeToolName(t).StartsWith(name, StringComparison.Ordinal)))
+                    return (i, ContentPrefixKind.Undecided);
+                continue;
+            }
+
+            if (name.Length > 0 && (name == "tool_call" || toolNames.Any(t => NormalizeToolName(t) == name)))
+                return (i, ContentPrefixKind.ToolCall);
+        }
+
+        return (0, ContentPrefixKind.Text);
+    }
+
+    private static string NormalizeToolName(string name) => name.ToLowerInvariant().Replace('-', '_');
 
     /// <summary>
     /// Whether a tool call (embedded in content, or a native call's arguments) was cut off: a
