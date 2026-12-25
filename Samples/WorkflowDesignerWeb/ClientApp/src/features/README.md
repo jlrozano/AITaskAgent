@@ -1,8 +1,10 @@
 # Designer features
 
-Each folder of `src/features/` is an independent module that plugs into the application through **a single import**:
-`src/features/<feature>/index.ts`. The application (`src/app/`) only knows what that `index.ts` exports; everything else in
-the folder is private and can be reorganized without notice.
+Each folder of `src/features/` is a module that plugs into the application through **a single import**:
+`src/features/<feature>/index.ts`. The application (`src/app/`) only knows what that `index.ts` exports, with one exception:
+`App` loads the «Plugins instalados» view lazily from `features/plugins/PluginsView` so that it stays out of the main bundle.
+Everything else in the folder is private and can be reorganized without notice, except the few files other features import
+(listed under the rules below).
 
 The exported components fix the props contract (in the header comment of each file) and use the real hooks; the wiring is
 tested in `src/app/` (`App.test.tsx` and the other `*.test.tsx` there). Whoever reworks a feature **keeps the exported name and
@@ -15,11 +17,17 @@ its props**.
      what `src/state/index.ts` exports).
    - `src/domain` (pure functions: tree, `documentToGraph`, edits, validation, layout).
    - `src/shared` (`ui/`, `hooks/`, `dnd.ts`, `theme.tsx`) and the **types** of `src/api/types.ts`.
+   - From `src/api/client.ts`, only what is not a request: the error class and helpers (`ApiError`, `isWrongMasterKey`,
+     `templateErrors`, `parameterErrors`) and constants (`MAX_PACKAGE_BYTES`). Requests still go through `useApi()`.
 2. **Forbidden**:
    - Importing from another feature (`../otra-feature/...`). If two features need something in common, it goes to `shared/`
      (presentation) or `domain/` (pure logic). The drag from palette to canvas, for example, is understood through the contract
-     of `shared/dnd.ts`, not by importing each other.
-   - Doing `fetch` or importing `src/api/client.ts` / `mock.ts`: the API arrives through `useApi()` and the state hooks.
+     of `shared/dnd.ts`, not by importing each other. Existing exceptions, which are debt to move to `shared/` or `domain/`
+     rather than precedent: `canvas` imports `groupSteps` from `palette/paletteModel`; `plugins` imports `formatBytes` from
+     `settings/settingsModel` and `SchemaTree` from `environment/SchemaTree`; `settings` imports `AddPluginButton` from
+     `plugins` (its `index.ts`).
+   - Doing `fetch`, building a client with `createHttpApi` from `src/api/client.ts`, or importing `src/api/mock.ts` outside
+     tests: the API arrives through `useApi()` and the state hooks.
    - Mutating the document: every change goes through `useWorkflow().actions`. If an action is missing, it is requested (or
      added in `state/` with its test); it is not worked around.
    - Touching `src/app/` or the files of another feature. If the props contract is not enough, it is noted in
