@@ -314,14 +314,15 @@ public abstract partial class BaseLlmStep(
     }
 
     /// <summary>
-    /// Identifies this step's slot in <see cref="LlmPipelineContext.StepState"/>: <see cref="PipelineContext.CurrentStepPath"/>,
-    /// the path of the container the step runs in (it does not include the step's own name; the pipeline keys the step
-    /// itself as path/name). It distinguishes concurrent branches and different levels of a composite pipeline; at the top
-    /// level, or in a context never attached to a pipeline (a step invoked directly, as several samples do), the path is
-    /// empty and <see cref="StepBase.Name"/> is used instead.
+    /// Identifies this step's slot in <see cref="LlmPipelineContext.StepState"/>: the step's path as the pipeline keys it
+    /// (<see cref="PipelineContext.CurrentStepPath"/>, the container's path, plus <see cref="StepBase.Name"/>; the name alone
+    /// when the path is empty, at the top level or in a context never attached to a pipeline). It distinguishes concurrent
+    /// branches, different levels of a composite pipeline and an LLM step run while another is in flight on the same
+    /// context and container (for example from one of its tools); keyed on the container path alone, the inner step took
+    /// the outer one's state and its finalization removed it. Two steps of the same name in flight at once on the same
+    /// container path still share a slot.
     /// </summary>
-    private string StateKey(PipelineContext context) =>
-        string.IsNullOrEmpty(context.CurrentStepPath) ? Name : context.CurrentStepPath;
+    private string StateKey(PipelineContext context) => StepPath(context);
 
     private InvocationState GetState(PipelineContext context)
     {

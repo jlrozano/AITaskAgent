@@ -190,6 +190,15 @@ public abstract class LlmTool : ITool, IDisplayable
 
             stopwatch.Stop();
         }
+        catch (ToolLoopStopRequestedException stop) when (stop.IsExpected)
+        {
+            // The tool's normal outcome (for example, it asked the user and the turn waits for the answer): the loop ends,
+            // but the call did not fail, so the completed event reports success with the message as its result.
+            stopwatch.Stop();
+            result = stop.Message;
+            logger.LogDebug("Tool {ToolName} ended the tool loop: {Message}", Name, stop.Message);
+            throw;
+        }
         catch (Exception ex)
         {
             stopwatch.Stop();

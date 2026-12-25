@@ -22,7 +22,9 @@ standard contract works with these models unchanged.
 | Bare JSON | `{"name":...,"arguments":...}` as the whole (trimmed) content, object or array |
 
 The notations are tried in that order and the first one that yields a call wins. In the named
-wrapper the body is read as JSON or as `<arg_key>k<arg_value>v` pairs; any other body (such as the
+wrapper the body is read as JSON or as `<arg_key>k<arg_value>v` pairs, open or closed
+(`<arg_key>k</arg_key><arg_value>v</arg_value>`, a value may span lines), and the tool name may be
+followed by a line break or directly by the body; any other body (such as the
 child elements in the example) arrives as a single `content` argument. JSON calls also accept
 `tool_name`, `parameters`/`input` and the OpenAI `function` shape.
 

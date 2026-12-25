@@ -63,6 +63,43 @@ public sealed class LlmReleaseFixesTests
         Assert.StartsWith("Agent from the template.", system);
     }
 
+    [Theory]
+    [InlineData("""{"question": 5}""")]
+    [InlineData("""{"question": {"text": "hi"}}""")]
+    [InlineData("""{"question": ["hi"]}""")]
+    public void A_user_input_request_whose_question_is_not_a_string_is_an_error_for_the_model(string body)
+    {
+        var (request, error) = AITaskAgent.LLM.Tools.Implementation.UserInputRequest.Parse(body, "step");
+
+        Assert.Null(request);
+        Assert.StartsWith("Error: 'question'", error);
+    }
+
+    [Fact]
+    public async Task A_stored_conversation_without_messages_loads_as_an_empty_conversation()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "llm-release-fixes-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            AITaskAgent.LLM.Conversation.Storage.FileConversationStorage storage = new(directory);
+            await storage.SaveConversationAsync(new ConversationContext { ConversationId = "c1" });
+            string file = Assert.Single(Directory.GetFiles(directory, "*.json"));
+            JObject json = JObject.Parse(await File.ReadAllTextAsync(file));
+            Assert.NotNull(json.Property("Messages", StringComparison.OrdinalIgnoreCase));
+            json.Property("Messages", StringComparison.OrdinalIgnoreCase)!.Remove();
+            await File.WriteAllTextAsync(file, json.ToString());
+
+            ConversationContext? loaded = await storage.GetConversationAsync("c1");
+
+            Assert.NotNull(loaded);
+            Assert.Empty(loaded.History.Messages);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private sealed class ProbeStatelessStep(LlmAgent agent)
         : StatelessTemplateLlmStep<IStepResult, LlmStringStepResult>("Probe", agent, promptTemplateString: "go")
     {

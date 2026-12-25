@@ -268,9 +268,10 @@ A tool can also end the loop itself by throwing `ToolLoopStopRequestedException`
 the tool result, the rest of the batch still runs, and the step returns that message as the final
 answer without another LLM call. Set `IsExpected = true` on it when ending the turn is the tool's
 normal outcome (a question to the user): the step then logs the stop at debug level instead of as a
-warning. Such a tool should implement `ITool` directly, as the framework's own do: an `LlmTool` reports
-any exception from `InternalExecuteAsync`, this one included, as a failed call (`ToolCompletedEvent`
-with `Success = false` and an error log line).
+warning. An `LlmTool` reports an expected stop as a successful call (`ToolCompletedEvent` with
+`Success = true` and the message as its result, logged at debug level); any other exception from
+`InternalExecuteAsync`, an unexpected stop included, is a failed call (`Success = false` and an error
+log line).
 
 ### Execution Flow
 

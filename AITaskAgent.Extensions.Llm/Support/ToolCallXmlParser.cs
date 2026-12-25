@@ -32,12 +32,14 @@ public static class ToolCallXmlParser
         @"<\|(\w[\w\-]*)>(.*?)<\|/\1\|>",
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    // GLM writes each pair either open (<arg_key>k<arg_value>v) or closed (<arg_key>k</arg_key><arg_value>v</arg_value>),
+    // and a value may span lines: it ends at its closing tag, at the next key or at the end of the call.
     private static readonly Regex GlmArgRegex = new(
-        @"<arg_key>\s*([^<\n\r]+)\s*<arg_value>\s*([^<\n\r]+)",
+        @"<arg_key>\s*(.*?)\s*(?:</arg_key>)?\s*<arg_value>(.*?)(?:</arg_value>|(?=<arg_key>)|\z)",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex GlmWrapperRegex = new(
-        @"<tool_call>(\w[\w\-]*)\s*\n([\s\S]*?)</tool_call>",
+        @"<tool_call>(\w[\w\-]*)\s*([\s\S]*?)</tool_call>",
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // JSON-in-<tool_call> wrapper: <tool_call>{"name":...}</tool_call> (Nemotron, Llama, etc.)
