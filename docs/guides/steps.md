@@ -146,9 +146,9 @@ if (result is ParallelResult parallelResult)
 ### LoopStep
 
 Runs its `Steps` repeatedly until an iteration ends with a `BreakStep` result or `MaxIterations`
-is reached. The check happens after the iteration's last step: a `BreakStep` in the middle of
-`Steps` does not stop the steps after it. Each iteration receives the previous iteration's final
-result as input.
+is reached. A `BreakStep` that breaks (no `When`, or a truthy one) ends the iteration where it is,
+also in the middle of `Steps` or among the next steps a step scheduled: the steps after it do not
+run. Each iteration receives the previous iteration's final result as input.
 
 ```csharp
 var loop = new LoopStep(

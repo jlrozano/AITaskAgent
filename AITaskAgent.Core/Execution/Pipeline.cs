@@ -557,6 +557,13 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                 {
                     return await PauseAsync(step, stepKey, request!, context, pipelineName, logger, cancellationToken);
                 }
+
+                // 6. Inside a loop, a break ends the iteration here: the steps after it do not run and the
+                //    LoopStep sees the BreakStepResult. Outside a loop it is an ordinary result.
+                if (context.LoopDepth > 0 && currentResult is BreakStepResult)
+                {
+                    return currentResult;
+                }
             }
         }
 

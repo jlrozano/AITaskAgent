@@ -77,8 +77,17 @@ public class LoopStep : StepBase
             // Path uniqueness for caching per iteration: "LoopName/Iter_1", "LoopName/Iter_2"
             context.AddPathPart($"{Name}/Iter_{i}");
 
-            // Execute the inner steps recursively using the Pipeline's core iterator
-            currentResult = await context.ExecuteStepsWithNextStepsAsync(_steps, currentResult, Name, cancellationToken);
+            // Execute the inner steps recursively using the Pipeline's core iterator. Inside the loop a
+            // BreakStepResult stops the iteration's remaining steps (see PipelineContext.LoopDepth).
+            context.LoopDepth++;
+            try
+            {
+                currentResult = await context.ExecuteStepsWithNextStepsAsync(_steps, currentResult, Name, cancellationToken);
+            }
+            finally
+            {
+                context.LoopDepth--;
+            }
 
             context.RemovePathPart();
 
@@ -98,7 +107,7 @@ public class LoopStep : StepBase
         }
 
         // Loop exhausted without breaking
-        _ = context.SendEventAsync(new AITaskAgent.Observability.Events.LoopExhaustedEvent
+        await context.SendEventAsync(new AITaskAgent.Observability.Events.LoopExhaustedEvent
         {
             StepName = Name,
             LoopName = Name,
