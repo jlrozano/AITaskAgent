@@ -292,8 +292,8 @@ var step = new SlowStep { Timeout = TimeSpan.FromSeconds(30) };
 ```
 
 Resolution order is `step.Timeout ?? IPipeline.DefaultStepTimeout`. A null result would mean no
-timeout, but `Pipeline` always resolves a non-null `DefaultStepTimeout` (1 minute through
-`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls; 30 minutes when `Pipeline` is constructed directly), so in practice every step
+timeout, but `Pipeline` always resolves a non-null `DefaultStepTimeout` (10 minutes, both through
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls, and when `Pipeline` is constructed directly), so in practice every step
 is timed.
 
 When the expiry's `OperationCanceledException` reaches it, the middleware emits a
@@ -330,7 +330,7 @@ await pipeline.ExecuteAsync(
 ```
 
 Defaults come from `PipelineOptions` (`DefaultPipelineTimeout`, `DefaultStepTimeout`), seeded from
-`AITaskAgent:Timeouts` (defaults 10 minutes and 1 minute).
+`AITaskAgent:Timeouts` (defaults 60 minutes and 10 minutes, the same as a `Pipeline` constructed directly).
 
 ---
 

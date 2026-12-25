@@ -15,14 +15,14 @@ public sealed class PipelineOptions
 
     /// <summary>
     /// Default timeout for the entire pipeline execution. 60 minutes here, which is what a <see cref="Pipeline"/> built by hand
-    /// without arguments uses; <c>AddAITaskAgentCore</c> overwrites it with <c>TimeoutOptions.DefaultPipelineTimeout</c> (10 minutes by default).
+    /// without arguments uses; <c>AddAITaskAgentCore</c> overwrites it with <c>TimeoutOptions.DefaultPipelineTimeout</c> (also 60 minutes by default).
     /// </summary>
     public TimeSpan DefaultPipelineTimeout { get; set; } = TimeSpan.FromMinutes(60);
 
     /// <summary>
     /// Default timeout for individual steps, across all their retries.
-    /// Individual steps can override this via IStep.Timeout. 30 minutes here, which is what a <see cref="Pipeline"/> built by
-    /// hand without arguments uses; <c>AddAITaskAgentCore</c> overwrites it with <c>TimeoutOptions.DefaultStepTimeout</c> (1 minute by default).
+    /// Individual steps can override this via IStep.Timeout. 10 minutes here, which is what a <see cref="Pipeline"/> built by
+    /// hand without arguments uses; <c>AddAITaskAgentCore</c> overwrites it with <c>TimeoutOptions.DefaultStepTimeout</c> (also 10 minutes by default).
     /// </summary>
-    public TimeSpan DefaultStepTimeout { get; set; } = TimeSpan.FromMinutes(30);
+    public TimeSpan DefaultStepTimeout { get; set; } = TimeSpan.FromMinutes(10);
 }

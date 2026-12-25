@@ -257,8 +257,8 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
 
             linkedCts?.Dispose();
 
-            // Its timer stays registered until it fires (the whole pipeline timeout: 10 minutes by default
-            // through AddAITaskAgentCore, 60 for a pipeline built by hand) unless the source is disposed:
+            // Its timer stays registered until it fires (the whole pipeline timeout: 60 minutes by default,
+            // with or without AddAITaskAgentCore) unless the source is disposed:
             // one live timer per finished run.
             timeoutCts.Dispose();
 

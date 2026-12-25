@@ -117,4 +117,27 @@ public sealed class DiConfigurationPropagationTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new EventChannel(new EventChannelOptions { ChannelCapacity = 0 }));
     }
+
+    // ── Pipeline timeouts ────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The pipeline registered by AddAITaskAgent used 10 min per run and 1 min per step, a hand-built one 60 and 30:
+    /// the same code timed out differently depending on how the pipeline was created. Both now use 60 and 10.
+    /// </summary>
+    [Fact]
+    public async Task Default_timeouts_are_the_same_with_and_without_DI()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddAITaskAgent();
+        await using var provider = services.BuildServiceProvider();
+        var fromDi = provider.GetRequiredService<AITaskAgent.Core.Execution.IPipeline>();
+        var byHand = new AITaskAgent.Core.Execution.Pipeline();
+
+        Assert.Equal(TimeSpan.FromMinutes(60), fromDi.DefaultPipelineTimeout);
+        Assert.Equal(TimeSpan.FromMinutes(10), fromDi.DefaultStepTimeout);
+        Assert.Equal(fromDi.DefaultPipelineTimeout, byHand.DefaultPipelineTimeout);
+        Assert.Equal(fromDi.DefaultStepTimeout, byHand.DefaultStepTimeout);
+    }
 }

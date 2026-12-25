@@ -1125,7 +1125,7 @@ and a scripted model that parses them (as the demo's does) has to change with th
 **Timeouts.** The coordinator step lasts as long as the whole flow, so its own `Timeout` is infinite
 (`Timeout.InfiniteTimeSpan`, set by the constructor): the default per-step timeout does not cut it, and the coordinator
 bounds its own wait with `IdleTimeout`. The run is not infinite:
-its timeout is the host's (`pipelineTimeout`, or `TimeoutOptions.DefaultPipelineTimeout`, 10 minutes with DI), and it
+its timeout is the host's (`pipelineTimeout`, or `TimeoutOptions.DefaultPipelineTimeout`, 60 minutes by default), and it
 cuts the flow whatever it is doing, without the controlled close. Give the run a timeout longer than the flow may last,
 and an `IdleTimeout` shorter than it.
 A host that wants the flow to survive the run's limit sets a **finite `Timeout` on the coordinator step**: when it
@@ -1134,7 +1134,7 @@ expires the coordinator drains the flow and closes it keeping its state, and the
 run's limit still cuts it, so leave it room: **coordinator timeout = run timeout minus, at least, the longest step
 timeout among the principal and the agents** (plus a margin for the save).
 Each principal and worker activation is a step execution of its own and gets the
-per-step timeout of its step (`TimeoutOptions.DefaultStepTimeout`, 1 minute with DI, is short for an LLM turn with
+per-step timeout of its step (`TimeoutOptions.DefaultStepTimeout`, 10 minutes by default; raise it for long LLM turns with
 tools). A question to the user waits as long as the flow is alive, unless `UserQuestionTimeout` is set; it and
 `IdleTimeout` are independent, and whichever expires first acts.
 

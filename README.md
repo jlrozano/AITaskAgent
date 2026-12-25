@@ -783,7 +783,7 @@ Everything lives under the `AITaskAgent` section.
 | Section | Keys | Effect |
 |---------|------|--------|
 | `Observability` | `EventLogLevel`, `EventChannelCapacity`, `EnableTracing`, `EnableMetrics`, `IncludeContent`, `MaxContentChars`, `EventTelemetry` (`Enabled`, `IncludeContent`, `MaxContentChars`) | Logging, buffers, telemetry switches, event spans |
-| `Timeouts` | `DefaultPipelineTimeout` (10 min), `DefaultStepTimeout` (1 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
+| `Timeouts` | `DefaultPipelineTimeout` (60 min), `DefaultStepTimeout` (10 min), `DefaultToolTimeout` (opt-in) | Default limits; a step can override its own |
 | `Conversation` | `MaxTokens`, `UseSlidingWindow`, `SlidingWindowMaxTokens`, `KeepFirstNMessages`, `UseBookmarks`, `ToolResultRetention` (`Discard`, `Summarize`, `Full`) | History size and trimming; what a turn keeps of its tool calls |
 | `CircuitBreaker` | `FailureThreshold` (5), `OpenDurationSeconds` (60) | Default per LLM provider; a provider can override |
 | `Storage` | `Context:Type` (`memory`, `file`), `Conversation:Type` (`memory`, `file`, `yaml`), and a `Directory` for each | Where suspended runs and conversations live |

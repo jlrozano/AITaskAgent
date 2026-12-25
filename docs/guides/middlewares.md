@@ -61,8 +61,8 @@ turns the exception into an error result.
 Creates a linked `CancellationToken` from `step.Timeout ?? IPipeline.DefaultStepTimeout`.
 
 A **null** resolved timeout would mean "no timeout" (the step runs with the incoming token
-untouched), but `Pipeline` always resolves a non-null `DefaultStepTimeout`: 1 minute through
-`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30 minutes (`PipelineOptions`) when
+untouched), but `Pipeline` always resolves a non-null `DefaultStepTimeout`: 10 minutes, both through
+`AddAITaskAgentCore()`, which `AddAITaskAgent()` calls (`AITaskAgent:Timeouts:DefaultStepTimeout`), and (`PipelineOptions`) when
 `Pipeline` is constructed directly. When an `OperationCanceledException` caused by the expiry reaches
 it, the middleware emits a `StepTimeoutEvent` carrying `StepName`, `StepPath` and
 `ConfiguredTimeout`, and returns an error result (`Step X exceeded its limit of N s`, carrying a `TimeoutException` as

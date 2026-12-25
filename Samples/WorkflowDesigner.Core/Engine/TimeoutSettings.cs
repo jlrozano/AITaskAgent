@@ -22,7 +22,7 @@ namespace WorkflowDesigner.Core.Engine;
 /// </param>
 internal sealed record TimeoutSettings(TimeSpan Workflow, TimeSpan Step, IReadOnlyDictionary<string, TimeSpan> ByType, TimeSpan? Tool = null)
 {
-    /// <summary>Default limit of the whole workflow: 30 minutes (the framework's own is 10).</summary>
+    /// <summary>Default limit of the whole workflow: 30 minutes (the framework's own is 60).</summary>
     public const int DefaultWorkflowSeconds = 30 * 60;
 
     /// <summary>

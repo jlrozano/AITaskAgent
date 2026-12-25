@@ -289,8 +289,8 @@ await pipeline.ExecuteAsync(..., pipelineTimeout: TimeSpan.FromMinutes(5));
 ```
 
 A null step timeout falls back to `IPipeline.DefaultStepTimeout`, which `Pipeline` always resolves
-to a value: 1 minute through `AddAITaskAgent()` (`AITaskAgent:Timeouts:DefaultStepTimeout`), 30
-minutes when `Pipeline` is constructed directly. The timeout of a `LoopStep` or `ParallelStep`
+to a value: 10 minutes, both through `AddAITaskAgent()` (`AITaskAgent:Timeouts:DefaultStepTimeout`) and
+when `Pipeline` is constructed directly. The timeout of a `LoopStep` or `ParallelStep`
 covers all of its children, since they run inside its single execution. See
 [Resilience](resilience.md).
 
