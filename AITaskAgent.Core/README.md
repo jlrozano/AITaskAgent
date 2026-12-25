@@ -918,7 +918,7 @@ Pipeline.ExecuteAsync(name, steps, input, context, ...)
 
 `Display` is the optional text a step or tool wants shown for that moment (see [Display text](../docs/guides/event-system.md#display-text)); it is null unless a template was declared.
 
-There are more events in `AITaskAgent.Abstractions/Observability/Events/` (`StepRoutingEvent`, `PipelineSuspendedEvent`/`PipelineResumingEvent`/`PipelineResumedEvent`, `BranchStartedEvent`/`BranchCompletedEvent`, `LoopExhaustedEvent`, `StepCachedHitEvent`, `StepTimeoutEvent`) and in `AITaskAgent.Extensions.Llm/Observability/Events/` (`TagStartedEvent`/`TagCompletedEvent`, and `LlmRequestEvent`, which an LLM step sends with the prompts it is about to send, only on the first attempt of a round, not on retries).
+There are more events in `AITaskAgent.Abstractions/Observability/Events/` (`StepRoutingEvent`, `PipelineSuspendedEvent`/`PipelineResumingEvent`/`PipelineResumedEvent`, `BranchStartedEvent`/`BranchCompletedEvent`, `LoopExhaustedEvent`, `StepTimeoutEvent`) and in `AITaskAgent.Extensions.Llm/Observability/Events/` (`TagStartedEvent`/`TagCompletedEvent`, and `LlmRequestEvent`, which an LLM step sends with the prompts it is about to send, only on the first attempt of a round, not on retries).
 
 ### Logging Events
 

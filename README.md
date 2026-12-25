@@ -482,7 +482,7 @@ events are in `AITaskAgent.Agents.Events`); all but `StepProgressEvent` derive f
 | `TagStartedEvent` / `TagCompletedEvent` | `tag.started` / `tag.completed` | `StreamingTagParser`, `TagHandlerBase` | Action tag recognised; its handler finished or the tag was never closed |
 | `StepProgressEvent` | set by the sender | FileTools, `ScriptStep`, `CSharpStep` | Free-form progress; `EventType` is chosen by the sender |
 
-Declared but not emitted: `StepCachedHitEvent` (`step.cached_hit`). A cache hit only appears in the debug log.
+A step served from the cache sends no event; it only appears in the debug log.
 
 `step.started` can arrive more than once per step (one per attempt, from two middlewares), while `step.completed` arrives
 once. Pairing them one to one leaks.

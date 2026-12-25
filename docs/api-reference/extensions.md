@@ -308,7 +308,6 @@ public static class AITaskAgentConfigurationKeys
     public const string LlmProviders   = "AITaskAgent:LlmProviders";
     public const string Observability  = "AITaskAgent:Observability";
     public const string Timeouts       = "AITaskAgent:Timeouts";
-    [Obsolete] public const string Resilience = "AITaskAgent:Resilience";   // nothing is bound under it
     public const string Conversation   = "AITaskAgent:Conversation";
     public const string Storage        = "AITaskAgent:Storage";
     public const string ContextStorage = "AITaskAgent:Storage:Context";
@@ -316,8 +315,8 @@ public static class AITaskAgentConfigurationKeys
 }
 ```
 
-`Resilience` is `[Obsolete]`: no section is bound under `AITaskAgent:Resilience`; the real sections are `AITaskAgent:CircuitBreaker` and
-`AITaskAgent:RateLimit`. `AITaskAgent:Storage` (`StorageOptions`) has two entries, `Context` and `Conversation`, each
+The circuit breaker and the rate limiter are bound from `AITaskAgent:CircuitBreaker` and `AITaskAgent:RateLimit`
+(`AITaskAgentOptions`), which have no key constant. `AITaskAgent:Storage` (`StorageOptions`) has two entries, `Context` and `Conversation`, each
 `{ "Type": ..., "Directory": ... }`. `Context` accepts `memory` (default) or `file`; `Conversation` accepts `memory` (default), `file` (JSON) or `yaml`.
 A file type without `Directory`, or a type not valid for the entry, is an `InvalidOperationException` naming the key. A storage the
 application registers itself takes precedence over this section.

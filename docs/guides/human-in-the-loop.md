@@ -431,8 +431,7 @@ that id) and the LLM steps see its messages as history. See [Conversation Storag
 | `PipelineResumingEvent` | a resumed run starts, right after `PipelineStartedEvent`; `StepPath` is where it was suspended |
 | `PipelineResumedEvent` | the answer is handed over: the suspended step gets its input and runs again (`TargetStepPath` = that step), or a pause accepts the answer (`TargetStepPath` = null). Not emitted when a pause rejects the answer and suspends again |
 
-`StepCachedHitEvent` is defined in `AITaskAgent.Observability.Events`, but the framework does not
-emit it today: a cache hit only shows up in the debug log.
+A step served from the cache sends no event: a cache hit only shows up in the debug log.
 
 Subscribing with the run's `CorrelationId` gives you just that run's events, which is usually what a
 UI wants.

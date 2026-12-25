@@ -94,9 +94,6 @@ public static class LlmServiceCollectionExtensions
             sp.GetService<ILoggerFactory>(),
             sp.GetService<TimeProvider>()));
 
-        // Tool discovery
-        //AddToolDiscovery(services);
-
         // Conversation factory
         services.AddTransient(sp =>
         {
@@ -145,28 +142,6 @@ public static class LlmServiceCollectionExtensions
         }
 
         return serviceProvider;
-    }
-
-    private static void AddToolDiscovery(IServiceCollection services)
-    {
-        var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
-
-        var toolTypes = SafeGetTypes(assembly)
-            .Where(t => typeof(ITool).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract);
-
-        foreach (var type in toolTypes)
-        {
-            if (!services.Any(s => s.ServiceType == typeof(ITool) && s.ImplementationType == type))
-            {
-                services.AddSingleton(typeof(ITool), type);
-            }
-        }
-
-    }
-
-    private static Type[] SafeGetTypes(Assembly assembly)
-    {
-        try { return assembly.GetTypes(); } catch { return []; }
     }
 
     #region Private Configuration Logic
