@@ -45,6 +45,81 @@ public class FileToolsConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void IsAllowed_rejects_a_sibling_of_the_root_whatever_the_current_directory()
+    {
+        // Regression (Linux/macOS; reproduced in a Linux container): the resolver trimmed the
+        // root "/" to an empty string, so the first segment was probed relative to the current
+        // directory and, with nothing of that name there, the walk stopped at the bare segment.
+        // Root and target then both resolved to "tmp", and every path sharing the root's first
+        // segment passed the check. On Windows the test guards the same contract.
+        var baseDir = NewTempDir();
+        var root = Directory.CreateDirectory(Path.Combine(baseDir, "workspace")).FullName;
+        var emptyCwd = Directory.CreateDirectory(Path.Combine(baseDir, "cwd")).FullName;
+        var secret = Path.Combine(baseDir, "appsettings.json");
+        File.WriteAllText(secret, "{}");
+
+        var originalCwd = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(emptyCwd);
+            FileToolsConfiguration.RootDirectory = root;
+
+            Assert.False(FileToolsConfiguration.IsAllowed(secret));
+            Assert.False(FileToolsConfiguration.IsAllowed(Path.Combine(root, "..", "appsettings.json")));
+            Assert.True(FileToolsConfiguration.IsAllowed(Path.Combine(root, "inside.txt")));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCwd);
+            try { Directory.Delete(baseDir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [Fact]
+    public void IsAllowed_rejects_a_sibling_of_a_root_that_does_not_exist_yet()
+    {
+        // Regression: the walk stopped at the first missing segment and dropped every segment after
+        // it, so a root under a folder not created yet ("missing/workspace") resolved to that
+        // folder ("missing") and anything else a tool would create there was "inside" the sandbox.
+        var baseDir = NewTempDir();
+        var root = Path.Combine(baseDir, "missing", "workspace");
+        var outside = Path.Combine(baseDir, "missing", "other.txt");
+
+        try
+        {
+            FileToolsConfiguration.RootDirectory = root;
+
+            Assert.False(FileToolsConfiguration.IsAllowed(outside));
+            Assert.True(FileToolsConfiguration.IsAllowed(Path.Combine(root, "new.txt")));
+        }
+        finally
+        {
+            try { Directory.Delete(baseDir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [Fact]
+    public void IsAllowed_compares_case_as_the_platform_filesystem_does()
+    {
+        // On Linux "Workspace" and "workspace" are two different directories: a case-insensitive
+        // comparison would let a tool into the second when only the first is allowed.
+        var baseDir = NewTempDir();
+        var root = Directory.CreateDirectory(Path.Combine(baseDir, "workspace")).FullName;
+        var other = Path.Combine(baseDir, "WORKSPACE", "file.txt");
+
+        try
+        {
+            FileToolsConfiguration.RootDirectory = root;
+
+            Assert.Equal(!OperatingSystem.IsLinux(), FileToolsConfiguration.IsAllowed(other));
+        }
+        finally
+        {
+            try { Directory.Delete(baseDir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [Fact]
     public void IsAllowed_rejects_a_sibling_directory_whose_name_prefixes_the_root()
     {
         // "root2" starting with "root" must not satisfy a check against "root": the separator

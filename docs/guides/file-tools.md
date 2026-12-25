@@ -112,9 +112,10 @@ path. Tell it which directories it has, for example through template variables i
 > relative to the root (`<root>/home/user/file.txt`). Absolute paths outside the root only work where they carry a
 > drive (Windows).
 
-The containment check follows symbolic links and junctions at every level of the path before comparing, compares
-with a trailing separator (a root `data` does not allow `data2`), and fails closed: a malformed path is reported as
-not allowed. `find_by_name` and `grep_search` check every hit, so a glob with `..` cannot leave the sandbox.
+The containment check follows symbolic links and junctions at every level of the path before comparing (a part of
+the path that does not exist yet is kept as written), compares with a trailing separator (a root `data` does not allow
+`data2`), ignores case on Windows and macOS but not on Linux, and fails closed: a malformed path is reported as not
+allowed. `find_by_name` and `grep_search` check every hit, so a glob with `..` cannot leave the sandbox.
 
 ### Other settings
 

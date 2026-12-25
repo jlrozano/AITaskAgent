@@ -260,9 +260,17 @@ public static class FileToolsConfiguration
         if (!normalizedPath.EndsWith(sep)) normalizedPath += sep;
         if (!normalizedRoot.EndsWith(sep)) normalizedRoot += sep;
 
-        return normalizedPath.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-            || normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        return normalizedPath.Equals(normalizedRoot, PathComparison)
+            || normalizedPath.StartsWith(normalizedRoot, PathComparison);
     }
+
+    /// <summary>
+    /// Case rule of the containment check: ordinal on Linux, whose filesystems tell "Workspace"
+    /// from "workspace", so a directory differing from the root only in case is not inside it;
+    /// case-insensitive on Windows and macOS, whose default filesystems do not.
+    /// </summary>
+    private static StringComparison PathComparison =>
+        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
     /// <summary>
     /// Resolves <paramref name="path"/> to an absolute path and follows any symlink/junction
@@ -273,9 +281,12 @@ public static class FileToolsConfiguration
     /// Walks from the root down instead of calling
     /// <see cref="FileSystemInfo.ResolveLinkTarget"/> once on the leaf: that API only resolves the
     /// leaf itself when it is a reparse point, and would miss a reparse point on an intermediate
-    /// directory (e.g. an allowed directory later replaced by a junction). Segments that do not
-    /// exist yet (a file about to be created) simply stop the walk - there is nothing left to
-    /// resolve past that point.
+    /// directory (e.g. an allowed directory later replaced by a junction). At the first segment
+    /// that does not exist yet (a file about to be created) the walk stops and the remaining
+    /// segments are appended unresolved: nothing past that point can be a reparse point, and
+    /// dropping them would make two different paths under a missing folder look equal. The
+    /// filesystem root ("/" or "C:\") is kept as is, so the walk never probes a segment relative
+    /// to the current directory.
     /// </remarks>
     private static string ResolveRealPath(string path)
     {
@@ -286,11 +297,11 @@ public static class FileToolsConfiguration
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
 
-        var current = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = root;
 
-        foreach (var segment in segments)
+        for (var i = 0; i < segments.Length; i++)
         {
-            current = current.Length == 0 ? segment : Path.Combine(current, segment);
+            current = current.Length == 0 ? segments[i] : Path.Combine(current, segments[i]);
 
             FileSystemInfo? info =
                 Directory.Exists(current) ? new DirectoryInfo(current) :
@@ -300,8 +311,8 @@ public static class FileToolsConfiguration
             if (info is null)
             {
                 // Nothing on disk at this point yet (or access is denied probing it) - the rest
-                // of the path cannot be a reparse point either, so stop resolving.
-                break;
+                // of the path cannot be a reparse point either: keep it as written.
+                return Path.Combine([current, .. segments[(i + 1)..]]);
             }
 
             var target = info.ResolveLinkTarget(returnFinalTarget: true);
