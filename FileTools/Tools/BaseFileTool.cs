@@ -106,7 +106,10 @@ public abstract class BaseFileTool : LlmTool
                     logger?.LogWarning("[FileTool] JSON parse error: {Error}. Retrying with sanitized JSON: {SanitizedJson}", ex.Message, sanitizedJson);
                     // Parsing first makes a still-invalid sanitized JSON fall through to the original error below.
                     var jObj = Newtonsoft.Json.Linq.JObject.Parse(sanitizedJson);
-                    return TryParseArguments<T>(sanitizedJson, expectedSchemaHint, logger, isRetry: true);
+                    var retried = TryParseArguments<T>(sanitizedJson, expectedSchemaHint, logger, isRetry: true);
+                    return retried.Success
+                        ? retried
+                        : (false, default, InvalidArgumentsError(retried.Error ?? ex.Message, json, expectedSchemaHint));
                 }
                 catch (Exception retryEx)
                 {
@@ -116,17 +119,19 @@ public abstract class BaseFileTool : LlmTool
             }
 
             logger?.LogWarning("[FileTool] JSON parse error: {Error}, Input: {Json}", ex.Message, json);
-            var errorMessage = $"""
-                TOOL_CALL_ERROR: Invalid arguments format.
-                Error: {ex.Message}
-                Received: {json}
-                {(expectedSchemaHint != null ? $"Expected format: {expectedSchemaHint}" : "")}
-                
-                Guidance: You must retry this tool call with correct JSON arguments. Do not apologize - just call the tool again with fixed arguments.
-                """;
-            return (false, default, errorMessage);
+            return (false, default, InvalidArgumentsError(ex.Message, json, expectedSchemaHint));
         }
     }
+
+    /// <summary>The error the model gets for arguments it has to send again, with what it sent and the retry guidance.</summary>
+    private static string InvalidArgumentsError(string error, string received, string? expectedSchemaHint) => $"""
+        TOOL_CALL_ERROR: Invalid arguments format.
+        Error: {error}
+        Received: {received}
+        {(expectedSchemaHint != null ? $"Expected format: {expectedSchemaHint}" : "")}
+        
+        Guidance: You must retry this tool call with correct JSON arguments. Do not apologize - just call the tool again with fixed arguments.
+        """;
 
     /// <summary>
     /// Private overload for the retry with the sanitized JSON: with <paramref name="isRetry"/> it does not sanitize again,
@@ -136,8 +141,8 @@ public abstract class BaseFileTool : LlmTool
     {
         if (isRetry)
         {
-            // The retry runs the same mapping (ParseInternal) without the catch that sanitizes again; a failure here
-            // returns the bare exception message, without the retry guidance of the first attempt.
+            // The retry runs the same mapping (ParseInternal) without the catch that sanitizes again; the caller wraps a
+            // failure here in the same TOOL_CALL_ERROR text, with the retry guidance, as the first attempt.
             try
             {
                 var jObj = Newtonsoft.Json.Linq.JObject.Parse(json);
@@ -286,6 +291,11 @@ public abstract class BaseFileTool : LlmTool
     /// If path is null/empty, returns the root.
     /// If path is absolute, returns it as-is (callers validate it separately).
     /// If path is relative, combines it with the root.
+    /// A path that starts with <c>/</c> or <c>\</c> but has no drive is relative to the root, as models often write
+    /// <c>/src/Program.cs</c> for a file of the project. On Linux and macOS, where every absolute path has that form, it is
+    /// taken as absolute when it lies in an allowed directory, or when it names nothing under the root and its first folder
+    /// exists at the filesystem root (<c>/home</c>, <c>/tmp</c>...): then it is validated like any absolute path, and refused
+    /// when it is outside.
     /// </summary>
     /// <remarks>
     /// Only the primary root takes part here: directories added via
@@ -318,6 +328,11 @@ public abstract class BaseFileTool : LlmTool
             // If it starts with / or \ but NOT a drive letter (like C:), treat it as relative to root
             if (normalizedPath.StartsWith("/") || normalizedPath.StartsWith("\\"))
             {
+                if (!OperatingSystem.IsWindows() && NamesAnAbsoluteLocation(normalizedPath))
+                {
+                    return Path.GetFullPath(normalizedPath);
+                }
+
                 var relativePath = normalizedPath.TrimStart('/', '\\');
                 return Path.GetFullPath(Path.Combine(root, relativePath));
             }
@@ -328,6 +343,29 @@ public abstract class BaseFileTool : LlmTool
 
         // It's relative, combine with root
         return Path.GetFullPath(Path.Combine(root, normalizedPath));
+    }
+
+    /// <summary>
+    /// On Linux and macOS, whether a <c>/</c> path means the absolute location rather than one under the root: it is inside an
+    /// allowed directory, or nothing of that name exists under the root and its first folder exists at the filesystem root.
+    /// <c>/src/x.cs</c> with no <c>/src</c> on the machine, or with <c>&lt;root&gt;/src/x.cs</c> present, keeps meaning
+    /// <c>&lt;root&gt;/src/x.cs</c>.
+    /// </summary>
+    private static bool NamesAnAbsoluteLocation(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (FileToolsConfiguration.IsAllowed(full))
+        {
+            return true;
+        }
+
+        if (Path.Exists(Path.Combine(FileToolsConfiguration.RootDirectory, path.TrimStart('/'))))
+        {
+            return false;
+        }
+
+        var first = full.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first != null && Path.Exists("/" + first);
     }
 
     // We don't implement ParametersSchema here because derived classes (like ListDirTool)

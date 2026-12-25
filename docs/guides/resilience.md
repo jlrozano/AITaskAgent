@@ -388,8 +388,10 @@ breaker per configured provider — per `LlmProvider` instance, so two providers
   `CircuitBreaker` section (`LlmCircuitBreakerSettings`, see [Configuration](configuration.md)).
   `FailureThreshold` 0 or less turns it off.
 
-A provider exception that is a 4xx other than 408/429 (a bad key, a malformed request) is also
-reported as non-retriable (`LlmProviderException.IsRetriable = false`).
+A provider exception that is a 4xx other than 408/429 (a bad key, a malformed request), or a
+`NotSupportedException` (a streaming service that cannot send an attachment, such as a PDF over
+OpenAI chat completions or native Ollama, refuses before calling), is also reported as
+non-retriable (`LlmProviderException.IsRetriable = false`): the same request would fail the same way.
 
 ### LLM with Rate Limiting
 

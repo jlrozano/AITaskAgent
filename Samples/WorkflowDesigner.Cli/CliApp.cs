@@ -167,8 +167,9 @@ internal static class Help
           workflow-designer library template instantiate <name> --package <package.zip> [--param k=v ...] [--params-json '<json>']
                                    [--prefix <p>] [--after <stepId> | --into <stepId>[/<container>[/<case>]]] --workspace <dir> [--json]
           workflow-designer library config save [<name>] --from <package.zip> [--strip [--empty]] [--description <text>] [--overwrite] --workspace <dir>
-          workflow-designer library config apply <name> --package <package.zip> [--mode replace|merge] --workspace <dir>
-          workflow-designer library config import --source <other.zip> --package <package.zip> [--mode merge|replace] --workspace <dir>
+          workflow-designer library config apply <name> --package <package.zip> [--mode replace|merge] [--sections ...] --workspace <dir>
+          workflow-designer library config import --source <other.zip> --package <package.zip> [--mode merge|replace] [--sections ...]
+                                   [--list-sections] --workspace <dir>
 
         A package is one .zip: workflow.yaml, config.json (providers, profiles, storage, FileTools, MCP), schemas/, prompts/.
         Executions of a package never leave files next to it: the zip is extracted to a temporary folder that is deleted

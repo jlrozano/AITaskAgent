@@ -20,7 +20,7 @@ internal static class CopilotKit
     /// <summary>Process name of the fake <c>copilot</c> (assembly name of FakeCopilot).</summary>
     public const string FakeProcessName = "copilot-fake";
 
-    public static string FakeCopilotExe => Path.Combine(AppContext.BaseDirectory, "copilot-fake.exe");
+    public static string FakeCopilotExe => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "copilot-fake.exe" : "copilot-fake");
 
     /// <summary>Provider <c>Copilot</c> (service type <c>copilot-cli</c>) pointing at the fake CLI, with no profile.</summary>
     public static Dictionary<string, string?> CopilotProviderSettings(string logFile, string tempDir, int requestTimeoutSeconds = 30) => new()
@@ -379,6 +379,52 @@ public sealed class CopilotProviderProbeTests(Xunit.Abstractions.ITestOutputHelp
         }
 
         Assert.NotEqual(calls[0].Value<string>("workDir"), calls[1].Value<string>("workDir"));
+    }
+
+    [Fact]
+    public async Task Attachments_the_provider_cannot_send_are_reported_with_a_warning_and_the_call_still_runs()
+    {
+        // They used to be dropped in silence: the model answered as if it had seen nothing, and nothing said why.
+        var logger = new WarningRecorder();
+        var service = new CopilotCliLlmService(logger, name => Environment.GetEnvironmentVariable(name));
+        var conversation = new ConversationContext();
+        conversation.AddUserMessage("[[fake:text:hello]]",
+            [new MessageAttachment { Kind = AttachmentKind.Image, MediaType = "image/png", DataBase64 = "iVBORw0KGgo=" }]);
+        LlmRequest request = new()
+        {
+            Conversation = conversation,
+            Model = "auto",
+            BaseUrl = CopilotKit.FakeCopilotExe,
+            Options = JObject.FromObject(new
+            {
+                Env = new Dictionary<string, string> { ["FAKE_COPILOT_LOG"] = LogFile },
+                PassEnv = new[] { "DOTNET_ROOT", "DOTNET_ROOT(x86)", "DOTNET_HOST_PATH" },
+                TempDirectory = TempRoot
+            })
+        };
+
+        LlmResult result = await service.InvokeAsync(request);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Contains(logger.Warnings, w => w.Contains("1 attachment(s)", StringComparison.Ordinal));
+    }
+
+    private sealed class WarningRecorder : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                lock (Warnings) Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 
     [Fact]

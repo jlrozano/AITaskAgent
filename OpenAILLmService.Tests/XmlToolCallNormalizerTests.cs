@@ -67,4 +67,18 @@ public class XmlToolCallNormalizerTests
         Assert.Null(result.ToolCalls);
         Assert.Equal("just a normal answer with <em>markup</em> in it", result.Content);
     }
+
+    [Fact]
+    public void A_json_tool_call_in_the_text_moves_to_the_tool_calls_and_leaves_the_content()
+    {
+        var normalizer = new XmlToolCallNormalizer();
+        var ctx = new NormalizationContext("Step", ["get_weather"]);
+        var response = Response("{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Madrid\"}}");
+
+        var result = normalizer.Normalize(response, ctx);
+
+        var call = Assert.Single(result.ToolCalls!);
+        Assert.Equal("get_weather", call.Name);
+        Assert.Equal(string.Empty, result.Content);
+    }
 }

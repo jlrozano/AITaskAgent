@@ -32,6 +32,19 @@ public class ToolBehaviorTests : IDisposable
     private static PipelineContext Context() => new();
 
     [Fact]
+    public async Task Arguments_still_wrong_after_the_unquoted_value_repair_get_the_same_retry_guidance()
+    {
+        // The unquoted values are repaired ("abc" quoted), then StartLine cannot be an int: the model has to be told to send
+        // the call again, as for any other malformed arguments, not just handed the bare conversion error.
+        var result = await new ViewFileTool().ExecuteAsync(
+            """{"AbsolutePath": notes.txt, "StartLine": abc}""", Context(), "test", NullLogger.Instance);
+
+        Assert.Contains("TOOL_CALL_ERROR: Invalid arguments format.", result);
+        Assert.Contains("Guidance:", result);
+        Assert.Contains("Received: {\"AbsolutePath\": notes.txt", result);
+    }
+
+    [Fact]
     public async Task ReplaceFileContentTool_replaces_the_unique_match()
     {
         var file = Path.Combine(_root, "target.cs");

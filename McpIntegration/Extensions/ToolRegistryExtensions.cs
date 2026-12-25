@@ -4,7 +4,7 @@ using McpIntegration.Abstractions;
 namespace McpIntegration.Extensions;
 
 /// <summary>
-/// Extension methods for registering MCP tools in IToolRegistry.
+/// Extension methods for registering MCP tools in an <see cref="ITools"/> registry.
 /// </summary>
 public static class ToolRegistryExtensions
 {

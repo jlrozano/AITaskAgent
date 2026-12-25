@@ -86,6 +86,13 @@ internal static class LlmProviderFailure
         StatusCodeOf(exception) is >= 400 and < 500 and not 408 and not 429;
 
     /// <summary>
+    /// Whether a thrown failure may succeed if the same request is sent again: not a client error, and not a
+    /// <see cref="NotSupportedException"/> (the service refused to build the request, so it refuses again).
+    /// </summary>
+    internal static bool IsWorthRetrying(Exception? exception) =>
+        exception is not NotSupportedException && !IsClientError(exception);
+
+    /// <summary>
     /// Whether the failure says something about the provider's health. Client errors do not, and neither does a
     /// <see cref="NotSupportedException"/>: the service refused to build the request and never called the provider.
     /// </summary>

@@ -64,7 +64,7 @@ public sealed class WriteFileTagHandler(ILogger<WriteFileTagHandler> logger) : T
                 if all(n % d for d in range(2, int(n ** 0.5) + 1)):
                     print(n)
             </write_file>
-            He creado `primes.py`, que recorre los números del 2 al 19 e imprime los que no tienen divisores.
+            I've created `primes.py`, which goes through the numbers from 2 to 19 and prints the ones with no divisors.
 
             The user never sees the file content, only a short reference like
             `[write_file: primes.py (98 bytes) — Prints the primes below 20]`, so after the tag ALWAYS

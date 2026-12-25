@@ -306,7 +306,7 @@ el typecheck), `DemoLanguage.cs` en el servidor y los textos del coordinador por
 con los endpoints de configuración y que trae el núcleo, `AITaskAgent.Extensions.Agents`, con el coordinador, los comandos, las
 skills, el creador y el almacén de resultados, y los proveedores `OpenAILLmService` (OpenAI, Azure OpenAI y OpenRouter),
 `OllamaLlmService`, `GeminiLlmService`, `ClaudeCodeLlmService` y `CopilotCliLlmService`. En el cliente, los dos kits se toman
-de su código fuente en `Web/chat` y `Web/llm-config` mediante alias de Vite, porque no hay paquete npm publicado, y el grafo del
+de su código fuente en `Web/chat` y `Web/llm-config` mediante alias de Vite (la demo se compila contra el código del repositorio, no contra los paquetes de npm), y el grafo del
 plan usa `@xyflow/react` y `@dagrejs/dagre`. Los únicos paquetes NuGet de terceros de la propia demo son SmartReader y
 ReverseMarkdown, que usa `web_fetch`.
 

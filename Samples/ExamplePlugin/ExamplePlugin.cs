@@ -66,7 +66,9 @@ public sealed class UppercaseStep : StepBase
     protected override Task<IStepResult> ExecuteAsync(
         IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
-        string source = Text ?? (input.Value as JToken)?.ToString() ?? input.Value?.ToString() ?? string.Empty;
+        string source = !string.IsNullOrEmpty(Text)
+            ? Text
+            : (input.Value as JToken)?.ToString() ?? input.Value?.ToString() ?? string.Empty;
         string suffix = context.ServiceProvider.GetService<IConfiguration>()?[SuffixKey] ?? string.Empty;
         return Task.FromResult<IStepResult>(new JsonStepResult(this, new JValue(source.ToUpperInvariant() + suffix)));
     }

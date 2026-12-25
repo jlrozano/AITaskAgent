@@ -569,7 +569,7 @@ public sealed class PackageStore : IDisposable
             }
 
             // The lock travels with the declarations it was made for (architecture §16.2): saving the lock saves manifest.requires too; so does
-            // saving the workflow, which is where the extensions a package needs are derived (architecture §17.4).
+            // saving the workflow, which is where the plugins a package needs are derived (architecture §25.9).
             bool syncRequires = entries.Contains(PackageFormat.NugetLockEntry) || entries.Contains(PackageFormat.WorkflowEntry)
                 || entries.Any(e => e.StartsWith(PackageFormat.ScriptsFolder + "/", StringComparison.Ordinal));
             bool requiresChanged = syncRequires

@@ -423,9 +423,11 @@ public sealed class PluginLoaderTests : IDisposable
     public async Task A_dependency_or_native_library_replaced_after_the_approval_is_not_loaded_later()
     {
         string rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        // The file name the platform looks for when asked for "late_native".
+        string nativeFile = OperatingSystem.IsWindows() ? "late_native.dll" : OperatingSystem.IsMacOS() ? "liblate_native.dylib" : "liblate_native.so";
         _feed.Pack("Late.Lib", "1.0.0", new() { ["lib/net10.0/LateLib.dll"] = NugetTestFeed.Library("LateLib", "public static class Late { public static int One() => 1; }") });
         PackStepsWith("Late.Steps", "1.0.0", Step("LateStep", "LateTag"),
-            new() { [$"runtimes/{rid}/native/late_native.dll"] = [1, 2, 3, 4] }, ("Late.Lib", "[1.0.0]"));
+            new() { [$"runtimes/{rid}/native/{nativeFile}"] = [1, 2, 3, 4] }, ("Late.Lib", "[1.0.0]"));
         StepRegistry registry = new();
         LoadReport installed = await new PluginLoader(Options(), registry, AlwaysTrust.Instance).InstallAsync("Late.Steps", "1.0.0");
         Assert.True(installed.Recorded, string.Join("; ", installed.Problems.Select(p => p.Message)));
@@ -435,7 +437,7 @@ public sealed class PluginLoaderTests : IDisposable
         // Checked and approved; replaced afterwards, before anything of the plugin needed them.
         File.WriteAllBytes(Path.Combine(Cache, "packages", "late.lib", "1.0.0", "content", "lib", "LateLib.dll"),
             NugetTestFeed.Library("LateLib", "public static class Late { public static int One() => 2; }"));
-        File.WriteAllBytes(Path.Combine(Cache, "packages", "late.steps", "1.0.0", "content", "native", "late_native.dll"), [6, 6, 6]);
+        File.WriteAllBytes(Path.Combine(Cache, "packages", "late.steps", "1.0.0", "content", "native", nativeFile), [6, 6, 6]);
 
         FileLoadException dependency = Assert.Throws<FileLoadException>(() => context.LoadFromAssemblyName(new System.Reflection.AssemblyName("LateLib")));
         // The runtime may wrap what the load context threw: the innermost exception carries the code.

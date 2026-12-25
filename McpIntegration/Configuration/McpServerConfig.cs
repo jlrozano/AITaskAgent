@@ -64,7 +64,8 @@ public sealed record McpServerConfig
     /// <summary>
     /// Validates the configuration based on transport type.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown when required fields are missing.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when required fields are missing, or when an HTTP transport has a
+    /// <see cref="TimeoutSeconds"/> of zero or less.</exception>
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name))
@@ -88,6 +89,13 @@ public sealed record McpServerConfig
                 {
                     throw new InvalidOperationException(
                         $"Url is required for {TransportType} transport. Server: {Name}");
+                }
+
+                if (TimeoutSeconds <= 0)
+                {
+                    // It is the HttpClient.Timeout of the transport, which refuses zero or less when connecting.
+                    throw new InvalidOperationException(
+                        $"TimeoutSeconds must be positive for {TransportType} transport (it is {TimeoutSeconds}). Server: {Name}");
                 }
                 break;
         }

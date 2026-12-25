@@ -157,6 +157,7 @@ public class CopilotCliLlmService : ILlmService
             callDirectory = Path.Combine(root, Guid.NewGuid().ToString("N"));
 
             CopilotCliInvocation invocation = CopilotCliCommand.Build(request, callDirectory, _getEnvironmentVariable);
+            WarnAboutDroppedAttachments(request);
             if (!File.Exists(invocation.FileName))
             {
                 throw new CopilotCliException(
@@ -263,6 +264,23 @@ public class CopilotCliLlmService : ILlmService
         catch (RegexMatchTimeoutException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The prompt carries text only: the CLI has no way to receive a file here (its read tool is denied), so attachments are
+    /// not sent. A warning says so instead of failing the call, so a conversation that once had an image keeps working.
+    /// </summary>
+    private void WarnAboutDroppedAttachments(LlmRequest request)
+    {
+        int count = request.Conversation
+            .GetMessagesForRequest(maxTokens: request.SlidingWindowMaxTokens, useSlidingWindow: request.UseSlidingWindow)
+            .Sum(m => m.Attachments?.Count ?? 0);
+        if (count > 0)
+        {
+            _logger.LogWarning(
+                "copilot-cli: the request carries {Count} attachment(s); this provider sends text only, so they are not sent to the model",
+                count);
         }
     }
 

@@ -9,7 +9,7 @@ GeminiLlmService is an LLM provider implementation for the AITaskAgent framework
 - Files API: upload, list, inspect and delete large files (PDFs, videos, images) through `FileManager`.
 - Attachments: images and PDFs on user messages are sent as inline data. See [Attachments](../docs/guides/attachments.md).
 - Streaming Support: Real-time response delivery.
-- Resilience: Integrated retry of transient errors (408, 429, 5xx, network), both for a call and for the start of a stream: 7 attempts by default, exponential backoff from 5 s capped at 60 s. A 429 or 503 waits the larger of the server's `RetryInfo.retryDelay` and `5 s * 2^(attempt-1)`, capped at 60 s; a 429 whose message says `limit: 0` (a quota the account does not have) fails at once. The same `Inference.Options` keys as `OpenAILlmService` override it per provider, profile or step (`RetryMaxAttempts`, `RetryInitialDelaySeconds`, `RetryMaxDelaySeconds`); the `RetryPolicy` passed to the constructor sets the service default. Other 4xx are not retried. Optional rate limiting (`RateLimiter` passed to the constructor).
+- Resilience: Integrated retry of transient errors (408, 429, 5xx, network, HTTP timeout), both for a call and for the start of a stream: 7 attempts by default, exponential backoff from 5 s capped at 60 s. A 429 or 503 waits the larger of the server's `RetryInfo.retryDelay` and `5 s * 2^(attempt-1)`, capped at 60 s; a 429 whose message says `limit: 0` (a quota the account does not have) fails at once. The same `Inference.Options` keys as `OpenAILlmService` override it per provider, profile or step (`RetryMaxAttempts`, `RetryInitialDelaySeconds`, `RetryMaxDelaySeconds`); the `RetryPolicy` passed to the constructor sets the service default. Other 4xx are not retried. Optional rate limiting (`RateLimiter` passed to the constructor).
 
 ## Configuration
 
@@ -44,7 +44,7 @@ Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService
 
 Gemini-specific inference options (`TopK`, `EnableThinking`, `ThinkingBudget`, and a nested `ThinkingConfig` with `IncludeThoughts` / `ThinkingBudget`) are read from `Inference.Options`, as is `ChoiceCount` (number of candidates).
 
-Usage: completion tokens are the candidates' plus the thinking tokens (also reported as reasoning tokens, billed as output), prompt tokens include the tool results fed back to the model, and the cached-content tokens are reported so the cached price applies. A prompt blocked by the safety filters (`promptFeedback.blockReason`) is a failed call that is not retried. The SDK (0.10.0) takes no `CancellationToken`: cancelling a call stops waiting for it at once, but the HTTP request is abandoned, not aborted.
+Usage: completion tokens are the candidates' plus the thinking tokens (also reported as reasoning tokens, billed as output), prompt tokens include the tool results fed back to the model, and the cached-content tokens are reported so the cached price applies. A prompt blocked by the safety filters (`promptFeedback.blockReason`) is a failed call that is not retried. The SDK (0.10.0) takes no `CancellationToken`: cancelling a call, or a stream before its first chunk, stops waiting for it at once, but the HTTP request is abandoned, not aborted; once a stream has started, a cancellation is seen when its next chunk arrives.
 
 ## Context Caching in Conversations
 

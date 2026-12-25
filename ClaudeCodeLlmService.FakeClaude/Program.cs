@@ -108,12 +108,14 @@ void Log(DateTimeOffset finished)
         ["end"] = finished.ToString("O"),
         ["pid"] = Environment.ProcessId
     };
-    // Varias llamadas a la vez escriben el mismo fichero: un reintento corto en lugar de un bloqueo.
-    for (var attempt = 0; attempt < 20; attempt++)
+    // Several calls at once write the same file: an exclusive open (an advisory lock on Linux, where FileMode.Append seeks
+    // to the end without O_APPEND and two writers overwrite each other) and a short retry instead of waiting.
+    for (var attempt = 0; attempt < 200; attempt++)
     {
         try
         {
-            File.AppendAllText(logPath, record.ToJsonString() + "\n");
+            using var log = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.None);
+            log.Write(System.Text.Encoding.UTF8.GetBytes(record.ToJsonString() + "\n"));
             return;
         }
         catch (IOException)

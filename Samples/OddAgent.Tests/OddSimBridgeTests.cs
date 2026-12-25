@@ -334,6 +334,37 @@ public sealed class OddSimBridgeTests
 }
 
 /// <summary>Command line of the simulator: what must not run, does not create anything.</summary>
+public sealed class AtomicFileTests
+{
+    [Fact]
+    public void Giving_up_on_a_target_held_open_leaves_no_temporary_file()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Elsewhere a rename over an open file succeeds, so the write never gives up.
+        }
+
+        string dir = Path.Combine(Path.GetTempPath(), "odd-atomic-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string path = Path.Combine(dir, "state.json");
+            File.WriteAllText(path, "{}");
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsAny<Exception>(() => AtomicFile.Write(path, "{\"a\":1}"));
+            }
+
+            Assert.Equal("{}", File.ReadAllText(path));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}
+
 public sealed class OddSimArgsTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "odd-sim-args-" + Guid.NewGuid().ToString("N")[..8]);

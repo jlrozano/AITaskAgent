@@ -45,6 +45,18 @@ public sealed class CopilotCliCommandTests
     private static string? NoHost(string name) => null;
 
     [Fact]
+    public void Build_leaves_out_the_model_flag_when_no_model_is_given()
+    {
+        // It used to pass "--model" with an empty value; without the flag the CLI picks its own default model.
+        LlmRequest request = Request() with { Model = "" };
+
+        CopilotCliInvocation invocation = CopilotCliCommand.Build(request, CallDir, NoHost);
+
+        Assert.DoesNotContain("--model", invocation.Arguments);
+        Assert.DoesNotContain("", invocation.Arguments);
+    }
+
+    [Fact]
     public void Build_produces_the_recorded_argv_in_order()
     {
         CopilotCliInvocation invocation = CopilotCliCommand.Build(Request(), CallDir, NoHost);

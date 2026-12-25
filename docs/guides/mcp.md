@@ -22,7 +22,7 @@ A server is described by `McpServerConfig` (`McpIntegration.Configuration`):
 | `Command`, `Arguments` | — | Process to start for `Stdio`; `Command` is required for it. |
 | `WorkingDirectory`, `EnvironmentVariables` | — | Working directory and environment of the stdio process. |
 | `Headers` | — | HTTP headers sent on every request (authentication, for instance). |
-| `TimeoutSeconds` | 30 | Limit of each tool call, on every transport. On the HTTP transports it is also the `HttpClient.Timeout` of every request (connection and tool listing included), so it must be positive there. Zero or negative means no per-call limit for stdio. |
+| `TimeoutSeconds` | 30 | Limit of each tool call, on every transport. On the HTTP transports it is also the `HttpClient.Timeout` of every request (connection and tool listing included), so it must be positive there (`Validate`, run by the provider before connecting, refuses zero or less). Zero or negative means no per-call limit for stdio. |
 
 `Validate()` runs in the `McpToolProvider` constructor and throws `InvalidOperationException` when `Name` is empty,
 `Command` is missing for stdio or `Url` is missing for an HTTP transport.

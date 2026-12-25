@@ -59,8 +59,8 @@ internal sealed record EngineExtras(
 
 /// <summary>
 /// Builds the service collection of the engine the designer drives: <c>AddAITaskAgent</c> (core + LLM),
-/// <c>AddScriptExtension</c>, <c>AddCSharpExtension</c>, <c>AddAITaskAgentYaml</c>, the workspace's environment as configuration, and
-/// <see cref="WorkflowDesignerOptions.ConfigureEngineServices"/> last.
+/// <c>AddScriptExtension</c>, <c>AddCSharpExtension</c>, <c>AddAITaskAgentYaml</c>, the workspace's environment as configuration, the
+/// loaded plugins' contributions and steps, and <see cref="WorkflowDesignerOptions.ConfigureEngineServices"/> last.
 /// </summary>
 internal static class EngineServices
 {

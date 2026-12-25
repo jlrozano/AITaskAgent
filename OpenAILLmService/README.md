@@ -208,7 +208,9 @@ computes it from the prices in the provider's `Models` list. See
 The `<think>` extraction and the XML tool-call conversion are plug-ins of `OpenAiPluginRegistry`
 (namespace `OpenAILLmService.Normalization`), applied by the chat-completions services:
 `RegisterExtractor(IReasoningExtractor)` and `RegisterNormalizer(IResponseNormalizer)` add your own.
-The registry is static: a registration applies to every chat-completions call in the process.
+Normalizers run on streamed answers too, when each candidate closes (see the open-weight models guide for what a
+normalizer can still change there). The registry is static: a registration applies to every chat-completions call in the process. Each kind runs in
+registration order, the built-in one first.
 
 To support another vendor whose endpoint, authentication or headers differ, derive from
 `OpenAILlmService` and override `Name`, `Describe()`, `GetEndpoint`, `ConfigureAuthentication` or

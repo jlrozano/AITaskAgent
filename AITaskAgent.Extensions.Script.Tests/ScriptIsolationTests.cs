@@ -52,12 +52,14 @@ public sealed class ScriptIsolationTests(ITestOutputHelper output)
     [Fact]
     public async Task A_long_native_call_is_stopped_by_the_timeout_and_the_worker_is_gone()
     {
-        // One long native call over a 40 MB string: no loop back-edge and no JavaScript call for V8 to interrupt at.
-        // Measured on the development machine: the worker's own timer did not stop it, the host's kill did (about
-        // timeout + 2 s + start-up). Either way the contract is the same, and it is what this asserts.
+        // One long native call: a regular expression that backtracks exponentially, so no JavaScript loop back-edge or call
+        // for V8 to interrupt at, and almost no memory. It was a replace over a 40 MB string, which needs over 512 MB within
+        // a second on Linux (measured in a container): there the process memory limit stopped it before the timeout. The
+        // worker's own timer or the host's kill (timeout + 2 s + start-up) may stop it; the contract is the same, and it is
+        // what this asserts.
         Stopwatch watch = Stopwatch.StartNew();
-        var result = await Run(Step("var s = 'ab'.repeat(2e7); return s.replace(/a/g, 'xy').length;", timeoutMs: 500, id: "iso-native"))
-            .WaitAsync(TimeSpan.FromSeconds(60));
+        ScriptStep step = Step("return /^(a+)+$/.test('a'.repeat(40) + 'b');", timeoutMs: 500, id: "iso-native");
+        var result = await Run(step).WaitAsync(TimeSpan.FromSeconds(60));
         watch.Stop();
         output.WriteLine($"stopped after {watch.Elapsed.TotalMilliseconds:F0} ms: {result.Error?.Message}");
 
@@ -212,6 +214,37 @@ public sealed class ScriptIsolationTests(ITestOutputHelper output)
         finally
         {
             Environment.SetEnvironmentVariable(ScriptWorkerLocator.WorkerPathVariable, previous);
+        }
+    }
+
+    // Off Windows the cap is a watchdog that polls the worker. On Linux it read PrivateMemorySize64, which is VmData: address
+    // space mapped but never touched counted against the cap, and every script of a V8 worker failed with "exceeded the
+    // memory limit". Memory allocated and not touched must not count; memory written must.
+    [Fact]
+    public void The_watchdog_counts_the_memory_a_process_uses_not_what_it_maps()
+    {
+        using Process self = Process.GetCurrentProcess();
+        const int Mb = 1024 * 1024;
+        long before = ScriptWorker.PrivateMemoryInUse(self);
+
+        byte[] untouched = GC.AllocateUninitializedArray<byte>(600 * Mb);
+        byte[] written = new byte[128 * Mb];
+        for (int i = 0; i < written.Length; i += 4096)
+        {
+            written[i] = 1;
+        }
+
+        self.Refresh();
+        long grown = ScriptWorker.PrivateMemoryInUse(self) - before;
+        output.WriteLine($"grew by {grown / Mb} MB");
+        GC.KeepAlive(untouched);
+        GC.KeepAlive(written);
+
+        Assert.True(grown >= 64L * Mb, $"the memory written did not count: {grown / Mb} MB");
+        if (!OperatingSystem.IsWindows())
+        {
+            // Windows charges committed memory (that is what its job object caps too); elsewhere only what is used.
+            Assert.True(grown < 400L * Mb, $"memory never touched counted: {grown / Mb} MB");
         }
     }
 }

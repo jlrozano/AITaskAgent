@@ -664,7 +664,7 @@ internal sealed class ScriptWorker : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 _process.Refresh();
-                if (_process.PrivateMemorySize64 > _memoryLimit)
+                if (PrivateMemoryInUse(_process) > _memoryLimit)
                 {
                     _memoryExceeded = true;
                     _broken = true;
@@ -683,6 +683,40 @@ internal sealed class ScriptWorker : IDisposable
         {
             // The process exited.
         }
+    }
+
+    /// <summary>
+    /// Private memory the process is using. On Linux <see cref="Process.PrivateMemorySize64"/> is <c>VmData</c>, the
+    /// private address space it has mapped, reserved or not: the .NET runtime and V8 map hundreds of megabytes they never
+    /// touch, so the cap tripped on the first script. <c>RssAnon</c> (anonymous memory in RAM) is what the script uses.
+    /// Elsewhere without a job object (macOS), the working set.
+    /// </summary>
+    internal static long PrivateMemoryInUse(Process process)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                foreach (string line in File.ReadLines($"/proc/{process.Id}/status"))
+                {
+                    if (line.StartsWith("RssAnon:", StringComparison.Ordinal)
+                        && long.TryParse(line["RssAnon:".Length..].Trim().Split(' ')[0], out long kb))
+                    {
+                        return kb * 1024;
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // The process exited between the poll and the read.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Not readable: fall back to the working set below.
+            }
+        }
+
+        return OperatingSystem.IsWindows() ? process.PrivateMemorySize64 : process.WorkingSet64;
     }
 
     /// <summary>The job object where there is one (Windows); a no-op elsewhere, where the watchdog takes over.</summary>

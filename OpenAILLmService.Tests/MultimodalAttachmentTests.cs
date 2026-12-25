@@ -169,7 +169,7 @@ public class MultimodalAttachmentTests
         Assert.False(result.IsSuccess);
         Assert.False(result.IsRetriable);
         Assert.IsType<NotSupportedException>(result.Error);
-        Assert.Contains("PDF solo con Responses API", result.Error!.Message);
+        Assert.Contains("PDF only with the Responses API", result.Error!.Message);
         Assert.Empty(handler.Bodies);
     }
 
@@ -184,7 +184,7 @@ public class MultimodalAttachmentTests
             await foreach (var _ in service.InvokeStreamingAsync(Request("lee", Pdf()))) { }
         });
 
-        Assert.Contains("PDF solo con Responses API", ex.Message);
+        Assert.Contains("PDF only with the Responses API", ex.Message);
         Assert.Empty(handler.Bodies);
     }
 

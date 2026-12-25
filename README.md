@@ -291,7 +291,7 @@ system prompt. An option the model invents fails validation; the valid names are
 ### Open-weight models
 
 Many open-weight models write tool calls into the message text, or reason inside `<think>` tags. The OpenAI-compatible
-provider recovers both: `ToolCallXmlParser` recognises five notations and only matches tool names the step offers, and
+provider recovers both: `ToolCallXmlParser` recognises five notations, streamed or not, and only matches tool names the step offers, and
 `ThinkTagReasoningExtractor` separates reasoning from content in streaming too, where a tag can be split across chunks.
 Both stages are pluggable through `OpenAiPluginRegistry`, which is process-wide.
 
@@ -922,12 +922,13 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
   `Web/chat/schema/chat-protocol.schema.json`). It provides `ChatClient` (send, cancel, resume with `Last-Event-ID`), a
   reducer and `useChat` hook (text, thinking, tool calls, attachments, proposals, questions, errors, usage), `ChatView` and
   `MessageList` with replaceable renderers and labels, and a `HostAdapter` that the host application supplies. The package
-  `@aitaskagent/chat` is MIT-licensed but `private: true` and not on npm yet. Consume it from source through a Vite alias and
-  TypeScript `paths` after `npm ci` in `Web/chat`.
+  `@aitaskagent/chat` is MIT-licensed and published to npm; the `0.1.0-preview.1` prerelease is under the `next` dist-tag:
+  `npm install @aitaskagent/chat@next`.
   → details: [Web/chat README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/README.md)
 - **Web/llm-config** (`Web/llm-config`): a reusable React 19 editor of the LLM configuration (providers, profiles, defaults,
   templates) that consumes `llm-config-protocol/2` over HTTP; `AITaskAgent.Extensions.Llm.AspNetCore` serves it
-  (`MapLlmConfigEndpoints`). The package `@aitaskagent/llm-config` is MIT-licensed and `private: true`, like `Web/chat`.
+  (`MapLlmConfigEndpoints`). The package `@aitaskagent/llm-config` is MIT-licensed and published to npm like `Web/chat`:
+  `npm install @aitaskagent/llm-config@next`.
   → details: [Web/llm-config README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/README.md)
 
 ---

@@ -124,7 +124,7 @@ attachment property. There are two ways to get an attachment in front of the mod
 | `ollama` (native API) | Yes | **No** | Base64 strings in the message's `images` array. A PDF fails the call with a `NotSupportedException` (marked non-retriable when the call is not streamed) |
 | `gemini` | Yes | Yes | Inline data parts (`InlineData` with the attachment's `MediaType`) |
 | `claude-code` | Yes | Yes | Written as temporary files that the model opens with Claude Code's `Read` tool (default `Attachments: Files`); see the [claude-code README](../../ClaudeCodeLlmService/README.md) |
-| `copilot-cli` | **No** | **No** | Not sent: the prompt carries only the text of the messages, and attachments are dropped without an error |
+| `copilot-cli` | **No** | **No** | Not sent: the prompt carries only the text of the messages, and attachments are dropped with a warning in the log, not an error |
 
 Notes per provider:
 

@@ -315,7 +315,9 @@ public static class ToolCallXmlParser
 
     /// <summary>
     /// Removes the tool-call markup of the tools in <paramref name="toolNames"/> from the text: the GLM formats and the
-    /// XML tags. JSON tool calls (bare, or inside <c>&lt;tool_call&gt;</c>) are left in the text.
+    /// XML tags, and the JSON calls that <see cref="ParseJsonInContentToolCalls"/> reads: every <c>&lt;tool_call&gt;{JSON}&lt;/tool_call&gt;</c>
+    /// block whose JSON calls one of those tools, and a bare JSON object or array that is the whole remaining text and
+    /// calls one of them. JSON that calls no known tool stays.
     /// </summary>
     /// <param name="content">Text of the model's reply.</param>
     /// <param name="toolNames">Names of the tools whose markup is removed.</param>
@@ -336,6 +338,15 @@ public static class ToolCallXmlParser
             toolNames.Contains(m.Groups[1].Value) || FindBestToolMatch(m.Groups[1].Value, toolNames) != null
                 ? ""
                 : m.Value);
+
+        content = JsonToolCallWrapperRegex.Replace(content, m =>
+            TryParseJsonToolCallToken(m.Groups[1].Value.Trim(), toolNames).Count > 0 ? "" : m.Value);
+
+        var trimmed = content.Trim();
+        if ((trimmed.StartsWith('{') || trimmed.StartsWith('[')) && TryParseJsonToolCallToken(trimmed, toolNames).Count > 0)
+        {
+            return string.Empty;
+        }
 
         return content;
     }

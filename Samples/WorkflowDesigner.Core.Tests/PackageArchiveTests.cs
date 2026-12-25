@@ -375,6 +375,56 @@ public sealed class PackageArchiveTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_zip_held_open_for_a_moment_by_another_reader_is_still_replaced()
+    {
+        // An antivirus or the indexer opens a zip just written without FILE_SHARE_DELETE; on Windows File.Replace then fails
+        // at once with "Access to the path is denied.". The write retries for a short while instead.
+        string path = Path.Combine(_ws.Root, "scanned.zip");
+        PackageContents v1 = Zips.Contents("scanned");
+        v1.SetText("prompts/p.md", "version 1");
+        PackageArchive.WriteFile(path, v1, _ws.Reader);
+        PackageContents v2 = PackageArchive.Read(path, _ws.Reader);
+        v2.SetText("prompts/p.md", "version 2");
+
+        Task write;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            write = Task.Run(() => PackageArchive.WriteFile(path, v2, _ws.Reader));
+            await Task.Delay(300);
+        }
+
+        await write;
+        Assert.Equal("version 2", PackageArchive.Read(path, _ws.Reader).TryGetText("prompts/p.md"));
+        Assert.Empty(Directory.GetFiles(_ws.Root, ".scanned.zip.*.tmp"));
+    }
+
+    [Fact]
+    public void A_zip_held_open_longer_than_the_retry_budget_fails_and_stays_as_it_was()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Elsewhere a rename over an open file succeeds, so there is nothing to give up on.
+        }
+
+        string path = Path.Combine(_ws.Root, "locked.zip");
+        PackageContents v1 = Zips.Contents("locked");
+        v1.SetText("prompts/p.md", "version 1");
+        PackageArchive.WriteFile(path, v1, _ws.Reader);
+        byte[] before = File.ReadAllBytes(path);
+        PackageContents v2 = PackageArchive.Read(path, _ws.Reader);
+        v2.SetText("prompts/p.md", "version 2");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Exception error = Assert.ThrowsAny<Exception>(() => PackageArchive.WriteFile(path, v2, _ws.Reader));
+            Assert.True(error is UnauthorizedAccessException or IOException, error.GetType().Name);
+        }
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(_ws.Root, ".locked.zip.*.tmp"));
+    }
+
+    [Fact]
     public void Contents_that_would_not_read_back_are_never_written()
     {
         string path = Path.Combine(_ws.Root, "never.zip");

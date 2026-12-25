@@ -176,7 +176,9 @@ public sealed class DirectorySkillResources : ISkillResources
             throw new SkillResourceException($"'{relativePath}' is not a path inside the skill: give it relative to the skill's folder.");
         }
 
-        string full = Path.GetFullPath(Path.Combine(_root, relativePath));
+        // "\" separates folders on every platform, as in the in-memory skills: a path the model writes Windows-style must
+        // reach the same file on Linux, and a "..\" that climbs out is caught below as any "../".
+        string full = Path.GetFullPath(Path.Combine(_root, relativePath.Replace('\\', '/')));
         if (!full.StartsWith(_root, PathComparison))
         {
             throw new SkillResourceException($"'{relativePath}' leads out of the skill's folder.");

@@ -23,20 +23,6 @@ public sealed class GeminiToolsConfig
     public bool EnableCodeExecution { get; init; }
 
     /// <summary>
-    /// Name of the cached content, e.g. "cachedContents/abc123".
-    /// Neither <see cref="BuildTools"/> nor <see cref="GeminiToolsConfigExtensions.ApplyGeminiTools"/> applies it: the service
-    /// reads the cache from the conversation metadata, which
-    /// <see cref="GeminiToolsConfigExtensions.UseGeminiCache"/> sets.
-    /// </summary>
-    public string? CacheName { get; init; }
-
-    /// <summary>
-    /// Dynamic threshold for Google Search (0.0 to 1.0).
-    /// Not used: <see cref="BuildTools"/> adds the plain Google Search tool without a dynamic retrieval threshold.
-    /// </summary>
-    public float? SearchDynamicThreshold { get; init; }
-
-    /// <summary>
     /// Builds the list of Gemini Tools based on this configuration.
     /// </summary>
     /// <returns>List of configured tools</returns>
@@ -80,15 +66,6 @@ public sealed class GeminiToolsConfig
     };
 
     /// <summary>
-    /// Creates a configuration with a cached context.
-    /// </summary>
-    /// <param name="cacheName">Name of the cache to use</param>
-    public static GeminiToolsConfig WithCache(string cacheName) => new()
-    {
-        CacheName = cacheName
-    };
-
-    /// <summary>
     /// Creates a configuration with Google Search and Code Execution enabled.
     /// </summary>
     public static GeminiToolsConfig WithSearchAndCodeExecution() => new()
@@ -121,7 +98,7 @@ public static class GeminiToolsConfigExtensions
             config.Tools.AddRange(builtInTools);
         }
 
-        // Note: CacheName is handled at the request level, not in config
+        // A context cache is not part of this configuration: the service reads it from the conversation (UseGeminiCache).
 
         return config;
     }

@@ -51,8 +51,8 @@ versions never go to nuget.org.
    publish to it (a granular token limited to the `@aitaskagent` scope, with 2FA bypass for automation if the account uses 2FA).
 4. **Repository secrets** (GitHub, Settings > Secrets and variables > Actions): `NUGET_API_KEY` and `NPM_TOKEN`. Consider a
    protected `release` environment with required reviewers if more people can push tags.
-5. **Remove `"private": true`** from `Web/chat/package.json` and `Web/llm-config/package.json`. It is kept on purpose until the
-   first release so that an `npm publish` by mistake is refused; the workflow fails before publishing anything while it is there.
+5. `Web/chat/package.json` and `Web/llm-config/package.json` carry no `"private": true` (removed for `0.1.0-preview.1`). If it is
+   ever put back, the workflow fails before publishing anything.
 
 ## Releasing a version
 

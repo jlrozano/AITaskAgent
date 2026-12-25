@@ -91,6 +91,41 @@ public class PathSecurityTests : IDisposable
         Assert.Contains("granted content", result);
     }
 
+    /// <summary>A path outside the sandbox written without a drive: "/tmp/..." on Linux, "\Users\..." on Windows.</summary>
+    private static string WithoutDrive(string path) => path[(Path.GetPathRoot(path)!.Length - 1)..];
+
+    [Fact]
+    public async Task ViewFileTool_never_reads_outside_through_a_rooted_path_without_drive()
+    {
+        // On Linux every absolute path looks like this; on Windows it is the root-relative form. Either way the file outside
+        // must not be read: refused (Linux) or looked for under the root (Windows).
+        var secret = Path.Combine(_outsideRoot, "secret.txt");
+        await File.WriteAllTextAsync(secret, "top secret");
+        var args = $$"""{"AbsolutePath": "{{WithoutDrive(secret).Replace("\\", "\\\\")}}"}""";
+
+        try
+        {
+            var result = await new ViewFileTool().ExecuteAsync(args, Context(), "test", NullLogger.Instance);
+            Assert.DoesNotContain("top secret", result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Refused: also fine.
+        }
+    }
+
+    [Fact]
+    public async Task WriteToFileTool_puts_a_rooted_path_that_names_no_existing_folder_under_the_root()
+    {
+        // The model's habit of writing "/src/Program.cs" for the project's own file keeps working on every OS.
+        var top = "fta-no-such-top-" + Guid.NewGuid().ToString("N")[..8];
+        var args = $$"""{"TargetFile": "/{{top}}/created.txt", "Overwrite": true, "CodeContent": "hello"}""";
+
+        await new WriteToFileTool().ExecuteAsync(args, Context(), "test", NullLogger.Instance);
+
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(_root, top, "created.txt")));
+    }
+
     [Fact]
     public async Task WriteToFileTool_refuses_to_write_outside_the_root()
     {

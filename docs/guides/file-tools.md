@@ -103,7 +103,7 @@ How a tool argument becomes a path (`BaseFileTool.ResolvePath`):
 |---|---|
 | empty or missing | the root |
 | relative (`src/Program.cs`) | `<root>/src/Program.cs` |
-| starts with `/` or `\` but has no drive (`/src/Program.cs`) | also relative to the root: `<root>/src/Program.cs` |
+| starts with `/` or `\` but has no drive (`/src/Program.cs`) | also relative to the root: `<root>/src/Program.cs` (on Linux and macOS, see the note) |
 | starts with `/workspace/` and the root has no `workspace` folder | the prefix is dropped, then as above |
 | absolute with a drive (`C:/data/x.txt`), or any other rooted path | used as is, then checked against the allowed directories |
 
@@ -112,13 +112,17 @@ path. Tell it which directories it has, for example through template variables i
 `Samples/FileToolsTestApp` does.
 
 > [!NOTE]
-> On Linux and macOS an absolute path such as `/home/user/file.txt` starts with `/`, so `ResolvePath` treats it as
-> relative to the root (`<root>/home/user/file.txt`). Absolute paths outside the root only work where they carry a
-> drive (Windows).
+> On Linux and macOS every absolute path starts with `/`, so `ResolvePath` decides which one is meant. The path is
+> taken as absolute when it lies in the root or an allowed directory (`/home/user/project/src/x.cs` with that root),
+> or when nothing of that name exists under the root and its first folder exists at the filesystem root (`/etc/passwd`,
+> `/tmp/x.txt`); an absolute path outside the allowed directories is then refused, as on Windows. Otherwise it is
+> relative to the root: `/src/Program.cs` means `<root>/src/Program.cs` unless the machine has a `/src` folder and the
+> root has no `src/Program.cs`.
 
-The containment check follows symbolic links and junctions at every level of the path before comparing, compares
-with a trailing separator (a root `data` does not allow `data2`), and fails closed: a malformed path is reported as
-not allowed. `find_by_name` and `grep_search` check every hit, so a glob with `..` cannot leave the sandbox.
+The containment check follows symbolic links and junctions at every level of the path before comparing (a part of
+the path that does not exist yet is kept as written), compares with a trailing separator (a root `data` does not allow
+`data2`), ignores case on Windows and macOS but not on Linux, and fails closed: a malformed path is reported as not
+allowed. `find_by_name` and `grep_search` check every hit, so a glob with `..` cannot leave the sandbox.
 
 ### Other settings
 

@@ -59,9 +59,10 @@ public abstract partial class BaseLlmStep
             // A provider that throws (broken stream...) instead of returning a Failure is still a
             // provider failure: typing it here is what lets SwitchToNextFallback tell it apart from a
             // failure of the step's own logic. A requested cancellation propagates as is. A 4xx other
-            // than 408/429 (a bad key, a malformed request) is not transient: sending it again fails again.
+            // than 408/429 (a bad key, a malformed request) is not transient: sending it again fails again, and neither
+            // is a NotSupportedException (a streaming service that cannot send an attachment refuses before any call).
             Logger.LogError(ex, "LLM invocation of step {StepName} threw (iteration {Iteration})", Name, toolIteration);
-            var retriable = !LlmProviderFailure.IsClientError(ex);
+            var retriable = LlmProviderFailure.IsWorthRetrying(ex);
             return LlmResult.Failure(new LlmProviderException(ex.Message, ex, isRetriable: retriable), retriable);
         }
 
@@ -436,7 +437,7 @@ public abstract partial class BaseLlmStep
             // Same treatment as a throwing provider in the tool loop: a typed provider failure, so the fallback
             // chain and the retry flag see it, instead of an exception escaping the step.
             Logger.LogError(ex, "LLM invocation of step {StepName} threw in the final-answer turn", Name);
-            var retriable = !LlmProviderFailure.IsClientError(ex);
+            var retriable = LlmProviderFailure.IsWorthRetrying(ex);
             return LlmResult.Failure(new LlmProviderException(ex.Message, ex, isRetriable: retriable), retriable);
         }
 

@@ -1,10 +1,21 @@
 # @aitaskagent/chat
 
-Reusable React 19 chat that consumes the `chat-protocol/1` protocol (SSE). It is a generic AITaskAgent component: it knows nothing about any particular host; the only thing it needs from one is the `HostAdapter`. Private package (`private: true`, MIT license): for now it is only consumed from this repository and is not published to npm.
+Reusable React 19 chat that consumes the `chat-protocol/1` protocol (SSE). It is a generic AITaskAgent component: it knows nothing about any particular host; the only thing it needs from one is the `HostAdapter`. MIT license, published to npm as `@aitaskagent/chat` (see [Install](#install)).
 
 - Protocol contract: [`schema/chat-protocol.schema.json`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/schema/chat-protocol.schema.json) (shipped in the package, importable as `@aitaskagent/chat/schema`).
 - Entry points: `@aitaskagent/chat` (`dist/index.js`, built from `src/index.ts`) and the optional `@aitaskagent/chat/mermaid` and `@aitaskagent/chat/rich` (see [Markdown and Mermaid](#markdown-and-mermaid)). Styles: `@aitaskagent/chat/chat.css`. The `src/…` files named below are in the repository, not in the package.
 - Runtime dependencies: `react`/`react-dom` 19 (peer) and `streamdown` 2.7.0 (safe Markdown). `@streamdown/mermaid` 1.0.3 (diagrams, legacy block), `@streamdown/code` 2.0.1 (Shiki code highlighting) and the Mermaid viewer trio `react-super-mermaid` ^0.28 + `mermaid` >=10 <12 + `svg-pan-zoom` ^3.6 are **optional** peers.
+
+## Install
+
+```bash
+npm install @aitaskagent/chat@next react react-dom
+```
+
+`0.1.0-preview.1` is a prerelease, published under the npm `next` dist-tag, so it has to be asked for by tag (`@next`) or by
+version (`@0.1.0-preview.1`); a plain `npm install @aitaskagent/chat` only resolves once a stable version is on `latest`. React
+and React DOM 19 are peers; the Markdown, Mermaid and code-highlighting extras are optional peers (see
+[Markdown and Mermaid](#markdown-and-mermaid)).
 
 ## What is in it
 

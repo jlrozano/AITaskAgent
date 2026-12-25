@@ -357,7 +357,7 @@ public class OllamaLlmService : ILlmService, IDisposable
                     {
                         if (a.Kind == AttachmentKind.Pdf)
                             throw new NotSupportedException(
-                                "El cliente nativo de Ollama no admite PDF: adjunte el contenido como texto o como imagen.");
+                                "The native Ollama client does not accept PDF: attach the content as text or as an image.");
                         images.Add(a.DataBase64);
                     }
                     user["images"] = images;

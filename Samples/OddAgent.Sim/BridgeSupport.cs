@@ -63,21 +63,32 @@ public static class AtomicFile
     {
         string temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         File.WriteAllText(temp, text, new UTF8Encoding(false));
-        for (int attempt = 0; ; attempt++)
+        try
         {
-            try
+            for (int attempt = 0; ; attempt++)
             {
-                File.Move(temp, path, overwrite: true);
-                return;
+                try
+                {
+                    File.Move(temp, path, overwrite: true);
+                    return;
+                }
+                catch (IOException) when (attempt < 40)
+                {
+                    // A reader holds the target for a moment (Windows does not rename over an open file).
+                    Thread.Sleep(25);
+                }
+                catch (UnauthorizedAccessException) when (attempt < 40)
+                {
+                    Thread.Sleep(25);
+                }
             }
-            catch (IOException) when (attempt < 40)
+        }
+        finally
+        {
+            // Giving up (a reader held the target for the whole second) must not leave the temporary file behind.
+            if (File.Exists(temp))
             {
-                // A reader holds the target for a moment (Windows does not rename over an open file).
-                Thread.Sleep(25);
-            }
-            catch (UnauthorizedAccessException) when (attempt < 40)
-            {
-                Thread.Sleep(25);
+                File.Delete(temp);
             }
         }
     }

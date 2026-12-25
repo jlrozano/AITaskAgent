@@ -427,9 +427,9 @@ public sealed partial class WorkspaceStore
 }
 
 /// <summary>
-/// Canvas state of a workflow (<c>layout.json</c> of the package). Since 2026-10-20 the canvas lays boxes out automatically, so
-/// <see cref="Positions"/> is kept only for older files (the web client ignores it and writes it empty); what the canvas really
-/// stores is the layout <see cref="Direction"/>, the collapsed containers and the viewport.
+/// Canvas state of a workflow (<c>layout.json</c> of the package): the layout <see cref="Direction"/>, the collapsed containers,
+/// the viewport, and in <see cref="Positions"/> the boxes the user placed by hand (the rest are laid out automatically). The web
+/// client clears <see cref="Positions"/> when the direction changes or the user asks it to rearrange.
 /// </summary>
 public sealed class WorkflowLayout
 {
