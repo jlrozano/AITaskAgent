@@ -166,7 +166,7 @@ public sealed partial class JsonResponseParser
         }
     }
 
-    [GeneratedRegex(@"```(?:json)?\s*\n?(.*?)\n?```", RegexOptions.IgnoreCase | RegexOptions.Singleline, "es-ES")]
+    [GeneratedRegex(@"```(?:json)?\s*\n?(.*?)\n?```", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex MarkDownCodeBlockRegEx();
     [GeneratedRegex(@"\{(?:[^{}]|(?<open>\{)|(?<-open>\}))+(?(open)(?!))\}", RegexOptions.Singleline)]
     private static partial Regex JsonObjectRegEx();

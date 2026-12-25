@@ -92,7 +92,7 @@ public interface IStep<TIn, TOut> : IStep
                 $"but received '{input.GetType().Name}'.")
             : !(lastStepResult?.GetType().IsAssignableTo(typeof(TOut)) ?? true)
                 ? throw new InvalidOperationException(
-                    $"Step '{Name}' received a previous result of type '{lastStepResult!.GetType().Name}'" +
+                    $"Step '{Name}' received a previous result of type '{lastStepResult!.GetType().Name}' " +
                     $"that is not the expected output type '{typeof(TOut).Name}' (the input is not the problem).")
                 : await ExecuteAsync((TIn)input, context, attempt, (TOut?)lastStepResult, cancellationToken);
 
