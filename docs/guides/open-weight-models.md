@@ -30,6 +30,10 @@ child elements in the example) arrives as a single `content` argument. JSON call
 
 Names are matched case-insensitively across `-` and `_`, so `<get-weather>` finds `get_weather`.
 
+Once calls are found, `XmlToolCallNormalizer` removes their markup from the message text
+(`ToolCallXmlParser.RemoveToolCallTags`) in every notation, JSON included; markup or JSON that
+names no offered tool stays in the text.
+
 Matching is deliberately exact, never by substring: `<file>` does **not** resolve to `view_file`.
 Prose containing angle brackets would otherwise turn into phantom tool calls, which is a far worse
 failure than missing one.

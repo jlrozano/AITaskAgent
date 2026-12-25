@@ -154,4 +154,36 @@ public class ToolCallXmlParserTests
         Assert.Contains("Checking.", cleaned);
         Assert.Contains("Done.", cleaned);
     }
+
+    [Fact]
+    public void RemoveToolCallTags_strips_a_json_call_wrapped_in_tool_call()
+    {
+        var content = "Checking. <tool_call>{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Madrid\"}}</tool_call> Done.";
+
+        var cleaned = ToolCallXmlParser.RemoveToolCallTags(content, Tools);
+
+        Assert.DoesNotContain("get_weather", cleaned);
+        Assert.Contains("Checking.", cleaned);
+        Assert.Contains("Done.", cleaned);
+    }
+
+    [Fact]
+    public void RemoveToolCallTags_empties_a_reply_that_is_only_a_bare_json_call()
+    {
+        var content = "  [{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Madrid\"}}]\n";
+
+        Assert.Equal(string.Empty, ToolCallXmlParser.RemoveToolCallTags(content, Tools).Trim());
+    }
+
+    [Fact]
+    public void RemoveToolCallTags_keeps_json_that_calls_no_known_tool()
+    {
+        var bare = "{\"name\": \"unknown_tool\", \"arguments\": {}}";
+        var wrapped = "<tool_call>{\"name\": \"unknown_tool\", \"arguments\": {}}</tool_call>";
+        var data = "{\"city\": \"Madrid\"}";
+
+        Assert.Equal(bare, ToolCallXmlParser.RemoveToolCallTags(bare, Tools));
+        Assert.Equal(wrapped, ToolCallXmlParser.RemoveToolCallTags(wrapped, Tools));
+        Assert.Equal(data, ToolCallXmlParser.RemoveToolCallTags(data, Tools));
+    }
 }
