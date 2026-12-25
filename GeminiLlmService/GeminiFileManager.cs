@@ -161,8 +161,8 @@ public sealed class GeminiFileManager(Client client, ILogger logger)
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Processed file information</returns>
     /// <exception cref="InvalidOperationException">The file ended in the <c>FAILED</c> state.</exception>
-    /// <exception cref="TimeoutException">The timeout elapsed between two status checks.</exception>
-    /// <exception cref="OperationCanceledException">The timeout or <paramref name="cancellationToken"/> fired during a wait between checks.</exception>
+    /// <exception cref="TimeoutException">The timeout elapsed before the file was ready.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async Task<FileInfo> WaitForProcessingAsync(
         string fileName,
         TimeSpan? timeout = null,
@@ -179,31 +179,38 @@ public sealed class GeminiFileManager(Client client, ILogger logger)
             "Waiting for file '{FileName}' to be processed (timeout: {Timeout}s)",
             fileName, actualTimeout.TotalSeconds);
 
-        while (!cts.Token.IsCancellationRequested)
+        try
         {
-            var file = await GetAsync(fileName);
-
-            if (file.State == FileState.ACTIVE)
+            while (true)
             {
-                _logger.LogInformation("File '{FileName}' is ready", fileName);
-                return file;
+                // The SDK's GetAsync takes no token: WaitAsync stops waiting for it when the timeout or the caller cancels.
+                var file = await GetAsync(fileName).WaitAsync(cts.Token);
+
+                if (file.State == FileState.ACTIVE)
+                {
+                    _logger.LogInformation("File '{FileName}' is ready", fileName);
+                    return file;
+                }
+
+                if (file.State == FileState.FAILED)
+                {
+                    throw new InvalidOperationException(
+                        $"File processing failed for '{fileName}': {file.Error?.Message}");
+                }
+
+                _logger.LogDebug(
+                    "File '{FileName}' state: {State}, waiting {Interval}s",
+                    fileName, file.State, actualPollInterval.TotalSeconds);
+
+                await Task.Delay(actualPollInterval, cts.Token);
             }
-
-            if (file.State == FileState.FAILED)
-            {
-                throw new InvalidOperationException(
-                    $"File processing failed for '{fileName}': {file.Error?.Message}");
-            }
-
-            _logger.LogDebug(
-                "File '{FileName}' state: {State}, waiting {Interval}s",
-                fileName, file.State, actualPollInterval.TotalSeconds);
-
-            await Task.Delay(actualPollInterval, cts.Token);
         }
-
-        throw new TimeoutException(
-            $"Timeout waiting for file '{fileName}' to be processed");
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Only the timeout cancelled cts: almost always during the delay, which surfaced as TaskCanceledException.
+            throw new TimeoutException(
+                $"Timeout waiting for file '{fileName}' to be processed");
+        }
     }
 
     /// <summary>

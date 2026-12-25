@@ -547,16 +547,20 @@ public sealed class GeminiLlmService : ILlmService
 
                 enumeratorResult = stream.GetAsyncEnumerator(cancellationToken);
 
-                if (await enumeratorResult.MoveNextAsync())
+                // The SDK (0.10.0) does not honour the token while it waits for the first event: WaitAsync stops waiting
+                // when the caller cancels, and the abandoned request ends on its own (as for InvokeAsync).
+                if (await enumeratorResult.MoveNextAsync().AsTask().WaitAsync(cancellationToken))
                 {
                     return (enumeratorResult, enumeratorResult.Current);
                 }
 
                 return (enumeratorResult, null);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
+                && !cancellationToken.IsCancellationRequested)
             {
-                // MoveNextAsync can fail after the enumerator (and its underlying HTTP stream)
+                // A requested cancellation propagates as is, like in InvokeAsync; a TaskCanceledException without one is
+                // the HTTP timeout. MoveNextAsync can fail after the enumerator (and its underlying HTTP stream)
                 // was already created - without disposing it here, each failed attempt (up to
                 // MaxAttempts) leaked a stream/connection instead of just the one from the last try.
                 if (enumeratorResult != null)
@@ -582,7 +586,7 @@ public sealed class GeminiLlmService : ILlmService
     public int EstimateTokenCount(string text)
     {
         // Rough estimation: ~4 characters per token
-        // For exact count, use CountTokensAsync via CacheManager
+        // For an exact count, use CountTokensExactAsync (it asks the API)
         return (int)Math.Ceiling(text.Length / 4.0);
     }
 
@@ -751,7 +755,17 @@ public sealed class GeminiLlmService : ILlmService
             return true;
         }
 
-        return ex is HttpRequestException or TimeoutException;
+        // The SDK's HTTP timeout arrives as a TaskCanceledException whose inner exception is the TimeoutException
+        // (wrapped once more when a stream fails to start).
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is TimeoutException)
+            {
+                return true;
+            }
+        }
+
+        return ex is HttpRequestException;
     }
 
     /// <summary>
