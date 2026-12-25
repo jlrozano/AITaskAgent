@@ -20,7 +20,7 @@ internal static class CopilotKit
     /// <summary>Process name of the fake <c>copilot</c> (assembly name of FakeCopilot).</summary>
     public const string FakeProcessName = "copilot-fake";
 
-    public static string FakeCopilotExe => Path.Combine(AppContext.BaseDirectory, "copilot-fake.exe");
+    public static string FakeCopilotExe => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "copilot-fake.exe" : "copilot-fake");
 
     /// <summary>Provider <c>Copilot</c> (service type <c>copilot-cli</c>) pointing at the fake CLI, with no profile.</summary>
     public static Dictionary<string, string?> CopilotProviderSettings(string logFile, string tempDir, int requestTimeoutSeconds = 30) => new()

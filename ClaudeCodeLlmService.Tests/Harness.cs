@@ -34,7 +34,7 @@ internal sealed class ListLogger : ILogger
 /// <summary>One temp folder, a log file the fake <c>claude</c> appends to, and a service wired to it.</summary>
 internal sealed class Harness : IDisposable
 {
-    public static string FakeExe => Path.Combine(AppContext.BaseDirectory, "claude-fake.exe");
+    public static string FakeExe => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "claude-fake.exe" : "claude-fake");
 
     public string Dir { get; } = Path.Combine(Path.GetTempPath(), "cc-tests-" + Guid.NewGuid().ToString("N")[..10]);
 

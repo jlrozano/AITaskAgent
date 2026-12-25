@@ -424,7 +424,8 @@ public sealed class PluginFolderTests : IDisposable
         string own = NewAssembly("Native");
         string folder = Path.Combine(_root, "plugins", "NativeF");
         Compile(Path.Combine(folder, own + ".dll"), own, "public static class Nothing { }");
-        string native = Path.Combine(folder, "folder_native.dll");
+        // The file name the platform looks for: LoadUnmanagedDll("folder_native") tries folder_native.dll on Windows, libfolder_native.so on Linux.
+        string native = Path.Combine(folder, OperatingSystem.IsWindows() ? "folder_native.dll" : OperatingSystem.IsMacOS() ? "libfolder_native.dylib" : "libfolder_native.so");
         File.WriteAllBytes(native, [1, 2, 3]);
         PluginFolderTree tree = PluginFolder.Hash(folder);
         File.WriteAllBytes(native, [4, 5, 6]);
