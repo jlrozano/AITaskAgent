@@ -739,7 +739,7 @@ public static class PackageArchive
             afterValidated?.Invoke(temp);
             if (File.Exists(path))
             {
-                File.Replace(temp, path, destinationBackupFileName: null);
+                ReplaceWithRetry(temp, path);
             }
             else
             {
@@ -751,6 +751,32 @@ public static class PackageArchive
             if (File.Exists(temp))
             {
                 File.Delete(temp);
+            }
+        }
+    }
+
+    /// <summary>How long <see cref="WriteFile"/> keeps retrying the replace while another process holds the old zip open.</summary>
+    internal static readonly TimeSpan ReplaceRetryBudget = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// <c>File.Replace</c> with a short bounded retry: on Windows it fails at once ("Access to the path is denied.", or a
+    /// sharing violation) while another process has the target open without <c>FILE_SHARE_DELETE</c>, which an antivirus or
+    /// the indexer scanning a zip that was just written does for a moment. After <see cref="ReplaceRetryBudget"/> the last
+    /// error is thrown and the old file is still untouched.
+    /// </summary>
+    private static void ReplaceWithRetry(string temp, string path)
+    {
+        long deadline = Environment.TickCount64 + (long)ReplaceRetryBudget.TotalMilliseconds;
+        while (true)
+        {
+            try
+            {
+                File.Replace(temp, path, destinationBackupFileName: null);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(50);
             }
         }
     }

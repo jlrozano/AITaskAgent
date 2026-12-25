@@ -520,7 +520,8 @@ static class PackageFormat { Format, CurrentVersion = 1, KindWorkflow/KindConfig
   `nuget.lock.json`, scripts; each group by ordinal name), time 1980-01-01, optimal Deflate, file attributes 0644 and «version made by»
   = Unix in all records (so the zip does not depend on the operating system), each entry's bytes as they are. Same content → same bytes.
 - `WriteFile` writes `.<name>.<guid>.tmp` next to the target, rereads and validates it, calls `afterValidated` (test hooks) and
-  moves it with `File.Replace`/`File.Move`; a failure leaves the previous zip intact and no temporaries.
+  moves it with `File.Replace`/`File.Move`; a failure leaves the previous zip intact and no temporaries. While another process
+  holds the old zip open (an antivirus or the indexer, on Windows), the replace is retried for up to 2 seconds before it fails.
 
 Errors (all in `WorkflowDesigner.Core.Packages`, `Packages/PackageExceptions.cs`; suggested HTTP mapping):
 
