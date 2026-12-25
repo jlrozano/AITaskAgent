@@ -33,7 +33,7 @@ public interface IPipeline
     /// <param name="subscribers">
     /// Optional event handlers for this specific execution, used only when <paramref name="context"/> is null:
     /// the new context then gets a local EventChannel with these handlers, disposed when the execution finishes
-    /// (success or error). With a context supplied they are ignored and the context's own channel is used.
+    /// (success or error). With a context supplied they are ignored (with a warning in the log) and the context's own channel is used.
     /// </param>
     /// <returns>The result of the last step executed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="steps"/> or <paramref name="input"/> is null.</exception>

@@ -64,8 +64,10 @@ public sealed class CircuitBreaker
     }
 
     /// <summary>
-    /// Executes an action through the circuit breaker. Any exception the action throws (cancellation included) is
-    /// counted as a failure and rethrown.
+    /// Executes an action through the circuit breaker. Any exception the action throws is counted as a failure and
+    /// rethrown, except a cancellation (<see cref="OperationCanceledException"/>), which is rethrown without counting:
+    /// the caller giving up says nothing about the health of what is called. A cancellation caused by a timeout
+    /// (its inner exception is a <see cref="TimeoutException"/>, as <c>HttpClient</c> throws) still counts.
     /// </summary>
     /// <exception cref="CircuitBreakerOpenException">The circuit is open and <see cref="OpenDuration"/> has not passed yet.</exception>
     public async Task<T> ExecuteAsync<T>(Func<Task<T>> action)
@@ -77,6 +79,10 @@ public sealed class CircuitBreaker
             T? result = await action();
             OnSuccess();
             return result;
+        }
+        catch (OperationCanceledException ex) when (ex.InnerException is not TimeoutException)
+        {
+            throw;
         }
         catch (Exception ex)
         {

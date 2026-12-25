@@ -69,7 +69,7 @@ catch (CircuitBreakerOpenException)
 
 | Method | Description |
 |--------|-------------|
-| `ExecuteAsync<T>()` | Execute action through circuit (every exception counts) |
+| `ExecuteAsync<T>()` | Execute action through circuit (every exception counts, except a cancellation that is not a timeout) |
 | `AllowRequest()` | False while open; moves to HalfOpen once `OpenDuration` has passed |
 | `RecordSuccess()` / `RecordFailure()` | Report the outcome yourself, when you decide what counts as a failure |
 | `Reset()` | Manually reset to Closed |

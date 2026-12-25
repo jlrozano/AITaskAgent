@@ -187,14 +187,18 @@ public sealed class ExtensionInfoTests
     }
 
     [Fact]
-    public void A_capture_defaults_an_untagged_step_to_its_full_name_and_refuses_a_tag_twice()
+    public void A_capture_defaults_an_untagged_step_to_its_full_name_and_refuses_a_tag_taken_by_another_type()
     {
         ExtensionCapture capture = new();
 
         capture.Steps.Add(typeof(Plain));
+        // IStepRegistry.Add: the same type under the same tag again is a no-op (it used to throw), and a blank tag
+        // means no tag (it used to register the step under "").
+        capture.Steps.Add(typeof(Plain));
+        capture.Steps.Add(typeof(Plain), "  ");
 
         Assert.Equal(typeof(Plain).FullName, capture.CapturedSteps.Single().Tag);
-        Assert.Throws<InvalidOperationException>(() => capture.Steps.Add(typeof(Plain)));
+        Assert.Throws<InvalidOperationException>(() => capture.Steps.Add(typeof(InfoProbeStep), typeof(Plain).FullName));
         Assert.True(capture.Steps.TryGetType(typeof(Plain).FullName!, out Type? found) && found == typeof(Plain));
     }
 

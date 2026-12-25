@@ -21,7 +21,6 @@ public class SwitchStep<TIn>(
 
 {
     private readonly Func<TIn, PipelineContext, (IStep, IStepResult value)> _selector = selector ?? throw new ArgumentNullException(nameof(selector));
-    private Type _outType = typeof(IStepResult);
     /// <summary>Creates a switch whose target is chosen by an override of <c>SelectTargetStep</c>.</summary>
     /// <param name="name">Name of the step.</param>
     protected SwitchStep(string name) : this(name, (input, context) => (null!, null!))
@@ -44,7 +43,9 @@ public class SwitchStep<TIn>(
 
     Type IStep.InputType => typeof(TIn);
 
-    Type IStep.OutputType => _outType;
+    // Always IStepResult: the result type depends on the route chosen at run time. It used to be overwritten with the
+    // last result's type on every execution, which raced when the instance was shared and was never read after that.
+    Type IStep.OutputType => typeof(IStepResult);
 
     /// <summary>Always null: a switch step does not support resumption.</summary>
     public IResume? Resume => null;
@@ -64,7 +65,6 @@ public class SwitchStep<TIn>(
                 throw new InvalidOperationException("Selector returned null - no route selected");
             }
 
-            _outType = value.GetType();
             value.NextSteps.Add(targetStep);
 
             // Send routing event

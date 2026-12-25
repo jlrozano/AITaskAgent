@@ -176,10 +176,18 @@ public sealed class ExtensionCapture : IExtensionBuilder
         public void Add(Type stepType, string? tag = null)
         {
             ArgumentNullException.ThrowIfNull(stepType);
-            string resolved = tag ?? stepType.GetCustomAttribute<StepTagAttribute>(inherit: false)?.TagName ?? stepType.FullName ?? stepType.Name;
-            if (owner._steps.Any(s => s.Tag == resolved))
+            // A blank tag means "no tag", as in StepRegistry; the same type under the same tag again is a no-op, as
+            // IStepRegistry.Add promises. The untagged fallback stays the full class name (see CapturedSteps).
+            string resolved = (string.IsNullOrWhiteSpace(tag) ? null : tag)
+                ?? stepType.GetCustomAttribute<StepTagAttribute>(inherit: false)?.TagName ?? stepType.FullName ?? stepType.Name;
+            if (owner._steps.FirstOrDefault(s => s.Tag == resolved) is { Type: { } existing })
             {
-                throw new InvalidOperationException($"Step tag '{resolved}' is already registered by this extension.");
+                if (existing == stepType)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException($"Step tag '{resolved}' is already registered by this extension with type '{existing.FullName}'.");
             }
 
             owner._steps.Add((resolved, stepType));

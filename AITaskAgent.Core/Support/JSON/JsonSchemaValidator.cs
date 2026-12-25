@@ -9,9 +9,9 @@ public sealed class JsonSchemaValidator
 {
     /// <summary>
     /// Validates that the root JSON object has every one of <paramref name="requiredProperties"/> (exact, case-sensitive names).
-    /// Invalid JSON returns false with the parser's message.
+    /// Invalid JSON returns false with the parser's message, and so does valid JSON whose root is not an object when
+    /// properties are required.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The JSON is valid but its root is not an object.</exception>
     public static (bool IsValid, string? Error) ValidateRequiredProperties(
         string json,
         params string[] requiredProperties)
@@ -20,6 +20,10 @@ public sealed class JsonSchemaValidator
         {
             using JsonDocument doc = JsonDocument.Parse(json);
             JsonElement root = doc.RootElement;
+            if (requiredProperties.Length > 0 && root.ValueKind != JsonValueKind.Object)
+            {
+                return (false, $"The JSON root is {root.ValueKind}, not an object with the required properties.");
+            }
 
             foreach (var prop in requiredProperties)
             {

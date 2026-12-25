@@ -109,6 +109,15 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
                 ? stepResult
                 : StepResultFactory.CreateStepResult(steps[0].InputType, new EmptyStep(), input);
 
+        if (context != null && subscribers != null && subscribers.Any())
+        {
+            // Documented: per-run subscribers only apply to a context the pipeline creates. Say so instead of
+            // dropping them silently, since the caller clearly expected them to receive events.
+            _logger.LogWarning(
+                "Pipeline {PipelineName}: the per-execution subscribers are ignored because a context was passed; " +
+                "subscribe to that context's event channel instead.", name);
+        }
+
         context ??= _contextFactory?.NewContext(subscribers) ?? PipelineContextFactory.Create(subscribers: subscribers);
 
         // Before anything runs: an LLM step handed a base context would otherwise fail halfway

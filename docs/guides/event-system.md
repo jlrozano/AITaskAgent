@@ -264,7 +264,7 @@ channel registered in DI).
 
 `IPipeline.ExecuteAsync` accepts a `subscribers` argument. When no `context` is passed, the
 pipeline then creates a **local** `EventChannel` for that run (with an explicit `context` the
-argument is ignored), activates the handlers at start and completes them when execution
+argument is ignored and a warning is logged), activates the handlers at start and completes them when execution
 finishes, giving full isolation between concurrent runs:
 
 ```csharp

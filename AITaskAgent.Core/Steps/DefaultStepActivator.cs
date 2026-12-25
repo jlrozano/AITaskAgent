@@ -23,12 +23,12 @@ public sealed class DefaultStepActivator : IStepActivator
             {
                 return ActivatorUtilities.CreateInstance(serviceProvider, stepType);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex) when (IsResolutionFailure(ex))
             {
                 // ActivatorUtilities could not pick a constructor or resolve a parameter: the loop below
                 // tries again with default values. Anything else came from the constructor itself and
-                // propagates as it is; catching it ran the constructor a second time below and
-                // replaced its error with a TargetInvocationException.
+                // propagates as it is, an InvalidOperationException included: catching it ran the
+                // constructor a second time below.
             }
         }
 
@@ -74,4 +74,10 @@ public sealed class DefaultStepActivator : IStepActivator
                 ? "no service provider (pass an IServiceProvider that registers its dependencies)."
                 : "the services registered in the provider and the parameters' default values."));
     }
+
+    // ActivatorUtilities throws its "cannot resolve" and "no suitable constructor" errors from the
+    // Microsoft.Extensions.DependencyInjection.Abstractions assembly; a constructor's own exception is thrown from
+    // the step's code (DoNotWrapExceptions), so its origin is elsewhere.
+    private static bool IsResolutionFailure(InvalidOperationException ex)
+        => ex.TargetSite?.DeclaringType?.Assembly == typeof(ActivatorUtilities).Assembly;
 }
