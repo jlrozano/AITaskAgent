@@ -13,15 +13,14 @@ using System.Text.Json;
 namespace AITaskAgent.NugetLoader;
 
 /// <summary>
-/// The one resolver of the NuGet packages that workflow packages and extensions declare (architecture §16), shared by the CLI and the
-/// Web. <see cref="RestoreAsync"/> turns declarations into a <see cref="NugetLock"/> (exact versions and content hashes) and fills the
+/// The resolver of the NuGet packages that plugins and their hosts declare (see the package README). <see cref="RestoreAsync"/> turns declarations into a <see cref="NugetLock"/> (exact versions and content hashes) and fills the
 /// private cache; <see cref="MaterializeAsync"/> turns a lock into assembly paths, offline from the cache when it can. Neither is
 /// called by a run to resolve anything: a run only materializes the lock.
 /// </summary>
 /// <remarks>
 /// A simplified NuGet algorithm over the official client libraries (<c>NuGet.Protocol</c> for the sources, <c>NuGet.Packaging</c>
 /// to read packages, <c>NuGet.Frameworks</c> to pick the nearest target framework): the lowest version that satisfies every range
-/// that mentions the package, and only the dependency group of the nearest target framework. See the deviations of phase D.
+/// that mentions the package, and only the dependency group of the nearest target framework.
 /// </remarks>
 public sealed class NugetResolver
 {

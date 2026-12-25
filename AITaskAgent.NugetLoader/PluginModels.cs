@@ -246,7 +246,7 @@ public sealed record InstalledPlugin(string Id, string Version, string Sha512, s
 
 /// <summary>What <see cref="PluginLoader.RemoveAsync"/> did.</summary>
 /// <param name="Id">The id asked for.</param>
-/// <param name="Removed">False when it was not installed (or the id is not valid).</param>
+/// <param name="Removed">False when it was not installed, the id is not valid or the plugin record could not be written.</param>
 /// <param name="RestartRequired">True when its types are loaded in this process: they stay registered until it restarts (contexts are not collectible).</param>
 /// <param name="Message">What happened, for the user.</param>
 public sealed record RemoveResult(string Id, bool Removed, bool RestartRequired, string Message);

@@ -529,4 +529,22 @@ public sealed class PluginFolderTests : IDisposable
         // Once: a second loader reads plugins.json and finds nothing to migrate.
         Assert.Empty(new PluginLoader(Options() with { LegacyStepPackagesDirectory = legacy }, new StepRegistry(), NeverTrust.Instance).StoreNotes);
     }
+    /// <summary>
+    /// A corrupt steps-packages.json was copied aside but left in place, so every new loader migrated it again, wrote
+    /// another .corrupt copy and reported store-corrupt again. It is now moved aside once.
+    /// </summary>
+    [Fact]
+    public void A_corrupt_steps_packages_json_is_moved_aside_once()
+    {
+        string legacy = Path.Combine(_root, "step-packages-corrupt");
+        WriteText(Path.Combine(legacy, "steps-packages.json"), "{ not json");
+
+        PluginLoader first = new(Options() with { LegacyStepPackagesDirectory = legacy }, new StepRegistry(), NeverTrust.Instance);
+        Assert.Equal("store-corrupt", Assert.Single(first.StoreProblems).Code);
+
+        PluginLoader second = new(Options() with { LegacyStepPackagesDirectory = legacy }, new StepRegistry(), NeverTrust.Instance);
+        Assert.Empty(second.StoreProblems);
+        Assert.False(File.Exists(Path.Combine(legacy, "steps-packages.json")));
+        Assert.Single(Directory.EnumerateFiles(legacy, "steps-packages.json.corrupt-*"));
+    }
 }
