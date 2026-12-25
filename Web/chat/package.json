@@ -1,6 +1,5 @@
 {
   "name": "@aitaskagent/chat",
-  "private": true,
   "license": "MIT",
   "author": "Juan Luis Rozano Alba",
   "contributors": [

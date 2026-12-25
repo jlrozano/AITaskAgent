@@ -1,6 +1,6 @@
 # @aitaskagent/llm-config
 
-Reusable React 19 editor for the LLM configuration of an AITaskAgent application (providers, profiles, defaults for all profiles, global and per-profile fallbacks, prompt templates). It consumes `llm-config-protocol/2` over plain HTTP and knows nothing about any particular host: the only thing it needs is an `LlmConfigClient`. Private package (`private: true`, MIT license), sibling of `Web/chat` with the same packaging and styling approach.
+Reusable React 19 editor for the LLM configuration of an AITaskAgent application (providers, profiles, defaults for all profiles, global and per-profile fallbacks, prompt templates). It consumes `llm-config-protocol/2` over plain HTTP and knows nothing about any particular host: the only thing it needs is an `LlmConfigClient`. MIT license, published to npm as `@aitaskagent/llm-config` (see [Install](#install)), sibling of `Web/chat` with the same packaging and styling approach.
 
 - Protocol contract: [`schema/llm-config-protocol.md`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/schema/llm-config-protocol.md) (it rules over this README and over the code; shipped in the package as `@aitaskagent/llm-config/protocol`). Reference server: `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
 - Entry point: `@aitaskagent/llm-config` (`dist/index.js`, built from `src/index.ts` in the repository). Styles: `@aitaskagent/llm-config/llm-config.css`.
@@ -36,9 +36,16 @@ A **profile** is an entry of `Profiles`: provider, model, inference and fallback
 
 Renamed exports (pre-publication, no deprecated aliases): `RolesEditor` → `ProfilesEditor`, `RoleForm` → `ProfileForm`, `RoleDefaultsForm` → `ProfileDefaultsForm`, `RoleModel` → `ProfileModel` (plus `ProfileDefaultsModel`), protocol type `Role` → `Profile` (plus `ProfileDefaults`), `EnvModel.roles/defaultRole/roleDefaults` → `profiles/defaultProfile/profileDefaults`, `SectionId` `"roles"` → `"profiles"`, `SchemaScope` `"role"` → `"profile"`, issue codes `default-role-*` → `default-profile-*` and issue fields `roleDefaults.*`/`defaultRole` → `profileDefaults.*`/`defaultProfile`. Labels: the `*Role*` keys became `*Profile*` (`tabProfiles`, `profiles`, `addProfile`, `profileAria`, `defaultProfile`...), and `systemPrompt`, `systemPromptHint`, `useTemplate`, `chooseTemplate` were removed.
 
-## Install (tarball)
+## Install
 
-From a clone of the [repository](https://github.com/jlrozano/AITaskAgent):
+```bash
+npm install @aitaskagent/llm-config@next react react-dom
+```
+
+`0.1.0-preview.1` is a prerelease, published under the npm `next` dist-tag, so it has to be asked for by tag (`@next`) or by
+version (`@0.1.0-preview.1`); a plain `npm install @aitaskagent/llm-config` only resolves once a stable version is on `latest`.
+
+To try an unreleased build instead, pack it from a clone of the [repository](https://github.com/jlrozano/AITaskAgent):
 
 ```bash
 cd Web/llm-config

@@ -1,6 +1,5 @@
 {
   "name": "@aitaskagent/llm-config",
-  "private": true,
   "license": "MIT",
   "author": "Juan Luis Rozano Alba",
   "contributors": [
