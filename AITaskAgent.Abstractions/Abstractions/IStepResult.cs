@@ -17,6 +17,11 @@ public interface IStepResult
     object? SuspendInfo { get; set; }
 
     /// <summary>Validates the result content.</summary>
+    /// <remarks>
+    /// Known limitation: there is no <see cref="CancellationToken"/> parameter, so the result validators this runs (in
+    /// <c>StepResult</c>) receive <see cref="CancellationToken.None"/>. Long or I/O-bound checks belong in
+    /// <see cref="IStep.ValidateAsync"/>, which receives the step's token.
+    /// </remarks>
     Task<(bool IsValid, string? Error)> ValidateAsync(PipelineContext context)
         => Task.FromResult((true, (string?)null));
     /// <summary>Name of the step that produced this result.</summary>

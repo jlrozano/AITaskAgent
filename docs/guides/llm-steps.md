@@ -97,8 +97,10 @@ provider. Without a `templateProvider` those defaults are rendered as inline tex
 receives the literal string `"{name}_prompt.md"`: pass the template strings explicitly in that case.
 In `TemplateLlmStep` the `tools` argument is a list of tool **names**, resolved through
 `AvailableTools.Instance`; an unknown name is left out with a warning on the step's first run. Names
-are the step's own tools, offered with the agent's and the common ones; without names (`null`) the step has none of its own. `YamlLlmStep` does not use the static registry: it resolves names from the service
-provider and throws `InvalidOperationException` for an unknown one (see [Tools](tools.md)).
+are the step's own tools, offered with the agent's and the common ones; without names (`null`) the step has none of its own. `YamlLlmStep` resolves names from the service
+provider (its `ITool` services, then its `ITools`, then the `ToolAlias` services) and throws `InvalidOperationException` for
+an unknown one (see [Tools](tools.md)). Known limitation: the `ITools` service `AddAITaskAgent()` registers is that same
+process-wide `AvailableTools.Instance`, so with two providers in one process a tool registered by either one is found.
 
 ### The template model
 
