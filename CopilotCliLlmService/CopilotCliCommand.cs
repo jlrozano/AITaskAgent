@@ -227,9 +227,15 @@ public static class CopilotCliCommand
             "--deny-tool=memory",
             "--max-ai-credits", settings.MaxAiCredits.ToString(CultureInfo.InvariantCulture),
             "-C", workDirectory,
-            "--usage-output-file", usageFile,
-            "--model", request.Model
+            "--usage-output-file", usageFile
         ];
+
+        // No model means the CLI's own default: never pass "--model" with an empty value.
+        if (!string.IsNullOrWhiteSpace(request.Model))
+        {
+            args.Add("--model");
+            args.Add(request.Model);
+        }
 
         return new CopilotCliInvocation(executable, args, BuildEnvironment(settings, hostEnvironment), stdin, workDirectory, usageFile);
     }

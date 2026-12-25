@@ -33,7 +33,7 @@ services.AddCopilotCliLlmService();   // registers the "copilot-cli" ILlmService
 ```
 
 `BaseUrl` is required and must be the absolute path of the native `copilot` executable, not a URL and not a
-`.cmd`/`.bat`/`.ps1`/`.sh` shim. The provider cannot list models; the profile's `Model` is passed to the CLI as `--model`.
+`.cmd`/`.bat`/`.ps1`/`.sh` shim. The provider cannot list models; the profile's `Model`, when set, is passed to the CLI as `--model`. Attachments are not sent (text only); the service logs a warning when a request carries them.
 
 ## Documentation
 

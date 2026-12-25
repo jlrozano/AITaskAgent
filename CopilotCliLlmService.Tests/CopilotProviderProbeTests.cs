@@ -382,6 +382,52 @@ public sealed class CopilotProviderProbeTests(Xunit.Abstractions.ITestOutputHelp
     }
 
     [Fact]
+    public async Task Attachments_the_provider_cannot_send_are_reported_with_a_warning_and_the_call_still_runs()
+    {
+        // They used to be dropped in silence: the model answered as if it had seen nothing, and nothing said why.
+        var logger = new WarningRecorder();
+        var service = new CopilotCliLlmService(logger, name => Environment.GetEnvironmentVariable(name));
+        var conversation = new ConversationContext();
+        conversation.AddUserMessage("[[fake:text:hello]]",
+            [new MessageAttachment { Kind = AttachmentKind.Image, MediaType = "image/png", DataBase64 = "iVBORw0KGgo=" }]);
+        LlmRequest request = new()
+        {
+            Conversation = conversation,
+            Model = "auto",
+            BaseUrl = CopilotKit.FakeCopilotExe,
+            Options = JObject.FromObject(new
+            {
+                Env = new Dictionary<string, string> { ["FAKE_COPILOT_LOG"] = LogFile },
+                PassEnv = new[] { "DOTNET_ROOT", "DOTNET_ROOT(x86)", "DOTNET_HOST_PATH" },
+                TempDirectory = TempRoot
+            })
+        };
+
+        LlmResult result = await service.InvokeAsync(request);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Contains(logger.Warnings, w => w.Contains("1 attachment(s)", StringComparison.Ordinal));
+    }
+
+    private sealed class WarningRecorder : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                lock (Warnings) Warnings.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    [Fact]
     public async Task The_service_returns_model_tokens_and_the_usage_credits_in_NativeResponse()
     {
         Dictionary<string, string?> settings = CopilotKit.CopilotFakeSettings(LogFile, TempRoot);
