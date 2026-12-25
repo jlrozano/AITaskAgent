@@ -161,10 +161,6 @@ without declaring the shape in advance.
 
 <!-- Source: docs/assets/diagrams/engine-stack-loop.excalidraw -->
 
-> [!NOTE]
-> The image predates the v2 split: its `PipelineContext` box lists `Conversation`, which now lives only in
-> `LlmPipelineContext`, and its `Pipeline.cs` line numbers are stale. The loop it draws is still the one the engine runs.
-
 ### 1. Context Activation & Setup
 Before execution, the `PipelineContextFactory` (the `LlmPipelineContextFactory` when the LLM extension is registered) initializes the **Operational Memory (Context)**:
 - **Fresh Mode** (`PipelineContextFactory.Create()`): Initializes a clean context with a new `CorrelationId`.
@@ -246,8 +242,7 @@ Creates a **branch** in the flow by injecting sequential sub-steps. After the br
 `GroupStep`, `SwitchStep<TIn>` (and the declarative switch, which hands its chosen case to one as a `GroupStep`) and
 `RouterStep` are uses of the same `NextSteps` mechanism. `LoopStep` and `ParallelStep` are not: they run their
 children themselves through the engine (`ExecuteStepsWithNextStepsAsync`) and return a single result. See
-[the flow-control diagram](../assets/images/flow-control-nextsteps.png), whose `LoopStep` box ("re-pushes Steps")
-predates that change.
+[the flow-control diagram](../assets/images/flow-control-nextsteps.png).
 
 **Key behaviors:**
 - Replaces `input.NextSteps` with `[NestedStep1, NestedStep2, ...]` and returns immediately
@@ -264,11 +259,6 @@ Executes multiple steps **concurrently** (not branching, but parallelism):
 ![What CloneForBranch copies and what every branch shares](../assets/images/parallel-branch-isolation.png)
 
 <!-- Source: docs/assets/diagrams/parallel-branch-isolation.excalidraw -->
-
-> [!NOTE]
-> Two boxes of the image are out of date: a branch no longer gets "a fresh step path" but keeps the parent's prefix,
-> and a branch that suspends is **not** handled (see the last bullet below). `Conversation.Clone()` happens only in an
-> `LlmPipelineContext`.
 
 **Key behaviors:**
 - Branches live in `ParallelStep.Branches` (not `Steps`)

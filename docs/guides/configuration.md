@@ -91,8 +91,8 @@ agent (`LlmAgent`, an agent definition `.md`, see [Agent coordinator](agent-coor
 
 Three things in that diagram are easy to get wrong from the tables alone:
 
-- **A profile holds a resolved `LlmProvider` object, not a provider name.** The name only exists while
-  configuration is being bound.
+- **A profile holds a resolved `LlmProvider` object, not a provider name.** Nothing is looked up by name
+  at call time; `LlmProvider.Name` is kept for logs and messages.
 - **`ServiceType` is matched twice**, first by case-insensitive equality against `ILlmService.Name`
   and then by `Contains`, which is accepted only when it names a single registered service (and logs
   a warning asking for the exact name). A miss on both, or a partial name that matches several

@@ -287,7 +287,7 @@ protected override ToolCompletedEvent EnrichCompletedEvent(
 Tools are executed **recursively** until the LLM returns a final response without tool calls.
 
 See [the tool loop diagram](../assets/images/tool-invocation-loop.png) in [Tools](tools.md) for the
-full loop, its guards and the four ways out of it.
+full loop, its guards and the ways out of it.
 
 Two independent brakes: `MaxToolIterations` is the hard ceiling and fails the LLM call, while the
 repetition check cuts the loop early and gracefully when the model keeps asking for the same calls.

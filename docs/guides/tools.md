@@ -7,7 +7,7 @@ Tools are functions that LLMs can call to perform actions or get information. Th
 1. **`LlmTool` (Recommended)** - Abstract base class with automatic observability
 2. **`ITool`** - Interface for full control
 
-![The tool loop and its four exits: final answer, iteration cap, repetition cut and tool stop request](../assets/images/tool-invocation-loop.png)
+![The tool loop and its exits: final answer, iteration cap, repetition cut, tool stop request and suspension for input](../assets/images/tool-invocation-loop.png)
 
 <!-- Source: docs/assets/diagrams/tool-invocation-loop.excalidraw -->
 

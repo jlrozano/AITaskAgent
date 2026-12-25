@@ -112,7 +112,7 @@ each branch keeps its own error. A failing branch never cancels the others. The 
 maps each branch's step name to its result (`GetResult(name)`, `GetResult<T>(name)`). `LoopStep` checks its exit after the last step
 of an iteration; `LoopExhaustedEvent` means the loop never converged.
 
-![Group, Loop, Switch and Router all work by pushing onto result.NextSteps](docs/assets/images/flow-control-nextsteps.png)
+![Group, Switch and Router push onto result.NextSteps; Loop and Parallel run their children themselves](docs/assets/images/flow-control-nextsteps.png)
 
 → details: [Steps, flow control](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/steps.md), [Architecture, non-linear flows](https://github.com/jlrozano/AITaskAgent/blob/master/docs/getting-started/architecture.md#non-linear-flows)
 
@@ -250,7 +250,7 @@ declare them as `tools: [...]`. A `ToolAlias` service gives a tool another name 
 or dependencies come from an `IToolSource` (`builder.AddToolSource(...)`), created once per engine with the plugin's
 `PluginContext` (folder and configuration section).
 
-![The tool loop and its four exits: final answer, iteration cap, repetition cut and tool stop request](docs/assets/images/tool-invocation-loop.png)
+![The tool loop and its exits: final answer, iteration cap, repetition cut, tool stop request and suspension for input](docs/assets/images/tool-invocation-loop.png)
 
 → details: [Tools](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/tools.md), [Tools advanced](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/tools-advanced.md), [Custom tools](https://github.com/jlrozano/AITaskAgent/blob/master/docs/extensibility/custom-tools.md)
 
