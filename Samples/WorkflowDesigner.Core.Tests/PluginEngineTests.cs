@@ -172,6 +172,19 @@ public sealed class PluginEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_example_plugins_step_with_an_empty_text_transforms_the_previous_result()
+    {
+        // The designer writes `text: ""` for a cleared field; the option says empty means the previous step's result.
+        string roots = Path.Combine(_root, "roots");
+        PluginTestFixture.InstallExample(roots);
+        await using TestWorkspace ws = await WorkspaceAsync(roots);
+        const string yaml = "name: upper\nsteps:\n  - id: first\n    type: ExampleUppercase\n    text: hello\n  - id: second\n    type: ExampleUppercase\n    text: \"\"\n";
+        ws.Store.SaveWorkflow(yaml);
+
+        Assert.Equal("HELLO", (await RunAsync(ws)).Result!.GetValue<string>());
+    }
+
+    [Fact]
     public void Compose_lifts_only_valid_root_sections_and_keeps_the_hosts_values_over_the_defaults()
     {
         IConfiguration baseConfiguration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
