@@ -27,6 +27,7 @@
     <Project Path="AITaskAgent.NugetLoader.Tests/AITaskAgent.NugetLoader.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.Script.Tests/AITaskAgent.Extensions.Script.Tests.csproj" />
     <Project Path="AITaskAgent.Extensions.Llm.AspNetCore.Tests/AITaskAgent.Extensions.Llm.AspNetCore.Tests.csproj" />
+    <Project Path="AITaskAgent.Docs.Tests/AITaskAgent.Docs.Tests.csproj" />
     <Project Path="GeminiLlmService.Tests/GeminiLlmService.Tests.csproj" />
     <Project Path="OpenAILLmService.Tests/OpenAILLmService.Tests.csproj" />
     <Project Path="OllamaLlmService.Tests/OllamaLlmService.Tests.csproj" />

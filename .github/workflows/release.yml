@@ -69,7 +69,8 @@ jobs:
       - name: Build
         run: dotnet build AITaskAgent.slnx -c Release --no-restore -p:Version="$VERSION"
 
-      # Every .NET test project of the solution (18). None needs a real CLI, a model, Docker or a network service: the CLI
+      # Every .NET test project of the solution (19, AITaskAgent.Docs.Tests among them: it compiles the C# examples of the
+      # documentation against the libraries). None needs a real CLI, a model, Docker or a network service: the CLI
       # providers run against their fakes (FakeClaude, FakeCopilot), the HTTP providers against in-process handlers, and the
       # tests that would call the real Claude Code skip unless AITASK_CLAUDE_CODE_LIVE=1. OddRealDotnetTests drives the real
       # dotnet SDK with an offline restore and does nothing when the packages it needs are not in the NuGet cache. A test

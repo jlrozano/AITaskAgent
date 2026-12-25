@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks the public documentation: compiles its C# blocks with Roslyn against the real libraries, parses its JSON and YAML blocks
+       and resolves its relative links and anchors. The documents are read from the checkout when the tests run (no copy in the
+       output), so editing a document needs no rebuild. See README.md for the hidden directives a block can carry. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- Where the documents are when the output folder is not inside the checkout (a build with OutDir elsewhere). -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RepositoryRoot</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <!-- Third-party packages the guides tell the reader to install (docs/guides/opentelemetry.md): their examples compile against them. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" Version="1.22.0" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The examples of ASP.NET Core hosts (WebApplication, endpoints) and the concrete Microsoft.Extensions types (ServiceCollection,
+         configuration from JSON, hosting) compile against the shared framework. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- Every published library (IsPackable): the examples compile against all of them. -->
+  <ItemGroup>
+    <ProjectReference Include="..\AITaskAgent.Abstractions\AITaskAgent.Abstractions.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Core\AITaskAgent.Core.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.Agents\AITaskAgent.Extensions.Agents.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.CSharp\AITaskAgent.Extensions.CSharp.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.Llm\AITaskAgent.Extensions.Llm.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.Llm.AspNetCore\AITaskAgent.Extensions.Llm.AspNetCore.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Extensions.Script\AITaskAgent.Extensions.Script.csproj" />
+    <ProjectReference Include="..\AITaskAgent.NugetLoader\AITaskAgent.NugetLoader.csproj" />
+    <ProjectReference Include="..\AITaskAgent.Yaml\AITaskAgent.Yaml.csproj" />
+    <ProjectReference Include="..\FileTools\FileTools.csproj" />
+    <ProjectReference Include="..\McpIntegration\McpIntegration.csproj" />
+    <ProjectReference Include="..\OpenAILLmService\OpenAILLmService.csproj" />
+    <ProjectReference Include="..\OllamaLlmService\OllamaLlmService.csproj" />
+    <ProjectReference Include="..\GeminiLlmService\GeminiLlmService.csproj" />
+    <ProjectReference Include="..\ClaudeCodeLlmService\ClaudeCodeLlmService.csproj" />
+    <ProjectReference Include="..\CopilotCliLlmService\CopilotCliLlmService.csproj" />
+    <!-- docs/designer documents the designer's core library, a sample of this repository. -->
+    <ProjectReference Include="..\Samples\WorkflowDesigner.Core\WorkflowDesigner.Core.csproj" />
+  </ItemGroup>
+</Project>

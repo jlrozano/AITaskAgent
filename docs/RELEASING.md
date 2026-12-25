@@ -56,7 +56,7 @@ versions never go to nuget.org.
 
 ## Releasing a version
 
-1. Make sure `master` has everything, builds, and the suites pass: `dotnet test AITaskAgent.slnx` (the 18 test projects of the
+1. Make sure `master` has everything, builds, and the suites pass: `dotnet test AITaskAgent.slnx` (the 19 test projects of the
    solution, which is what the workflow runs, in Release) and `npm test` in both kits.
 2. Optionally check the packages locally: `dotnet pack AITaskAgent.slnx -c Release -o <folder>` (use `dotnet pack`: the script
    package relies on the `_IsPacking` property it sets, see `AITaskAgent.Extensions.Script.csproj`).
@@ -76,6 +76,9 @@ clean `windows-latest` runner lacks:
 - the HTTP providers and the hosts are tested in process (fake handlers, `TestServer`), with no network service and no Docker;
 - `Samples/OddAgent.Tests/OddRealDotnetTests.cs` drives the real `dotnet` SDK with an offline restore and does nothing when the
   packages it needs are not in the NuGet cache.
+- `AITaskAgent.Docs.Tests` checks the public documentation: it compiles the C# examples against the libraries, parses the JSON and
+  YAML blocks and resolves the relative links, so a release cannot ship an example that no longer matches the code (see its
+  `README.md`).
 
 A test host that makes no progress for 15 minutes is killed (`--blame-hang-timeout`), so a hang fails the job with the name of the
 test. The front-end tests of the designer (`Samples/WorkflowDesignerWeb/ClientApp`, vitest) are not part of the release: that SPA is a
