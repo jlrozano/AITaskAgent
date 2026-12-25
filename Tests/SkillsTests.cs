@@ -155,7 +155,7 @@ public sealed class SkillsTests : IDisposable
         Assert.Equal("the guide", await resources.ReadAsync("references/guide.md"));
         Assert.Equal("the guide", await resources.ReadAsync("references\\..\\references/guide.md"));
 
-        foreach (string bad in new[] { "../outside.txt", "references/../../outside.txt", Path.Combine(_root, "outside.txt"), "C:outside.txt", "", "missing.md", "big.txt" })
+        foreach (string bad in new[] { "../outside.txt", "references/../../outside.txt", Path.Combine(_root, "outside.txt"), "C:outside.txt", "..\\outside.txt", "references\\..\\..\\outside.txt", "", "missing.md", "big.txt" })
         {
             await Assert.ThrowsAsync<SkillResourceException>(() => resources.ReadAsync(bad));
         }
