@@ -89,7 +89,7 @@ public sealed class WriteFileTagIntegrationTests : IDisposable
             Inference = new LlmInferenceSettings { UseStreaming = useStreaming }
         }),
         templateProvider: null,
-        promtTemplateString: "{{Input}}")
+        promptTemplateString: "{{Input}}")
     {
         TagHandlers = [new WriteFileTagHandler(NullLogger<WriteFileTagHandler>.Instance)]
     };

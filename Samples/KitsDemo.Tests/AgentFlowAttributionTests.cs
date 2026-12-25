@@ -29,7 +29,7 @@ public sealed class AgentFlowAttributionTests
 
     private static TemplateLlmStep<StepResult<string>, LlmStringStepResult> Step(string name, SimulatedPersona persona) =>
         new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new SimulatedAgentsLlm(persona, TimeSpan.Zero, UiLanguage.Es) }, Model = "simulated" }),
-            promtTemplateString: "{{ input }}", systemTemplateString: name);
+            promptTemplateString: "{{ input }}", systemTemplateString: name);
 
     private static List<JsonObject> Translate(params IProgressEvent[] events)
     {

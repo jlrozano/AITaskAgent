@@ -88,7 +88,7 @@ public sealed class AgentTraceTests
 
     private static TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, ScriptedLlmService llm) =>
         new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" }),
-            promtTemplateString: "{{ input }}", systemTemplateString: name);
+            promptTemplateString: "{{ input }}", systemTemplateString: name);
 
     [Fact]
     public async Task An_agent_that_asks_has_a_span_per_activation_in_the_trace_of_the_flow_and_its_life_in_the_log()

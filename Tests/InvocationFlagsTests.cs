@@ -246,7 +246,7 @@ public sealed class InvocationFlagsTests : IDisposable
         SkillDefinition locked = new() { Name = "relato", Description = "Locked skill", Instructions = "LOCKED", DisableModelInvocation = true };
         StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult> step = new("Agent",
             new LlmAgent { Profile = new LlmProfile { Provider = new LlmProvider { Service = service }, Model = "m" }, Skills = [open, plain, explicitOnly, locked] },
-            promtTemplateString: "Do the task", systemTemplateString: "You help");
+            promptTemplateString: "Do the task", systemTemplateString: "You help");
 
         IStepResult result = await new Pipeline().ExecuteAsync("run", [step], new StepResult<string>(new EmptyStep(), "go"),
             new LlmPipelineContext(null, new ServiceCollection().BuildServiceProvider()));

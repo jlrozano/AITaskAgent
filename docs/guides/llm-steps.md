@@ -76,7 +76,7 @@ public TemplateLlmStep(
     LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
-    string? promtTemplateString = null,
+    string? promptTemplateString = null,
     string? systemTemplateString = null)
 ```
 
@@ -85,13 +85,13 @@ var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "TemplatedAnalysis",
     agent: agent,
     tools: ["web_search"],
-    promtTemplateString: "Analyze the following data: {{ input }}\nFocus on: {{ context.focus }}",
+    promptTemplateString: "Analyze the following data: {{ input }}\nFocus on: {{ context.focus }}",
     systemTemplateString: "You are a data analyst.");
 
 step.SetVariable("focus", "trends");
 ```
 
-When `promtTemplateString` / `systemTemplateString` are omitted they default to the template
+When `promptTemplateString` / `systemTemplateString` are omitted they default to the template
 **names** `agent.PromptTemplate ?? "{name}_prompt.md"` and `"{name}_system.md"` (the last only when the agent has no system prompt), resolved by the
 provider. Without a `templateProvider` those defaults are rendered as inline text, so the model
 receives the literal string `"{name}_prompt.md"`: pass the template strings explicitly in that case.
@@ -159,7 +159,7 @@ it is a misspelled name). Set `validateTemplates: true` to make every missing te
 `FileNotFoundException` from the provider instead.
 
 With a provider, pass template **names** (`templateProvider: new FileTemplateProvider("./templates")`,
-`promtTemplateString: "Analyze_prompt"`); without one, the strings are the templates themselves.
+`promptTemplateString: "Analyze_prompt"`); without one, the strings are the templates themselves.
 
 `StatelessTemplateLlmStep` is the same thing on a throwaway conversation: it does not append to the
 pipeline conversation, which makes it the right choice for classifiers and side queries.

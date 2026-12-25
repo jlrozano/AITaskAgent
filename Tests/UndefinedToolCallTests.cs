@@ -84,7 +84,7 @@ public sealed class UndefinedToolCallTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new FakeReadOnlyTool()],
             TagHandlers = streamingHandlers ?? []

@@ -24,7 +24,7 @@ public sealed partial class AgentCoordinatorStepTests
 
     private static TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, ScriptedLlmService llm) =>
         new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "test-model" }),
-            promtTemplateString: "{{ input }}", systemTemplateString: name);
+            promptTemplateString: "{{ input }}", systemTemplateString: name);
 
     /// <summary>
     /// The principal: on its first turn it launches the agents given; after a tool result that says "running" it ends

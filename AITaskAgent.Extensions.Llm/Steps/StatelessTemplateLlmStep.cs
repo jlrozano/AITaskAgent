@@ -27,9 +27,9 @@ public class StatelessTemplateLlmStep<TIn, TOut>(
     LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,
-    string? promtTemplateString = null,
+    string? promptTemplateString = null,
     string? systemTemplateString = null
-) : TemplateLlmStep<TIn, TOut>(name, agent, templateProvider, tools, promtTemplateString, systemTemplateString)
+) : TemplateLlmStep<TIn, TOut>(name, agent, templateProvider, tools, promptTemplateString, systemTemplateString)
 
     where TIn : IStepResult
     where TOut : ILlmStepResult

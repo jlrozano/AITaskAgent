@@ -57,7 +57,7 @@ public sealed class LlmCircuitBreakerMetricsTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}");
+            promptTemplateString: "{{Input}}");
         var services = new ServiceCollection()
             .AddSingleton(new LlmCircuitBreakerRegistry(new CircuitBreakerOptions { FailureThreshold = 1, OpenDurationSeconds = 60 }))
             .BuildServiceProvider();

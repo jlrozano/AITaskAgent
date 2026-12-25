@@ -29,7 +29,7 @@ public sealed class InferenceFieldResolutionTests
     }
 
     private sealed class ProbeStep(LlmAgent agent)
-        : StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Probe", agent, templateProvider: null, promtTemplateString: "{{Input}}")
+        : StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>("Probe", agent, templateProvider: null, promptTemplateString: "{{Input}}")
     {
         public Task<LlmRequest> BuildAsync() =>
             BuildLlmRequestAsync(

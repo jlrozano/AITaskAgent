@@ -377,7 +377,7 @@ public sealed partial class AgentCoordinatorStepTests
         SkillDefinition unset = new() { Name = "unset", Description = "Explicit.", Instructions = "U", Invocation = SkillInvocation.Explicit };
         var step = new AITaskAgent.LLM.Steps.TemplateLlmStep<AITaskAgent.Core.StepResults.StepResult<string>, AITaskAgent.LLM.Results.LlmStringStepResult>("AlphaStep",
             LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = Immediate("a") }, Model = "m" }) with { Skills = [locked, unset] },
-            promtTemplateString: "{{ input }}", systemTemplateString: "alpha");
+            promptTemplateString: "{{ input }}", systemTemplateString: "alpha");
 
         _ = new AgentCoordinatorStep("Coordinator", LlmStep("Principal", Immediate("x")), [new AgentCatalogEntry("alpha", "Does alpha.", step)],
             new AgentCoordinatorOptions { SharedSkills = [locked with { Name = "shared-locked" }] });

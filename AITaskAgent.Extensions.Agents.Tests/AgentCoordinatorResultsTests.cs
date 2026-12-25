@@ -191,7 +191,7 @@ public sealed partial class AgentCoordinatorStepTests
         var beta = Immediate("THE REPORT");
         var principal2 = new TemplateLlmStep<StepResult<string>, LLM.Results.LlmStringStepResult>("Principal",
             LLM.Configuration.LlmAgent.FromProfile(new LLM.Configuration.LlmProfile { Provider = new LLM.Configuration.LlmProvider { Service = second }, Model = "test-model" }),
-            promtTemplateString: "{{ input }}", systemTemplateString: "Principal") { MaxToolIterations = 10 };
+            promptTemplateString: "{{ input }}", systemTemplateString: "Principal") { MaxToolIterations = 10 };
         var coordinator2 = new AgentCoordinatorStep("Coordinator", principal2,
             [new AgentCatalogEntry("alpha", "Does alpha.", LlmStep("alphaStep", Immediate("unused"))), new AgentCatalogEntry("beta", "Does beta.", LlmStep("betaStep", beta))],
             options);

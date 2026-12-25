@@ -87,7 +87,7 @@ public sealed class ToolLoopStopLogLevelTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new StopTool(expected)]
         };

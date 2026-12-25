@@ -217,7 +217,7 @@ public sealed class GenericSuspensionTests
 
         // A new instance for the resume: nothing of the turn may live in the step object.
         StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult> NewStep() =>
-            new("Picker", agent, promtTemplateString: "Pick a colour", systemTemplateString: "You pick colours")
+            new("Picker", agent, promptTemplateString: "Pick a colour", systemTemplateString: "You pick colours")
             {
                 Tools = [new RequestUserInputTool()]
             };

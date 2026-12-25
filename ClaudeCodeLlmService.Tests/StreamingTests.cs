@@ -305,7 +305,7 @@ public sealed class StreamingTests : IDisposable
                 Inference = new LlmInferenceSettings { UseStreaming = streaming }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}");
+            promptTemplateString: "{{Input}}");
         if (withTool)
             step.Tools = [tool];
         var events = new EventRecorder();

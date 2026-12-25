@@ -72,7 +72,7 @@ public sealed class ToolNameCaseInsensitiveTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [tool]
         };

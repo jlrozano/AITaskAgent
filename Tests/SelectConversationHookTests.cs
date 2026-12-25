@@ -175,7 +175,7 @@ public sealed class SelectConversationHookTests
     {
         ConversationProbeLlm llm = new();
         StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult> step = new(
-            "Stateless", LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" }), templateProvider: null, promtTemplateString: "{{Input}}");
+            "Stateless", LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = llm }, Model = "m" }), templateProvider: null, promptTemplateString: "{{Input}}");
         bool? seenDefault = null;
         step.Hooks = new LlmStepHooks { SelectConversation = a => { seenDefault = a.UseHistory; a.UseHistory = true; return Task.CompletedTask; } };
         LlmPipelineContext context = Seeded();

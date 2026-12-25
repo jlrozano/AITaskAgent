@@ -62,7 +62,7 @@ public sealed class LlmFallbackClassificationTests
                 Fallbacks = [new LlmFallback("fallback-model", new LlmProvider { Service = FallbackService })]
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new FakeReadOnlyTool()],
             MaxToolIterations = maxToolIterations

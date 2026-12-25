@@ -41,7 +41,7 @@ LlmAgent agent = provider.GetRequiredService<ILlmAgentResolver>().GetAgent("defa
 
 // Prompts must render the input: the coordinator hands every task and every notice over as the step input.
 TemplateLlmStep<StepResult<string>, LlmStringStepResult> LlmStep(string name, string system) =>
-    new(name, agent, promtTemplateString: "{{ input }}", systemTemplateString: system);
+    new(name, agent, promptTemplateString: "{{ input }}", systemTemplateString: system);
 
 var principal = LlmStep("Principal",
     "You coordinate two agents. Launch the ones the request needs, then end your turn. " +

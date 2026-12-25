@@ -151,7 +151,7 @@ public sealed class LlmToolTimeoutTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new SlowTool()]
         };

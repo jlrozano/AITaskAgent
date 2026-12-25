@@ -31,7 +31,7 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
     /// <param name="agent">The agent the step runs as: its profile, instructions, tools and skills (see <see cref="LlmAgent"/>).</param>
     /// <param name="templateProvider">Provider that resolves template names, if any.</param>
     /// <param name="tools">Names of the step's own tools, added to the agent's. Unknown names are reported and skipped.</param>
-    /// <param name="promtTemplateString">Template of the user prompt, or its name. Defaults to the agent's <see cref="LlmAgent.PromptTemplate"/>, else the step name plus <c>_prompt.md</c>.</param>
+    /// <param name="promptTemplateString">Template of the user prompt, or its name. Defaults to the agent's <see cref="LlmAgent.PromptTemplate"/>, else the step name plus <c>_prompt.md</c>.</param>
     /// <param name="systemTemplateString">
     /// The step's part of the system prompt (a template or its name), after the agent's. Null: only the agent's, or, when
     /// the agent has none, the step name plus <c>_system.md</c>.
@@ -41,13 +41,13 @@ public class TemplateLlmStep<TIn, TOut> : BaseLlmStep<TIn, TOut>
         LlmAgent agent,
         ITemplateProvider? templateProvider = null,
         IList<string>? tools = null,
-        string? promtTemplateString = null,
+        string? promptTemplateString = null,
         string? systemTemplateString = null
 
     ) : base(
             name,
             agent,
-            string.IsNullOrWhiteSpace(promtTemplateString) ? (agent.PromptTemplate ?? $"{name}_prompt.md") : promtTemplateString,
+            string.IsNullOrWhiteSpace(promptTemplateString) ? (agent.PromptTemplate ?? $"{name}_prompt.md") : promptTemplateString,
             !string.IsNullOrEmpty(systemTemplateString) ? systemTemplateString
                 : string.IsNullOrWhiteSpace(agent.SystemPrompt) ? $"{name}_system.md" : null)
     {

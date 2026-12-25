@@ -81,7 +81,7 @@ public sealed class TemplatePromptResolutionTests : IDisposable
 
         IStep step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
             "Writer", AgentFor(service), new FileTemplateProvider(_dir),
-            promtTemplateString: "Hola {{Input}}",
+            promptTemplateString: "Hola {{Input}}",
             systemTemplateString: "Sistema para {{Input}}");
 
         await step.ExecuteAsync(Input("mundo"), new LlmPipelineContext(), attempt: 1, lastStepResult: null, CancellationToken.None);

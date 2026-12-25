@@ -93,7 +93,7 @@ public sealed class ToolLoopTurnTraceTests
                 Inference = new LlmInferenceSettings { UseStreaming = false }
             }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new ListDirTool()]
         };

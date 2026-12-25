@@ -599,12 +599,12 @@ public sealed class AvailableTools : ITools
     public void Register(ITool tool);
     public ITool? GetTool(string name);
     public IReadOnlyList<ITool> GetTools(params string[] names);
-    public IReadOnlyList<ITool> GetAllTools(string? module = null);
+    public IReadOnlyList<ITool> GetAllTools(string? moduleName = null);
 }
 ```
 
 `AvailableTools` replaces `ToolRegistry`; `ITools` replaces `IToolRegistry`. Keys are
-case-insensitive, and `GetAllTools(module)` filters by the assembly name declaring the tool.
+case-insensitive, and `GetAllTools(moduleName)` filters by the assembly name declaring the tool.
 
 ---
 
@@ -714,7 +714,7 @@ public class TemplateLlmStep<TIn, TOut>(
     LlmAgent agent,
     ITemplateProvider? templateProvider = null,
     IList<string>? tools = null,          // the step's own tool NAMES, resolved via AvailableTools.Instance
-    string? promtTemplateString = null,   // defaults to agent.PromptTemplate ?? "{name}_prompt.md"
+    string? promptTemplateString = null,   // defaults to agent.PromptTemplate ?? "{name}_prompt.md"
     string? systemTemplateString = null)  // defaults to none when the agent has a SystemPrompt, else "{name}_system.md"
     : BaseLlmStep<TIn, TOut>(...);
 

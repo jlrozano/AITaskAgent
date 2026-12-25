@@ -96,7 +96,7 @@ public sealed class ToolResultRetentionTests
             "Chat",
             LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new ScriptService(script) }, Model = "test-model", Inference = new LlmInferenceSettings { UseStreaming = false } }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = [new CountingTool(), new PlainTool(), new EchoTool()],
             ToolResultRetention = stepRetention,

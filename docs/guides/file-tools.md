@@ -223,7 +223,7 @@ var step = new TemplateLlmStep<StepResult<string>, LlmStringStepResult>(
     name: "FileAgent",
     agent: env.GetAgent(),   // the default profile, as an agent
     tools: ["list_dir", "find_by_name", "grep_search", "view_file"],
-    promtTemplateString: "{{input}}",
+    promptTemplateString: "{{input}}",
     systemTemplateString: "You work on the files under {{context.root}}. Use the tools to read; write files with the write_file tag.")
 {
     TagHandlers = [new WriteFileTagHandler(host.Services.GetRequiredService<ILogger<WriteFileTagHandler>>())]

@@ -87,7 +87,7 @@ public sealed class LlmCallUsageEventTests
             "Usage",
             LlmAgent.FromProfile(new LlmProfile { Provider = provider, Model = "deployment", Inference = new LlmInferenceSettings { UseStreaming = streaming } }),
             templateProvider: null,
-            promtTemplateString: "{{Input}}")
+            promptTemplateString: "{{Input}}")
         {
             Tools = withTool ? [new EchoTool()] : []
         };

@@ -209,7 +209,7 @@ public sealed class CommandsTests
     {
         LlmAgent role = LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new SummaryService() }, Model = "m" });
         var step = new StatelessTemplateLlmStep<StepResult<string>, LlmStringStepResult>(
-            "Summarize", role, promtTemplateString: "Summarize: {{Input}}", systemTemplateString: "You summarize");
+            "Summarize", role, promptTemplateString: "Summarize: {{Input}}", systemTemplateString: "You summarize");
         var command = new StepCommand("summarize", "Summarizes the arguments", step, "/summarize <text>");
         var context = new LlmPipelineContext(null, new ServiceCollection().BuildServiceProvider()) { Runtime = new Pipeline() };
 
@@ -246,7 +246,7 @@ public sealed class CommandsTests
 
     private static TemplateLlmStep<StepResult<string>, LlmStringStepResult> AskingStep(string name = "Ask") =>
         new(name, LlmAgent.FromProfile(new LlmProfile { Provider = new LlmProvider { Service = new AskingService() }, Model = "m" }),
-            promtTemplateString: "{{ input }}", systemTemplateString: "You ask")
+            promptTemplateString: "{{ input }}", systemTemplateString: "You ask")
         {
             Tools = [new RequestUserInputTool()]
         };
