@@ -7,13 +7,13 @@ public enum McpTransportType
 {
     /// <summary>
     /// Standard input/output transport. Most common for local MCP servers.
-    /// Requires Command and Arguments configuration.
+    /// Requires Command; Arguments are optional.
     /// </summary>
     Stdio,
 
     /// <summary>
     /// HTTP-based Streamable transport (recommended for remote servers).
-    /// Uses the server URL directly.
+    /// Uses the server URL; falls back to SSE when the server does not speak Streamable HTTP (the SDK's auto-detection).
     /// </summary>
     StreamableHttp,
 

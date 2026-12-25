@@ -20,7 +20,10 @@ public class LlmStepResult(IStep step) : StepResult(step), ILlmStepResult
     public string? Model { get; internal set; }
     /// <inheritdoc />
     public int? TokensUsed { get; internal set; }
-    /// <inheritdoc />
+    /// <summary>
+    /// The text of the assistant's answer. Read through <see cref="GetAssistantMessageOrDefault"/>: the error message when
+    /// the result has an error, else the text set (or the value as text), else a generic text when there is none.
+    /// </summary>
     public string AssistantMessage { get => GetAssistantMessageOrDefault(); set => _assistantMessage = value; }
     /// <summary>
     /// Reasoning text the model returned with the answer, when the provider reports it.

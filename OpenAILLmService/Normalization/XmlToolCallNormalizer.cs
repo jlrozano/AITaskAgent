@@ -13,11 +13,11 @@ public sealed class XmlToolCallNormalizer : IResponseNormalizer
     /// <inheritdoc />
     public LlmResponse Normalize(LlmResponse response, NormalizationContext ctx)
     {
-        // 1. Si ya tiene tool calls nativos, no hacemos nada
+        // 1. If it already has native tool calls, do nothing
         if (response.ToolCalls != null && response.ToolCalls.Count > 0)
             return response;
 
-        // 2. Si no hay herramientas disponibles, no podemos parsear XML a tool calls
+        // 2. If no tools are available, XML cannot be parsed into tool calls
         if (ctx.AvailableToolNames == null || ctx.AvailableToolNames.Count == 0)
             return response;
 

@@ -1,7 +1,7 @@
 namespace AITaskAgent.LLM.Configuration;
 
 /// <summary>
-/// A fallback of a role: an alternative model and provider, tried when a call fails.
+/// A fallback of a profile: an alternative model and provider, tried when a call fails with a provider error.
 /// </summary>
 /// <param name="Model">Model to call on this fallback.</param>
 /// <param name="Provider">Provider that serves this fallback.</param>

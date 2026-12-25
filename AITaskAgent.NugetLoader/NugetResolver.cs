@@ -31,7 +31,13 @@ public sealed class NugetResolver
     private static readonly SemaphoreSlim CacheGate = new(1, 1);
 
     /// <summary>Resolves <paramref name="requirements"/> against the sources of <paramref name="options"/> and materializes the result.</summary>
-    /// <exception cref="NugetException">A declaration is not valid, a package or version is not found, ranges cannot be satisfied together, or a download fails.</exception>
+    /// <exception cref="NugetException">
+    /// A declaration is not valid (<c>invalid</c>), no usable source (<c>offline</c>), a package or version is not found
+    /// or a download fails (<c>not_found</c>), ranges cannot be satisfied together (<c>conflict</c>), or materializing the result fails (see
+    /// <see cref="MaterializeAsync"/>).
+    /// </exception>
+    /// <exception cref="IOException">A package folder of the cache stays locked by another operation for more than two minutes.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async Task<NugetRestoreResult> RestoreAsync(IReadOnlyList<NugetRequirement> requirements, NugetOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(requirements);
@@ -209,7 +215,14 @@ public sealed class NugetResolver
     /// The assemblies and native folders of the packages of <paramref name="lockFile"/>, from the cache. A package missing from the cache
     /// is downloaded only when the options allow it and a source has it; the <c>.nupkg</c> is always checked against the lock's hash.
     /// </summary>
-    /// <exception cref="NugetException">A package is not in the cache and cannot be downloaded (<c>not_restored</c>/<c>offline</c>), or its hash is not the lock's (<c>hash_mismatch</c>).</exception>
+    /// <exception cref="NugetException">
+    /// A package is not in the cache (or the cached file's hash is not the lock's, so it is discarded) and cannot be downloaded
+    /// (<c>not_restored</c>/<c>offline</c> without a usable source, <c>not_found</c> when no source has it), the downloaded file's hash is
+    /// not the lock's (<c>hash_mismatch</c>), or its extraction exceeds the limits of <see cref="NugetOptions"/> (<c>too_large</c>) or has an
+    /// entry outside <c>plugin/</c> (<c>invalid</c>).
+    /// </exception>
+    /// <exception cref="IOException">A package folder of the cache stays locked by another operation for more than two minutes.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async Task<NugetEnvironment> MaterializeAsync(NugetLock lockFile, NugetOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lockFile);
@@ -316,11 +329,6 @@ public sealed class NugetResolver
                 ? new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty, Query = string.Empty }.Uri.GetLeftPart(UriPartial.Path)
                 : source;
 
-        /// <summary>
-        /// The sources a package may be read from: none when the options do not allow reading sources (offline = the cache only); otherwise the
-        /// folders, and the <c>http(s)</c> ones too when <see cref="NugetOptions.AllowRemote"/>. A UNC or device path (<c>\\server\share</c>,
-        /// <c>\\?\…</c>) reaches the network: it counts as remote, never as a local folder.
-        /// </summary>
         /// <summary><paramref name="message"/> with the credentials of <paramref name="source"/> taken out (an exception of the client may quote the URL).</summary>
         private static string Scrub(string message, string source)
         {
@@ -341,6 +349,11 @@ public sealed class NugetResolver
         /// <summary><paramref name="message"/> without the credentials of any configured source.</summary>
         private string ScrubAll(string message) => options.Sources.Aggregate(message, (text, source) => Scrub(text, source));
 
+        /// <summary>
+        /// The sources a package may be read from: none when the options do not allow reading sources (offline = the cache only); otherwise the
+        /// folders, and the <c>http(s)</c> ones too when <see cref="NugetOptions.AllowRemote"/>. A UNC or device path (<c>\\server\share</c>,
+        /// <c>\\?\…</c>) reaches the network: it is left out with the remote ones when <see cref="NugetOptions.AllowRemote"/> is false.
+        /// </summary>
         public IEnumerable<string> Usable => options.AllowNetwork
             ? options.Sources.Where(s => !string.IsNullOrWhiteSpace(s) && (options.AllowRemote || !(IsRemote(s) || PluginFolder.IsNetworkPath(s))))
             : [];
@@ -789,7 +802,10 @@ public sealed class NugetResolver
             }
         }
 
-        /// <summary>Runtime identifiers to look at, most specific first (<c>win-x64</c>, <c>win</c>, <c>unix</c>).</summary>
+        /// <summary>
+        /// Runtime identifiers to look at, most specific first: the given or running one, its OS part, and <c>unix</c> for a non-Windows OS
+        /// (<c>linux-x64</c>, <c>linux</c>, <c>unix</c>; <c>win-x64</c>, <c>win</c>).
+        /// </summary>
         private static List<string> Rids(string? runtimeIdentifier)
         {
             string rid = runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier;

@@ -10,10 +10,13 @@ namespace AITaskAgent.LLM.Support;
 /// </summary>
 public static class MarkdownFrontmatter
 {
-    /// <summary>Longest frontmatter <see cref="ReadFields(string, int, int, Func{string, Exception?, Exception})"/> reads by default, in characters.</summary>
+    /// <summary>
+    /// Suggested <c>maxCharacters</c> for <see cref="ReadFields(string, int, int, Func{string, Exception?, Exception})"/>, in
+    /// characters. <c>ReadFields</c> has no default: the caller passes its limit.
+    /// </summary>
     public const int DefaultMaxCharacters = 16 * 1024;
 
-    /// <summary>Deepest nesting of maps and lists read by default (the top map is 1).</summary>
+    /// <summary>Suggested <c>maxDepth</c> for <c>ReadFields</c>: deepest nesting of maps and lists (the top map is 1).</summary>
     public const int DefaultMaxDepth = 64;
 
     /// <summary>
@@ -23,7 +26,8 @@ public static class MarkdownFrontmatter
     /// <param name="text">The whole text.</param>
     /// <param name="documentName">What the text is, for the messages (<c>SKILL.md</c>, <c>The agent definition</c>).</param>
     /// <param name="error">Builds the exception thrown for a problem, from its message.</param>
-    /// <exception cref="Exception">What <paramref name="error"/> builds: no frontmatter, or one that is not closed.</exception>
+    /// <exception cref="Exception">What <paramref name="error"/> builds: no frontmatter, or one that is not closed (by a
+    /// <c>---</c> or a <c>...</c> line).</exception>
     public static (string Frontmatter, string Body) Split(string text, string documentName, Func<string, Exception> error)
     {
         ArgumentNullException.ThrowIfNull(text);

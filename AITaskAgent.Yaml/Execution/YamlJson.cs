@@ -30,7 +30,10 @@ internal static partial class YamlJson
     internal sealed record RawScalar(string Text);
 
     /// <summary>Parses every document of <paramref name="yaml"/>; empty documents are skipped.</summary>
-    /// <exception cref="InvalidOperationException">Malformed YAML (with its position) or an application tag.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Malformed YAML (with its position), a repeated or non-scalar mapping key, an application tag, an alias cycle, or a
+    /// document deeper than <see cref="MaxDepth"/> or expanding to more than <see cref="MaxNodes"/> nodes.
+    /// </exception>
     public static List<JToken> LoadDocuments(string yaml)
     {
         YamlStream stream = [];

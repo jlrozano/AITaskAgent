@@ -66,6 +66,7 @@ public sealed class RateLimiter : IDisposable
     /// <summary>
     /// Waits until a token is available, then consumes it.
     /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled while waiting.</exception>
     public async Task WaitAsync(CancellationToken cancellationToken = default)
     {
         bool waitStarted = false;

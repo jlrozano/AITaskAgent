@@ -29,7 +29,7 @@ public interface IStepResult
     /// <summary>
     /// Returns additional steps to execute after this result.
     /// Used by routing steps (IntentionRouter, Switch) to dynamically determine next steps.
-    /// Default implementation returns empty collection.
+    /// <c>StepResult</c> starts with an empty list.
     /// </summary>
     List<IStep> NextSteps { get; }
 }

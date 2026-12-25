@@ -320,8 +320,8 @@ public sealed partial class StreamingTagParser
     /// <summary>
     /// Runs the active tag's handler with its complete body. A handler failure must not take the
     /// whole turn down (it used to, in streaming), so it becomes an error placeholder where the tag
-    /// stood, plus a log line; the handler base class has already emitted the failed
-    /// TagCompletedEvent.
+    /// stood, plus a log line; a handler deriving from <see cref="TagHandlerBase"/> has already
+    /// emitted the failed TagCompletedEvent (a bare <see cref="ITagHandler"/> emits none).
     /// </summary>
     /// <param name="context">Pipeline context handed to the handler.</param>
     /// <param name="cancellationToken">Token cancelling the handler.</param>

@@ -20,7 +20,8 @@ public interface IPipelineRunHook
 {
     /// <summary>
     /// Prepares the run. <paramref name="steps"/> pairs each step with its path in the step tree (step names joined by
-    /// <c>/</c>, for example <c>"group/loop/totals"</c>), in tree order.
+    /// <c>/</c>, for example <c>"group/loop/totals"</c>; a declarative switch adds the case as <c>[case]</c> or <c>[default]</c>, for example
+    /// <c>"route[yes]/answer"</c>), in tree order.
     /// </summary>
     /// <returns>What to dispose when the run ends, whatever the outcome (success, error, cancellation or suspension); null when there is nothing to release.</returns>
     Task<IAsyncDisposable?> RunStartingAsync(

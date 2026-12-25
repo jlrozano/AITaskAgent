@@ -15,11 +15,12 @@ public sealed class RetryPolicy
     public TimeSpan MaxDelay { get; init; } = TimeSpan.FromSeconds(30);
     /// <summary>Factor applied to the delay after each retry.</summary>
     public double BackoffMultiplier { get; init; } = 2.0;
-    /// <summary>Whether each delay is scaled by a random factor between 85% and 115%.</summary>
+    /// <summary>Whether each delay after the first is scaled by a random factor between 85% and 115% (applied to the running delay, so it compounds).</summary>
     public bool UseJitter { get; init; } = true;
 
     /// <summary>
-    /// Predicate to determine if an exception should trigger a retry.
+    /// Predicate to determine if an exception should trigger a retry. Null retries <see cref="HttpRequestException"/>,
+    /// <see cref="TimeoutException"/> and <see cref="TaskCanceledException"/>.
     /// </summary>
     public Func<Exception, bool>? ShouldRetry { get; init; }
 
@@ -43,8 +44,10 @@ public sealed class RetryPolicy
     };
 
     /// <summary>
-    /// Executes an action with retry logic.
+    /// Executes an action with retry logic. The action receives the attempt number (from 1). An exception that
+    /// <see cref="ShouldRetry"/> rejects, or the one of the last attempt, propagates as is.
     /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled during a wait between attempts.</exception>
     public async Task<T> ExecuteAsync<T>(
         Func<int, Task<T>> action,
         ILogger? logger = null,

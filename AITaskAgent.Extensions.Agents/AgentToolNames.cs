@@ -68,7 +68,7 @@ public static class AgentToolNames
 
     /// <summary>
     /// The launch tool name of an agent: <see cref="LaunchPrefix"/> plus the name in lower case, with every character
-    /// that is not a letter, a digit or <c>_</c> turned into <c>_</c> (the characters every provider accepts), cut to 64.
+    /// that is not an ASCII letter, an ASCII digit or <c>_</c> turned into <c>_</c> (the characters every provider accepts), cut to 64.
     /// </summary>
     public static string ForAgent(string agentName)
     {

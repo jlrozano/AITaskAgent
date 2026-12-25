@@ -35,8 +35,8 @@ namespace AITaskAgent.LLM.Steps;
 /// streaming, JSON response configuration, and parsing.
 ///
 /// Subclasses supply prompts by overriding:
-///   - BuildUserMessageAsync  (abstract)
-///   - BuildSystemMessageAsync (virtual, default = no system prompt)
+///   - BuildUserMessageAsync  (virtual, default = <see cref="Prompt"/>)
+///   - BuildSystemMessageAsync (virtual, default = the agent's system prompt, then the step's <see cref="SystemPrompt"/>)
 ///
 /// Subclasses customise the request via the existing hook:
 ///   - ConfigureLlmRequest (virtual)
@@ -83,7 +83,8 @@ public abstract partial class BaseLlmStep(
 #pragma warning restore AITASK001
 
     /// <summary>
-    /// The <c>ILlmService</c> of the provider in use: the profile's, or the current fallback's.
+    /// The <c>ILlmService</c> of the provider in use: the profile's, or the current fallback's; a <c>NullLlmService</c>
+    /// (which throws when called) when that one has no service.
     /// </summary>
     /// <param name="context">Pipeline context of the run.</param>
     /// <returns>The service that performs the calls.</returns>
@@ -100,7 +101,7 @@ public abstract partial class BaseLlmStep(
     /// </summary>
     /// <param name="context">Pipeline context of the run.</param>
     /// <returns>The model name.</returns>
-    /// <exception cref="System.InvalidOperationException">No model is set for the provider in use.</exception>
+    /// <exception cref="System.InvalidOperationException">A fallback is in use and it does not exist or has no model.</exception>
     protected string GetModel(PipelineContext context)
     {
         var idx = GetState(context).FallbackIndex;
@@ -139,7 +140,8 @@ public abstract partial class BaseLlmStep(
     }
 
     /// <summary>
-    /// Maximum number of tool-call rounds in one turn. 5 by default. Past it the turn raises <c>ToolIterationLimitExceededException</c>.
+    /// Maximum number of tool-call rounds in one turn. 5 by default. Past it the turn ends in an error result whose exception
+    /// is a <c>ToolIterationLimitExceededException</c> (nothing is thrown), unless the <c>onToolLimit</c> hook asks for a final answer.
     /// </summary>
     public int MaxToolIterations { get; set; } = 5;
 
@@ -176,7 +178,7 @@ public abstract partial class BaseLlmStep(
     /// <summary>
     /// Handlers for in-text action tags (e.g. <c>&lt;write_file&gt;</c>). Their instructions are
     /// injected into the system prompt and every response - streamed or not, reasoning or content -
-    /// is scanned for their tags.
+    /// is scanned for their tags (the primary candidate only).
     /// </summary>
     public virtual List<ITagHandler> TagHandlers { get; init; } = [];
 
@@ -233,11 +235,11 @@ public abstract partial class BaseLlmStep(
         /// <summary>Skills activated for this turn (<see cref="SkillActivation"/>): their instructions go in its system prompt.</summary>
         public readonly List<SkillDefinition> ActiveSkills = [];
 
-        /// <summary>The tools the turn's request offered (<see cref="Tools"/> plus <c>load_skill</c> when skills need it); null until built.</summary>
+        /// <summary>The tools the turn's request offered (<see cref="EffectiveTools"/> plus <c>load_skill</c> when skills need it); null until built.</summary>
         public IList<ITool>? TurnTools;
     }
 
-    /// <summary>The tools of the turn: what its request offered, or <see cref="Tools"/> before it is built.</summary>
+    /// <summary>The tools of the turn: what its request offered, or <see cref="EffectiveTools"/> before it is built.</summary>
     private IList<ITool> TurnTools(InvocationState state) => state.TurnTools ?? [.. EffectiveTools];
 
     /// <summary>Takes the skills activated on the context for this step (<see cref="SkillActivation"/>) into the turn.</summary>
@@ -264,7 +266,7 @@ public abstract partial class BaseLlmStep(
     }
 
     /// <summary>
-    /// The tools of the turn: <see cref="Tools"/>, plus <c>load_skill</c> over the auto skills and the active skills with
+    /// The tools of the turn: <see cref="EffectiveTools"/>, plus <c>load_skill</c> over the auto skills and the active skills with
     /// files, when there are any and the step has no tool of that name already.
     /// </summary>
     private IList<ITool> ComposeTurnTools(InvocationState state)
@@ -312,11 +314,11 @@ public abstract partial class BaseLlmStep(
     }
 
     /// <summary>
-    /// Identifies this step's slot in <see cref="LlmPipelineContext.StepState"/>. The path already
-    /// distinguishes concurrent branches and repeated step names at different levels of a
-    /// composite pipeline; a context never attached to one (a step invoked directly, as several
-    /// samples do) falls back to <see cref="StepBase.Name"/>, which is still unique enough for a
-    /// context that only ever runs one step invocation at a time.
+    /// Identifies this step's slot in <see cref="LlmPipelineContext.StepState"/>: <see cref="PipelineContext.CurrentStepPath"/>,
+    /// the path of the container the step runs in (it does not include the step's own name; the pipeline keys the step
+    /// itself as path/name). It distinguishes concurrent branches and different levels of a composite pipeline; at the top
+    /// level, or in a context never attached to a pipeline (a step invoked directly, as several samples do), the path is
+    /// empty and <see cref="StepBase.Name"/> is used instead.
     /// </summary>
     private string StateKey(PipelineContext context) =>
         string.IsNullOrEmpty(context.CurrentStepPath) ? Name : context.CurrentStepPath;
@@ -738,9 +740,9 @@ public abstract partial class BaseLlmStep(
 
         if (Logger.IsEnabled(LogLevel.Debug))
         {
-            // El reparto prompt/completion hace visible el tamaño real del contexto enviado en
-            // CADA intento (incluido el reintento). Si prompt se clava en el cap del proveedor
-            // y completion ~0, hubo truncado de ventana (ver warning en OpenAILlmService).
+            // The prompt/completion split shows the real size of the context sent on EVERY
+            // attempt (retries included). If prompt sits at the provider's cap and completion is
+            // ~0, the window was truncated (see the warning in OpenAILlmService).
             Logger.LogDebug("LLM step {StepName} received response, tokens: {Tokens} (prompt: {Prompt}, completion: {Completion}), finish reason: {Reason}",
                 Name, llmResult.TokensUsed, llmResult.PromptTokens, llmResult.CompletionTokens, primaryCandidate?.FinishReason);
         }
@@ -834,7 +836,7 @@ public abstract partial class BaseLlmStep(
 
         var systemPrompt = await BuildSystemMessageAsync(input, context) ?? "";
 
-        // The turn's tools: the step's, plus load_skill when it has auto skills or an active skill has files.
+        // The turn's tools: the effective ones (common, agent's and step's), plus load_skill when it has auto skills or an active skill has files.
         var state = GetState(context);
         var turnTools = ComposeTurnTools(state);
         state.TurnTools = turnTools;

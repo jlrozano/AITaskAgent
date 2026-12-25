@@ -20,6 +20,7 @@ namespace AITaskAgent.Configuration
         /// <param name="key">Section path. Null or empty reads the root.</param>
         /// <param name="sp">Service provider used to create objects through <see cref="DiContractResolver"/>, or null.</param>
         /// <returns>The deserialized value, or null when the section does not exist.</returns>
+        /// <exception cref="InvalidCastException"><typeparamref name="T"/> is a <c>JToken</c> subtype other than the one the section reads as.</exception>
         public static T? GetEx<T>(this IConfiguration configuration, string? key = null, IServiceProvider? sp = null) where T : class
         {
             IConfiguration section = string.IsNullOrEmpty(key) ? configuration : configuration.GetSection(key);
@@ -31,17 +32,17 @@ namespace AITaskAgent.Configuration
 
             JToken jToken = ReconstructSectionJson(section);
 
-            // Evitar serialización si el tipo ya es correcto
+            // No deserialization when the caller asks for the token itself
             if (typeof(T) == typeof(JToken))
             {
-                // Devuelves el token tal cual
+                // Return the token as is
                 return (T)(object)jToken;
             }
 
             if (typeof(JToken).IsAssignableFrom(typeof(T)))
             {
-                // Aquí T es JObject, JArray, JValue...
-                // comprobar que el token realmente es de ese tipo
+                // Here T is JObject, JArray, JValue...
+                // check that the token really is of that exact type
                 return jToken.GetType() == typeof(T)
                 ? (T)(object)jToken
                 : throw new InvalidCastException(
@@ -57,8 +58,14 @@ namespace AITaskAgent.Configuration
             return jToken.ToObject<T>(JsonSerializer.Create(settings));
         }
         /// <summary>
-        /// Vincula la configuración a un objeto existente
+        /// Binds a configuration section onto an existing instance through Newtonsoft.Json (<c>Populate</c>): only the
+        /// properties present in the section are written. A section with no value and no children leaves the instance untouched.
         /// </summary>
+        /// <typeparam name="T">Type of the instance.</typeparam>
+        /// <param name="section">Section to read.</param>
+        /// <param name="instance">Instance to populate.</param>
+        /// <param name="sp">Service provider used to create objects through <see cref="DiContractResolver"/>, or null.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="instance"/> is null.</exception>
         public static void BindEx<T>(this IConfigurationSection section, T instance, IServiceProvider? sp = null) where T : class
         {
             ArgumentNullException.ThrowIfNull(instance, nameof(instance));
@@ -119,7 +126,7 @@ namespace AITaskAgent.Configuration
             if (allNumeric)
             {
                 JArray array = [];
-                // Ordenar usando índices pre-parseados
+                // Sort by the pre-parsed indices
                 parsedKeys.Sort((a, b) => a.Index!.Value.CompareTo(b.Index!.Value));
 
                 foreach ((IConfigurationSection Child, int? Index) item in parsedKeys)
@@ -155,33 +162,33 @@ namespace AITaskAgent.Configuration
             {
                 return new JValue(b);
             }
-            // Un texto solo pasa a número si el número vuelve a escribirse igual: "007", "+5" o "1,2,3"
-            // se quedan como string. Antes "007" llegaba a una propiedad string como "7" y "1,2,3" como
-            // "123" (los separadores de miles se aceptaban). Una propiedad numérica recibe igual el valor:
-            // Newtonsoft convierte el string al enlazarla.
-            // Enteros (sin punto decimal)
+            // A text becomes a number only if the number writes back to the same text: "007", "+5" or "1,2,3"
+            // stay strings. Before, "007" reached a string property as "7" and "1,2,3" as "123" (thousands
+            // separators were accepted). A numeric property still gets the value: Newtonsoft converts the
+            // string when binding it.
+            // Integers (no decimal point)
             if (long.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long l)
                 && l.ToString(CultureInfo.InvariantCulture) == s)
             {
                 return l is <= int.MaxValue and >= int.MinValue ? new JValue((int)l) : new JValue(l);
             }
-            // Decimales exactos (tiene punto decimal)
+            // Exact decimals (with a decimal point)
             if (decimal.TryParse(s, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal m)
                 && m.ToString(CultureInfo.InvariantCulture) == s)
             {
                 return new JValue(m);
             }
-            // Números reales (notación científica, etc.)
+            // Real numbers (scientific notation, etc.)
             if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
                 && d.ToString("R", CultureInfo.InvariantCulture) == s)
             {
                 return new JValue(d);
             }
 
-            // Fechas y TimeSpan se quedan como string: Newtonsoft los convierte al enlazar una propiedad DateTime,
-            // DateTimeOffset o TimeSpan, y una propiedad string (un ApiVersion "2024-10-21") recibe el valor intacto
-            // en vez de la fecha reformateada con la cultura y la zona de la máquina.
-            // Todo lo demás es string (con expansión de variables de entorno)
+            // Dates and TimeSpans stay strings: Newtonsoft converts them when binding a DateTime, DateTimeOffset
+            // or TimeSpan property, and a string property (an ApiVersion "2024-10-21") gets the value intact
+            // instead of the date reformatted with the machine's culture and time zone.
+            // Everything else is a string (with ${NAME} environment variables expanded)
             return new JValue(expand ? ExpandEnvVars(value) : value);
         }
 
@@ -198,7 +205,7 @@ namespace AITaskAgent.Configuration
     }
 
     /// <summary>
-    /// Extensiones para facilitar el registro en el DI con IOptions
+    /// Extension methods that register <c>IOptions&lt;T&gt;</c> bound with <see cref="ConfigurationPatchExtensions.BindEx{T}"/>.
     /// </summary>
     public static class ServiceCollectionConfigurationExtensions
     {
@@ -214,10 +221,10 @@ namespace AITaskAgent.Configuration
         {
             services.AddOptions();
 
-            // En lugar de registrar IOptions<T> explícitamente (lo que sobrescribe el comportamiento por defecto 
-            // de IOptionsManager e impide Validaciones/PostConfigure), dejamos que la inyección por 
-            // defecto de .AddOptions() la resuelva, la cual automáticamente llamará a IConfigureOptions más abajo.
-            // CAMBIO AQUÍ: Usamos AddSingleton en lugar de TryAddEnumerable
+            // Instead of registering IOptions<T> explicitly (which would override the default OptionsManager
+            // behaviour and prevent validation/PostConfigure), AddOptions() resolves it and calls the
+            // IConfigureOptions below. AddSingleton rather than TryAddEnumerable, so calling this twice
+            // registers (and runs) the binding twice.
             services.AddSingleton<IConfigureOptions<T>>(sp =>
             {
                 IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
@@ -227,7 +234,7 @@ namespace AITaskAgent.Configuration
                 });
             });
 
-            // CAMBIO AQUÍ: Usamos AddSingleton en lugar de TryAddEnumerable
+            // AddSingleton, not TryAddEnumerable (as above).
             services.AddSingleton<IOptionsChangeTokenSource<T>>(sp =>
             {
                 IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
@@ -249,14 +256,14 @@ namespace AITaskAgent.Configuration
         {
             services.AddOptions();
 
-            // CAMBIO AQUÍ: Usamos AddSingleton para mantener consistencia
+            // AddSingleton, as in the overload above.
             services.AddSingleton<IConfigureOptions<T>>(sp =>
                 new ConfigureNamedOptions<T>(Options.DefaultName, options =>
                 {
                     section.BindEx(options, sp);
                 }));
 
-            // CAMBIO AQUÍ: Usamos AddSingleton para mantener consistencia
+            // AddSingleton, as in the overload above.
             services.AddSingleton<IOptionsChangeTokenSource<T>>(
                 new ConfigurationChangeTokenSource<T>(Options.DefaultName, section));
 

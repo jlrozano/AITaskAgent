@@ -9,7 +9,7 @@ namespace McpIntegration.Abstractions;
 public interface IMcpToolProvider : IAsyncDisposable
 {
     /// <summary>
-    /// Gets the server configuration.
+    /// The name of the server (<c>McpServerConfig.Name</c>).
     /// </summary>
     string ServerName { get; }
 
@@ -23,7 +23,7 @@ public interface IMcpToolProvider : IAsyncDisposable
     /// Connects to the MCP server using the configured transport.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidOperationException">Thrown when already connected.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when already connected or still connecting.</exception>
     Task ConnectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -44,5 +44,6 @@ public interface IMcpToolProvider : IAsyncDisposable
     /// Useful when the server's tools may have changed.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">Thrown when not connected.</exception>
     Task RefreshToolsAsync(CancellationToken cancellationToken = default);
 }

@@ -15,7 +15,7 @@ namespace AITaskAgent.Support.Template;
 /// <c>input</c>/<c>context</c> model as prompts and <c>when</c> expressions.
 /// </summary>
 /// <remarks>
-/// The renderer never throws and never blocks an execution: with no template it returns null at no cost
+/// Apart from its null-argument checks, the renderer never throws and never blocks an execution: with no template it returns null at no cost
 /// (no model is built), and on any failure (a provider that throws, a model that cannot be serialized,
 /// an include directive) it logs a warning and returns null. The warning names the step or tool and the
 /// kind of failure, never the values. A text that renders empty is null; one longer than

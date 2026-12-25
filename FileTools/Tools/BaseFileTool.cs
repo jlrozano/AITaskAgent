@@ -95,10 +95,10 @@ public abstract class BaseFileTool : LlmTool
         }
         catch (JsonException ex)
         {
-            // Intentar reparar errores comunes de LLMs (como GLM-4.7) que olvidan comillas en rutas
+            // Try to repair a common LLM mistake (GLM-4.7, for instance): a path value without quotes.
             var sanitizedJson = SanitizeLlmJson(json);
 
-            // Solo reintentamos si la sanitización cambió algo
+            // Retry only when the sanitization changed something.
             if (!string.Equals(json, sanitizedJson, StringComparison.Ordinal))
             {
                 try
@@ -129,21 +129,18 @@ public abstract class BaseFileTool : LlmTool
     }
 
     /// <summary>
-    /// Sobrecarga privada para soportar reintentos y evitar recursión infinita.
+    /// Private overload for the retry with the sanitized JSON: with <paramref name="isRetry"/> it does not sanitize again,
+    /// so there is no endless recursion.
     /// </summary>
     private static (bool Success, T? Result, string? Error) TryParseArguments<T>(string json, string? expectedSchemaHint, ILogger? logger, bool isRetry)
     {
         if (isRetry)
         {
-            // Versión simplificada para el reintento: confiamos en que si el JSON es válido ahora, el deserializador estándar o el parseo manual funcionarán.
-            // Simplemente llamamos a la lógica principal pero sin el bloque catch que intenta sanitizar de nuevo.
+            // The retry runs the same mapping (ParseInternal) without the catch that sanitizes again; a failure here
+            // returns the bare exception message, without the retry guidance of the first attempt.
             try
             {
                 var jObj = Newtonsoft.Json.Linq.JObject.Parse(json);
-                // (Logica duplicada del 'happy path' original... para evitar duplicación real, deberíamos refactorizar el cuerpo principal a un método 'ParseInternal')
-                // Por simplicidad en este parche, usaremos JsonConvert directo para el reintento, que suele ser suficiente para "Argumentos arreglados".
-                // Si necesitamos case-insensitivity estricta del mapeo manual, es mejor refactorizar.
-                // Refactorizaremos extrayendo la lógica de parseo central.
                 return ParseInternal<T>(jObj, logger);
             }
             catch (Exception ex)

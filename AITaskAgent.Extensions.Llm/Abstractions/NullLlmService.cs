@@ -4,8 +4,8 @@ namespace AITaskAgent.LLM.Abstractions;
 
 /// <summary>
 /// Placeholder ILlmService used as a sentinel for configurable steps (<c>YamlLlmStep</c>) before
-/// their role is resolved. If this service is ever actually invoked, it throws
-/// to make the configuration error visible immediately.
+/// their agent is resolved, and by <c>BaseLlmStep</c> when the provider in use has no service. If this
+/// service is ever actually invoked, it throws to make the configuration error visible immediately.
 /// </summary>
 internal sealed class NullLlmService : ILlmService
 {

@@ -12,12 +12,16 @@ namespace AITaskAgent.Core.StepResults;
 /// </summary>
 public sealed class AwaitingInputResult(IStep step, string? message = null) : SuspendStepResult(step, message)
 {
-    /// <summary>The question or reason shown to whoever answers, rendered from the step's <c>message</c>.</summary>
+    /// <summary>
+    /// The question or reason shown to whoever answers: rendered from a <c>SuspendStep</c>'s <c>message</c>, or the
+    /// <see cref="Execution.SuspensionRequest"/>'s message.
+    /// </summary>
     public string? Message { get; init; } = message;
 
     /// <summary>
-    /// Null on the first suspension. When a response did not match the step's <c>outputSchema</c>,
-    /// the step suspends again and this holds the validation errors, so the caller can ask again.
+    /// Null on the first suspension. When a response did not match the schema (a <c>SuspendStep</c>'s
+    /// <c>outputSchema</c>, or <see cref="ResponseSchema"/>), the run suspends again and this holds the
+    /// validation errors, so the caller can ask again.
     /// </summary>
     public string? RejectionReason { get; init; }
 

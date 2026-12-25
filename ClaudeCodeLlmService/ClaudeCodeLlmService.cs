@@ -123,8 +123,9 @@ public partial class ClaudeCodeLlmService : ILlmService
     public int EstimateTokenCount(string text) => (int)Math.Ceiling(text.Length / 4.0);
 
     /// <summary>
-    /// The context window Claude Code reported for the model in its last answer; without it (no call made yet, or no model given) the constant
-    /// <see cref="ClaudeCodeSettings.DefaultContextTokens"/> (200,000), not the <c>ContextTokens</c> option: that one is only stored per model when a request arrives.
+    /// The context window last recorded for the model: each request stores its <c>ContextTokens</c> option (default
+    /// <see cref="ClaudeCodeSettings.DefaultContextTokens"/>) when it starts, and an answer that reports the model's context window replaces it.
+    /// Before any call for the model (or with no model given) it is the constant <see cref="ClaudeCodeSettings.DefaultContextTokens"/> (200,000).
     /// </summary>
     public int GetMaxContextTokens(string? model = null) =>
         model != null && _contextByModel.TryGetValue(model, out var ctx) ? ctx : ClaudeCodeSettings.DefaultContextTokens;

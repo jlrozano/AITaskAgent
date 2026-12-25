@@ -5,10 +5,10 @@ namespace AITaskAgent.Configuration;
 /// </summary>
 public sealed class TimeoutOptions
 {
-    /// <summary>Default timeout for entire pipeline execution.</summary>
+    /// <summary>Default timeout for entire pipeline execution: 10 minutes. Used by the pipeline <c>AddAITaskAgentCore</c> registers; a <c>Pipeline</c> built by hand without arguments uses 60 minutes.</summary>
     public TimeSpan DefaultPipelineTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
-    /// <summary>Default timeout for individual step execution.</summary>
+    /// <summary>Default timeout for individual step execution, across all its retries: 1 minute. Used by the pipeline <c>AddAITaskAgentCore</c> registers; a <c>Pipeline</c> built by hand without arguments uses 30 minutes.</summary>
     public TimeSpan DefaultStepTimeout { get; init; } = TimeSpan.FromMinutes(1);
 
     /// <summary>

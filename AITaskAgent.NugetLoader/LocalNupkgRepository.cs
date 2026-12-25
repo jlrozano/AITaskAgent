@@ -78,6 +78,8 @@ public sealed class LocalNupkgRepository
     /// <param name="folder">The repository folder (created on the first add). UNC and device paths are refused.</param>
     /// <param name="limits">Size limits; null = defaults.</param>
     /// <param name="targetFramework">Framework whose dependency group is reported.</param>
+    /// <exception cref="ArgumentException"><paramref name="folder"/> is null, empty or whitespace.</exception>
+    /// <exception cref="NupkgException"><paramref name="folder"/> is a UNC or device path (<c>invalid_path</c>).</exception>
     public LocalNupkgRepository(string folder, NupkgLimits? limits = null, string targetFramework = "net10.0")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);

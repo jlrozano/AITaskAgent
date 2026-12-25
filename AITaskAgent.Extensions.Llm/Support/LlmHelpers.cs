@@ -110,8 +110,9 @@ public static class LlmHelpers
     }
 
     /// <summary>
-    /// Creates a normalized key for a tool call that is independent of JSON property order.
-    /// This ensures {"a":1,"b":2} and {"b":2,"a":1} are treated as equal.
+    /// Creates a normalized key for a tool call that is independent of the order of the top-level JSON properties
+    /// (nested objects keep their order). This ensures {"a":1,"b":2} and {"b":2,"a":1} are treated as equal.
+    /// Arguments that are not a JSON object are used as they are.
     /// </summary>
     public static string NormalizeToolCallKey(ToolCall toolCall)
     {
@@ -141,7 +142,8 @@ public static class LlmHelpers
     }
 
     /// <summary>
-    /// Injects JSON schema into the system prompt using configurable template.
+    /// Injects JSON schema into the system prompt using
+    /// <see cref="LlmPromptTemplates.DefaultSystemPromptSchemaTemplate"/>, appended to <paramref name="existingPrompt"/>.
     /// The schema includes descriptions, validations, and all metadata.
     /// </summary>
     public static string InjectSchemaInSystemPrompt(string? existingPrompt, JsonSchema schema)
@@ -155,7 +157,8 @@ public static class LlmHelpers
     }
 
     /// <summary>
-    /// Injects JSON schema into the user message using configurable template.
+    /// Injects JSON schema into the user message using
+    /// <see cref="LlmPromptTemplates.DefaultUserMessageSchemaTemplate"/>.
     /// The schema includes descriptions, validations, and all metadata.
     /// </summary>
     public static string InjectSchemaInUserMessage(string message, JsonSchema schema)

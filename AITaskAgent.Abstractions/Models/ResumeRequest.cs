@@ -3,6 +3,9 @@ namespace AITaskAgent.Core.Models;
 /// <summary>
 /// Encapsulates the configuration required to resume a suspended pipeline execution.
 /// </summary>
+/// <remarks>
+/// A plain data holder: no pipeline API takes it, and the framework does not read it.
+/// </remarks>
 public class ResumeRequest
 {
     /// <summary>

@@ -14,8 +14,9 @@ namespace AITaskAgent.Core.Abstractions;
 /// string with <c>[PasswordPropertyText]</c> or <c>[DataType(DataType.Password)]</c>).
 /// </summary>
 /// <remarks>
-/// Two flavours. The flat one (step configuration, <c>IStepRegistry.Describe</c>) types primitives, enums
-/// and arrays of primitives and leaves everything else untyped; a property is required when it has
+/// Two flavours. The flat one (step configuration, <c>IStepRegistry.Describe</c>) types primitives, enums,
+/// arrays of primitives and string-keyed dictionaries (as objects, with primitive values typed) and leaves
+/// everything else untyped; a property is required when it has
 /// <c>[Required]</c> or is non-nullable. The configuration one (<c>IExtension.ConfigurationModel</c>)
 /// also describes nested classes, lists and string-keyed dictionaries; a property is required only when it
 /// has <c>[Required]</c> or is a C# <c>required</c> member, because configuration classes initialise most

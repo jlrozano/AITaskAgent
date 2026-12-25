@@ -31,7 +31,7 @@ public sealed record ResponseTypeContribution(
     [JsonIgnore] internal MetadataRef Ref { get; init; }
 }
 
-/// <summary>A class of a plugin that implements one of the plugin contracts (tool, tool source, template source, configuration).</summary>
+/// <summary>A class of a plugin that implements one of the plugin contracts (tool, tool source, template source, configuration, extension).</summary>
 public sealed record TypeContribution([property: JsonPropertyName("type")] string TypeName)
 {
     [JsonIgnore] internal MetadataRef Ref { get; init; }
@@ -79,6 +79,9 @@ public sealed record PluginContributions
     /// </summary>
     [JsonPropertyName("extension")] public TypeContribution? Extension { get; init; }
 
-    /// <summary>Step types of the plugin that are not registered (abstract, generic, not public).</summary>
+    /// <summary>
+    /// Step types of the plugin left out by the scan: concrete step classes that are not public (<c>not-public</c>). Abstract classes,
+    /// interfaces and open generics are bases and are not listed.
+    /// </summary>
     [JsonIgnore] public IReadOnlyList<SkippedStep> Skipped { get; init; } = [];
 }

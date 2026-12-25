@@ -23,16 +23,16 @@ public sealed class GeminiToolsConfig
     public bool EnableCodeExecution { get; init; }
 
     /// <summary>
-    /// Name of the cached content to use for this request.
-    /// Using cached content provides 75-90% discount on token costs.
-    /// Format: "cachedContents/abc123"
+    /// Name of the cached content, e.g. "cachedContents/abc123".
+    /// Neither <see cref="BuildTools"/> nor <see cref="GeminiToolsConfigExtensions.ApplyGeminiTools"/> applies it: the service
+    /// reads the cache from the conversation metadata, which
+    /// <see cref="GeminiToolsConfigExtensions.UseGeminiCache"/> sets.
     /// </summary>
     public string? CacheName { get; init; }
 
     /// <summary>
     /// Dynamic threshold for Google Search (0.0 to 1.0).
-    /// Only applies to Gemini 1.5 models with google_search_retrieval.
-    /// Higher values mean the model needs more confidence before searching.
+    /// Not used: <see cref="BuildTools"/> adds the plain Google Search tool without a dynamic retrieval threshold.
     /// </summary>
     public float? SearchDynamicThreshold { get; init; }
 

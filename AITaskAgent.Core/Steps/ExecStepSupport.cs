@@ -6,10 +6,10 @@ public enum ExecFailureKind
     /// <summary>The step's properties are not valid (empty executable, bad encoding, a batch argument that cannot be quoted safely...).</summary>
     InvalidConfiguration,
 
-    /// <summary>The policy (<see cref="IExecStepPolicy"/>) denied the command.</summary>
+    /// <summary>The policy (<see cref="IExecStepPolicy"/>) denied the command, or threw while deciding.</summary>
     PolicyDenied,
 
-    /// <summary>The operating system could not start the process (not found, access denied...).</summary>
+    /// <summary>The process could not be started: the working directory does not exist, or the operating system refused (not found, access denied...).</summary>
     StartFailed,
 
     /// <summary>The process ended with an exit code that is not in <c>okExitCodes</c>.</summary>

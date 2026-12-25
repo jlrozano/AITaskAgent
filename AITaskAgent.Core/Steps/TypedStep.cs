@@ -55,7 +55,8 @@ public abstract class TypedStep<TIn, TOut>(string name) : StepBase(name, typeof(
     /// <param name="lastStepResult">Result of the previous attempt, or null.</param>
     /// <param name="cancellationToken">Token of the step.</param>
     /// <returns>The result of the step.</returns>
-    /// <exception cref="InvalidOperationException">The input cannot be converted to <typeparamref name="TIn"/>.</exception>
+    /// <exception cref="InvalidOperationException">The input cannot be converted to <typeparamref name="TIn"/>, or
+    /// <paramref name="lastStepResult"/> is not a <typeparamref name="TOut"/>.</exception>
     protected async override Task<IStepResult> ExecuteAsync(IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
 

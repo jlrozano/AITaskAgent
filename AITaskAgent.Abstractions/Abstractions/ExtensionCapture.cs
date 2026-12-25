@@ -42,7 +42,7 @@ public sealed class ExtensionCapture : IExtensionBuilder
     /// <inheritdoc/>
     public PluginContext? Plugin { get; }
 
-    /// <summary>The step types registered, with their tag (<c>[StepTag]</c>, else the full class name).</summary>
+    /// <summary>The step types registered, with their tag (the one passed to <c>AddStep</c>, else <c>[StepTag]</c>, else the full class name).</summary>
     public IReadOnlyList<(string Tag, Type Type)> CapturedSteps => _steps;
 
     /// <summary>The hooks, validators and result validators registered.</summary>

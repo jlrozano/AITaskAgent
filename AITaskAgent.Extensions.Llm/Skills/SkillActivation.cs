@@ -67,7 +67,7 @@ public static class SkillActivation
         }
     }
 
-    /// <summary>Activates one skill (see <see cref="ActivateSkills(PipelineContext, IEnumerable{SkillDefinition}, string?)"/>).</summary>
+    /// <summary>Activates one skill (see <see cref="ActivateSkills(PipelineContext, IEnumerable{SkillDefinition}, string)"/>).</summary>
     public static void ActivateSkill(this PipelineContext context, SkillDefinition skill, string stepName) =>
         context.ActivateSkills([skill], stepName);
 

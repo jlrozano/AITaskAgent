@@ -11,7 +11,8 @@ public sealed record ScriptCallContext(string StepName, PipelineContext Context,
 
 /// <summary>
 /// A function of the host that a script can call as <c>host.&lt;ns&gt;.&lt;fn&gt;(args)</c>. Registered in DI; a script reaches it only
-/// when the step lists it in <c>allow</c> <b>and</b> the host grants it (<see cref="ScriptHostOptions.GrantedFunctions"/>).
+/// when the step lists it in <c>allow</c> <b>and</b> the host grants it (<see cref="ScriptHostOptions.GrantedFunctions"/>; a
+/// <see cref="ScriptObjectFunction"/> is granted by its registration).
 /// </summary>
 public interface IScriptHostFunction
 {
@@ -67,7 +68,8 @@ public sealed class DelegateHostFunction(
 
 /// <summary>
 /// What the host lets scripts do. Everything is denied until it is set here: a script only calls a function that its
-/// step lists in <c>allow</c>, that the catalog knows and that is in <see cref="GrantedFunctions"/>.
+/// step lists in <c>allow</c>, that the catalog knows and that is in <see cref="GrantedFunctions"/> (the methods of a script object,
+/// <see cref="ScriptObjectFunction"/>, are granted by its registration instead).
 /// </summary>
 public sealed class ScriptHostOptions
 {

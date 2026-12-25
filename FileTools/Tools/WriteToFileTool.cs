@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace AITaskAgent.FileTools.Tools;
 
 /// <summary>
-/// Tool to write content to a new file.
+/// Tool to create a file, or to replace a whole existing file when <c>Overwrite</c> is true.
 /// </summary>
 public sealed class WriteToFileTool : BaseFileTool
 {

@@ -62,8 +62,8 @@ public sealed class IsolatedLoadContext : AssemblyLoadContext
     /// <param name="nugetReferences">Assemblies of the NuGet closure.</param>
     /// <param name="nativeDirectories">Folders searched for native libraries.</param>
     /// <param name="tree">
-    /// The approved files of a folder plugin: a private assembly is loaded only when it is a file of the tree and its bytes still have the
-    /// approved hash (another file is not loaded from here; changed bytes are a <see cref="FileLoadException"/>). Null = no check.
+    /// The approved files of a folder plugin: a private assembly or native library is loaded only when it is a file of the tree and its bytes
+    /// still have the approved hash (another file is not loaded from here; changed bytes are a <see cref="FileLoadException"/>). Null = no check.
     /// </param>
     public static IsolatedLoadContext Named(string contextName, string mainAssemblyPath, IReadOnlyList<string> nugetReferences, IReadOnlyList<string> nativeDirectories, PluginFolderTree? tree = null)
         => new(contextName, mainAssemblyPath, nugetReferences, nativeDirectories, named: true, tree == null ? null : tree.HashOf);

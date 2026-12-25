@@ -1,7 +1,8 @@
 namespace AITaskAgent.Observability.Events;
 
 /// <summary>
-/// Event emitted when a streaming tag completes execution.
+/// Event emitted when a tag handler deriving from <c>TagHandlerBase</c> finishes (success or failure), and, with
+/// <see cref="Success"/> false, when a response ends with a tag that was opened but never closed.
 /// </summary>
 public sealed record TagCompletedEvent : ProgressEventBase
 {
@@ -20,6 +21,6 @@ public sealed record TagCompletedEvent : ProgressEventBase
     /// <summary>Error message if the tag failed.</summary>
     public string? ErrorMessage { get; init; }
 
-    /// <summary>Additional data added by derived handler classes.</summary>
+    /// <summary>Additional data added by derived handler classes (<c>TagHandlerBase.EnrichCompletedEvent</c>).</summary>
     public Dictionary<string, object>? AdditionalData { get; init; }
 }

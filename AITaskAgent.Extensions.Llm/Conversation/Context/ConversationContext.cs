@@ -190,8 +190,9 @@ public sealed class ConversationContext(
     }
 
     /// <summary>
-    /// Restores conversation to a bookmark, removing all messages after it.
+    /// Restores conversation to a bookmark, removing all messages after it, and drops the bookmark.
     /// </summary>
+    /// <exception cref="ArgumentException">The bookmark does not exist.</exception>
     public void RestoreBookmark(string bookmark)
     {
         int messagesBefore = History.Messages.Count;
@@ -206,6 +207,8 @@ public sealed class ConversationContext(
     /// <paramref name="maxTokens"/> is ignored: if it exceeds the model's context, the provider's
     /// explicit error is preferable to silently dropping the initial prompt, which is what trimming
     /// to the most recent messages did.
+    /// With <paramref name="fromBookmark"/> set and bookmarks enabled (<c>ConversationOptions.UseBookmarks</c>), only
+    /// the messages from that bookmark on are returned, with no window and <paramref name="maxTokens"/> ignored.
     /// </summary>
     public List<Message> GetMessagesForRequest(
         int? maxTokens = null,
@@ -228,7 +231,8 @@ public sealed class ConversationContext(
     }
 
     /// <summary>
-    /// Creates a deep copy of the conversation context.
+    /// Creates a copy of the conversation context with the same id and its own history list, bookmarks and
+    /// metadata dictionary; the <see cref="Message"/> objects and the metadata values are shared, not cloned.
     /// </summary>
     public ConversationContext Clone()
     {

@@ -11,7 +11,8 @@ namespace AITaskAgent.LLM.Steps;
 
 /// <summary>
 /// Stateful LLM step that uses templates for prompts.
-/// Templates are loaded via ITemplateProvider and merged with input data using ITemplateEngine.
+/// Templates are looked up by name in an <see cref="ITemplateProvider"/> (or taken as inline text) and rendered with the
+/// input and the context by <see cref="PromptTemplateResolver"/>.
 /// Uses context.Conversation for stateful conversation history.
 /// </summary>
 /// <typeparam name="TIn">Input step result type</typeparam>

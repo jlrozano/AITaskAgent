@@ -27,7 +27,10 @@ namespace AITaskAgent.Core.StepResults
             OriginalException = ex
         });
 
-        /// <summary>Crea un ErrorStepResult desde un mensaje.</summary>
+        /// <summary>Creates a failed result from a message, with no original exception.</summary>
+        /// <param name="step">Step that produced the result.</param>
+        /// <param name="message">Value of the result and message of its error.</param>
+        /// <returns>A result with an error.</returns>
         public static ActionResult FromErrorMessage(IStep step, string message) => new(step, message, new StepError
         {
             Message = message,

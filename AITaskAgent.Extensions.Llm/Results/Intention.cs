@@ -9,7 +9,8 @@ namespace AITaskAgent.LLM.Results;
 public sealed class Intention
 {
     /// <summary>
-    /// Id of the option chosen from the 'Available Options' of the prompt.
+    /// Id of the option the model chose. <c>LlmIntentionResult</c> accepts only the ids of its step's options (ignoring case) when
+    /// that step implements <c>IRouterOptions</c>.
     /// </summary>
     [Description("Select EXACTLY ONE from the 'Available Options' listed in the prompt. Use the exact option name. Do not invent new options.")]
     public string SelectedOption { get; init; } = string.Empty;

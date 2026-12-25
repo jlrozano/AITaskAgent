@@ -10,7 +10,7 @@ internal static class AttachmentWire
         "PDF solo con Responses API: la API de chat completions no admite ficheros PDF. " +
         "Use el servicio Responses (OpenAIResponses / AzureOpenAIResponses) o adjunte el contenido como texto o imagen.";
 
-    /// <summary>Chat completions: <c>content</c> of a user message. A plain string when there are no attachments.</summary>
+    /// <summary>Chat completions: <c>content</c> of a user message. A plain string when there are no attachments; a PDF attachment throws <see cref="NotSupportedException"/> (it needs the Responses API).</summary>
     public static JToken ChatUserContent(Message message)
     {
         if (message.Attachments is not { Count: > 0 })
@@ -34,7 +34,7 @@ internal static class AttachmentWire
         return parts;
     }
 
-    /// <summary>Responses API: the content parts of a user message (always starts with the text part, as before).</summary>
+    /// <summary>Responses API: the content parts of a user message. The text part comes first, and is left out only when there are attachments and the text is empty.</summary>
     public static JArray ResponsesUserContent(Message message)
     {
         var parts = new JArray();

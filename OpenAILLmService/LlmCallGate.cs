@@ -3,24 +3,24 @@ using System.Collections.Concurrent;
 namespace OpenAILLmService;
 
 /// <summary>
-/// Freno compartido de las llamadas a un mismo endpoint+deployment: limita cuántas hay en vuelo a la vez y, cuando el
-/// proveedor responde 429/503 con una pista de espera, hace que todas las demás esperen a ese instante en lugar de
-/// reintentar cada una por su cuenta.
+/// Shared throttle for the calls to one endpoint+deployment: limits how many are in flight at once and, when the
+/// provider answers 429/503 with a wait hint, makes every other call wait until that instant instead of each one
+/// retrying on its own.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Sin esto, el reintento por petición (<c>Retry-After</c> de cada respuesta) deja a N llamadas concurrentes durmiendo lo
-/// mismo y volviendo a salir juntas: la ráfaga se repite y vuelve a recibir 429. Con la pausa compartida solo la primera
-/// paga el 429; las demás ni salen hasta que el proveedor dijo que podía volver a recibirlas.
+/// Without it, per-request retry (each response's <c>Retry-After</c>) leaves N concurrent calls sleeping the same time
+/// and going out together again: the burst repeats and gets 429 again. With the shared pause only the first call pays
+/// the 429; the others do not even go out until the provider said it could take them again.
 /// </para>
 /// <para>
-/// La pausa se escalona con un jitter determinista (un contador, no un azar) para que los que esperaban no salgan todos
-/// en el mismo milisegundo. El reloj y la espera son inyectables para poder probarlo sin dormir de verdad.
+/// The pause is staggered with a deterministic jitter (a counter, not randomness) so that the waiting calls do not all
+/// leave in the same millisecond. Clock and delay are injectable so it can be tested without really sleeping.
 /// </para>
 /// </remarks>
 internal sealed class LlmCallGate
 {
-    /// <summary>Techo de una pausa compartida: un <c>Retry-After</c> absurdo no bloquea el análisis entero.</summary>
+    /// <summary>Upper bound of a shared pause: an absurd <c>Retry-After</c> does not block the whole run.</summary>
     public static readonly TimeSpan MaxPause = TimeSpan.FromSeconds(120);
 
     private readonly SemaphoreSlim? _slots;
@@ -30,9 +30,9 @@ internal sealed class LlmCallGate
     private DateTimeOffset _notBefore = DateTimeOffset.MinValue;
     private int _ticket;
 
-    /// <param name="limit">Llamadas simultáneas máximas; 0 o menos = sin límite (la pausa compartida sí se aplica).</param>
-    /// <param name="now">Reloj; inyectable en tests.</param>
-    /// <param name="delay">Espera cancelable; inyectable en tests.</param>
+    /// <param name="limit">Maximum concurrent calls; 0 or less = no limit (the shared pause still applies).</param>
+    /// <param name="now">Clock; injectable in tests.</param>
+    /// <param name="delay">Cancellable delay; injectable in tests.</param>
     public LlmCallGate(int limit, Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         Limit = Math.Max(0, limit);
@@ -43,15 +43,15 @@ internal sealed class LlmCallGate
 
     public int Limit { get; }
 
-    /// <summary>Escalón del jitter tras una pausa: la espera n-ésima añade <c>(n mod 8) × JitterStep</c>.</summary>
+    /// <summary>Jitter step after a pause: the n-th wait adds <c>(n mod 8) × JitterStep</c>.</summary>
     public TimeSpan JitterStep { get; init; } = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>Instante antes del cual no sale ninguna llamada (<see cref="DateTimeOffset.MinValue"/> si no hay pausa).</summary>
+    /// <summary>Instant before which no call goes out (<see cref="DateTimeOffset.MinValue"/> when there is no pause).</summary>
     public DateTimeOffset NotBefore { get { lock (_pauseLock) return _notBefore; } }
 
     /// <summary>
-    /// Espera un hueco y, si hay una pausa vigente, a que termine. El hueco se libera al desechar lo devuelto; si la
-    /// espera se cancela, el hueco no se pierde.
+    /// Waits for a slot and, if a pause is in force, for it to end. The slot is released when the returned object is
+    /// disposed; if the wait is cancelled, the slot is not leaked.
     /// </summary>
     public async Task<IDisposable> EnterAsync(CancellationToken cancellationToken)
     {
@@ -72,8 +72,8 @@ internal sealed class LlmCallGate
     }
 
     /// <summary>
-    /// Registra que el proveedor pidió esperar <paramref name="retryAfter"/>. Se conserva la mayor de las pausas vistas
-    /// (acotada a <see cref="MaxPause"/>); una pista nula o de cero no pausa nada.
+    /// Records that the provider asked to wait <paramref name="retryAfter"/>. The latest end of all pauses seen is kept
+    /// (each capped at <see cref="MaxPause"/>); a zero or negative hint pauses nothing.
     /// </summary>
     public void ReportThrottle(TimeSpan retryAfter)
     {
@@ -112,9 +112,9 @@ internal sealed class LlmCallGate
 }
 
 /// <summary>
-/// Registro de frenos por clave (<c>BaseUrl|deployment</c>). Es estático en la práctica porque el framework crea una
-/// instancia del servicio por rol y todas apuntan a los mismos deployments: el límite del proveedor lo comparten ellas,
-/// no cada una por separado, y un campo de instancia dejaría a N roles con N frenos independientes.
+/// Registry of gates by key (<c>BaseUrl|deployment</c>). It is static in practice (<see cref="Shared"/>) because the
+/// framework creates one service instance per role and they all point at the same deployments: the provider limit is
+/// shared by all of them, not held by each one, and an instance field would leave N roles with N independent gates.
 /// </summary>
 internal sealed class LlmCallGateRegistry(
     Func<DateTimeOffset>? now = null,
@@ -125,13 +125,13 @@ internal sealed class LlmCallGateRegistry(
 
     private readonly ConcurrentDictionary<string, LlmCallGate> _gates = new();
 
-    /// <summary>Misma URL (sin barra final, sin distinguir mayúsculas) y mismo deployment/modelo = misma clave.</summary>
+    /// <summary>Same URL (trailing slash ignored, case-insensitive) and same deployment/model (case-sensitive) = same key.</summary>
     public static string KeyOf(string? baseUrl, string? model) =>
         $"{(baseUrl ?? "").TrimEnd('/').ToLowerInvariant()}|{model ?? ""}";
 
     /// <summary>
-    /// El freno de la clave. Gana el límite de quien lo crea primero: roles distintos sobre el mismo deployment
-    /// comparten el límite del proveedor, y dos valores distintos para él no tienen sentido.
+    /// The gate of the key. The limit of whoever creates it first wins: different roles on the same deployment share
+    /// the provider limit, and two different values for it make no sense.
     /// </summary>
     public LlmCallGate For(string key, int limit) =>
         _gates.GetOrAdd(key, _ => jitterStep is { } step

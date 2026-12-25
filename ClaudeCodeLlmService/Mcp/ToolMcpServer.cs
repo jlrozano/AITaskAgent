@@ -43,7 +43,7 @@ public sealed class ToolMcpServer
     /// <param name="contextFactory">Creates the pipeline context of each tool call.</param>
     /// <param name="logger">The logger; null for none.</param>
     /// <param name="allowWriteTools">Whether tools that are not read-only are served too.</param>
-    /// <param name="maxResultChars">The maximum length of a tool result in characters (at least 1,000); longer results are cut.</param>
+    /// <param name="maxResultChars">The maximum length of a tool result in characters (default 120,000; at least 1,000); longer results are cut.</param>
     /// <param name="version">The version sent in the <c>initialize</c> answer.</param>
     public ToolMcpServer(
         string serverName, IEnumerable<ITool> tools, Func<PipelineContext> contextFactory,

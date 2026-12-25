@@ -89,7 +89,8 @@ internal static class ScriptLimits
 
 /// <summary>
 /// Wire format between host and worker: one JSON object per line over the worker's stdin/stdout, with the
-/// message kind in <c>t</c>. Everything is a string or a number, so a line never needs more than JSON escaping.
+/// message kind in <c>t</c>. Everything is a string, a number, a boolean or null (JSON payloads travel as strings), so a line never
+/// needs more than JSON escaping.
 /// </summary>
 /// <remarks>
 /// Protocol version <see cref="ScriptProtocol.Version"/>. One worker serves a whole run: it compiles the run's JavaScript

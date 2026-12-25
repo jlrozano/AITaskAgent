@@ -182,8 +182,10 @@ public sealed partial class AgentSession
     /// the principal is not woken), <c>/name text</c> of a skill activates the skill for the principal's next turn and
     /// posts <c>text</c>, <c>/name task</c> of an agent launches it with the task (a command too: the principal is woken
     /// when the agent ends), and an unknown <c>/name</c> sends a <see cref="Events.SlashInputUnknownEvent"/>. Neither a
-    /// command, an agent launch nor an unknown name answers the open question of the principal. True in every case.
+    /// command, an agent launch nor an unknown name answers the open question of the principal. Each of them returns
+    /// true, unless the session refuses messages for one of the reasons in the summary.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is null, empty or white space.</exception>
     public bool PostUserMessage(string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -232,6 +234,8 @@ public sealed partial class AgentSession
     /// and nothing is queued, when the session is closed, when it is draining because the step's time limit is up
     /// (the host resumes the flow with the answer) or when the process is not waiting for that user question.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="processId"/> or <paramref name="questionId"/> is null, empty or white space.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="answer"/> is null.</exception>
     public bool AnswerQuestion(string processId, string questionId, string answer)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(processId);

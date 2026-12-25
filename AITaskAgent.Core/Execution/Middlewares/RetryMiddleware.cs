@@ -11,7 +11,8 @@ namespace AITaskAgent.Core.Execution.Middlewares;
 
 /// <summary>
 /// Middleware that handles retry logic with structural and semantic validation.
-/// Runs after TimeoutMiddleware. Note: Attempt tracking is now managed by StepBase, not this middleware.
+/// Runs inside TimeoutMiddleware. It tracks the attempt number and the previous result itself and passes
+/// them to <c>IStep.ExecuteAsync</c>; the step keeps no retry state.
 /// </summary>
 internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipelineMiddleware
 {
@@ -33,7 +34,8 @@ internal sealed class RetryMiddleware(ILogger<RetryMiddleware> logger) : IPipeli
             // Back off before a retry (attempt > 1 is only reached after a recoverable error or a
             // failed validation). A fallback switch resets attempt to 1, so it never waits, and
             // fatal exceptions return before getting here. The wait counts against the step
-            // timeout, because TimeoutMiddleware wraps this middleware.
+            // timeout, because TimeoutMiddleware wraps this middleware. A cancellation during the wait
+            // propagates as OperationCanceledException without FinalizeAsync (nor OnFinalize).
             if (attempt > 1 && step.MiillisecondsBetweenRetries > 0)
             {
                 await Task.Delay(step.MiillisecondsBetweenRetries, cancellationToken);

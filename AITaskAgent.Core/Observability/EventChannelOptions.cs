@@ -16,8 +16,8 @@ public sealed class EventChannelOptions
     public LogLevel EventLogLevel { get; set; } = LogLevel.None;
 
     /// <summary>
-    /// Capacity of the bounded channel for event buffering.
-    /// Default: 1000
+    /// Capacity of the bounded channel of each handler subscribed with <c>Subscribe</c> (the oldest event is dropped when
+    /// it is full); <c>CreateSubscription</c> takes its own. Must be at least 1. Default: 1000
     /// </summary>
     public int ChannelCapacity { get; set; } = 1000;
 }

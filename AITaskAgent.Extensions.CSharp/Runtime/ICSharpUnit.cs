@@ -17,7 +17,7 @@ public interface ICSharpUnit
 }
 
 /// <summary>A hook, validator or result validator a unit declares.</summary>
-/// <param name="Name"><c>Class.Method</c>.</param>
+/// <param name="Name"><c>Class.Method</c>, or the <c>Name</c> of its <c>[Hook]</c> when it sets one.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Delegate">The method as a delegate.</param>
 /// <param name="Description">The attribute's description.</param>

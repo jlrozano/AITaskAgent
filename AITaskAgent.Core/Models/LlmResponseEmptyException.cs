@@ -3,7 +3,10 @@ namespace AITaskAgent.Core.Models;
 /// <summary>
 /// Exception thrown when an LLM provider returns a response with no choices
 /// (e.g., empty response from OpenRouter models on free tier).
-/// This exception is retriable as it often indicates a transient condition.
+/// It often indicates a transient condition, but nothing in the framework throws it or retries it: the default
+/// predicate of <see cref="AITaskAgent.Resilience.RetryPolicy"/> does not include it, and a step that throws it is not
+/// retried by the pipeline (exceptions are fatal there). A caller that wants it retried says so in
+/// <see cref="AITaskAgent.Resilience.RetryPolicy.ShouldRetry"/>.
 /// </summary>
 public sealed class LlmResponseEmptyException : Exception
 {

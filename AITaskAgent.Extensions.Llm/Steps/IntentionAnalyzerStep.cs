@@ -67,7 +67,7 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
             throw new ArgumentException("Options for intention analysis cannot be empty.", nameof(options));
         }
 
-        // Definir la variable con las opciones y sus descripciones para el LLM
+        // Set the variable with the options and their descriptions for the LLM
 
         var optionsText = string.Join("\n", options.Select(o => $"- **{o.Id}**: {o.Description}"));
         SetVariable("options", optionsText);
@@ -77,14 +77,13 @@ public class IntentionAnalyzerStep<TIn> : TemplateLlmStep<TIn, LlmIntentionResul
 
     /// <summary>
     /// The system prompt built in the constructor is always literal composed text -
-    /// the agent's system prompt, then the caller's text (or <see cref="DefaultSystemTemplate"/>) +
-    /// <see cref="OptionsTemplate"/> - never a bare file name, even when a <c>templateProvider</c>
-    /// is supplied for the user prompt. Resolving it through the provider would look up a file that
-    /// can't exist (its "name" is a multi-paragraph string) and, on a miss, either throw
-    /// (<c>validateTemplates: true</c>) or return null and fall back to the raw, unrendered text -
-    /// leaving the model with a literal <c>{{ context.options }}</c> placeholder instead of the
-    /// interpolated option catalogue. Forcing this to null makes <c>TemplateLlmStep</c> render the
-    /// composed text directly via the template engine instead.
+    /// the caller's text (or <see cref="DefaultSystemTemplate"/>) + <see cref="OptionsTemplate"/>,
+    /// which goes after the agent's system prompt - never a bare file name, even when a
+    /// <c>templateProvider</c> is supplied for the user prompt. Resolving it through the provider
+    /// would look up a file that can't exist (its "name" is a multi-paragraph string) and, on a miss,
+    /// throw with a <c>FileTemplateProvider</c> built with <c>validateTemplates: true</c>. Forcing this
+    /// to null makes <c>TemplateLlmStep</c> render the composed text directly as an inline template
+    /// instead. The agent's system prompt is rendered the same way, so it is never looked up by name here.
     /// </summary>
     protected override ITemplateProvider? SystemTemplateProvider => null;
 

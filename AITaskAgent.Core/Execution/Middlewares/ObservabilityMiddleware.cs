@@ -10,8 +10,8 @@ namespace AITaskAgent.Core.Execution.Middlewares;
 /// <summary>
 /// Middleware that provides observability for ALL steps.
 /// Handles OpenTelemetry traces, events, and native metrics.
-/// If step implements IEnrichableStep, calls enrichment methods.
-/// Always runs first in the middleware chain.
+/// If step implements IEnrichable, calls enrichment methods.
+/// The first of the internal middlewares: the user middlewares of <see cref="PipelineMiddlewareRegistry"/> wrap it.
 /// </summary>
 internal sealed class ObservabilityMiddleware : IPipelineMiddleware
 {

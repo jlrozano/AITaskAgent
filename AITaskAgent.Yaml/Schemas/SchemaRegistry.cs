@@ -12,7 +12,8 @@ namespace AITaskAgent.YAML.Schemas;
 /// Resolution rules: a schema's name is its file name without the <c>.json</c> extension (or the
 /// name given to <see cref="Add"/>); lookups ignore case and accept the name with or without a
 /// trailing <c>.json</c>. Two schemas with the same name are an error, also when they come from
-/// different subfolders. Thread-safe for reads once loaded; loading is not meant to race with use.
+/// different subfolders. Every read and registration takes an internal lock, so the registry is
+/// thread-safe; <see cref="LoadFromFolderAsync"/> registers a folder all or nothing.
 /// </remarks>
 public sealed class SchemaRegistry
 {
@@ -34,9 +35,12 @@ public sealed class SchemaRegistry
     /// <summary>
     /// Loads every <c>*.json</c> file under <paramref name="folder"/> (subfolders included) as a
     /// schema named after its file. Relative <c>$ref</c>s resolve against the file's location.
+    /// Every file is parsed and every name checked before any is registered: on error, nothing from
+    /// the folder is registered.
     /// </summary>
     /// <returns>The number of schemas loaded.</returns>
-    /// <exception cref="InvalidOperationException">A file is not a valid JSON Schema, or a name repeats.</exception>
+    /// <exception cref="ArgumentException"><paramref name="folder"/> is null, empty or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">A file is not a valid JSON Schema, or a name repeats (within the folder or with an already registered schema).</exception>
     public async Task<int> LoadFromFolderAsync(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
@@ -91,6 +95,8 @@ public sealed class SchemaRegistry
     }
 
     /// <summary>Parses <paramref name="json"/> and registers it as <paramref name="name"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or whitespace (checked after parsing).</exception>
     /// <exception cref="InvalidOperationException">Invalid JSON Schema, or the name is taken.</exception>
     public async Task<JsonSchema> AddAsync(string name, string json)
     {
@@ -111,6 +117,8 @@ public sealed class SchemaRegistry
     }
 
     /// <summary>Registers <paramref name="schema"/> as <paramref name="name"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or whitespace.</exception>
     /// <exception cref="InvalidOperationException">The name is taken.</exception>
     public void Add(string name, JsonSchema schema)
     {

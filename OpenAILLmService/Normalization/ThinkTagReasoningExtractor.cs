@@ -282,7 +282,7 @@ public sealed class ReasoningTagStreamParser
         var pending = ctx.MatchBuffer.ToString();
         ctx.MatchBuffer.Clear();
 
-        // Un cierre a medias ("</thi") sigue dentro del tag: es reasoning, no content.
+        // A half-read closing tag ("</thi") is still inside the tag: it is reasoning, not content.
         return ctx.State switch
         {
             ParserState.InsideTag or ParserState.CloseTagMatch => new ChunkResult { Reasoning = pending },

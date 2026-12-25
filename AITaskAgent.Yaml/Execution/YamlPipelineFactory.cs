@@ -120,7 +120,10 @@ public sealed class YamlPipelineFactory(
     /// <summary>Type assumed for a step that omits <c>type</c> but declares <c>steps</c>.</summary>
     private const string ImplicitGroupType = "GroupStep";
 
-    /// <summary>Creates a pipeline from all *.yaml files in a folder tree (sorted by path).</summary>
+    /// <summary>
+    /// Creates a pipeline from all *.yaml files in a folder tree (sorted by path, ignoring case; <c>*.yml</c> files are not read).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The merged YAML is invalid or declares an invalid pipeline (see <see cref="CreateFromYaml"/>).</exception>
     public async Task<YamlPipeline> CreateFromFolderAsync(string pipelineFolder)
     {
         string[] files = Directory.GetFiles(pipelineFolder, "*.yaml", SearchOption.AllDirectories);
@@ -140,6 +143,10 @@ public sealed class YamlPipelineFactory(
     /// Creates a pipeline from a YAML string with one or more documents. Steps of all documents are
     /// concatenated; the pipeline name is the first non-empty <c>name</c>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="mergedYaml"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The YAML is malformed, declares no steps, or breaks a rule of the format (the message names the step and position).
+    /// </exception>
     public YamlPipeline CreateFromYaml(string mergedYaml)
     {
         ArgumentNullException.ThrowIfNull(mergedYaml);
@@ -687,7 +694,8 @@ public sealed class YamlPipelineFactory(
     // ── Ordering ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Topological sort (Kahn's algorithm, declaration order among ready steps) + schema-mismatch
+    /// Topological sort (Kahn's algorithm with a FIFO queue: steps with no dependencies in declaration order, then each
+    /// step as soon as its last dependency is placed) + schema-mismatch
     /// check between a step and the steps it depends on (only when both declare the schemas).
     /// </summary>
     private static List<StepNode> ValidateAndOrder(List<StepNode> steps, BuildSession session)

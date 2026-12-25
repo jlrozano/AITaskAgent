@@ -1,8 +1,12 @@
 namespace AITaskAgent.Core.Models;
 
 /// <summary>
-/// Exception thrown when a deterministic validation step fails.
+/// Exception for a failed deterministic validation of a step.
 /// </summary>
+/// <remarks>
+/// Available to step and validator authors; the framework itself does not throw it. A validator that
+/// throws makes the step fail without retries.
+/// </remarks>
 public class StepValidationException : Exception
 {
     /// <summary>Name of the step whose validation failed.</summary>

@@ -144,7 +144,7 @@ public sealed class ScriptObjectFunction : IScriptHostFunction
 
 /// <summary>
 /// The methods a script object exposes (architecture §18.7): the public instance methods of its class, inherited ones included, except those
-/// declared by <see cref="object"/>, <c>Dispose</c>/<c>DisposeAsync</c>, property and event accessors, operators, generic methods, and methods
+/// declared by <see cref="object"/>, <c>Dispose</c>/<c>DisposeAsync</c> (of a disposable class), <c>Deconstruct</c>, property and event accessors, operators, generic methods, and methods
 /// with <c>ref</c>/<c>out</c>/pointer parameters, delegate parameters or a delegate return. At most one data parameter (the script's argument);
 /// a <see cref="CancellationToken"/> and a <see cref="ScriptCallContext"/> parameter are filled by the host. No property navigation, no
 /// delegates: the script reaches methods by name and exchanges JSON.

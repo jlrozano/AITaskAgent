@@ -23,7 +23,7 @@ public sealed class OpenRouterLlmService(ILogger<OpenRouterLlmService> logger, R
 
     /// <summary>
     /// The properties of an OpenRouter provider: those of <see cref="OpenAILlmService"/>, with <c>BaseUrl</c> required
-    /// (the default of the base class is OpenAI's own API, not OpenRouter's). The listing also brings what OpenRouter's
+    /// and no default (OpenAI's own API is not OpenRouter's). The listing also brings what OpenRouter's
     /// API returns for each model: context window and prices.
     /// </summary>
     public override LlmProviderDescription Describe() => new(

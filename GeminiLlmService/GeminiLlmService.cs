@@ -19,7 +19,7 @@ namespace GeminiLlmService;
 
 /// <summary>
 /// Gemini implementation of ILlmService using the official Google.GenAI SDK.
-/// Supports Context Caching, Files API, Google Search Grounding, and File Search (RAG).
+/// Supports Context Caching, the Files API and Google Search Grounding.
 /// </summary>
 public sealed class GeminiLlmService : ILlmService
 {

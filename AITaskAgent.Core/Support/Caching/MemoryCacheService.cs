@@ -62,7 +62,10 @@ public sealed class MemoryCacheService : ICacheService
         }
     }
 
-    /// <summary>Returns the cached value, or runs the factory, caches its result and returns it.</summary>
+    /// <summary>
+    /// Returns the cached value, or runs the factory, caches its result and returns it. Not atomic: concurrent callers
+    /// that miss the same key each run the factory, and the last result stored wins.
+    /// </summary>
     /// <typeparam name="T">Type of the value.</typeparam>
     /// <param name="key">Cache key. Must not be blank.</param>
     /// <param name="factory">Creates the value when it is not cached.</param>

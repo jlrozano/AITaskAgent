@@ -1,9 +1,9 @@
 namespace AITaskAgent.Core.Attributes;
 
 /// <summary>
-/// Marks an <see cref="AITaskAgent.Core.Abstractions.IStepValidator"/> class as discoverable
-/// by the YAML pipeline factory via a YAML tag (e.g. <c>!JsValidator</c>).
-/// Mirrors the <see cref="StepTagAttribute"/> pattern for validators.
+/// Gives an <see cref="AITaskAgent.Core.Abstractions.IStepValidator"/> class a tag name (e.g. <c>!JsValidator</c>),
+/// mirroring the <see cref="StepTagAttribute"/> pattern for validators.
+/// No framework component reads it at present: the YAML pipeline factory does not discover validators by it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
 public sealed class ValidatorTagAttribute(string tagName) : Attribute

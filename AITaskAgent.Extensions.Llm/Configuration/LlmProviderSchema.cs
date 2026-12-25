@@ -127,7 +127,7 @@ public static class LlmProviderSchema
 
     // Scopes: Temperature, TopP and MaxTokens are members of the configureRequest hook's data; the others marked for a
     // step are read from the request by BaseLlmStep or by the service after that hook ran. JsonSupport is resolved from
-    // the profile's and the provider's Inference, not from the request, so a step cannot change it; nothing reads ToolSupport.
+    // the profile's and the provider's Inference, not from the request, so a step cannot change it; the framework does not read ToolSupport.
     private static readonly Dictionary<string, Facade> FacadeProperties = new(StringComparer.OrdinalIgnoreCase)
     {
         [nameof(LlmInferenceSettings.Temperature)] = new(JsonObjectType.Number, null, AllScopes, "Sampling temperature."),

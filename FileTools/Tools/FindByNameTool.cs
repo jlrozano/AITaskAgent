@@ -86,7 +86,7 @@ public sealed class FindByNameTool : BaseFileTool
         var resolvedDirectory = ResolvePath(searchDir);
         ValidatePath(resolvedDirectory);
 
-        // Paginación
+        // Pagination
         var skip = args.Skip ?? 0;
         var take = args.Take ?? 50;
         if (take > 100) take = 100; // Hard limit

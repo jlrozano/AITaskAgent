@@ -24,11 +24,15 @@ public sealed record CSharpCompileOptions
 
     /// <summary>
     /// Tells the unit's load context which assembly names always come from the host (it never loads them again, whatever file a reference
-    /// to them has, so their types are the host's). Null = only <c>AITaskAgent.*</c>. The host adds to that by passing its own predicate.
+    /// to them has, so their types are the host's). Null = only <c>AITaskAgent.*</c>. A predicate replaces that default, so a host that passes
+    /// one includes <c>AITaskAgent.*</c> in it.
     /// </summary>
     public Func<string, bool>? IsSharedAssembly { get; init; }
 
-    /// <summary>Emitted assemblies kept in memory (the oldest is dropped past this number).</summary>
+    /// <summary>
+    /// Builds (emitted assemblies, or the diagnostics of a failed build) kept in memory (the oldest is dropped past this number). The memory
+    /// cache is shared by every compiler of the process; each compiler applies its own number when it adds a build.
+    /// </summary>
     public int MaxCachedBuilds { get; init; } = 64;
 }
 
@@ -233,7 +237,7 @@ public sealed partial class CSharpUnitCompiler(CSharpCompileOptions? options = n
     /// <summary>
     /// Checks <paramref name="sources"/> exactly as <see cref="CompileAsync"/> would compile them (same references, usings, schema classes and
     /// unit rules) and returns only the diagnostics: the assembly is emitted into memory and dropped, never loaded, never cached (in memory or on
-    /// disk), so nothing of the author's code runs and nothing is written. What the designer's «Comprobar» button uses for text that is not saved.
+    /// disk), so nothing of the author's code runs and nothing is written. What an editor uses to check text that is not saved.
     /// Additive (2026-10-24).
     /// </summary>
     public async Task<IReadOnlyList<CSharpDiagnostic>> CheckAsync(CSharpUnitSources sources, CancellationToken cancellationToken = default)

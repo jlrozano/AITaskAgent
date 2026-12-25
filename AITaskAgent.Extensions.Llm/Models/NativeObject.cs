@@ -12,7 +12,7 @@ public sealed record NativeObject
     /// <summary>Native object from the provider (ChatMessage, FunctionCall, etc.).</summary>
     public required object Value { get; init; }
 
-    /// <summary>Type of the native object for deserialization.</summary>
+    /// <summary>Type name of the native object (informational: nothing in the framework reads it back).</summary>
     public required string TypeName { get; init; }
 
     /// <summary>Timestamp when this object was created.</summary>

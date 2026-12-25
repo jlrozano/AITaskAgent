@@ -192,6 +192,7 @@ public static class PluginFolder
     /// added, removed, renamed or changed file changes it.
     /// </summary>
     /// <exception cref="IOException">More than <paramref name="maxFiles"/> files, or a file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">A file or subfolder cannot be accessed (inaccessible entries are not skipped).</exception>
     public static PluginFolderTree Hash(string folder, int maxFiles = 20_000)
     {
         string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);

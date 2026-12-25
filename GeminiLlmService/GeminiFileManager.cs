@@ -156,10 +156,13 @@ public sealed class GeminiFileManager(Client client, ILogger logger)
     /// Some files (e.g., videos) may require processing time after upload.
     /// </summary>
     /// <param name="fileName">File name</param>
-    /// <param name="timeout">Maximum time to wait</param>
-    /// <param name="pollInterval">Interval between status checks</param>
+    /// <param name="timeout">Maximum time to wait (default: 10 minutes)</param>
+    /// <param name="pollInterval">Interval between status checks (default: 5 seconds)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Processed file information</returns>
+    /// <exception cref="InvalidOperationException">The file ended in the <c>FAILED</c> state.</exception>
+    /// <exception cref="TimeoutException">The timeout elapsed between two status checks.</exception>
+    /// <exception cref="OperationCanceledException">The timeout or <paramref name="cancellationToken"/> fired during a wait between checks.</exception>
     public async Task<FileInfo> WaitForProcessingAsync(
         string fileName,
         TimeSpan? timeout = null,
@@ -208,7 +211,7 @@ public sealed class GeminiFileManager(Client client, ILogger logger)
     /// </summary>
     /// <param name="filePaths">Paths to local files</param>
     /// <param name="maxParallelism">Maximum concurrent uploads</param>
-    /// <param name="cancellationToken">Cancellation token</param>
+    /// <param name="cancellationToken">Cancels waiting for a free upload slot; an upload already started is not cancelled</param>
     /// <returns>List of uploaded file information</returns>
     public async Task<List<FileInfo>> UploadManyAsync(
         IEnumerable<string> filePaths,

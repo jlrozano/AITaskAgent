@@ -64,8 +64,10 @@ public sealed class CircuitBreaker
     }
 
     /// <summary>
-    /// Executes an action through the circuit breaker.
+    /// Executes an action through the circuit breaker. Any exception the action throws (cancellation included) is
+    /// counted as a failure and rethrown.
     /// </summary>
+    /// <exception cref="CircuitBreakerOpenException">The circuit is open and <see cref="OpenDuration"/> has not passed yet.</exception>
     public async Task<T> ExecuteAsync<T>(Func<Task<T>> action)
     {
         EnsureCircuitClosed();

@@ -34,8 +34,9 @@ public static class CSharpServiceCollectionExtensions
     /// Registers <paramref name="unit"/> for the <c>CSharpStep</c>s of this collection and puts its hooks and validators in the
     /// engine's <see cref="IHookRegistry"/> (source <c>unit:&lt;package&gt;</c>). The registry is decorated, not replaced: what a
     /// host registered keeps working, and a unit name that is also registered elsewhere is the usual «defined more than once»
-    /// error when the binder looks it up. Call it after the services that register the registry (<c>AddAITaskAgentYaml</c>
-    /// and the host's own). The collection disposes the unit with its provider. The <see cref="ICSharpExecutionPolicy"/> of the
+    /// error when the registry is resolved. Call it after the services that register the registry (<c>AddAITaskAgentYaml</c>
+    /// and the host's own). The provider disposes the unit with itself once it has resolved <see cref="ICSharpUnit"/> (a
+    /// <c>CSharpStep</c> that ran); a unit never resolved is left to the caller. The <see cref="ICSharpExecutionPolicy"/> of the
     /// provider, registered before or after this call, is asked before a step or a member of the unit is handed out to run.
     /// </summary>
     public static IServiceCollection AddCSharpUnit(this IServiceCollection services, CSharpUnit unit, string packageName)

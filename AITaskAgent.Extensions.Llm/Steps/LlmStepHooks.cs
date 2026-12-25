@@ -14,7 +14,10 @@ public sealed record BuildMessageArgs(BaseLlmStep Step, IStepResult Input, Pipel
 {
     /// <summary>
     /// The message that is sent; writable. A hook of the after form finds the step's own message here (<c>Prompt</c>, or the rendered
-    /// <c>userPrompt</c>/<c>systemPrompt</c>) and changes it; null or empty sends none. Null in an around hook (the step's own one is <c>next</c>).
+    /// <c>userPrompt</c>/<c>systemPrompt</c>) and changes it. Null or empty: for <c>buildSystemMessage</c>, no system text of the step's own (the
+    /// tool, skill, tag and schema sections are still added); for
+    /// <c>buildUserMessage</c> an empty user message still goes into the conversation, and the turn is not recorded in it when it
+    /// ends. Null in an around hook (the step's own one is <c>next</c>).
     /// </summary>
     public string? Message { get; set; }
 

@@ -75,7 +75,8 @@ public sealed class MessageHistory(int maxTokens = 4000, Func<string, int>? toke
         return name;
     }
     /// <summary>
-    /// Remove message at index position and return it. Returns null if the history is empty.
+    /// Remove message at index position and return it. Returns null if the index is outside the history.
+    /// Bookmarks are not adjusted.
     /// </summary>
     public Message? RemoveMessage(int index)
     {
@@ -163,7 +164,10 @@ public sealed class MessageHistory(int maxTokens = 4000, Func<string, int>? toke
 
     /// <summary>
     /// Gets messages with sliding window strategy.
-    /// Always includes first N messages (context) and last M messages (recent).
+    /// Always includes the first <paramref name="keepFirstN"/> messages (plus the tool results that directly follow
+    /// them) and the last message (with the assistant(tool_calls) message it answers if it is a tool result), even
+    /// over the limit; then adds older messages, newest first, while they fit within <paramref name="maxTokens"/>
+    /// (or the history's <see cref="MaxTokens"/> when null). A leading tool result whose request was left out is dropped.
     /// </summary>
     public List<Message> GetMessagesWithSlidingWindow(
         int keepFirstN = 2,

@@ -9,7 +9,8 @@ namespace AITaskAgent.LLM.Steps;
 
 /// <summary>
 /// Stateless LLM step that uses templates for prompts.
-/// Templates are loaded via ITemplateProvider and merged with input data using ITemplateEngine.
+/// Templates are looked up by name in an <see cref="ITemplateProvider"/> (or taken as inline text) and rendered with the
+/// input and the context, as in <see cref="TemplateLlmStep{TIn, TOut}"/>.
 /// Creates a clean conversation context for each execution (does not persist history).
 /// </summary>
 /// <remarks>
@@ -36,7 +37,9 @@ public class StatelessTemplateLlmStep<TIn, TOut>(
     private readonly int? _roleMaxTokens = agent.InferenceOverrides?.MaxTokens ?? agent.Profile.Inference?.MaxTokens;
 
     /// <summary>
-    /// A clean conversation for every invocation. A resumed turn does not come through here: the base
+    /// A clean conversation for every invocation (and again after a provider fallback restarts it), with the
+    /// <c>MaxTokens</c> inference setting of the constructor's agent (its overrides, else its profile's) as token limit,
+    /// else the context history's. A resumed turn does not come through here: the base
     /// step restores the conversation it saved when the turn suspended.
     /// </summary>
     protected override ConversationContext GetConversationContext(PipelineContext context)

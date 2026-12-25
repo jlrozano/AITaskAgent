@@ -44,7 +44,8 @@ namespace AITaskAgent.Script.Steps;
 /// <item>Native library, no I/O: <c>hash.sha256/sha1/md5</c>, <c>base64.encode/decode</c>, <c>uuid.v4</c>,
 /// <c>date.format/parse</c>, <c>path.join/basename/dirname/extname/normalize</c>.</item>
 /// <item><c>host.&lt;ns&gt;.&lt;fn&gt;(args)</c>: the host functions listed in <see cref="Allow"/> that the host grants
-/// (<see cref="ScriptHostOptions.GrantedFunctions"/>, default: none). A call is a JSON round trip to the host.</item>
+/// (<see cref="ScriptHostOptions.GrantedFunctions"/>, default: none; the methods of a script object are granted by its registration).
+/// A call is a JSON round trip to the host.</item>
 /// <item><c>nextStep({ type, id, ... })</c>: queues a step definition (the shape of YAML v2); when the script succeeds the host builds
 /// each one with the step registry and returns them as <see cref="IStepResult.NextSteps"/>.</item>
 /// </list>
@@ -165,7 +166,8 @@ public sealed class ScriptStep : StepBase, IPipelineRunHookProvider
 
     /// <summary>
     /// Host functions the script may call as <c>host.ns.fn(args)</c>. Default deny: a function also has to be granted by
-    /// the host (<see cref="ScriptHostOptions"/>); this list can narrow what the host grants, never widen it.
+    /// the host (<see cref="ScriptHostOptions"/>; a script object method is granted by its registration); this list can narrow
+    /// what the host grants, never widen it.
     /// </summary>
     [Description("Host functions the script may call (host.ns.fn(args)); the host must also grant each one.")]
     public List<string> Allow { get; set; } = [];

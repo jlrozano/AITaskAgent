@@ -15,7 +15,8 @@ public sealed class LlmStringStepResult(IStep step) : LlmStepResult<string>(step
     /// </summary>
     public string? Content { get => Value; init => Value = value; }
     /// <summary>
-    /// Tool calls the model requested in this answer, or null.
+    /// Tool calls carried with the answer, or null. Only whoever creates the result sets them: <c>BaseLlmStep</c> runs the
+    /// model's tool calls itself and leaves this null.
     /// </summary>
     public List<ToolCall>? ToolCalls { get; init; }
 

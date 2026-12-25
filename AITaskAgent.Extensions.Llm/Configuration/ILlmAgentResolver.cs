@@ -14,7 +14,7 @@ namespace AITaskAgent.LLM.Configuration;
 /// </remarks>
 public interface ILlmAgentResolver
 {
-    /// <summary>The names that resolve, in the configuration's order.</summary>
+    /// <summary>The names that resolve, each once (ignoring case).</summary>
     IReadOnlyList<string> Names { get; }
 
     /// <summary>The name a null or blank name stands for.</summary>

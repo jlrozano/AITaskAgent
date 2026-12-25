@@ -18,14 +18,15 @@ public sealed class GeminiCacheManager(Client client, ILogger logger)
 
     /// <summary>
     /// Creates a new context cache with the specified content.
-    /// Default minimum token count is 32768 (as per Gemini 1.5 docs), but configurable.
+    /// Counts the tokens first and refuses content below <paramref name="minTokenCount"/> (default 1024).
     /// </summary>
     /// <param name="model">Model name (e.g., "gemini-2.5-flash")</param>
     /// <param name="contents">Content to cache (system prompts, documents, etc.)</param>
     /// <param name="displayName">Human-readable name for the cache</param>
     /// <param name="ttl">Time-to-live for the cache (default: 1 hour)</param>
-    /// <param name="minTokenCount">Minimum tokens required to create cache (default: 1024 or based on model)</param>
+    /// <param name="minTokenCount">Minimum tokens required to create the cache (default: 1024)</param>
     /// <returns>Created cache information</returns>
+    /// <exception cref="InvalidOperationException">The content has fewer than <paramref name="minTokenCount"/> tokens.</exception>
     public async Task<CachedContent> CreateAsync(
         string model,
         List<Content> contents,

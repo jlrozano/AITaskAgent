@@ -230,9 +230,6 @@ internal static class GeminiTypeConverters
     }
 
     /// <summary>
-    /// Converts Gemini FunctionCall to framework ToolCall.
-    /// </summary>
-    /// <summary>
     /// Wraps a Gemini Part as a NativeObject so provider metadata that lives on the Part
     /// (notably ThoughtSignature) survives the round-trip through the framework models.
     /// </summary>
@@ -257,6 +254,9 @@ internal static class GeminiTypeConverters
         };
     }
 
+    /// <summary>
+    /// Converts Gemini FunctionCall to framework ToolCall, with a new unique id (Gemini does not number calls).
+    /// </summary>
     public static ToolCall ToFrameworkToolCall(this FunctionCall functionCall)
     {
         var arguments = functionCall.Args != null

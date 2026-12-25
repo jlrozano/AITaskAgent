@@ -11,7 +11,8 @@ namespace AITaskAgent.Core.Abstractions
     /// </summary>
     /// <typeparam name="T">The service type the factory hands out.</typeparam>
     /// <param name="sp">Provider the services are resolved from.</param>
-    /// <param name="services">Service collection used to look up the lifetime each implementation was registered with.</param>
+    /// <param name="services">Service collection used to look up the lifetime each implementation was registered with, by
+    /// implementation type; a service registered as an instance or through a factory counts as transient.</param>
     /// <param name="keyName">Name of the property that holds a service's name (public or non-public instance property).</param>
     public class Factory<T>(IServiceProvider sp, IServiceCollection services, string keyName = "Name") : IFactory<T>
         where T : class
@@ -48,12 +49,14 @@ namespace AITaskAgent.Core.Abstractions
         /// </summary>
         /// <param name="name">Name of the service, as read from its key property.</param>
         /// <returns>The service or options instance.</returns>
-        /// <exception cref="ArgumentException">No registered service or named options instance matches <paramref name="name"/>.</exception>
+        /// <exception cref="ArgumentException">No registered service matches <paramref name="name"/> and no <c>IOptionsMonitor&lt;T&gt;</c>
+        /// is registered (when one is, an unknown name yields the options instance it builds for that name), or (on the first call, when
+        /// the services are read) two registered services carry the same name.</exception>
         public virtual T GetService(string name)
         {
             _cache ??= BuildCache();
 
-            // Primero busca en DI
+            // Look in DI first
             if (_cache.TryGetValue(name, out (Type Type, ServiceLifetime Lifetime, T? Instance) entry))
             {
                 return entry.Lifetime switch
@@ -65,7 +68,7 @@ namespace AITaskAgent.Core.Abstractions
                 };
             }
 
-            // se registró como una configuración
+            // Registered as configuration (named options)
             IOptionsMonitor<T>? monitor = sp.GetService<IOptionsMonitor<T>>();
             if (monitor != null)
             {

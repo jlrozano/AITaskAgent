@@ -4,8 +4,8 @@ namespace AITaskAgent.LLM.Configuration;
 
 /// <summary>
 /// Configuration for LLM inference.
-/// This class acts as a strongly-typed facade over ProviderOptions.
-/// Properties here are those actively used by the framework logic.
+/// This class acts as a strongly-typed facade over <see cref="Options"/>: each typed property reads and writes the
+/// key of its own name there.
 /// </summary>
 public record LlmInferenceSettings
 {
@@ -48,7 +48,7 @@ public record LlmInferenceSettings
         }
     }
 
-    // --- Framework Standard Properties (Facades to ProviderOptions) ---
+    // --- Framework Standard Properties (Facades to Options) ---
 
     /// <summary>
     /// Sampling temperature. Null leaves the provider's default.
@@ -96,7 +96,8 @@ public record LlmInferenceSettings
     }
 
     /// <summary>
-    /// True when the model supports tool calls. True by default.
+    /// True when the model supports tool calls. True by default. Declarative only: neither the framework nor its
+    /// bundled services read it.
     /// </summary>
     public bool ToolSupport
     {
@@ -186,7 +187,7 @@ public record LlmInferenceSettings
     /// <param name="value">Value to store, or null to remove it.</param>
     protected void Set(string key, object? value)
     {
-        // Normalizar: buscar si ya existe la clave ignorando mayúsculas/minúsculas
+        // Normalize: look for an existing key, ignoring case
         JProperty? existingProp = Options.Property(key, StringComparison.OrdinalIgnoreCase);
 
         if (value == null)
@@ -198,12 +199,12 @@ public record LlmInferenceSettings
             JToken token = JToken.FromObject(value);
             if (existingProp != null)
             {
-                // Si existe, actualizar el valor de la propiedad existente preservando su nombre original
+                // When it exists, update the value of the existing property, keeping its original name
                 existingProp.Value = token;
             }
             else
             {
-                // Si no existe, añadirla con la clave tal cual se ha pasado
+                // When it does not exist, add it with the key exactly as given
                 Options[key] = token;
             }
         }

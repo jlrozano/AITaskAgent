@@ -4,8 +4,8 @@ using System.Collections.Concurrent;
 namespace OpenAILLmService.Normalization;
 
 /// <summary>
-/// Registry para extender el comportamiento del servicio OpenAI
-/// (Reasoning Extractors y Response Normalizers).
+/// Registry that extends the behaviour of the OpenAI chat-completions service
+/// (reasoning extractors and response normalizers). Registration is process-wide.
 /// </summary>
 public static class OpenAiPluginRegistry
 {
@@ -20,7 +20,7 @@ public static class OpenAiPluginRegistry
     ];
 
     /// <summary>
-    /// Aplica todos los extractores registrados a una respuesta ensamblada (non-streaming).
+    /// Applies every registered extractor to an assembled (non-streaming) response.
     /// </summary>
     public static LlmResponse ApplyExtractors(LlmResponse response)
     {
@@ -31,7 +31,7 @@ public static class OpenAiPluginRegistry
     }
 
     /// <summary>
-    /// Aplica todos los normalizadores registrados a una respuesta ensamblada (non-streaming).
+    /// Applies every registered normalizer to an assembled (non-streaming) response.
     /// </summary>
     public static LlmResponse ApplyNormalizers(LlmResponse response, NormalizationContext context)
     {
@@ -42,9 +42,9 @@ public static class OpenAiPluginRegistry
     }
 
     /// <summary>
-    /// Procesa un chunk de streaming a través de todos los extractores.
-    /// Devuelve contenido limpio y reasoning del chunk actual, sin acumulación global.
-    /// El Content de cada extractor es el delta de entrada para el siguiente.
+    /// Runs one streaming chunk through every extractor.
+    /// Returns the clean content and the reasoning of the current chunk, with no global accumulation.
+    /// The Content of each extractor is the input delta of the next one.
     /// </summary>
     public static ChunkResult ProcessStreamChunk(string delta, TagExtractionContext ctx)
     {
@@ -66,8 +66,8 @@ public static class OpenAiPluginRegistry
     }
 
     /// <summary>
-    /// Flush al final del stream SSE ([DONE]).
-    /// Libera cualquier PendingBuffer retenido en todos los extractores.
+    /// Flush when a choice closes (its finish_reason, or the end of the stream without one).
+    /// Releases any text still held by every extractor.
     /// </summary>
     public static ChunkResult FlushStream(TagExtractionContext ctx)
     {

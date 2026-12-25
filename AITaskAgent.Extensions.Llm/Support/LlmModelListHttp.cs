@@ -150,7 +150,7 @@ public static class LlmModelListHttp
     /// <summary>The text of a JSON string value; null for anything else.</summary>
     public static string? Text(JToken? token) => token is JValue { Type: JTokenType.String } value ? value.Value<string>() : null;
 
-    /// <summary>A whole number of tokens from a JSON number; null when absent, not a number, negative or out of range.</summary>
+    /// <summary>A whole number of tokens from a JSON number; null when absent, not a number, zero, negative or out of range.</summary>
     public static int? Tokens(JToken? token)
     {
         if (token is not JValue { Type: JTokenType.Integer or JTokenType.Float } value)

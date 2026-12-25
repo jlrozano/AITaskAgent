@@ -30,6 +30,7 @@ public sealed class McpToolProvider : IMcpToolProvider
     /// </summary>
     /// <param name="config">Server configuration.</param>
     /// <param name="logger">Logger instance.</param>
+    /// <exception cref="InvalidOperationException">The configuration is not valid (<see cref="McpServerConfig.Validate"/>).</exception>
     public McpToolProvider(McpServerConfig config, ILogger<McpToolProvider> logger)
         : this(config, logger, null)
     {

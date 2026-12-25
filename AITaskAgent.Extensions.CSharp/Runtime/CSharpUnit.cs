@@ -41,7 +41,7 @@ public sealed class CSharpUnit : ICSharpUnit, IDisposable
     /// <summary>Weak handle on the load context (tests check that disposing the unit lets it be collected).</summary>
     internal WeakReference ContextReference => new(_context);
 
-    /// <summary>The hooks, validators and result validators of the unit, by <c>Class.Method</c>.</summary>
+    /// <summary>The hooks, validators and result validators of the unit, by <c>Class.Method</c> (or the <c>Name</c> of a <c>[Hook]</c>).</summary>
     public IReadOnlyList<UnitHook> Hooks { get; }
 
     /// <summary>The classes marked <see cref="ResponseTypeAttribute"/> with their schemas.</summary>

@@ -39,6 +39,7 @@ public record PipelineContext
     /// <summary>
     /// Creates a new PipelineContext with an event channel and service provider.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider"/> is null.</exception>
     public PipelineContext(IEventChannel? eventChannel, IServiceProvider serviceProvider)
     {
         EventChannel = eventChannel;
@@ -113,7 +114,7 @@ public record PipelineContext
 
     /// <summary>
     /// Current path in the pipeline execution tree.
-    /// Used for building step result keys. Internal setter for Pipeline use.
+    /// Used for building step result keys. Read-only; the framework extends and restores it as steps run.
     /// </summary>
     public string CurrentStepPath { get => _currentPath; }
 

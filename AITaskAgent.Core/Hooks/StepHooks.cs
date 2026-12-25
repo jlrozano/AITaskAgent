@@ -372,22 +372,26 @@ internal static class HookValues
 /// A hook is the default implementation of the matching virtual method, one layer above the built-in
 /// behaviour; an override that does not call <c>base</c> replaces the hook too. Notification hooks
 /// (<see cref="OnFinalize"/>) fire at the call site and cannot be bypassed. A slot typed <see cref="HookAround{TArgs, T}"/> whose
-/// arguments are <see cref="IHookOutcome{T}"/> also binds (from YAML, through <see cref="HookForms.After{TArgs, T}"/>) a hook of the
+/// arguments are <see cref="IHookOutcome{T}"/> also takes (from YAML, or from code wrapped with <see cref="HookForms.After{TArgs, T}"/>) a hook of the
 /// "after" form <c>Func&lt;TArgs, Task&gt;</c>: it runs at the end of the virtual method, once the step's own value is in the arguments,
 /// and changes that value instead of calling <c>next</c> (architecture §14.6).
 /// </remarks>
 public record StepHooks
 {
     /// <summary>
-    /// After <c>ExecuteAsync</c> of every attempt that returned no error, before validation. The result that goes on must be assignable to
+    /// After <c>ExecuteAsync</c> of every attempt that returned no error and did not suspend, before validation. The result that goes on must be assignable to
     /// the step's output type. From YAML it binds either form: <c>Func&lt;PostProcessArgs, Task&gt;</c> (runs at the end of
-    /// <c>PostProcessAsync</c> and changes <see cref="PostProcessArgs.Result"/>) or this around form.
+    /// <c>PostProcessAsync</c> and changes <see cref="PostProcessArgs.Result"/>) or this around form; from code, the first form is
+    /// assigned wrapped with <see cref="HookForms.After{TArgs, T}"/>.
     /// </summary>
     [Description("After each successful attempt, before validation: may replace args.Result.")]
     [HookVirtual("PostProcessAsync")]
     public HookAround<PostProcessArgs, IStepResult>? PostProcess { get; init; }
 
-    /// <summary>Once, after the last attempt, with the final result. An exception fails the step.</summary>
+    /// <summary>
+    /// Once, after the last attempt and after <c>FinalizeAsync</c>, with the final result. An exception fails the step. Not called when
+    /// the run is cancelled during the wait between attempts or during validation (the cancellation propagates instead).
+    /// </summary>
     [Description("Once, after the last attempt (success or error).")]
     public Func<FinalizeArgs, Task>? OnFinalize { get; init; }
 
@@ -412,12 +416,12 @@ public record StepHooks
     [HookVirtual("EnrichActivityAfter")]
     public Action<EnrichActivityArgs>? EnrichActivityAfter { get; init; }
 
-    /// <summary>Transforms the started event. Exceptions are logged and swallowed (the base event is used).</summary>
+    /// <summary>Transforms the started event. Exceptions are logged and swallowed (the event as it was before the hook is used).</summary>
     [Description("Transforms the step-started event.")]
     [HookVirtual("EnrichStartedEvent")]
     public Func<EnrichStartedArgs, StepStartedEvent>? EnrichStarted { get; init; }
 
-    /// <summary>Transforms the completed event. Exceptions are logged and swallowed (the base event is used).</summary>
+    /// <summary>Transforms the completed event. Exceptions are logged and swallowed (the event as it was before the hook is used).</summary>
     [Description("Transforms the step-completed event.")]
     [HookVirtual("EnrichCompletedEvent")]
     public Func<EnrichCompletedArgs, IStepCompletedEvent>? EnrichCompleted { get; init; }

@@ -58,7 +58,7 @@ public class SwitchStep<TIn>(
             // Execute selector to determine target step
             (IStep? targetStep, IStepResult? value) = _selector((TIn)input, context);
 
-            // exceptions break de pipeline. ErrorStepResult is used to continue the pipeline.
+            // No route is an exception, not an error result: RetryMiddleware treats it as fatal (no retry).
             if (targetStep == null || value == null)
             {
                 throw new InvalidOperationException("Selector returned null - no route selected");

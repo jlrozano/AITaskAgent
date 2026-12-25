@@ -15,9 +15,10 @@ namespace AITaskAgent.Core.Execution;
 /// <summary>
 /// Pipeline executor with middleware composition.
 /// Execution order: User middlewares → Observability → Timeout → Retry → Step.
-/// Timeout wraps Retry, so it is GLOBAL across all retry attempts (not per-attempt).
-/// Internal middlewares (Observability, Timeout, Retry) are ALWAYS present.
-/// Registered as singleton in DI for testability and to remove static state.
+/// Timeout wraps Retry, so the step timeout is GLOBAL across all retry attempts (not per-attempt).
+/// Internal middlewares (Observability, Timeout, Retry) are ALWAYS present; user middlewares come from the
+/// process-wide <see cref="PipelineMiddlewareRegistry"/>.
+/// <c>AddAITaskAgentCore</c> registers it as a singleton <see cref="IPipeline"/>.
 /// </summary>
 public sealed class Pipeline : PipelineRuntimeBase, IPipeline
 {
@@ -256,8 +257,9 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
 
             linkedCts?.Dispose();
 
-            // Its timer stays registered until it fires (the whole pipeline timeout, 60 minutes by
-            // default) unless the source is disposed: one live timer per finished run.
+            // Its timer stays registered until it fires (the whole pipeline timeout: 10 minutes by default
+            // through AddAITaskAgentCore, 60 for a pipeline built by hand) unless the source is disposed:
+            // one live timer per finished run.
             timeoutCts.Dispose();
 
             // Complete the local channel if it was created specifically for this execution (different from the DI singleton)
@@ -380,11 +382,12 @@ public sealed class Pipeline : PipelineRuntimeBase, IPipeline
             SchemaVersion = "1.0"
         }, cancellationToken);
 
-    /// <summary>
-    /// Executes steps with NextSteps support. Used by ParallelStep.
-    /// Creates middleware chain internally (middlewares are stateless).
-    /// </summary>
     /// <inheritdoc/>
+    /// <remarks>
+    /// Builds the middleware chain on every call, from the middlewares registered in
+    /// <see cref="PipelineMiddlewareRegistry"/> at that moment plus the internal ones. Unlike
+    /// <see cref="ExecuteAsync{T}"/>, it applies no pipeline timeout of its own: only the caller's token.
+    /// </remarks>
     public override Task<IStepResult> ExecuteStepsWithNextStepsAsync(
         IReadOnlyList<IStep> steps,
         IStepResult currentResult,

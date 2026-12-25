@@ -144,7 +144,10 @@ public static class ExtensionDiscovery
         return [.. types.Where(t => t.IsVisible).OrderBy(t => t.FullName, StringComparer.Ordinal)];
     }
 
-    /// <summary>The public, concrete, non-generic <c>IStep</c> classes with <c>[StepTag]</c> (what <c>IStepRegistry.AddFromAssembly</c> registers).</summary>
+    /// <summary>
+    /// The public, concrete, non-generic <c>IStep</c> classes with <c>[StepTag]</c>. <c>IStepRegistry.AddFromAssembly</c> (core <c>StepRegistry</c>)
+    /// registers these and also non-public tagged classes; unlike it, types that fail to load are skipped instead of throwing.
+    /// </summary>
     public static IReadOnlyList<(string Tag, Type Type)> TaggedSteps(Assembly assembly)
         => [.. PublicTypes(assembly)
             .Where(t => typeof(IStep).IsAssignableFrom(t) && t.IsClass && !t.IsAbstract && !t.ContainsGenericParameters)
@@ -192,7 +195,7 @@ public static class ExtensionDiscovery
             .Where(t => t.IsClass && !t.IsAbstract && !t.ContainsGenericParameters && t.GetCustomAttribute<ResponseTypeAttribute>() != null)
             .Select(t => (t.GetCustomAttribute<ResponseTypeAttribute>()!.Name ?? t.Name, t))];
 
-    /// <summary>The step entries of <see cref="TaggedSteps"/> (what <see cref="IExtensionBuilder.AddStepsFromAssembly"/> registers).</summary>
+    /// <summary>The step entries of <see cref="TaggedSteps"/> (the public part of what <see cref="IExtensionBuilder.AddStepsFromAssembly"/> registers).</summary>
     public static IReadOnlyList<ExtensionEntry> StepEntries(Assembly assembly)
         => [.. TaggedSteps(assembly).Select(s => ExtensionEntry.For(ExtensionKinds.Step, s.Type, s.Tag))];
 

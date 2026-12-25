@@ -9,9 +9,9 @@ namespace OpenAILLmService.Normalization;
 public interface IResponseNormalizer
 {
     /// <summary>
-    /// Normaliza una LlmResponse completamente ensamblada.
-    /// Se aplica DESPUÉS del ensamblado de streaming o de la llamada non-streaming,
-    /// y DESPUÉS de que los IReasoningExtractor hayan procesado su parte.
+    /// Normalizes a fully assembled <see cref="LlmResponse"/>.
+    /// <see cref="OpenAILlmService"/> applies it only to non-streaming chat-completions responses,
+    /// AFTER the <see cref="IReasoningExtractor"/> implementations have done their part; streamed answers are not normalized.
     /// </summary>
     LlmResponse Normalize(LlmResponse response, NormalizationContext ctx);
 }

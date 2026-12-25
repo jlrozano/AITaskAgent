@@ -49,7 +49,7 @@ public sealed class SkillLoadOptions
 /// The files of a skill in a folder on disk. Every read stays inside the folder: rooted paths, <c>..</c> that climbs out
 /// of it, links (symbolic links, junctions) and hidden entries (a name that starts with a dot, or the hidden or system
 /// attribute) along the way are refused, as are files larger than <see cref="SkillLoadOptions.MaxResourceBytes"/>.
-/// <c>SKILL.md</c> itself is not one of the files. The listing follows the same rule and is bounded: it goes down at
+/// <c>SKILL.md</c> itself is left out of the listing (<c>ReadAsync</c> still reads it by path). The listing follows the same rule and is bounded: it goes down at
 /// most <see cref="SkillLoadOptions.MaxListedDepth"/> levels, looks at most at <see cref="SkillLoadOptions.MaxScannedEntries"/>
 /// entries and skips <see cref="SkillLoadOptions.SkippedFolders"/>.
 /// </summary>
@@ -183,7 +183,7 @@ public sealed class DirectorySkillResources : ISkillResources
         }
 
         // Every segment from the folder down must be a real, visible entry, not a link that points elsewhere: the same
-        // rule as the listing, so nothing is read that List() would not show.
+        // link and hidden-entry rule as the listing (the listing's depth, size and skipped-folder limits do not apply here).
         string current = _root.TrimEnd(Path.DirectorySeparatorChar);
         foreach (string segment in Path.GetRelativePath(_root, full).Split(Path.DirectorySeparatorChar))
         {

@@ -57,7 +57,9 @@ public class YamlLlmStep : BaseLlmStep, IJsonSchemaStep
     private JsonSchema? _outputJsonSchema;
 
     /// <summary>
-    /// Creates the step from its YAML definition. Both services are optional.
+    /// Creates the step without a service provider. Both services are optional; without a provider no name in
+    /// <see cref="ToolNames"/> can be resolved (<see cref="ResolveTools"/> fails if any is given) and the agent is
+    /// resolved from <paramref name="llmEnvironment"/> only.
     /// </summary>
     /// <param name="templateProvider">Provider that resolves template names, if any.</param>
     /// <param name="llmEnvironment">LLM environment options, if any.</param>

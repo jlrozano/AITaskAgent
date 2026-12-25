@@ -17,12 +17,13 @@ namespace AITaskAgent.Core.Abstractions;
 public interface IStepRegistry
 {
     /// <summary>
-    /// Registers <paramref name="stepType"/> under <paramref name="tag"/>, or under its
-    /// <c>[StepTag]</c> when <paramref name="tag"/> is null or empty.
+    /// Registers <paramref name="stepType"/> under <paramref name="tag"/>, or, when <paramref name="tag"/> is
+    /// null, empty or white space, under its <c>[StepTag]</c> (the class name when it has none).
     /// Registering the same type twice under the same tag is a no-op.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="stepType"/> is null.</exception>
     /// <exception cref="ArgumentException">The type does not implement <see cref="IStep"/>,
-    /// is abstract, an interface or an open generic, or has no tag.</exception>
+    /// or is abstract, an interface or an open generic.</exception>
     /// <exception cref="InvalidOperationException">The tag is already registered with another type.</exception>
     void Add(Type stepType, string? tag = null);
 

@@ -196,7 +196,7 @@ internal static class StepResultFactory
     {
         Type actualType = Nullable.GetUnderlyingType(valueType) ?? valueType;
 
-        // Tipos primitivos que no necesitan schema
+        // Primitives, string and object get no schema
         if (actualType == typeof(string) ||
             actualType == typeof(object) ||
             actualType.IsPrimitive)
@@ -234,7 +234,7 @@ internal static class StepResultFactory
                        !Attribute.IsDefined(p, typeof(JsonIgnoreAttribute)) &&
                        !Attribute.IsDefined(p, typeof(ExcludeFromLlmSchemaAttribute))))
         {
-            // Nombre de propiedad en camelCase
+            // Property name: [JsonProperty] name, or the C# name in camelCase.
             // Attributes of a foreign origin (a package's unit) are read from metadata, never instantiated (see SchemaAttributeReader).
             IReadOnlyList<Attribute> attributes = SchemaAttributeReader.Read(prop);
             JsonPropertyAttribute? jsonPropertyAttr = attributes.OfType<JsonPropertyAttribute>().FirstOrDefault();
@@ -244,21 +244,21 @@ internal static class StepResultFactory
             JsonSchemaProperty propSchema = CreateSchemaForType(prop.PropertyType, visitedTypes);
             ApplyValidationAttributes(attributes, propSchema);
 
-            // Aplicar [Description] si existe
+            // Apply [Description] if present
             DescriptionAttribute? descAttr = attributes.OfType<DescriptionAttribute>().FirstOrDefault();
             if (descAttr != null)
             {
                 propSchema.Description = descAttr.Description;
             }
 
-            // Determinar si es requerida
+            // Decide whether it is required
             NullabilityInfo nullabilityInfo = nullabilityContext.Create(prop);
             bool isNullable = nullabilityInfo.ReadState == NullabilityState.Nullable;
             bool hasInitSetter = prop.SetMethod?.ReturnParameter.GetRequiredCustomModifiers()
                 .Contains(typeof(System.Runtime.CompilerServices.IsExternalInit)) ?? false;
             DefaultValueAttribute? defaultValueAttr = attributes.OfType<DefaultValueAttribute>().FirstOrDefault();
 
-            // Required si: [Required] explícito, o no nullable + init setter + sin default value
+            // Required if: explicit [Required], or non-nullable + init setter + no [DefaultValue]
             if (attributes.OfType<RequiredAttribute>().Any()
                 || (!isNullable && hasInitSetter && defaultValueAttr == null))
             {
@@ -268,7 +268,7 @@ internal static class StepResultFactory
                 }
             }
 
-            // Aplicar valor por defecto si existe
+            // Apply the [DefaultValue] if present (it also makes the property optional)
             if (defaultValueAttr != null)
             {
                 propSchema.Default = prop.PropertyType.IsEnum && propSchema.Type == JsonObjectType.String

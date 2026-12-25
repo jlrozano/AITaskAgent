@@ -8,8 +8,10 @@ namespace AITaskAgent.Core.Execution;
 /// questions a host or a step asks about it.
 /// </summary>
 /// <remarks>
-/// Every key is scoped by <see cref="PipelineContext.CorrelationId"/>, so nested pipelines and
-/// parallel branches that share a context do not read each other's state. They live in
+/// Every key is scoped by <see cref="PipelineContext.CorrelationId"/>, so contexts with different
+/// correlation ids that share one <c>Metadata</c> dictionary do not read each other's state. Parallel
+/// branches (<see cref="PipelineContext.CloneForBranch"/>) and sub-pipelines run on the parent's
+/// correlation id and <c>Metadata</c>, so they share it. They live in
 /// <c>Metadata</c> on purpose: that is what a context storage persists, so a suspended run carries
 /// them across a restart.
 /// </remarks>
@@ -33,7 +35,9 @@ public static class PipelineResume
 
     /// <summary>
     /// True when <paramref name="context"/> holds a suspended run: executing it again resumes that
-    /// run, and the pipeline input is taken as the response to the step that suspended.
+    /// run, and the pipeline input is taken as the response to the step that suspended (for a run
+    /// paused between two steps, as the response the following steps read through
+    /// <see cref="PipelineSuspension.TryGetResponse"/>).
     /// </summary>
     public static bool IsSuspended(PipelineContext context)
     {

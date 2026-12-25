@@ -118,6 +118,7 @@ public sealed record CommandResult
 public interface ICommandRegistry : ISlashEntryProvider
 {
     /// <summary>Adds <paramref name="command"/>; a command already registered with the same name is replaced.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="command"/> is null.</exception>
     /// <exception cref="ArgumentException">The name is not valid (<see cref="SlashInput.IsValidName"/>) or the description is empty.</exception>
     void Register(ICommand command);
 

@@ -16,7 +16,7 @@ public static partial class ScriptChecks
     /// <summary>
     /// Checks one step. <paramref name="granted"/> is what the host grants (null = nothing). Errors: a name in <paramref name="uses"/>
     /// or <paramref name="allow"/> that the catalog does not know. Warnings: an <paramref name="allow"/> name the host does not
-    /// grant; a <c>host.x.y(</c> mention of a function not in <paramref name="allow"/>; a <c>require('x')</c> of a library not in
+    /// grant (a script object method needs no grant: its registration is the grant); a <c>host.x.y(</c> mention of a function not in <paramref name="allow"/>; a <c>require('x')</c> of a library not in
     /// <paramref name="uses"/>. The mention checks are approximate (dynamic access defeats a regex): the guarantee is that the worker
     /// only defines what <c>allow</c> lists and <c>require</c> only opens what <c>uses</c> lists.
     /// </summary>

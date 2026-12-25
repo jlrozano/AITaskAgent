@@ -66,7 +66,10 @@ public sealed record NugetRequirement(
         return problems;
     }
 
-    /// <summary>SHA-256 (hex) of the canonical form of a list: ids and versions, lower-cased and sorted. What the lock records to know it is stale.</summary>
+    /// <summary>
+    /// SHA-256 (lower-case hex) of the canonical form of a list: <c>id@version</c> lines with the id lower-cased and both trimmed (the version
+    /// keeps its case), sorted. What the lock records to know it is stale.
+    /// </summary>
     public static string HashOf(IEnumerable<NugetRequirement> requirements)
     {
         string canonical = string.Join('\n', requirements
@@ -199,7 +202,8 @@ public sealed record NugetOptions
     public bool AllowNetwork { get; init; } = true;
 
     /// <summary>
-    /// Whether the <c>http(s)</c> sources may be read when <see cref="AllowNetwork"/> is true (folder sources always may then). A host that
+    /// Whether the <c>http(s)</c> sources, and UNC or device folder paths (<c>\\server\share</c>), may be read when <see cref="AllowNetwork"/>
+    /// is true (local folder sources always may then). A host that
     /// always registers a local folder (a repository of <c>.nupkg</c> files) sets it to «there is a remote source», so a source list with only
     /// folders never tries the network. It never makes a source usable when <see cref="AllowNetwork"/> is false.
     /// </summary>

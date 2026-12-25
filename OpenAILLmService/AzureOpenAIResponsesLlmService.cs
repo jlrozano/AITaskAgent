@@ -23,7 +23,7 @@ public sealed class AzureOpenAIResponsesLlmService(ILogger<AzureOpenAIResponsesL
 
     /// <summary>
     /// The properties of an Azure OpenAI Responses provider: <c>BaseUrl</c> (the resource endpoint) is required,
-    /// <c>ApiVersion</c> chooses the API shape (see the class remarks) and the key travels in the <c>api-key</c> header.
+    /// <c>ApiVersion</c> chooses the API shape (see the class summary) and the key travels in the <c>api-key</c> header.
     /// A profile's <c>Model</c> is a deployment name; the listing returns the resource's deployments.
     /// </summary>
     public override LlmProviderDescription Describe() => new(

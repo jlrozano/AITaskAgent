@@ -12,7 +12,8 @@ namespace AITaskAgent.YAML.Configuration;
 public static class YamlServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="SchemaRegistry"/> and <see cref="YamlPipelineFactory"/> as singletons.
+    /// Registers <see cref="SchemaRegistry"/>, <see cref="HookRegistry"/> (also as <see cref="IHookRegistry"/>) and
+    /// <see cref="YamlPipelineFactory"/> as singletons, each only if not already registered.
     /// The factory needs the core services (<c>IStepRegistry</c>, <c>IPipeline</c>), so call
     /// <c>AddAITaskAgentCore()</c> (or <c>AddAITaskAgent()</c>, which also adds the LLM steps) too.
     /// Load the schemas into the <see cref="SchemaRegistry"/> before building a pipeline.

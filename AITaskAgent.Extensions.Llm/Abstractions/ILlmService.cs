@@ -10,7 +10,8 @@ namespace AITaskAgent.LLM.Abstractions;
 public interface ILlmService
 {
     /// <summary>
-    /// Provider name for auto-registration in LlmServiceFactory.
+    /// Name of the service. A provider entry of <c>AITaskAgent:LlmProviders</c> selects its service by this name
+    /// (its <c>ServiceType</c>, or the entry's key without one), ignoring case.
     /// </summary>
     string Name { get; }
 

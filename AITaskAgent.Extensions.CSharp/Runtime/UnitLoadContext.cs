@@ -7,8 +7,10 @@ namespace AITaskAgent.CSharp;
 /// <summary>
 /// The collectible load context of one compiled unit. Besides the unit's own assembly it finds the assemblies the host resolved for it
 /// (NuGet packages of the package, see <see cref="CSharpCompileOptions.AdditionalReferences"/>) by simple name, and their native libraries
-/// in <see cref="CSharpCompileOptions.NativeLibraryDirectories"/>. Anything it does not know falls through to the default context, which is
-/// how the shared set (the framework, Newtonsoft.Json, NJsonSchema, <c>Microsoft.Extensions.*</c>) always comes from the host.
+/// in <see cref="CSharpCompileOptions.NativeLibraryDirectories"/>. The names of <see cref="CSharpCompileOptions.IsSharedAssembly"/> (by
+/// default <c>AITaskAgent.*</c>) always come from the host, even when a resolved file has the same name; anything else it does not know falls
+/// through to the default context, which is how the rest of the host's set (Newtonsoft.Json, NJsonSchema, <c>Microsoft.Extensions.*</c>) is
+/// shared unless a resolved file of the same name is loaded here instead.
 /// </summary>
 internal sealed class UnitLoadContext : AssemblyLoadContext
 {

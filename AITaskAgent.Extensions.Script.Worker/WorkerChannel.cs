@@ -45,7 +45,7 @@ internal sealed class WorkerChannel(TextReader input, TextWriter output)
         }
     }
 
-    // Dates stay text: the envelope carries only strings and numbers, and the payloads are JSON *inside* strings.
+    // Dates stay text: the envelope carries only strings, numbers, booleans and nulls, and the payloads are JSON *inside* strings.
     private static JObject Parse(string line)
     {
         using JsonTextReader reader = new(new StringReader(line)) { DateParseHandling = DateParseHandling.None };

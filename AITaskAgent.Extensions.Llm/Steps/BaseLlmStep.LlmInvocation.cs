@@ -104,7 +104,7 @@ public abstract partial class BaseLlmStep
             return result;
         }
 
-        // Canonicaliza la respuesta antes de persistirla en conversación.
+        // Canonicalize the response (duplicate tool calls removed) before it is written to the conversation.
         primaryCandidate = CanonicalizeToolCallsResponse(primaryCandidate);
 
         var toolCalls = primaryCandidate.ToolCalls!;
@@ -1012,8 +1012,8 @@ public abstract partial class BaseLlmStep
                     }
                 }
 
-                // El bloque usage (con el reparto prompt/completion) puede llegar en el chunk
-                // del finish_reason o en un chunk final separado (Ollama). Captúralo siempre.
+                // The usage block (with the prompt/completion split) may come in the finish_reason
+                // chunk or in a separate final chunk (Ollama). Always capture it.
                 if (chunk.PromptTokens.HasValue) promptTokens = chunk.PromptTokens.Value;
                 if (chunk.CompletionTokens.HasValue) completionTokens = chunk.CompletionTokens.Value;
                 if (chunk.ReasoningTokens.HasValue) reasoningTokens = chunk.ReasoningTokens.Value;
@@ -1120,7 +1120,7 @@ public abstract partial class BaseLlmStep
             result.CostUsd = PriceOf(provider, result.Model, model, result.PromptTokens, result.CompletionTokens, result.CachedPromptTokens);
         }
 
-        // ── Normalización post-ensamblado ──
+        // ── Post-assembly normalization ──
 
         foreach (var candidate in result.Candidates)
         {

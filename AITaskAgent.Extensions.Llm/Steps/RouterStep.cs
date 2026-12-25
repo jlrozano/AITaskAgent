@@ -7,7 +7,8 @@ namespace AITaskAgent.LLM.Steps;
 
 /// <summary>
 /// Specialized routing step for intention-based routing.
-/// Routes based on LLM-analyzed user intention and passes the optimized prompt to the selected pipeline.
+/// Routes on the option selected by the previous step (<see cref="IRouterResult.SelectedOption"/>, matched without regard
+/// to letter casing), falling back to <see cref="DefaultRoute"/>, and passes that same result, unchanged, to the selected step.
 /// </summary>
 
 public sealed class RouterStep(
@@ -31,7 +32,8 @@ public sealed class RouterStep(
     /// The route name comes from an LLM, which is precisely where casing cannot be relied on, so
     /// the comparison must be case-insensitive regardless of the dictionary the caller passed in.
     /// This is the dictionary <see cref="SelectTargetStep"/> reads, so modifying it does change
-    /// the available routes.
+    /// the available routes; the options the step reports as <see cref="IRouterOptions"/> stay the
+    /// keys given to the constructor.
     /// </remarks>
     public Dictionary<string, IStep> Routes { get; } = new(routes, StringComparer.OrdinalIgnoreCase);
 

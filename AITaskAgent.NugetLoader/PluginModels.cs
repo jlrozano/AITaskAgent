@@ -43,7 +43,10 @@ public sealed record PluginLoaderOptions
     /// </summary>
     public bool AllowNetwork { get; init; }
 
-    /// <summary>Whether the <c>http(s)</c> sources may be read when <see cref="AllowNetwork"/> is true (folder sources always may). See <see cref="NugetOptions.AllowRemote"/>.</summary>
+    /// <summary>
+    /// Whether the <c>http(s)</c> sources, and UNC or device folder paths, may be read when <see cref="AllowNetwork"/> is true (local folder
+    /// sources always may). See <see cref="NugetOptions.AllowRemote"/>.
+    /// </summary>
     public bool AllowRemote { get; init; } = true;
 
     /// <summary>How the application calls its setting of sources, for the messages that say none is configured; null = the designer's.</summary>
@@ -85,7 +88,7 @@ public enum TrustRequestKind
     /// <summary>A plugin installed for the first time (or never approved).</summary>
     Install,
 
-    /// <summary>Another version of an installed plugin (it loads after a restart).</summary>
+    /// <summary>Another version of an installed plugin (it loads after a restart when the installed version is loaded in this process; otherwise now).</summary>
     Update,
 
     /// <summary>An installed plugin whose content is no longer the one that was approved.</summary>
@@ -102,7 +105,10 @@ public sealed record TrustDependency(string Id, string Version, string Sha512);
 /// <c>sha512-&lt;base64&gt;</c>. NuGet: of the locked <c>.nupkg</c>. Folder: of the whole tree (<see cref="PluginFolder.Hash"/>).
 /// </param>
 /// <param name="Dependencies">The rest of the NuGet closure (the host's shared set is left out); empty for a folder.</param>
-/// <param name="Assemblies">File names of every managed assembly that may be loaded: the plugin's and its closure's (for a folder, every DLL of it).</param>
+/// <param name="Assemblies">
+/// Every managed assembly that may be loaded. NuGet: the file names of the plugin's and its closure's, plus <c>plugin/&lt;relative path&gt;</c>
+/// for the DLLs of a package shaped as a plugin folder. Folder: the relative path (with <c>/</c>) of every DLL of the tree.
+/// </param>
 /// <param name="Kind">Why it is asked.</param>
 public sealed record TrustRequest(
     string Id, string Version, string Sha512, IReadOnlyList<TrustDependency> Dependencies, IReadOnlyList<string> Assemblies, TrustRequestKind Kind)
@@ -153,17 +159,19 @@ public sealed record SkippedStep(string Type, string Reason, string Message);
 /// <summary>
 /// Something wrong with a plugin (or part of it). Codes that stop it: <c>invalid-package</c>, <c>invalid-plugin</c>, <c>bad-manifest</c>,
 /// <c>contract-too-new</c>, <c>id-mismatch</c>, <c>duplicate-id</c>, <c>nuget-offline</c>, <c>nuget-not-found</c>, <c>nuget-conflict</c>,
-/// <c>nuget-not-restored</c>, <c>nuget-hash-mismatch</c>, <c>nuget-too-large</c>, <c>nuget-failed</c>, <c>hash-mismatch</c>,
-/// <c>content-mismatch</c>, <c>lock-missing</c>, <c>no-assemblies</c>, <c>load-failed</c>, <c>collision</c> (a tag, hook name or response type
+/// <c>nuget-not-restored</c>, <c>nuget-hash-mismatch</c>, <c>nuget-too-large</c>, <c>nuget-invalid</c>, <c>nuget-failed</c>, <c>hash-mismatch</c>,
+/// <c>content-mismatch</c>, <c>content-changed</c> (a file changed after approval, found while loading), <c>lock-missing</c>, <c>no-assemblies</c>, <c>load-failed</c>, <c>collision</c> (a tag, hook name or response type
 /// name another owner has: the message names both), <c>multiple-configurations</c>, <c>multiple-extensions</c> (several <c>IExtension</c> classes and
 /// the manifest does not name one), <c>extension-not-found</c> (the manifest names a class that is not there), <c>invalid-extension</c> (the only
-/// <c>IExtension</c> cannot be created), <c>extension-failed</c> (its constructor or <c>Register</c> threw), <c>restart-required</c>,
+/// <c>IExtension</c> cannot be created), <c>extension-failed</c> (its type could not be loaded, its constructor or <c>Register</c> threw, or
+/// <c>Register</c> registered a hook or response type name twice), <c>restart-required</c>,
 /// <c>not-approved</c>, <c>store-failed</c> (the install folder could not be written or read: nothing recorded), and whatever
 /// <see cref="PluginLoaderOptions.Accept"/> returns. Warnings (the plugin still loads): <c>info-mismatch</c>
 /// (<c>IExtension.Info()</c> does not match what <c>Register</c> registered: the message names the items), <c>info-failed</c> (<c>Info()</c>
 /// threw), <c>ignored-extension</c> (another <c>IExtension</c> class that cannot be created), <c>legacy-manifest</c> (<c>extension.json</c> read as <c>plugin.json</c>), <c>invalid-hook</c>, <c>invalid-response-type</c>,
 /// <c>invalid-contribution</c>, <c>type-load-failed</c>. <c>store-corrupt</c> is in <see cref="PluginLoader.StoreProblems"/> for the whole file
-/// and in a reload report for an entry whose version is not exact.
+/// and in a reload report for an entry whose version is not exact. <c>package-conflict</c> is returned by
+/// <see cref="PluginLoader.ContentConflict"/>.
 /// </summary>
 public sealed record LoadProblem(string Code, string Message);
 

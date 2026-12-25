@@ -38,7 +38,8 @@ namespace AITaskAgent.Observability;
 /// Limits: events marked <see cref="IProgressEvent.SuppressFromUser"/> never reach subscribers, so never reach the bridge;
 /// a run that has its own channel (<c>ExecuteAsync(..., subscribers: [...])</c>) does not feed the singleton channel the
 /// bridge listens to; the handler runs on a background loop and a slow consumer loses the oldest events
-/// (<see cref="EventChannel"/>). With no listener on <see cref="Source"/> the handler returns before touching the event.
+/// (<see cref="EventChannel"/>). With no listener on <see cref="Source"/>, or with <see cref="Core.Base.Telemetry.TracingEnabled"/>
+/// false (<c>AITaskAgent:Observability:EnableTracing</c>), the handler returns before touching the event.
 /// </para>
 /// </remarks>
 public sealed class EventTelemetryBridge : IDisposable

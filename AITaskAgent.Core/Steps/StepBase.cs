@@ -14,7 +14,7 @@ using System.Diagnostics;
 namespace AITaskAgent.Core.Steps;
 
 /// <summary>
-/// Base class for all steps providing observability enrichment hooks. It keeps no retry state: the
+/// Base class for steps (most of the framework's; <see cref="IStep"/> can also be implemented directly) providing observability enrichment hooks. It keeps no retry state: the
 /// attempt number and the previous result reach <c>ExecuteAsync</c> as arguments, and retry logic is
 /// handled by RetryMiddleware, not by this class.
 /// Uses Template Method pattern for enrichment hooks.
@@ -63,12 +63,13 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     }
 
     /// <summary>
-    /// Logger for this step. Initialized on first access from context's service provider.
+    /// Logger for this step, created from the context's service provider by <see cref="InitializeLogger"/> (at the start of
+    /// each execution). Read before that, it is a null logger, and that one is kept from then on.
     /// </summary>
     protected ILogger Logger => _logger ??= Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     /// <summary>
-    /// Initializes the logger from the context's service provider.
+    /// Initializes the logger from the context's service provider, unless <see cref="Logger"/> already has one.
     /// Called automatically during ExecuteAsync.
     /// </summary>
     protected void InitializeLogger(PipelineContext context)
@@ -137,7 +138,11 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     [JsonIgnore]
     public virtual string? DisplayEnd { get; set; }
 
-    /// <summary>Not configurable from YAML (a live object cannot come from JSON); hooks replace it.</summary>
+    /// <summary>
+    /// Extra enrichment called by the four enrichment methods before the matching hook. Not configurable from YAML (a live
+    /// object cannot come from JSON); YAML uses the enrichment hooks instead. Unlike a hook, an exception it throws is not caught
+    /// here: it propagates out of the step's execution.
+    /// </summary>
     [JsonIgnore]
     public virtual IEnrichable? Enrichable { get; set; }
 
@@ -188,6 +193,8 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// <summary>
     /// Hook to add OpenTelemetry tags before execution.
     /// Override in derived classes to add step-specific tags (e.g., LLM model, tools).
+    /// The base calls <see cref="Enrichable"/> (an exception propagates), then <see cref="StepHooks.EnrichActivityBefore"/>
+    /// (an exception is logged and ignored).
     /// </summary>
     protected internal virtual void EnrichActivityBefore(Activity? activity, IStepResult input, PipelineContext context)
     {
@@ -198,6 +205,8 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// <summary>
     /// Hook to add OpenTelemetry tags after execution.
     /// Override in derived classes to add result-specific tags (e.g., tokens used, cost).
+    /// The base calls <see cref="Enrichable"/> (an exception propagates), then <see cref="StepHooks.EnrichActivityAfter"/>
+    /// (an exception is logged and ignored).
     /// </summary>
     protected internal virtual void EnrichActivityAfter(Activity? activity, IStepResult result, PipelineContext context)
     {
@@ -208,6 +217,8 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// <summary>
     /// Hook to enrich the started event with step-specific data.
     /// Override in derived classes to add AdditionalData before execution begins.
+    /// The base calls <see cref="Enrichable"/> (an exception propagates), then <see cref="StepHooks.EnrichStarted"/>
+    /// (an exception is logged and the event as it was before the hook is used).
     /// </summary>
     protected virtual StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context)
     {
@@ -218,6 +229,8 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// <summary>
     /// Hook to enrich the completed event with step-specific data.
     /// Override in derived classes to add AdditionalData (e.g., tokens, cost).
+    /// The base calls <see cref="Enrichable"/> (an exception propagates), then <see cref="StepHooks.EnrichCompleted"/>
+    /// (an exception is logged and the event as it was before the hook is used).
     /// </summary>
     protected virtual IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context)
     {
@@ -226,8 +239,9 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     }
 
     /// <summary>
-    /// Enrichment hooks are observability: an exception is logged and swallowed because the observability
-    /// middleware calls them outside its own try, and a failing tag must not kill the step.
+    /// Enrichment hooks are observability: an exception is logged and swallowed, because a failing tag must not kill
+    /// the step (the observability middleware calls the "before" methods outside its own try, and would rethrow from the
+    /// "after" ones). Only the hook is guarded: <see cref="Enrichable"/> is called unguarded.
     /// </summary>
     private void RunEnrichHook(Action? hook, string name)
     {
@@ -268,7 +282,7 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     /// Post-processing of the result of one attempt, after <c>ExecuteAsync</c> and before validation. The
     /// default dispatches <see cref="StepHooks.PostProcess"/>: its own value is the result unchanged (<c>next</c> of an around hook); a hook
     /// of the after form runs at the end, with that result in <see cref="PostProcessArgs.Result"/>, and what it leaves there is returned.
-    /// An override that does not call <c>base</c> replaces the hook. Only called for results without error.
+    /// An override that does not call <c>base</c> replaces the hook. Only called for results without error and without suspension data.
     /// </summary>
     protected virtual Task<IStepResult> PostProcessAsync(IStepResult input, IStepResult result, PipelineContext context, int attempt, CancellationToken cancellationToken)
     {
@@ -279,7 +293,9 @@ public abstract class StepBase(string name, Type inputType, Type outputType) : I
     }
 
     /// <summary>
-    /// Finalization hook called once after all retries complete (success or final failure).
+    /// Finalization hook called once after all retries complete (success, final failure, or cancellation during an attempt),
+    /// before <see cref="StepHooks.OnFinalize"/>. It is not called when the cancellation arrives during the wait between
+    /// attempts or during validation: the <see cref="OperationCanceledException"/> propagates instead.
     /// Override in derived classes for cleanup logic (e.g., conversation cleanup in BaseLlmStep).
     /// <paramref name="result"/> is the step's final result (its output, or the last error).
     /// </summary>

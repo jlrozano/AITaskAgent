@@ -23,6 +23,9 @@ public sealed record ToolStartedEvent : ProgressEventBase
     /// </summary>
     public string? Display { get; init; }
 
-    /// <summary>Additional data added by derived tool classes.</summary>
+    /// <summary>
+    /// Additional data. <c>LlmTool</c> puts the call's raw JSON arguments under <c>LlmTool.ParametersDataKey</c>
+    /// (<c>"parameters"</c>); derived tool classes may add more (<c>EnrichStartedEvent</c>).
+    /// </summary>
     public Dictionary<string, object>? AdditionalData { get; init; }
 }

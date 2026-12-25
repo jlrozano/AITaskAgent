@@ -29,7 +29,10 @@ public static class PromptTemplateResolver
     /// and anything else is rendered as inline text. Without a provider it is always inline text.
     /// </param>
     /// <param name="input">Step input; its <c>Value</c> becomes <c>Input</c> in the model.</param>
-    /// <param name="context">Pipeline context; supplies metadata and the base directory for includes.</param>
+    /// <param name="context">
+    /// Pipeline context; supplies the metadata and the logger. It gives no base directory: an inline template's
+    /// relative include (<c>@[path]</c>) resolves against the working directory.
+    /// </param>
     /// <param name="templateProvider">Optional provider. When null, the raw text is rendered directly.</param>
     /// <param name="variables">Optional step-scoped variables merged into <c>Context</c>.</param>
     /// <returns>The rendered prompt, or an empty string when <paramref name="rawPrompt"/> is blank.</returns>
@@ -97,8 +100,8 @@ public static class PromptTemplateResolver
     /// Renders <paramref name="rawPrompt"/> as inline template text.
     /// </summary>
     private static string RenderInline(string rawPrompt, object model, ILogger logger) =>
-        // baseDirectory null: un @[ruta] relativo se resuelve contra el directorio de trabajo.
-        // CurrentStepPath es la ruta del paso en el árbol del pipeline, no un directorio.
+        // baseDirectory null: a relative @[path] resolves against the working directory.
+        // CurrentStepPath is the step's path in the pipeline tree, not a directory.
         TinyTemplateRendered.Render(rawPrompt, model, strictMode: false, baseDirectory: null,
             logger: logger) ?? rawPrompt;
 

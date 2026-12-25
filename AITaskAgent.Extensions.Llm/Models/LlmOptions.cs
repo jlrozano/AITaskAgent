@@ -5,6 +5,8 @@ namespace AITaskAgent.LLM.Models;
 
 /// <summary>
 /// Configuration options for LLM invocation.
+/// Nothing in the framework or in the bundled providers reads this type: the services receive an
+/// <see cref="LlmRequest"/>.
 /// </summary>
 public sealed record LlmOptions
 {
@@ -66,7 +68,6 @@ public sealed record LlmOptions
 
     /// <summary>
     /// Names of tools to make available to the LLM.
-    /// Tools will be resolved from IToolRegistry using these names.
     /// </summary>
     public string[]? ToolNames { get; init; }
 

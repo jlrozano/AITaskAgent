@@ -30,7 +30,7 @@ public class LlmRole
     /// </summary>
     public LlmInferenceSettings? Inference { get; init; } = null;
     /// <summary>
-    /// Fallbacks tried in order when a call fails.
+    /// Fallbacks tried in order when a call fails with a provider error.
     /// </summary>
     public IList<LlmFallback>? Fallbacks { get; init; } = null;
     /// <summary>
@@ -39,8 +39,9 @@ public class LlmRole
     public IList<ITool>? Tools { get; init; } = null;
 
     /// <summary>
-    /// Skills of the role (they are the agent's skills of <see cref="ToAgent"/>). From configuration,
-    /// <c>Roles:&lt;name&gt;:Skills</c> lists names looked up in the <see cref="ISkillRegistry"/>.
+    /// Skills of the role (they are the agent's skills of <see cref="ToAgent"/>). The configuration no longer builds
+    /// roles: the names of a legacy <c>Roles:&lt;name&gt;:Skills</c> are looked up in the <see cref="ISkillRegistry"/>
+    /// and become the skills of the <see cref="LlmAgent"/> of that name.
     /// </summary>
     public IList<SkillDefinition>? Skills { get; init; } = null;
 

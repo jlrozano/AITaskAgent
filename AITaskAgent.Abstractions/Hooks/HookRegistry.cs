@@ -50,6 +50,8 @@ public sealed class HookRegistry : IHookRegistry
     private readonly ConcurrentDictionary<string, (HookInfo Info, Delegate Hook)> _entries = new(StringComparer.Ordinal);
 
     /// <summary>Registers <paramref name="hook"/> under <paramref name="name"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or white space.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="hook"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The name is already registered.</exception>
     public HookRegistry Add(string name, HookKind kind, Delegate hook, string? description = null, string source = "host")
     {

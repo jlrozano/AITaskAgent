@@ -148,7 +148,7 @@ internal static class LlmEnvironmentBinder
 
         // FallbackProviders is documented as functional on IOptions<LlmEnvironment>.Value, so
         // the raw, unresolved settings must actually land on options, not just the resolved
-        // globalFallbacks used internally to seed roles below.
+        // globalFallbacks used internally to seed the profiles below.
         options.FallbackProviders.AddRange(raw.FallbackProviders);
 
         // 2. Build the profiles (and, from a legacy Roles entry, its agent)

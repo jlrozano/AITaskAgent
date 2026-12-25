@@ -25,8 +25,8 @@ namespace AITaskAgent.CSharp;
 /// an <c>Environment.Exit</c> ends the host and an endless loop cannot be stopped (cancellation is cooperative: use
 /// <see cref="StepCall.CancellationToken"/>). That is why a package that carries C# has to be trusted before it runs
 /// (<see cref="ICSharpExecutionPolicy"/>, asked here with <see cref="CSharpExecutionKind.Step"/> before the method runs).</para>
-/// <para>It derives from <see cref="StepBase"/> and not from <c>DelegatedStep</c>: the latter carries no
-/// <see cref="CancellationToken"/> and, closed over <see cref="IStepResult"/>, makes two overloads of <c>ExecuteAsync</c> collide.</para>
+/// <para>It derives from <see cref="StepBase"/> and not from <c>DelegatedStep</c>: the latter, closed over
+/// <see cref="IStepResult"/>, makes two overloads of <c>ExecuteAsync</c> collide.</para>
 /// </remarks>
 [StepTag("CSharpStep")]
 [Description("Runs C# in the host process; the code is the body of a method that receives the StepCall (context, previous result) and returns an IStepResult.")]

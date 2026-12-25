@@ -9,19 +9,19 @@ namespace OpenAILLmService.Normalization;
 public interface IReasoningExtractor
 {
     /// <summary>
-    /// Streaming: procesa un chunk y devuelve contenido y reasoning separados.
-    /// El estado entre chunks se mantiene en TagExtractionContext.
+    /// Streaming: processes one chunk and returns content and reasoning separately.
+    /// State between chunks is kept in the <see cref="TagExtractionContext"/>.
     /// </summary>
     ChunkResult ProcessChunk(string delta, TagExtractionContext ctx);
 
     /// <summary>
-    /// Flush al final del stream: libera cualquier PendingBuffer retenido.
+    /// Flush when a choice closes (its finish_reason or the end of the stream): releases any text still held.
     /// </summary>
     ChunkResult Flush(TagExtractionContext ctx);
 
     /// <summary>
-    /// Post-ensamblado (non-streaming): normaliza LlmResponse moviendo
-    /// reasoning de Content a Reasoning.
+    /// Post-assembly (non-streaming): normalizes an <see cref="LlmResponse"/> by moving
+    /// reasoning from Content to Reasoning.
     /// </summary>
     LlmResponse NormalizeAssembled(LlmResponse response);
 }

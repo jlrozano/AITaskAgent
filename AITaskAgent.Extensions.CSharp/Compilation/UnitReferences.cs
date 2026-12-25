@@ -7,7 +7,7 @@ namespace AITaskAgent.CSharp;
 /// <summary>
 /// The assemblies the author's code compiles against: an allowlist of the running runtime's assemblies (the implementation
 /// assemblies, as a runtime without an SDK has no reference pack) and of the framework's. Not the whole runtime: no
-/// <c>System.Diagnostics.Process</c>, <c>System.Net.*</c> or <c>System.Console</c>. That stops honest mistakes, not malice
+/// <c>System.Diagnostics.Process</c>, <c>System.Net.*</c> (except <c>System.Net.Primitives</c>) or <c>System.Console</c>. That stops honest mistakes, not malice
 /// (reflection reaches anything the process can).
 /// </summary>
 internal static class UnitReferences

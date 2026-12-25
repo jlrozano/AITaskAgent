@@ -6,11 +6,13 @@ using System.Text.RegularExpressions;
 namespace AITaskAgent.LLM.Support;
 
 /// <summary>
-/// Parser que extrae tool calls en formato XML inline del contenido de respuesta LLM.
-/// Compatible con modelos como GLM que devuelven tool calls como XML en lugar de formato OpenAI.
-/// Soporta formatos:
-/// 1. XML estandar: tool_name tags con contenido
-/// 2. Formato GLM: pipe-delimited con arg_key/arg_value
+/// Parser that extracts tool calls written inline in the content of an LLM response.
+/// For models such as GLM that return tool calls as text instead of in the OpenAI format.
+/// Supported formats:
+/// 1. GLM pipe-delimited tags (<c>&lt;|tool&gt;...&lt;|/tool|&gt;</c>) and the GLM <c>&lt;tool_call&gt;tool</c> wrapper,
+///    with arg_key/arg_value pairs or JSON;
+/// 2. Plain XML: a tag named after the tool, with attributes, child elements or JSON as content;
+/// 3. JSON: a bare object or array, or one inside <c>&lt;tool_call&gt;...&lt;/tool_call&gt;</c>.
 /// </summary>
 public static class ToolCallXmlParser
 {
@@ -44,7 +46,7 @@ public static class ToolCallXmlParser
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
-    /// Parses the tool calls the model wrote as text in its reply, keeping only the names in <paramref name="toolNames"/>. Tries the GLM format, then the JSON wrapper, then XML tags.
+    /// Parses the tool calls the model wrote as text in its reply, keeping only the names in <paramref name="toolNames"/>. Tries the GLM pipe-delimited format, then the GLM <c>&lt;tool_call&gt;tool</c> wrapper, then XML tags, then JSON (<see cref="ParseJsonInContentToolCalls"/>); the first format that yields a call wins. Tag names match a tool name exactly or with <c>-</c> and <c>_</c> taken as equal, ignoring case.
     /// </summary>
     /// <param name="content">Text of the model's reply.</param>
     /// <param name="toolNames">Names of the tools that may be called.</param>
@@ -104,7 +106,7 @@ public static class ToolCallXmlParser
             }
         }
 
-        // JSON-in-content formats (Nemotron, Llama, etc.) — intentar si ningún formato anterior tuvo éxito
+        // JSON-in-content formats (Nemotron, Llama, etc.) — tried only when no earlier format matched
         if (toolCalls.Count == 0)
             toolCalls.AddRange(ParseJsonInContentToolCalls(content, toolNames));
 
@@ -112,9 +114,13 @@ public static class ToolCallXmlParser
     }
 
     /// <summary>
-    /// Parsea tool calls embebidas como JSON puro en content.
-    /// Soporta: {"name":…,"arguments":{…}}, [{"name":…}], y &lt;tool_call&gt;{JSON}&lt;/tool_call&gt;.
+    /// Parses tool calls embedded as plain JSON in the content, keeping only the names in <paramref name="toolNames"/>.
+    /// Supports: {"name":…,"arguments":{…}}, [{"name":…}], and &lt;tool_call&gt;{JSON}&lt;/tool_call&gt;. A bare object or
+    /// array must be the whole content (after trimming); only the first <c>&lt;tool_call&gt;</c> block is read.
     /// </summary>
+    /// <param name="content">Text of the model's reply.</param>
+    /// <param name="toolNames">Names of the tools that may be called.</param>
+    /// <returns>The tool calls found. Empty when there are none or the JSON is not valid.</returns>
     public static List<ToolCall> ParseJsonInContentToolCalls(string content, HashSet<string> toolNames)
     {
         if (string.IsNullOrWhiteSpace(content) || toolNames.Count == 0)
@@ -130,7 +136,7 @@ public static class ToolCallXmlParser
             return TryParseJsonToolCallToken(inner, toolNames);
         }
 
-        // 2. JSON puro (objeto o array)
+        // 2. Plain JSON (object or array)
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
             return TryParseJsonToolCallToken(trimmed, toolNames);
 
@@ -167,8 +173,8 @@ public static class ToolCallXmlParser
 
     private static ToolCall? ParseSingleJsonToolCall(JObject obj, HashSet<string> toolNames)
     {
-        // Formato: {"name":"tool","arguments":{...}}  (Nemotron/Llama)
-        // Formato: {"type":"function","function":{"name":"tool","arguments":"..."}}  (OpenAI-style)
+        // Format: {"name":"tool","arguments":{...}}  (Nemotron/Llama)
+        // Format: {"type":"function","function":{"name":"tool","arguments":"..."}}  (OpenAI-style)
         string? name = obj["name"]?.Value<string>()
                     ?? obj["tool_name"]?.Value<string>();
 
@@ -284,13 +290,13 @@ public static class ToolCallXmlParser
     }
 
     /// <summary>
-    /// Busca un tool que sea equivalente al tagName normalizando guiones y underscores.
-    /// Solo aplica equivalencia guion-underscore, no substring matching genérico
-    /// para evitar falsos positivos (ej: &lt;file&gt; matcheando view_file).
+    /// Finds a tool equivalent to tagName, ignoring case and treating hyphens and underscores as equal.
+    /// Only that equivalence applies, no generic substring matching, to avoid false positives
+    /// (e.g. &lt;file&gt; matching view_file).
     /// </summary>
     private static string? FindBestToolMatch(string tagName, HashSet<string> toolNames)
     {
-        // Normalizar: tratar guiones y underscores como equivalentes
+        // Normalize: treat hyphens and underscores as equivalent
         var tagNormalized = tagName.ToLowerInvariant().Replace('-', '_');
 
         foreach (var toolName in toolNames)
@@ -306,7 +312,8 @@ public static class ToolCallXmlParser
     }
 
     /// <summary>
-    /// Removes the tool-call markup of the tools in <paramref name="toolNames"/> from the text.
+    /// Removes the tool-call markup of the tools in <paramref name="toolNames"/> from the text: the GLM formats and the
+    /// XML tags. JSON tool calls (bare, or inside <c>&lt;tool_call&gt;</c>) are left in the text.
     /// </summary>
     /// <param name="content">Text of the model's reply.</param>
     /// <param name="toolNames">Names of the tools whose markup is removed.</param>

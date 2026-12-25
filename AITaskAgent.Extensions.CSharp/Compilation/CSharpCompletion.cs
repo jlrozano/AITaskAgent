@@ -21,7 +21,7 @@ public sealed record CSharpCompletionItem(string Label, string Kind, string? Det
     /// <summary>The summary of the symbol's XML documentation, as plain text, when its assembly ships one; null otherwise. Additive (2026-10-23).</summary>
     public string? Documentation { get; init; }
 
-    /// <summary>The full metadata name of the type that declares the member (<c>AITaskAgent.Core.Hooks.PostProcessArgs</c>), or null for a type or namespace. Additive (2026-10-23).</summary>
+    /// <summary>The namespace-qualified metadata name of the type that declares the member (<c>AITaskAgent.Core.Hooks.PostProcessArgs</c>; a nested type without its outer types), or null for a type or namespace. Additive (2026-10-23).</summary>
     public string? Container { get; init; }
 }
 
@@ -40,7 +40,7 @@ public sealed partial class CSharpUnitCompiler
     /// <summary>
     /// Completes the identifier at the caret of a step body or of the shared file, with the symbols the unit would bind there (the same
     /// compilation as <see cref="CompileAsync"/>: references, usings, schema classes, shared file and generated step method). Nothing is
-    /// emitted, loaded or cached. <paramref name="context"/> gives the shared file and the schemas (its steps are ignored; for the shared
+    /// emitted or loaded and no build is cached (the generated schema classes and the reference files are reused across calls). <paramref name="context"/> gives the shared file and the schemas (its steps are ignored; for the shared
     /// file itself, the request's text replaces <see cref="CSharpUnitSources.Shared"/>). Symbols only: keywords and snippets are the client's.
     /// </summary>
     public async Task<CSharpCompletionList> CompleteAsync(CSharpUnitSources context, CSharpCompletionRequest request, CancellationToken ct = default)

@@ -15,6 +15,7 @@ public static class ToolRegistryExtensions
     /// <param name="provider">The MCP tool provider (must be connected).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Number of tools registered.</returns>
+    /// <exception cref="InvalidOperationException">The provider is not connected.</exception>
     public static async Task<int> RegisterMcpToolsAsync(
         this ITools registry,
         IMcpToolProvider provider,
@@ -45,6 +46,7 @@ public static class ToolRegistryExtensions
     /// <param name="providers">The MCP tool providers (must be connected).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Total number of tools registered.</returns>
+    /// <exception cref="InvalidOperationException">A provider is not connected; the tools of the providers before it stay registered.</exception>
     public static async Task<int> RegisterMcpToolsAsync(
         this ITools registry,
         IEnumerable<IMcpToolProvider> providers,

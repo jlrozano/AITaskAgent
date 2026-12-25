@@ -14,8 +14,8 @@ namespace AITaskAgent.LLM.Configuration;
 public sealed class LlmEnvironment : ILlmAgentResolver
 {
     /// <summary>
-    /// Available connection provider.
-    /// Key = target name, Value = connection credentials and provider-specific defaults.
+    /// The configured providers.
+    /// Key = provider name, Value = its connection data, inference defaults, models and service.
     /// </summary>
     public Dictionary<string, LlmProvider> Providers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -64,7 +64,8 @@ public sealed class LlmEnvironment : ILlmAgentResolver
     }
 
     /// <summary>
-    /// Fallback providers declared at the root of the configuration section. The binder adds them to the environment.
+    /// Fallback providers declared at the root of the configuration section, as written. The binder uses them as the
+    /// fallbacks of every profile that declares none of its own (<c>Fallbacks</c> absent or empty).
     /// </summary>
     public List<FallbackProviderSettings> FallbackProviders { get; init; } = [];
 

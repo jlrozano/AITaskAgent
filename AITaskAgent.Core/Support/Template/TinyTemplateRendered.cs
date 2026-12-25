@@ -12,8 +12,8 @@ namespace AITaskAgent.Support.Template;
 public sealed partial class TinyTemplateRendered : ITemplateRendered
 {
     // {{ property }} / {{ object.property }} / {{ dict['Key'] }}
-    // Soporta pipe: {{ value | filter }} / {{ value | filter "arg" }}
-    // Soporta default legacy: {{ value ?? fallback }}
+    // Supports pipes: {{ value | filter }} / {{ value | filter "arg" }}
+    // Supports the legacy default: {{ value ?? fallback }}
     private static readonly Regex TemplatePattern = TemplateRegex();
 
     private static readonly Regex FileIncludePattern = FileIncludeRegex();
@@ -31,8 +31,8 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
     [ThreadStatic]
     private static List<string>? _includeChain;
 
-    // Serializer que convierte propiedades C# a lowercase (SomeProperty → someproperty)
-    // Los diccionarios mantienen sus keys literales — se acceden con ['Key']
+    // Serializer that lowercases C# property names (SomeProperty → someproperty).
+    // Dictionaries keep their keys literally; they are read with ['Key'] (or case-insensitively, see SelectTokenIgnoreCase).
     private static readonly JsonSerializer LowercaseSerializer = JsonSerializer.Create(new JsonSerializerSettings
     {
         ContractResolver = new DefaultContractResolver
@@ -42,14 +42,27 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
         ReferenceLoopHandling = ReferenceLoopHandling.Ignore
     });
 
+    /// <summary>
+    /// Renders <paramref name="template"/> against <paramref name="obj"/>: removes <c>{{# ... #}}</c> comments, resolves
+    /// <c>{{ include 'path' }}</c>, interpolates <c>{{ path }}</c> placeholders (with <c>| filter</c> chains and
+    /// <c>?? default</c>), then resolves legacy <c>@[path]</c> includes. A null or blank template, or one longer than
+    /// 2,000,000 characters, is returned unchanged; Scriban directives (<c>for</c>, <c>if</c>, <c>end</c>...) are left as written.
+    /// </summary>
     /// <param name="template">Template text.</param>
     /// <param name="obj">Model; properties are lowercased, dictionary keys stay literal.</param>
-    /// <param name="strictMode">Throw on a missing include instead of leaving it in place.</param>
-    /// <param name="baseDirectory">Base for relative includes; null means the working directory.</param>
+    /// <param name="strictMode">
+    /// Throw when an include fails (missing file, outside <paramref name="baseDirectory"/>, cycle, too deep). Without it a
+    /// missing include is left in place and any other include failure renders as <c>[Error reading path]</c>.
+    /// </param>
+    /// <param name="baseDirectory">
+    /// Base for relative includes, and the folder every include must stay inside; null means the working directory, with
+    /// no confinement (absolute paths are accepted).
+    /// </param>
     /// <param name="logger">
     /// Optional. When supplied, a <c>{{ placeholder }}</c> that resolves to nothing (and has no
     /// <c>??</c> default) leaves a warning with its name; the rendered text is unchanged.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null and the template is not blank.</exception>
     public static string Render(string template, object obj, bool strictMode = false, string? baseDirectory = null, ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(template))
@@ -59,7 +72,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
 
         ArgumentNullException.ThrowIfNull(obj);
 
-        // Propiedades C# → lowercase. Keys de diccionario → literales.
+        // C# properties → lowercase. Dictionary keys → literal.
         var jToken = JToken.FromObject(obj, LowercaseSerializer);
         return RenderInternal(template, jToken, strictMode, baseDirectory, logger);
     }
@@ -79,7 +92,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
             return template;
         }
 
-        // Pass 0: Eliminar comentarios {{# ... #}}
+        // Pass 0: remove {{# ... #}} comments
         var result = ScribanCommentPattern.Replace(template, string.Empty);
 
         // Pass 1: {{ include 'path' }}
@@ -89,7 +102,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
             return ResolveFileInclude(rawPath, match.Value, rootToken, strictMode, baseDirectory, logger);
         });
 
-        // Pass 2: Interpolación {{ property }} / {{ property | filter }} / {{ dict['Key'] }}
+        // Pass 2: interpolation {{ property }} / {{ property | filter }} / {{ dict['Key'] }}
         result = TemplatePattern.Replace(result, match =>
         {
             var expr = match.Groups[1].Value.Trim();
@@ -103,7 +116,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
 
             try
             {
-                // Convertir sintaxis Scriban dict['Key'] → JPath dict.Key
+                // Convert the Scriban syntax dict['Key'] → JPath dict.Key
                 var jpath = ToJPath(expr);
                 var token = rootToken.SelectToken(jpath) ?? SelectTokenIgnoreCase(rootToken, jpath);
                 List<(string Name, string Arg)> filters = pipeExpr is null ? [] : ParseFilters(pipeExpr, logger);
@@ -154,16 +167,15 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
     }
 
     /// <summary>
-    /// Resuelve un JPath descendiendo segmento a segmento, probando primero la coincidencia exacta
-    /// y luego la insensible a mayúsculas.
+    /// Resolves a JPath segment by segment, matching each property name case-insensitively
+    /// (the caller tries the exact <c>SelectToken</c> first).
     /// </summary>
     /// <remarks>
-    /// Hace falta porque un mismo path puede mezclar dos convenciones: las propiedades C# se
-    /// serializan en minúsculas (<c>Content</c> → <c>content</c>) mientras que las claves de
-    /// diccionario conservan su literal. Ni <c>SelectToken(path)</c> ni
-    /// <c>SelectToken(path.ToLower())</c> resuelven <c>{{Data.OriginalKey}}</c>: al primero le
-    /// estorba <c>Data</c> y al segundo <c>OriginalKey</c>. Yendo por segmentos, cada tramo se
-    /// resuelve con la convención que le toque.
+    /// Needed because one path can mix two conventions: C# properties are serialized in lower case
+    /// (<c>Content</c> → <c>content</c>) while dictionary keys keep their literal form. Neither
+    /// <c>SelectToken(path)</c> nor <c>SelectToken(path.ToLower())</c> resolves <c>{{Data.OriginalKey}}</c>: the
+    /// first trips over <c>Data</c> and the second over <c>OriginalKey</c>. Going segment by segment, each part
+    /// resolves with its own convention.
     /// </remarks>
     internal static JToken? SelectTokenIgnoreCase(JToken root, string jpath)
     {
@@ -176,7 +188,7 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
                 return null;
             }
 
-            // Un segmento puede traer índices de array pegados: items[0][1]
+            // A segment may carry array indices attached to it: items[0][1]
             var name = segment;
             var bracket = segment.IndexOf('[');
             var indices = "";
@@ -206,11 +218,11 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
     }
 
     /// <summary>
-    /// Convierte expresión Scriban a JPath compatible con SelectToken.
+    /// Converts a Scriban expression to a JPath that SelectToken accepts.
     /// dict['Key']   → dict.Key
     /// dict["Key"]   → dict.Key
-    /// input.arr[0]  → input.arr[0]  (índice numérico, ya es JPath válido)
-    /// context.mykey → context.mykey (sin cambios)
+    /// input.arr[0]  → input.arr[0]  (numeric index, already a valid JPath)
+    /// context.mykey → context.mykey (unchanged)
     /// </summary>
     private static string ToJPath(string expr)
     {
@@ -471,9 +483,9 @@ public sealed partial class TinyTemplateRendered : ITemplateRendered
 }
 
 /// <summary>
-/// NamingStrategy que convierte propiedades C# a lowercase puro.
+/// NamingStrategy that turns C# property names into plain lower case.
 /// SomeProperty → someproperty
-/// Los diccionarios NO pasan por aquí — sus keys se usan literalmente.
+/// Dictionaries do NOT go through it: their keys are used literally.
 /// </summary>
 internal sealed class LowercaseNamingStrategy : NamingStrategy
 {

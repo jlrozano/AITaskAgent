@@ -40,8 +40,9 @@ public class OpenAIResponsesLlmService : OpenAILlmService
     public override string Name => "openai-responses";
 
     /// <summary>
-    /// The properties of a provider that uses this service: the connection of <see cref="OpenAILlmService"/> and what
-    /// <see cref="BuildResponsesRequestBody"/> reads. Models are listed as the base class does.
+    /// The properties of a provider that uses this service: <c>BaseUrl</c> (optional here, defaulting to
+    /// <see cref="OpenAILlmService.DefaultBaseUrl"/>), <c>ApiKey</c> and what <see cref="BuildResponsesRequestBody"/> reads.
+    /// Models are listed as the base class does.
     /// </summary>
     public override LlmProviderDescription Describe() => new(
         OpenAIProviderSchemas.Create("OpenAI Responses API.")

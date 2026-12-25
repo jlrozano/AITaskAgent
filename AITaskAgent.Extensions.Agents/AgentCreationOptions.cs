@@ -93,6 +93,6 @@ public sealed record AgentCreationOptions
     /// <summary>The persistent library. Null: <see cref="LibraryDirectory"/>, else the <see cref="IAgentLibrary"/> of the run's services, else none.</summary>
     public IAgentLibrary? Library { get; init; }
 
-    /// <summary>A folder for a <see cref="FileAgentLibrary"/> (one JSON file per agent), when <see cref="Library"/> is null.</summary>
+    /// <summary>A folder for a <see cref="FileAgentLibrary"/> (one <c>.md</c> agent file per agent), when <see cref="Library"/> is null.</summary>
     public string? LibraryDirectory { get; init; }
 }

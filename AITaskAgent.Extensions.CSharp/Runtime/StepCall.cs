@@ -11,8 +11,8 @@ namespace AITaskAgent.CSharp;
 
 /// <summary>
 /// What the generated method of a <c>CSharpStep</c> receives: the same things a <c>DelegatedStep</c> gets (the step, the
-/// previous result, the <see cref="PipelineContext"/>, the attempt, the last result) plus the services of the run, the
-/// cancellation token and helpers to build the result. The body of the step must return an <see cref="IStepResult"/>.
+/// previous result, the <see cref="PipelineContext"/>, the attempt, the last result, the cancellation token) plus the services
+/// of the run and helpers to build the result. The body of the step must return an <see cref="IStepResult"/>.
 /// </summary>
 public sealed class StepCall
 {

@@ -144,6 +144,8 @@ public interface IExtensionBuilder
     /// <param name="type">The class whose public instance methods scripts may call.</param>
     /// <param name="factory">Creates the instance from the run's services; null = <c>ActivatorUtilities.CreateInstance</c>.</param>
     /// <param name="description">What it offers, for catalogs.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or not a valid script object name.</exception>
     IExtensionBuilder AddScriptObject(string name, Type type, Func<IServiceProvider, object>? factory = null, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(type);

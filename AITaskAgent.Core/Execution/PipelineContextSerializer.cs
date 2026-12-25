@@ -26,7 +26,9 @@ namespace AITaskAgent.Core.Execution;
 /// <c>Runtime</c>): <see cref="Deserialize"/> writes the data onto a fresh context built by the
 /// resuming process, which supplies them. Also not kept: the step path stack (empty between runs),
 /// the <c>NextSteps</c> of cached results (a cached step has already run its children), the
-/// exception of a result's <c>Error</c> (only its message), and properties of type
+/// exception of a result's <c>Error</c> (only its message), the metadata entries that only live while
+/// a resumed step runs (the pending resume input and the resume response), result properties marked <see cref="JsonIgnoreAttribute"/>
+/// or typed as a step, and properties of type
 /// <see cref="JsonSchema"/> (the run-time schema of a <see cref="JsonStepResult"/>: a cached result
 /// is not validated again).</para>
 /// <para><b>Values.</b> Every value (metadata entry, result value, result property) is stored with
@@ -145,7 +147,11 @@ public static class PipelineContextSerializer
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The document is not one this version writes, names a type that cannot be found, or was saved
-    /// from a context type <paramref name="target"/> is not.
+    /// from a context type <paramref name="target"/> is not; a stored value or result is malformed; or the document
+    /// carries extension state that the context cannot restore.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// A stored value names a live type (see the remarks), or a stored result type has no constructor taking the step.
     /// </exception>
     public static PipelineContext FromJson(JObject document, PipelineContext target)
     {

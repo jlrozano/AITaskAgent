@@ -198,8 +198,9 @@ internal sealed class HookBinder(IServiceProvider services, SchemaRegistry schem
     }
 
     /// <summary>
-    /// A registered hook for <paramref name="slot"/>: of the property's type, or of the slot's "after" form (adapted with
-    /// <see cref="HookForms.AfterAsAround"/>); otherwise the error says which of the forms the slot takes.
+    /// A registered hook for <paramref name="slot"/>: of the property's type, or of the slot's "after" form returning exactly
+    /// <see cref="Task"/> (adapted with <see cref="HookForms.AfterAsAround"/>; an after-form method returning <c>Task&lt;T&gt;</c>
+    /// is not bound); otherwise the error says which of the forms the slot takes.
     /// </summary>
     private Delegate ResolveSlot(string name, HookSlot slot, string id, string type, JToken at)
     {
@@ -244,7 +245,10 @@ internal sealed class HookBinder(IServiceProvider services, SchemaRegistry schem
         => services.GetServices<IValidatorFactory>()
             .FirstOrDefault(f => !string.IsNullOrEmpty(f.Prefix) && f.Prefix != SchemaPrefix && name.StartsWith(f.Prefix, StringComparison.Ordinal));
 
-    /// <summary>Runs a factory; its <see cref="InvalidOperationException"/> becomes a build error that names the step.</summary>
+    /// <summary>
+    /// Runs a factory; its <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/> becomes a build error that
+    /// names the step.
+    /// </summary>
     private static T Build<T>(Func<T> create, string name, string id, string type, string label)
     {
         try

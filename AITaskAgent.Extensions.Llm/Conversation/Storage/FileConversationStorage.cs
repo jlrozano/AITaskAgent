@@ -104,7 +104,8 @@ public sealed class FileConversationStorage : IConversationStorage
     }
 
     /// <summary>
-    /// Lists all conversation IDs stored on disk.
+    /// Lists all conversation IDs stored on disk, as their file names: an ID with characters that are invalid
+    /// in a file name comes back with each of them replaced by <c>_</c>.
     /// </summary>
     public Task<IEnumerable<string>> ListConversationsAsync(
         CancellationToken cancellationToken = default)

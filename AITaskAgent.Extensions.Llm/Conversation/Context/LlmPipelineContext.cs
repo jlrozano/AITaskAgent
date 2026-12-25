@@ -90,8 +90,8 @@ public record LlmPipelineContext : PipelineContext, IPersistableContextState
             return this;
         }
 
-        // The token counter, logger and options come from the fresh conversation this context was
-        // built with in the resuming process; only the data comes from storage.
+        // The token counter comes from the fresh conversation this context was built with in the
+        // resuming process, the logger and options from its services; only the data comes from storage.
         ConversationContext conversation = new(
             snapshot.MaxTokens,
             Conversation.History.TokenCounter,

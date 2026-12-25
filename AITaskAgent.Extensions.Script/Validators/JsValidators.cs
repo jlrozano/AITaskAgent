@@ -13,7 +13,8 @@ using System.Text.RegularExpressions;
 namespace AITaskAgent.Script.Validators;
 
 /// <summary>
-/// Limits of every JavaScript validator call of a host (architecture §18.7): a validator is a name in the YAML, it has no properties of its own.
+/// Limits of every JavaScript validator and JavaScript hook call of a host (architecture §18.7, §18.8): a validator or hook is a name in the
+/// YAML, it has no properties of its own.
 /// Registered with <c>ConfigureJsValidators</c>; the defaults apply without it. Same ranges as a <c>ScriptStep</c>'s.
 /// </summary>
 public sealed class JsValidatorOptions

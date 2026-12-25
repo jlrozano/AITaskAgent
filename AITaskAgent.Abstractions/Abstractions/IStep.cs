@@ -10,7 +10,10 @@ public interface IStep
     /// <summary>Gets the step name for observability.</summary>
     string Name { get; }
 
-    /// <summary>Gets the resume capability for this step.</summary>
+    /// <summary>
+    /// Gets the resume capability for this step, or null. A step whose result carries <c>SuspendInfo</c> while this is
+    /// null makes the pipeline throw <see cref="InvalidOperationException"/>.
+    /// </summary>
     IResume? Resume { get; }
     /// <summary>
     /// Gets the total number of attempts allowed for the step (1 = a single attempt, no retries).

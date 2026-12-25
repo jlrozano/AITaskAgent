@@ -16,7 +16,10 @@ namespace AITaskAgent.NugetLoader;
 /// <param name="Manifest">Its manifest (null when a problem stops it).</param>
 /// <param name="Tree">Its files and tree hash (null when it could not be hashed).</param>
 /// <param name="Contributions">What it contributes, from metadata (null when it was not scanned).</param>
-/// <param name="Problems">Everything wrong, warnings included (<c>legacy-manifest</c>, <c>info-mismatch</c>…).</param>
+/// <param name="Problems">
+/// Everything wrong that the manifest, the hash and the metadata scan found, warnings included (<c>legacy-manifest</c>,
+/// <c>ignored-extension</c>…). The extension is not run, so <c>info-mismatch</c> and <c>info-failed</c> never appear here.
+/// </param>
 public sealed record FolderInspection(string Folder, PluginManifest? Manifest, PluginFolderTree? Tree, PluginContributions? Contributions, IReadOnlyList<LoadProblem> Problems);
 
 /// <summary>
@@ -29,9 +32,10 @@ public sealed record FolderInspection(string Folder, PluginManifest? Manifest, P
 /// </summary>
 /// <remarks>
 /// <para>Nothing of a plugin is loaded before the trust policy approves it (or its exact content was approved before): resolving,
-/// materializing, hashing and scanning only read files (no <see cref="Assembly"/> of the plugin is loaded before approval). No type of the
-/// plugin is instantiated by the loader; after approval each step type is described once (<see cref="IStepRegistry.Describe(Type)"/>, as any
-/// catalog does), which constructs the custom attributes declared on it.</para>
+/// materializing, hashing and scanning only read files (no <see cref="Assembly"/> of the plugin is loaded before approval). After approval
+/// the only type of the plugin the loader instantiates is its <see cref="IExtension"/>, when it has one (and runs its <c>Info()</c> and
+/// <c>Register</c>); each step type is described once (<see cref="IStepRegistry.Describe(Type)"/>, as any catalog does), which constructs
+/// the custom attributes declared on it.</para>
 /// <para>All or nothing: a plugin whose step tag, hook name or response type name belongs to another owner (another plugin or the host) is
 /// not registered at all, and the problem <c>collision</c> names both owners; <see cref="PluginLoaderOptions.Accept"/> can refuse it too
 /// (tool names). Adding is live; removing or updating a plugin needs a restart (<see cref="LoadReport.RestartRequired"/>,
@@ -74,7 +78,11 @@ public sealed class PluginLoader
         _store = new PluginStore(options.InstallDirectory, options.LegacyStepPackagesDirectory);
     }
 
-    /// <summary>Raised after a plugin changed what is registered or installed (a new plugin loaded, an update recorded for the next start).</summary>
+    /// <summary>
+    /// Raised after an install changed what is registered or recorded (a new plugin loaded, an update recorded for the next start), and after
+    /// every reload by <see cref="LoadInstalledAsync"/> that got past approval, even when nothing of it could be registered. Not raised by
+    /// <see cref="RemoveAsync"/>.
+    /// </summary>
     /// <remarks>Raised on the thread of the operation; an exception of a handler is logged and does not fail the operation.</remarks>
     public event EventHandler<LoadReport>? PluginsChanged;
 
@@ -167,10 +175,14 @@ public sealed class PluginLoader
 
     /// <summary>
     /// Installs the NuGet plugin <paramref name="id"/> at <paramref name="version"/> (a NuGet version or range, never floating: architecture
-    /// §16.1). A lock already written for exactly this request is reused (nothing is resolved); otherwise the package is resolved against the
-    /// sources, which needs <see cref="PluginLoaderOptions.AllowNetwork"/>.
+    /// §16.1). A lock already written for exactly this request is reused (nothing is resolved), and so is the lock of the installed version
+    /// when that version satisfies the request; otherwise the package is resolved against the sources, which needs
+    /// <see cref="PluginLoaderOptions.AllowNetwork"/>.
     /// </summary>
-    /// <returns>What happened; problems are reported, not thrown (only cancellation is).</returns>
+    /// <returns>
+    /// What happened; problems of the request, the packages and the install folder are reported, not thrown (cancellation and an exception
+    /// of the trust policy are).
+    /// </returns>
     public async Task<LoadReport> InstallAsync(string id, string version, CancellationToken cancellationToken = default)
     {
         NugetRequirement requirement = new(id?.Trim() ?? string.Empty, version?.Trim() ?? string.Empty);
@@ -198,7 +210,11 @@ public sealed class PluginLoader
     /// Installs the folder plugin of <paramref name="folder"/> (its manifest's id, else <paramref name="id"/>, else the folder name). The whole
     /// tree is hashed and approved; the folder is used in place (nothing is copied) and recorded in <c>plugins.json</c>.
     /// </summary>
-    /// <returns>What happened; problems are reported, not thrown (only cancellation is).</returns>
+    /// <returns>
+    /// What happened; problems of the folder and the install folder are reported, not thrown (cancellation and an exception of the trust
+    /// policy are).
+    /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="folder"/> is null, empty or whitespace.</exception>
     public async Task<LoadReport> InstallFolderAsync(string folder, string? id = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
@@ -259,6 +275,8 @@ public sealed class PluginLoader
     /// Removes <paramref name="id"/> from <c>plugins.json</c> (and its locks) so the next start does not load it. Its types stay loaded and
     /// registered in this process until it restarts. A folder plugin's folder is not touched.
     /// </summary>
+    /// <exception cref="IOException"><c>plugins.json</c> or its lock file cannot be written (unlike the install methods, not reported as <c>store-failed</c>).</exception>
+    /// <exception cref="UnauthorizedAccessException"><c>plugins.json</c> cannot be written for lack of access.</exception>
     public async Task<RemoveResult> RemoveAsync(string id, CancellationToken cancellationToken = default)
     {
         string trimmed = id?.Trim() ?? string.Empty;
@@ -302,6 +320,7 @@ public sealed class PluginLoader
     /// for that version or the NuGet cache already have that id and version with other content, and an install reuses them without reading
     /// any source. Problem <c>package-conflict</c> (what is in the way and what to do); null when nothing is.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="id"/> or <paramref name="sha512"/> is blank, or <paramref name="version"/> is not a version.</exception>
     public LoadProblem? ContentConflict(string id, string version, string sha512)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -1522,7 +1541,8 @@ public sealed class PluginLoader
     /// approved hash. The checked bytes of <paramref name="direct"/>'s own assemblies go to <paramref name="verified"/>, so those are what is
     /// loaded; the SHA-512 of every checked file (dependencies and native libraries too) goes to <paramref name="approvedFiles"/>, which the
     /// load context checks again when it reads a dependency or a native library later (a file replaced after this check is not loaded).
-    /// Only the entries whose file name is one of the extracted files are decompressed, each and all together within
+    /// Only the entries whose file name is one of the extracted files (and every <c>plugin/</c> entry of a package shaped as a plugin folder) are
+    /// decompressed, each and all together within
     /// <see cref="PluginLoaderOptions.MaxExtractedEntryBytes"/> / <see cref="PluginLoaderOptions.MaxExtractedPackageBytes"/> (bytes really read).
     /// </summary>
     private LoadProblem? ContentProblem(NugetEnvironment environment, NugetLockPackage direct, Dictionary<string, byte[]> verified, Dictionary<string, string>? approvedFiles = null)

@@ -32,7 +32,7 @@ public static partial class AITaskAgentConstants
         /// <summary>Tag for retry attempt number.</summary>
         public const string Attempt = "step.attempt";
 
-        /// <summary>Tag for maximum retry count.</summary>
+        /// <summary>Tag for the maximum number of attempts (<c>IStep.MaxRetries</c>, which counts the first attempt).</summary>
         public const string MaxRetries = "step.max_retries";
 
         /// <summary>Tag for LLM model name.</summary>

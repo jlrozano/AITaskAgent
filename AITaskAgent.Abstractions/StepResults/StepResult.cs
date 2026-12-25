@@ -48,7 +48,7 @@ public abstract class StepResult : IStepResult
     /// <summary>Gets whether this is an error result.</summary>
     public bool HasError => Error != null;
 
-    /// <summary>Gets error information if IsError is true.</summary>
+    /// <summary>Gets error information if <see cref="HasError"/> is true.</summary>
     public IStepError? Error { get; set; }
 
     /// <summary>Gets or sets information related to suspension.</summary>
@@ -122,7 +122,7 @@ public abstract class StepResult : IStepResult
 
         foreach (PropertyInfo prop in properties)
         {
-            // Skip Value and IsError
+            // Skip Value and HasError
             if (prop.Name is nameof(IStepResult.Value) or nameof(HasError))
             {
                 continue;

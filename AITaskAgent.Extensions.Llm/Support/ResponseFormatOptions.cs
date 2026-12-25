@@ -8,16 +8,15 @@ namespace AITaskAgent.LLM.Support;
 public sealed record ResponseFormatOptions
 {
     /// <summary>
-    /// Format type. Common values:
-    /// - "text" (default) - Plain text response
-    /// - "json_object" - JSON mode without schema
-    /// - "json_schema" - Structured JSON with schema validation
+    /// Format type: <see cref="ResponseFormatType.Text"/> (default) for plain text, or
+    /// <see cref="ResponseFormatType.JsonObject"/> for JSON (with <c>JsonSchema</c> set, structured output
+    /// against that schema; without it, JSON mode).
     /// </summary>
     public ResponseFormatType Type { get; init; } = ResponseFormatType.Text;
 
     /// <summary>
-    /// JSON schema for structured outputs (only used when Type is "json_schema").
-    /// Should be a valid JSON Schema string.
+    /// JSON schema for structured outputs (only used when <c>Type</c> is
+    /// <see cref="ResponseFormatType.JsonObject"/>). Null asks for JSON without a schema.
     /// </summary>
     public JsonSchema? JsonSchema { get; init; }
 

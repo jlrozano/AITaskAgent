@@ -30,8 +30,11 @@ public sealed partial class JsonResponseParser
     }
 
     /// <summary>
-    /// Attempts to parse JSON from response using multiple strategies.
+    /// Attempts to parse JSON from response using multiple strategies, in this order: the whole text, the first
+    /// markdown code block, the first balanced JSON object (then array) found in the text, and the text trimmed to its
+    /// first <c>{</c>/<c>[</c> and last <c>}</c>/<c>]</c>. The first one that deserializes to a non-null value wins.
     /// </summary>
+    /// <returns>The parsed value, or null (with a warning logged) when no strategy works.</returns>
     public T? Parse<T>(string response) where T : class
     {
         // Strategy 1: Direct parse

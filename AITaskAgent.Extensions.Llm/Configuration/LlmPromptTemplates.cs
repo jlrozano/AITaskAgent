@@ -9,7 +9,8 @@ public static class LlmPromptTemplates
 {
     /// <summary>
     /// Default template for injecting schema in the system prompt.
-    /// Used for LLMs with JsonObject support but no native JsonSchema enforcement.
+    /// Used by an LLM step with a result schema when <c>JsonSupport</c> is off (neither the profile nor the provider
+    /// sets it): the schema is appended to the system prompt instead of being sent as the response format.
     /// Placeholder: <c>{schema}</c>
     /// </summary>
     public static readonly string DefaultSystemPromptSchemaTemplate = """
@@ -36,7 +37,7 @@ public static class LlmPromptTemplates
 
     /// <summary>
     /// Default template for injecting schema in the user message.
-    /// Used for LLMs without native JSON mode support.
+    /// Used by <c>LlmHelpers.InjectSchemaInUserMessage</c>; no step of the framework injects the schema in the user message.
     /// Placeholders: <c>{message}</c>, <c>{schema}</c>
     /// </summary>
     public static readonly string DefaultUserMessageSchemaTemplate = """
@@ -63,7 +64,7 @@ public static class LlmPromptTemplates
 
         """;
 
-    // ── Back-compat aliases (read-only; use LlmProviderConfig for per-profile overrides) ──
+    // ── Back-compat aliases (read-only; pass customTemplate to the format helpers to override one call) ──
 
     /// <summary>
     /// The active system-prompt schema template.
@@ -87,7 +88,7 @@ public static class LlmPromptTemplates
     /// </summary>
     /// <param name="schemaJson">The JSON schema string to embed.</param>
     /// <param name="customTemplate">
-    /// Optional per-profile override. When <c>null</c>, <see cref="DefaultSystemPromptSchemaTemplate"/>
+    /// Optional template used instead of the default for this call. When <c>null</c>, <see cref="DefaultSystemPromptSchemaTemplate"/>
     /// is used.
     /// </param>
     public static string FormatSystemPrompt(string schemaJson, string? customTemplate = null)
@@ -101,7 +102,7 @@ public static class LlmPromptTemplates
     /// <param name="message">The user's original message text.</param>
     /// <param name="schemaJson">The JSON schema string to embed.</param>
     /// <param name="customTemplate">
-    /// Optional per-profile override. When <c>null</c>, <see cref="DefaultUserMessageSchemaTemplate"/>
+    /// Optional template used instead of the default for this call. When <c>null</c>, <see cref="DefaultUserMessageSchemaTemplate"/>
     /// is used.
     /// </param>
     public static string FormatUserMessage(string message, string schemaJson, string? customTemplate = null)

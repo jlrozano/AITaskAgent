@@ -63,7 +63,7 @@ public static class LlmServiceCollectionExtensions
     /// <summary>The service registrations of <see cref="LlmExtension"/>.</summary>
     internal static void RegisterLlmServices(IServiceCollection services)
     {
-        // The same rules as the binding above, without throwing: every problem of an environment at once.
+        // The same rules as the binding below, without throwing: every problem of an environment at once.
         services.AddLlmEnvironmentValidator();
 
         // LlmEnvironment, bound through internal Raw models for clean binding
@@ -137,7 +137,7 @@ public static class LlmServiceCollectionExtensions
         // Built now so a wrong AITaskAgent:Storage:Conversation fails at startup, not at the first save.
         _ = serviceProvider.GetService<IConversationStorage>();
 
-        // Registrar tools
+        // Register the tools
         var localTools = serviceProvider.GetServices<ITool>();
         foreach (var tool in localTools)
         {

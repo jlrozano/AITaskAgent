@@ -68,6 +68,7 @@ public static class StepValidation
     /// selector, any step's <c>NextSteps</c>) cannot be seen here; the pipeline checks each step again
     /// right before running it.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">A step requires a context type that <paramref name="context"/> is not.</exception>
     public static void ValidateRequiredContext(IReadOnlyList<IStep> steps, PipelineContext context, string pipelineName)
     {
         foreach (IStep step in steps)

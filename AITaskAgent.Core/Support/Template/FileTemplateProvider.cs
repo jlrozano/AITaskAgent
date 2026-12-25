@@ -16,7 +16,7 @@ namespace AITaskAgent.Support.Template;
 /// <param name="enableCache">Enable caching (disable for development/testing)</param>
 /// <param name="ttl">Time-to-live for cached items (default: 5 minutes)</param>
 /// <param name="maxCacheSizeBytes">Maximum cache size in bytes (default: 1MB)</param>
-/// <param name="validateTemplates">Enable strict template validation (throws on not template exists)</param>
+/// <param name="validateTemplates">When true, <see cref="Render"/> throws <see cref="FileNotFoundException"/> for a missing template instead of returning null (<see cref="GetTemplate"/> still returns null)</param>
 public sealed class FileTemplateProvider(
     string folderPath,
     // Optional: the provider already falls back to TinyTemplateRendered when none is supplied, so

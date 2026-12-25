@@ -17,6 +17,6 @@ public interface IResume
     /// </summary>
     /// <param name="step">The step to restore state to.</param>
     /// <param name="state">The state object to restore.</param>
-    /// <param name="ResumeResponse"> The hitl response</param>
+    /// <param name="ResumeResponse">The human answer: the value of the input the suspended run was resumed with.</param>
     Task RestoreStateAsync(IStep step, object? state, object? ResumeResponse);
 }

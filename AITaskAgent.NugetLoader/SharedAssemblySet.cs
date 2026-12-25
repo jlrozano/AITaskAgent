@@ -26,8 +26,9 @@ public static class SharedAssemblySet
 
     /// <summary>
     /// Adds host-declared entries to the built-in set (replacing the ones of an earlier call): <c>"Acme.Shared."</c> or <c>"Acme.*"</c> is a
-    /// prefix, <c>"Acme.Contracts"</c> an exact name. Meant to be called once at startup, before packages are resolved or loaded: contexts
-    /// already created keep the set they saw. Blank entries are ignored. The host must really provide the assembly (see <see cref="HostWins"/>).
+    /// prefix, <c>"Acme.Contracts"</c> an exact name. Meant to be called once at startup, before packages are resolved or loaded: the set is
+    /// read on every check, so a later call also changes what existing load contexts resolve from then on, while assemblies they already
+    /// loaded stay loaded. Blank entries are ignored. The host must really provide the assembly (see <see cref="HostWins"/>).
     /// </summary>
     public static void Configure(IEnumerable<string>? extra)
     {

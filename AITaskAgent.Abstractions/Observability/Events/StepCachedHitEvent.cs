@@ -1,8 +1,9 @@
 namespace AITaskAgent.Observability.Events;
 
 /// <summary>
-/// Event emitted when a step result is retrieved from cache (cache hit).
+/// Event for a step result retrieved from cache (cache hit).
 /// </summary>
+/// <remarks>The framework does not emit it at present: there is no step result cache that raises it.</remarks>
 public sealed record StepCachedHitEvent : ProgressEventBase
 {
     /// <inheritdoc />

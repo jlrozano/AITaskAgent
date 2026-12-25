@@ -471,13 +471,13 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (request.Tools?.Count > 0)
             body["tools"] = new JArray(request.Tools.Select(t => t.ToJObject()));
 
-        // Custom parameters: sin AsyncLocal, sin pipeline policy, sin re-serialización.
-        // Cualquier campo vendor-specific (thinking, provider, etc.) va aquí directamente.
-        // Las claves de fachada del framework (Temperature, JsonSupport, ...) viven en el mismo
-        // JObject que las opciones de proveedor (LlmInferenceSettings) pero ya se traducen arriba
-        // a sus campos OpenAI correspondientes (o no aplican al protocolo), así que se excluyen
-        // aquí para no reenviarlas en crudo - algunos endpoints (OpenRouter, Gemini compat) las
-        // rechazan con 400 al no reconocerlas.
+        // Custom parameters: no AsyncLocal, no pipeline policy, no re-serialization.
+        // Any vendor-specific field (thinking, provider, etc.) goes straight in here.
+        // The framework's facade keys (Temperature, JsonSupport, ...) live in the same
+        // JObject as the provider options (LlmInferenceSettings) but are already translated above
+        // into their OpenAI fields (or do not apply to the protocol), so they are excluded
+        // here so they are not forwarded raw - some endpoints (OpenRouter, Gemini compat)
+        // reject them with a 400 because they do not recognise them.
         foreach (var prop in request.Options.Properties())
             if (!FrameworkFacadeOptionKeys.Contains(prop.Name))
                 body[prop.Name] = prop.Value.DeepClone();
@@ -485,9 +485,9 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (stream)
         {
             body["stream"] = true;
-            // Los endpoints OpenAI-compat (incl. Ollama) solo incluyen el bloque `usage`
-            // en streaming si se solicita explícitamente. Sin esto, total_tokens nunca
-            // llega y TokensUsed queda a 0.
+            // OpenAI-compatible endpoints (Ollama included) only send the `usage` block
+            // when streaming if it is asked for explicitly. Without this, total_tokens never
+            // arrives and TokensUsed stays at 0.
             body["stream_options"] = new JObject { ["include_usage"] = true };
         }
 
@@ -593,7 +593,7 @@ public class OpenAILlmService : ILlmService, IDisposable
         return LlmResult.Failure(ex, isRetriable: true);
     }
 
-    /// <summary>What a single attempt learned beyond its result: the provider's retry hint, if any.</summary>
+    /// <summary>What a single attempt learned beyond its result: the HTTP status and the provider's retry hint, if any.</summary>
     internal sealed class AttemptInfo
     {
         public TimeSpan? RetryAfter { get; set; }
@@ -780,8 +780,8 @@ public class OpenAILlmService : ILlmService, IDisposable
     }
 
     /// <summary>
-    /// Procesa una choice del array choices del JSON de respuesta.
-    /// Una sola fuente de datos: el raw JSON. Sin mezcla con tipos del SDK.
+    /// Processes one choice of the response JSON's <c>choices</c> array.
+    /// Single data source: the raw JSON, never mixed with SDK types.
     /// </summary>
     internal LlmResponse ProcessChoice(JToken choiceToken, NormalizationContext normCtx)
     {
@@ -806,13 +806,13 @@ public class OpenAILlmService : ILlmService, IDisposable
             ToolCalls = toolCallsRaw?.Select(t => t.ToFrameworkToolCall()).ToList()
         };
 
-        // Phase 1: extracción de reasoning (<think> tags, etc.)
+        // Phase 1: reasoning extraction (<think> tags, etc.)
         response = OpenAiPluginRegistry.ApplyExtractors(response);
 
-        // Phase 2: normalización (XML tool calls, formatos, etc.)
+        // Phase 2: normalization (XML tool calls, formats, etc.)
         response = OpenAiPluginRegistry.ApplyNormalizers(response, normCtx);
 
-        // FinishReason solo se asigna una vez, aquí, sin copias intermedias
+        // FinishReason is assigned once, here, with no intermediate copies
         return new LlmResponse
         {
             Index           = response.Index,
@@ -941,7 +941,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             httpResponse.StatusCode);
     }
 
-    // Un contexto de extracción por choiceIndex — fix bug de contexto compartido
+    // One extraction context per choiceIndex, so choices do not share one
     var extractorContexts = new Dictionary<int, TagExtractionContext>();
 
     TagExtractionContext GetExtractorCtx(int idx)
@@ -951,34 +951,34 @@ public class OpenAILlmService : ILlmService, IDisposable
         return ctx;
     }
 
-    // Buffer para tool calls embebidas en content (JSON-in-content, p.ej. Nemotron)
+    // Buffer for tool calls embedded in content (JSON-in-content, e.g. Nemotron)
     var embeddedToolCallBuffers = new Dictionary<int, StringBuilder>();
 
-    // Prefijo aún indeterminado por choice: un '[' (más blancos) que puede abrir un array de
-    // tool calls o ser texto normal ("[V] ...", "[link](...)"). Se decide con el siguiente chunk.
+    // Per-choice prefix not yet decided: a '[' (plus whitespace) that may open an array of
+    // tool calls or be plain text ("[V] ...", "[link](...)"). The next chunk decides.
     var undecidedPrefixBuffers = new Dictionary<int, string>();
 
-    // Choices que ya han emitido texto: por choice, porque el texto de uno no dice nada del
-    // prefijo de otro (con n>1, un choice puede empezar con texto y otro con una tool call).
+    // Choices that have already yielded text: per choice, because one choice's text says nothing about
+    // another's prefix (with n>1, one choice can start with text and another with a tool call).
     var textYieldedChoices   = new HashSet<int>();
     bool hasYieldedToolCalls = false;
 
-    // Choices cerrados por su finish_reason; los que no lo estén al acabar el stream se cierran después.
+    // Choices closed by their finish_reason; those still open when the stream ends are closed afterwards.
     var finishedChoices = new HashSet<int>();
 
-    // Nombre y argumentos acumulados de las tool calls nativas, por choice e índice. El proveedor
-    // las reenvía según llegan y las ensambla el consumidor; esto solo sirve para avisar de las que
-    // quedan con los argumentos cortados si el stream se cierra sin finish_reason.
+    // Accumulated name and arguments of the native tool calls, by choice and index. The provider
+    // forwards them as they arrive and the consumer assembles them; this only serves to warn about those
+    // left with truncated arguments if the stream closes without a finish_reason.
     var nativeToolCalls = new Dictionary<int, Dictionary<int, (string? Name, StringBuilder Args)>>();
 
-    // Decide el destino del content ya limpio de <think>: devuelve el texto a emitir ahora
-    // (incluido el prefijo retenido, en orden) o null si queda retenido. Con endOfStream,
-    // un prefijo indeterminado se resuelve como texto para no perder contenido.
+    // Decides where content already stripped of <think> goes: returns the text to yield now
+    // (including the held prefix, in order) or null if it is held. With endOfStream,
+    // an undecided prefix is resolved as text so no content is lost.
     string? RouteContent(int idx, string content, bool endOfStream)
     {
         if (embeddedToolCallBuffers.TryGetValue(idx, out var tcBuf))
         {
-            // Ya estamos en modo buffer para este choice — seguimos acumulando
+            // Already buffering for this choice - keep accumulating
             tcBuf.Append(content);
             return null;
         }
@@ -986,7 +986,7 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (textYieldedChoices.Contains(idx) && !undecidedPrefixBuffers.ContainsKey(idx))
             return content;
 
-        // Se decide por el prefijo acumulado, no por el chunk suelto (RF-111)
+        // Decided on the accumulated prefix, not on the single chunk (RF-111)
         var candidate = undecidedPrefixBuffers.Remove(idx, out var pending) ? pending + content : content;
         switch (ClassifyContentPrefix(candidate))
         {
@@ -1001,32 +1001,32 @@ public class OpenAILlmService : ILlmService, IDisposable
         }
     }
 
-    // Acumulador de tokens del stream. El bloque `usage` puede llegar en el chunk del
-    // finish_reason o, en proveedores como Ollama, en un chunk separado y final con
-    // `choices: []` (que se descartaría más abajo). Por eso se lee antes del `continue`.
+    // Stream token accumulator. The `usage` block may arrive in the finish_reason
+    // chunk or, with providers such as Ollama, in a separate final chunk with
+    // `choices: []` (which would be dropped further down). That is why it is read before the `continue`.
     int? totalTokens = null;
-    // Reparto prompt/completion del bloque `usage`. Imprescindible para detectar truncado
-    // de contexto: si el prompt llega al tope de ventana (p. ej. 32768 en Ollama),
-    // prompt_tokens se clava en el cap y completion_tokens queda en ~0.
+    // Prompt/completion split of the `usage` block. Needed to detect context
+    // truncation: when the prompt reaches the window cap (e.g. 32768 in Ollama),
+    // prompt_tokens sticks at the cap and completion_tokens stays at ~0.
     int? promptTokens = null;
     int? completionTokens = null;
     // reasoning_tokens of completion_tokens_details, when the provider reports it.
     int? reasoningTokens = null;
     // cached_tokens of prompt_tokens_details (prompt cache hits), when the provider reports it.
     int? cachedPromptTokens = null;
-    // True una vez que se emite un chunk con el contador de tokens, para no re-emitirlo
-    // si el bloque `usage` llega en el mismo chunk que el finish_reason.
+    // True once a chunk with the token count has been yielded, so it is not yielded again
+    // when the `usage` block arrives in the same chunk as the finish_reason.
     bool tokensReported = false;
 
-    // Cierra un choice: vacía el PendingBuffer de <think>, resuelve el prefijo retenido, drena el
-    // buffer de tool calls embebidas y emite el chunk final. Lo usan su finish_reason y, con
-    // streamClosed, el fin del stream sin finish_reason; en ese caso una tool call embebida con el
-    // JSON cortado se descarta con aviso en lugar de salir como texto (no es una respuesta, es una
-    // llamada a medias), y se avisa de las tool calls nativas que quedaron con los argumentos cortados.
+    // Closes a choice: flushes the <think> PendingBuffer, resolves the held prefix, drains the
+    // embedded tool-call buffer and yields the final chunk. Used by its finish_reason and, with
+    // streamClosed, by the end of a stream without finish_reason; in that case an embedded tool call with
+    // truncated JSON is dropped with a warning instead of going out as text (it is not an answer, it is a
+    // half-written call), and native tool calls left with truncated arguments are warned about.
     IEnumerable<LlmStreamChunk> CloseChoice(
         int idx, FinishReason finishReason, string? rawFinishReason, bool streamClosed)
     {
-        // Flush del PendingBuffer antes de cerrar — fix pérdida de contenido final
+        // Flush the PendingBuffer before closing, so the final content is not lost
         var flushed = OpenAiPluginRegistry.FlushStream(GetExtractorCtx(idx));
 
         if (flushed.HasReasoning)
@@ -1040,7 +1040,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             };
         }
 
-        // Un prefijo indeterminado se resuelve aquí aunque el flush venga vacío
+        // An undecided prefix is resolved here even when the flush is empty
         if (flushed.HasContent || undecidedPrefixBuffers.ContainsKey(idx))
         {
             var text = RouteContent(idx, flushed.Content, endOfStream: true);
@@ -1056,7 +1056,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             }
         }
 
-        // ── Drain buffer de tool calls embebidas en content (RF-111) ─────────
+        // ── Drain the buffer of tool calls embedded in content (RF-111) ─────────
         if (embeddedToolCallBuffers.Remove(idx, out var embeddedBuf) && embeddedBuf.Length > 0)
         {
             var bufferedContent = embeddedBuf.ToString();
@@ -1090,7 +1090,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             }
             else
             {
-                // No son tool calls — emitir como texto (fallback)
+                // Not tool calls - yield as text (fallback)
                 textYieldedChoices.Add(idx);
                 yield return new LlmStreamChunk
                 {
@@ -1121,8 +1121,8 @@ public class OpenAILlmService : ILlmService, IDisposable
             IsComplete      = true,
             FinishReason    = finishReason,
             RawFinishReason = rawFinishReason,
-            // Usa el acumulado del stream: el bloque `usage` puede venir en el mismo chunk del
-            // finish_reason (algunos proveedores) o haberse leído en un chunk previo.
+            // Uses the stream's accumulated count: the `usage` block may come in the same chunk as the
+            // finish_reason (some providers) or have been read in an earlier chunk.
             TokensUsed       = totalTokens,
             PromptTokens     = promptTokens,
             CompletionTokens = completionTokens,
@@ -1161,7 +1161,7 @@ public class OpenAILlmService : ILlmService, IDisposable
         }
         watch.LineRead();
 
-        // SSE parsing robusto: acepta "data:" con o sin espacio tras los dos puntos
+        // Lenient SSE parsing: accepts "data:" with or without a space after the colon
         if (string.IsNullOrEmpty(line) || !line.StartsWith("data:"))
             continue;
 
@@ -1187,8 +1187,8 @@ public class OpenAILlmService : ILlmService, IDisposable
             throw new HttpRequestException($"Provider stream error: {errorMessage}");
         }
 
-        // El bloque `usage` puede venir en cualquier chunk (incluido el final con
-        // choices vacío). Leerlo aquí, antes de descartar chunks sin choices.
+        // The `usage` block may come in any chunk (including the final one with
+        // empty choices). Read it here, before chunks without choices are dropped.
         // "as JObject": with stream_options.include_usage (set below in BuildRequestBody), OpenAI
         // sends an explicit `"usage": null` on every chunk except the last - indexing into that
         // JValue directly throws "Cannot access child value on Newtonsoft.Json.Linq.JValue".
@@ -1222,10 +1222,10 @@ public class OpenAILlmService : ILlmService, IDisposable
             var delta       = choice["delta"] as JObject;
             var extractCtx  = GetExtractorCtx(choiceIndex);
 
-            // ── Reasoning nativo (DeepSeek, etc.) ────────────────────────────
-            // Se emite directamente. Si hay reasoning nativo, el extractor
-            // de tags se bypasea en el content de este mismo chunk para
-            // evitar duplicados.
+            // ── Native reasoning (DeepSeek, etc.) ────────────────────────────
+            // Yielded directly. When there is native reasoning, the tag extractor
+            // is bypassed for this same chunk's content
+            // to avoid duplicates.
             var reasoningDelta  = (delta?["reasoning_content"] ?? delta?["reasoning"])
                 ?.Value<string>();
             var hasNativeReasoning = !string.IsNullOrEmpty(reasoningDelta);
@@ -1241,14 +1241,14 @@ public class OpenAILlmService : ILlmService, IDisposable
                 };
             }
 
-            // ── Content con extracción de <think> ────────────────────────────
+            // ── Content with <think> extraction ────────────────────────────
             var textDelta = delta?["content"]?.Value<string>();
             if (!string.IsNullOrEmpty(textDelta))
             {
                 if (hasNativeReasoning)
                 {
-                    // El proveedor ya separó el reasoning — emitir content limpio, precedido
-                    // del prefijo indeterminado si lo hubiera para no perderlo ni desordenarlo
+                    // The provider already split the reasoning - yield the clean content, preceded
+                    // by the undecided prefix if there is one, so it is neither lost nor reordered
                     var nativeText = undecidedPrefixBuffers.Remove(choiceIndex, out var pendingPrefix)
                         ? pendingPrefix + textDelta
                         : textDelta;
@@ -1262,7 +1262,7 @@ public class OpenAILlmService : ILlmService, IDisposable
                 }
                 else
                 {
-                    // Extraer <think> del content
+                    // Extract <think> from the content
                     var result = OpenAiPluginRegistry.ProcessStreamChunk(textDelta, extractCtx);
 
                     if (result.HasReasoning)
@@ -1278,9 +1278,9 @@ public class OpenAILlmService : ILlmService, IDisposable
 
                     if (result.HasContent)
                     {
-                        // Si aún no hemos emitido texto y el contenido parece un JSON de
-                        // tool call (Nemotron, Llama, etc.), lo bufferizamos en lugar de
-                        // emitirlo — se resolverá al recibir finish_reason (RF-111).
+                        // If no text has been yielded yet and the content looks like tool-call
+                        // JSON (Nemotron, Llama, etc.), buffer it instead of
+                        // yielding it - it is resolved when finish_reason arrives (RF-111).
                         var text = RouteContent(choiceIndex, result.Content, endOfStream: false);
                         if (text != null)
                         {
@@ -1332,13 +1332,13 @@ public class OpenAILlmService : ILlmService, IDisposable
         }
     }
 
-    // Una cancelación del llamante no vacía nada: sigue siendo cancelación, no un fin de stream.
+    // A cancellation by the caller flushes nothing: it is still a cancellation, not an end of stream.
     cancellationToken.ThrowIfCancellationRequested();
     watch.Outcome ??= "completed";
 
-    // Stream cerrado (EOF, [DONE] sin chunk final o error de lectura) con choices sin finish_reason:
-    // se cierran como lo haría su finish_reason para no perder lo retenido (texto de un tag a medias,
-    // prefijo indeterminado, tool call embebida), pero con FinishReason.Other, porque el fin es anómalo.
+    // Stream closed (EOF, [DONE] with no final chunk, or a read error) with choices lacking a finish_reason:
+    // they are closed as their finish_reason would close them so nothing held is lost (text of a half-open tag,
+    // undecided prefix, embedded tool call), but with FinishReason.Other, because the ending is abnormal.
     foreach (var idx in extractorContexts.Keys.Where(k => !finishedChoices.Contains(k)).Order().ToList())
     {
         if (_logger.IsEnabled(LogLevel.Warning))
@@ -1351,9 +1351,9 @@ public class OpenAILlmService : ILlmService, IDisposable
             yield return closing;
     }
 
-    // Ollama (y otros) envían el bloque `usage` en un chunk final con `choices: []`,
-    // posterior al chunk del finish_reason. En ese caso los tokens no se reportaron
-    // todavía: se emite un chunk de cierre que solo transporta el contador.
+    // Ollama (and others) send the `usage` block in a final chunk with `choices: []`,
+    // after the finish_reason chunk. In that case the tokens have not been reported
+    // yet: a closing chunk that only carries the count is yielded.
     if (totalTokens.HasValue && !tokensReported)
     {
         yield return new LlmStreamChunk
@@ -1369,10 +1369,10 @@ public class OpenAILlmService : ILlmService, IDisposable
         };
     }
 
-    // Detector de truncado de contexto: si el modelo no generó texto ni tool calls pero sí
-    // consumió prompt y la salida fue ~0, lo más probable es que el prompt llenara la ventana
-    // de contexto (p. ej. el cap de 32768 de Ollama por /v1) sin dejar hueco para generar.
-    // Front-truncation de Ollama, además, descarta el system prompt y los mensajes antiguos.
+    // Context truncation detector: if the model produced neither text nor tool calls but did
+    // consume prompt and the output was ~0, the prompt most likely filled the context
+    // window (e.g. Ollama's 32768 cap over /v1) leaving no room to generate.
+    // Ollama's front-truncation also drops the system prompt and the oldest messages.
     if (textYieldedChoices.Count == 0 && !hasYieldedToolCalls)
     {
         if ((completionTokens ?? 0) <= 1 && (promptTokens ?? 0) > 0 && _logger.IsEnabled(LogLevel.Warning))
@@ -1560,11 +1560,11 @@ public class OpenAILlmService : ILlmService, IDisposable
     internal enum ContentPrefixKind { Text, ToolCall, Undecided }
 
     /// <summary>
-    /// Heurística sobre el prefijo acumulado del content de un choice: si sugiere un JSON de
-    /// tool call embebido en content (no en tool_calls) se bufferiza (RF-111). Un '[' solo
-    /// abre un array de tool calls si lo siguiente no blanco es '{'; "[V] ..." o "[link](...)"
-    /// son texto. '[' seguido solo de blancos queda indeterminado hasta el siguiente chunk.
-    /// Los '&lt;' distintos de &lt;tool_call los gestiona StreamingTagParser: aquí son texto.
+    /// Heuristic on the accumulated content prefix of a choice: if it suggests tool-call JSON
+    /// embedded in content (not in tool_calls) it is buffered (RF-111). A '[' only
+    /// opens a tool-call array if the next non-whitespace character is '{'; "[V] ..." or "[link](...)"
+    /// are text. A '[' followed only by whitespace stays undecided until the next chunk.
+    /// A leading '{' or &lt;tool_call is a tool call; any other '&lt;' is text here (StreamingTagParser handles tags).
     /// </summary>
     internal static ContentPrefixKind ClassifyContentPrefix(string content)
     {
@@ -1580,9 +1580,9 @@ public class OpenAILlmService : ILlmService, IDisposable
     }
 
     /// <summary>
-    /// Si una tool call (embebida en content o los argumentos de una nativa) quedó cortada: un
-    /// &lt;tool_call&gt; sin su cierre, o un JSON con una cadena o un objeto/array sin cerrar. Solo
-    /// mira la estructura, no si el JSON es válido: un JSON completo pero mal formado no es un corte.
+    /// Whether a tool call (embedded in content, or a native call's arguments) was cut off: a
+    /// &lt;tool_call&gt; without its closing tag, or JSON with an unclosed string or object/array. It only
+    /// looks at structure, not at validity: complete but malformed JSON is not a cut.
     /// </summary>
     internal static bool IsIncompleteToolCall(string content)
     {

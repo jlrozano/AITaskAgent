@@ -44,6 +44,7 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
     /// Creates a new EventChannel from explicit options (log level and per-subscriber capacity),
     /// independent of DI. A copy is taken, so later changes to <paramref name="options"/> have no effect.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EventChannelOptions.ChannelCapacity"/> is less than 1.</exception>
     public EventChannel(EventChannelOptions options, ILogger<EventChannel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -62,7 +63,7 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
     /// </summary>
     /// <typeparam name="TEvent">Event type.</typeparam>
     /// <param name="progressEvent">Event to publish.</param>
-    /// <param name="cancellationToken">Token that cancels the operation.</param>
+    /// <param name="cancellationToken">Not used: the send never waits (a full subscriber buffer drops its oldest event).</param>
     public Task SendAsync<TEvent>(TEvent progressEvent, CancellationToken cancellationToken = default)
         where TEvent : IProgressEvent
     {
@@ -146,9 +147,11 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Subscribes a Func handler. Uses an internal Bounded Channel for buffering and decoupling.
-    /// Events are written instantly in SendAsync (non-blocking), and processed sequentially
-    /// in a background loop. Dispose the returned IDisposable to unsubscribe and complete.
+    /// Subscribes a Func handler. Uses an internal bounded channel of <see cref="EventChannelOptions.ChannelCapacity"/>
+    /// events that drops the oldest when full. Events are written instantly in SendAsync (non-blocking), and processed
+    /// sequentially in a background loop; a handler that throws is logged and the loop goes on. With a
+    /// <paramref name="correlationId"/> only the events of that correlation ID are delivered. Dispose the returned
+    /// IDisposable to unsubscribe and complete.
     /// </summary>
     public IDisposable Subscribe(
         Func<IProgressEvent, CancellationToken, Task> handler,
@@ -219,8 +222,9 @@ public sealed class EventChannel : IEventChannel, IAsyncDisposable
 
     /// <summary>
     /// Creates a Channel-based subscription for use cases requiring buffering or async enumeration
-    /// (e.g. SSE, WebSockets). Caller is responsible for consuming the Reader.
-    /// Dispose to unsubscribe and complete the underlying channel.
+    /// (e.g. SSE, WebSockets). Caller is responsible for consuming the Reader. The channel holds
+    /// <paramref name="capacity"/> events (not <see cref="EventChannelOptions.ChannelCapacity"/>) and drops the oldest when
+    /// full. Dispose to unsubscribe and complete the underlying channel.
     /// </summary>
     public IEventSubscription CreateSubscription(int capacity = 100, string? correlationId = null)
     {

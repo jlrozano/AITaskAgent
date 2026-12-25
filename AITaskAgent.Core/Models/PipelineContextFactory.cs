@@ -38,9 +38,11 @@ public class PipelineContextFactory
     protected IServiceProvider ServiceProvider => _serviceProvider;
 
     /// <summary>
-    /// Creates a context through the registered factory, with a dedicated event channel when
-    /// <paramref name="subscribers"/> are given.
+    /// Creates a context through the last factory built in the process, with a dedicated event channel when
+    /// <paramref name="subscribers"/> contains at least one handler.
     /// </summary>
+    /// <param name="subscribers">Handlers of the dedicated event channel; null or empty uses the factory's channel.</param>
+    /// <exception cref="InvalidOperationException">No factory has been built yet.</exception>
     public static PipelineContext Create(
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null)
     {
@@ -50,8 +52,8 @@ public class PipelineContextFactory
 
     /// <summary>
     /// Creates a context through this factory instance (the static <see cref="Create"/> uses the last
-    /// factory built in the process). With <paramref name="subscribers"/>, the context gets a
-    /// dedicated event channel.
+    /// factory built in the process). With at least one handler in <paramref name="subscribers"/>, the
+    /// context gets a dedicated event channel.
     /// </summary>
     public PipelineContext NewContext(
         IEnumerable<Func<IProgressEvent, CancellationToken, Task>>? subscribers = null)

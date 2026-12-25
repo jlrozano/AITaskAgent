@@ -17,6 +17,6 @@ public sealed record PipelineSuspendedEvent : ProgressEventBase
     /// <summary>Name of the branch that suspended; meaningful when <see cref="IsBranchSuspension"/> is <c>true</c>.</summary>
     public string? BranchName { get; init; }
 
-    /// <summary>Error message if suspension occurred due to an error.</summary>
+    /// <summary>Error message if suspension occurred due to an error. The pipeline does not set it: null in the events it emits.</summary>
     public string? ErrorMessage { get; init; }
 }

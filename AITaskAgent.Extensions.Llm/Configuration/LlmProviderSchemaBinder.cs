@@ -197,10 +197,10 @@ internal static class LlmProviderSchemaBinder
     /// <summary>
     /// Checks that the <c>Inference</c> of a profile or a fallback supplies the required properties its provider left out.
     /// </summary>
-    /// <param name="origin">Who uses the provider, for the message: <c>profile 'x'</c>, <c>FallbackProviders</c>.</param>
+    /// <param name="origin">Who uses the provider, for the message: <c>profile 'x'</c>, <c>a fallback in FallbackProviders</c>.</param>
     /// <param name="providerName">Name of the provider.</param>
     /// <param name="pending">The paths the provider left to its profiles (<see cref="Resolved.PendingInference"/>).</param>
-    /// <param name="inference">The profile's or the fallback's own <c>Inference</c>.</param>
+    /// <param name="inference">The profile's or the fallback's <c>Inference</c>, with the profile defaults already merged in (<see cref="WithProfileDefaults"/>).</param>
     public static void RequireInference(string origin, string? providerName, IReadOnlyList<string>? pending, LlmInferenceSettings? inference)
         => RequireInference(origin, string.Empty, providerName, pending, inference, LlmEnvironmentBinder.ThrowOnError);
 

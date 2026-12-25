@@ -31,11 +31,14 @@ namespace AITaskAgent.Agents;
 /// <c>{Coordinator}/{processId}/{n}</c>), since a repeated path would return the cached result instead of executing.
 /// </para>
 /// <para>
-/// <b>Sub-agents are tools.</b> Each catalog agent is a tool of the principal (<see cref="AgentToolNames.ForAgent"/>)
+/// <b>Sub-agents are tools.</b> Each catalog agent the principal may launch (not
+/// <see cref="AgentCatalogEntry.DisableModelInvocation"/>) is a tool of the principal (<see cref="AgentToolNames.ForAgent"/>)
 /// that starts a worker and returns at once with the process id; the principal also gets
 /// <see cref="AgentToolNames.ReadResults"/>, <see cref="AgentToolNames.ListAgents"/>, <see cref="AgentToolNames.SendMessage"/>,
-/// <see cref="AgentToolNames.Cancel"/>, <see cref="AgentToolNames.AnswerQuestion"/> and, when its step answers with plain
-/// text, its own <see cref="AgentToolNames.AskUser"/> (<see cref="CoordinatorAskUserTool"/>): it ends the principal's turn,
+/// <see cref="AgentToolNames.Cancel"/>, <see cref="AgentToolNames.AnswerQuestion"/>, <see cref="AgentToolNames.RunPlan"/>,
+/// <see cref="AgentToolNames.LaunchAgent"/> when <see cref="AgentCoordinatorOptions.Creation"/> is set and, when its step answers with plain
+/// text, its own <see cref="AgentToolNames.AskUser"/> (<see cref="CoordinatorAskUserTool"/>) and <see cref="AgentToolNames.PresentResult"/>.
+/// The question tool ends the principal's turn,
 /// nothing is suspended, the flow waits while the question is open and the next user message answers it. A worker runs the agent's step on a
 /// branch clone of this step's context with a conversation of its own, kept by the session across the process's
 /// activations. Every tool of an agent is wrapped in <see cref="AgentInboxToolDecorator"/>, and agents whose step answers
@@ -136,6 +139,15 @@ public sealed class AgentCoordinatorStep : StepBase
     /// <param name="principal">The principal LLM step.</param>
     /// <param name="agents">The agent catalog; names and tool names must be unique.</param>
     /// <param name="options">Limits and policies; the defaults when null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="principal"/> or <paramref name="agents"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The catalog is empty, two agents map to the same tool name, the principal is also an agent of the catalog, the principal
+    /// already belongs to another coordinator, a step already has a tool with the name of one the coordinator adds, an agent
+    /// carries a <see cref="SuspendTool"/>, or the creation options or shared tools are not valid.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A limit of <paramref name="options"/> is less than 1, or a timeout of it is not positive.
+    /// </exception>
     public AgentCoordinatorStep(string name, BaseLlmStep principal, IEnumerable<AgentCatalogEntry> agents, AgentCoordinatorOptions? options = null)
         : base(name, typeof(IStepResult), typeof(IStepResult))
     {
