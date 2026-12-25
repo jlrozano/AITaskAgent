@@ -65,11 +65,13 @@ public static class CodeEndpoints
     /// <summary>Longest text completed (characters): a step body or a shared file larger than this is a 413.</summary>
     public const int MaxTextChars = 256 * 1024;
 
-    // Completions are CPU work: at most two at once; waiting for a slot counts against the timeout.
-    private static readonly SemaphoreSlim Gate = new(2, 2);
+    // Completions are CPU work: at most two at once; waiting for a slot counts against the timeout. Internal for the test of the timeout,
+    // which holds both slots so that the request times out whatever the speed of the machine.
+    internal static readonly SemaphoreSlim Gate = new(2, 2);
 
-    // Checks compile a whole unit or start a script worker: at most two at once, apart from the completions.
-    private static readonly SemaphoreSlim CheckGate = new(2, 2);
+    // Checks compile a whole unit or start a script worker: at most two at once, apart from the completions. Internal for the tests of
+    // the timeout, like Gate.
+    internal static readonly SemaphoreSlim CheckGate = new(2, 2);
 
     public static void MapCodeEndpoints(this IEndpointRouteBuilder app)
     {

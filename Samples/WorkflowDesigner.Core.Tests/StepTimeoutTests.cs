@@ -12,7 +12,13 @@ namespace WorkflowDesigner.Core.Tests;
 /// </summary>
 public sealed class StepTimeoutTests : IAsyncLifetime
 {
-    private const string Slow = "const end = Date.now() + 8000; while (Date.now() < end) { }\nreturn { done: true };";
+    // The script would run for 45 s and its own limit (timeoutMs) is 60 s: only the one-second timeout under test can cut it early, and
+    // the bound on the time leaves room for the start of the script worker under the load of the full suite.
+    private const string Slow = "const end = Date.now() + 45000; while (Date.now() < end) { }\nreturn { done: true };";
+
+    private const string SlowOwnLimit = "timeoutMs: 60000";
+
+    private static readonly TimeSpan CutWithin = TimeSpan.FromSeconds(30);
 
     private readonly TestWorkspace _ws = new();
 
@@ -219,18 +225,19 @@ public sealed class StepTimeoutTests : IAsyncLifetime
     {
         foreach (string line in new[] { "timeout: 1", "timeout: 00:00:01" })
         {
-            _ws.Store.SaveWorkflow(Yaml(line, Slow));
+            _ws.Store.SaveWorkflow(Yaml(line + "\n    " + SlowOwnLimit, Slow));
             Stopwatch clock = Stopwatch.StartNew();
             RunInfo info = await Run(new RunRequest { PackageId = _ws.Id, Input = JsonValue.Create("x") });
 
             Assert.Equal(RunStatuses.Failed, info.Status);
             Assert.Equal("Step s exceeded its limit of 1 s", info.Error);
             Assert.Equal(ErrorTypes.Timeout, info.ErrorType);
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(7), $"{line}: cut after {clock.Elapsed}");
+            Assert.True(clock.Elapsed < CutWithin, $"{line}: cut after {clock.Elapsed}");
         }
 
         WorkflowDocument document = Document(JsonValue.Create(1));
         document.Steps[0].Properties["script"] = Slow;
+        document.Steps[0].Properties["timeoutMs"] = 60000;
         RunInfo fromDocument = await Run(new RunRequest { PackageId = _ws.Id, Document = document, Input = JsonValue.Create("x") });
         Assert.Equal(ErrorTypes.Timeout, fromDocument.ErrorType);
         Assert.Equal("Step s exceeded its limit of 1 s", fromDocument.Error);
@@ -240,13 +247,13 @@ public sealed class StepTimeoutTests : IAsyncLifetime
     public async Task The_timeout_of_the_step_wins_over_the_limit_of_its_type()
     {
         _ws.Environment.Save(new JsonObject { ["Timeouts"] = JsonNode.Parse("""{ "Steps": { "ScriptStep": 60 } }""") });
-        _ws.Store.SaveWorkflow(Yaml("timeout: 1", Slow));
+        _ws.Store.SaveWorkflow(Yaml("timeout: 1\n    " + SlowOwnLimit, Slow));
 
         Stopwatch clock = Stopwatch.StartNew();
         RunInfo info = await Run(new RunRequest { PackageId = _ws.Id, Input = JsonValue.Create("x") });
 
         Assert.Equal(ErrorTypes.Timeout, info.ErrorType);
         Assert.Equal("Step s exceeded its limit of 1 s", info.Error);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(7), $"cut after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < CutWithin, $"cut after {clock.Elapsed}");
     }
 }

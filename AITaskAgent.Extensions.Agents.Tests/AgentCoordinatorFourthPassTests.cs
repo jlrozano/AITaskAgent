@@ -94,6 +94,7 @@ public sealed partial class AgentCoordinatorStepTests
         var produced = await RunWith(new StepResult<string>(producer, "/help"));
         Assert.Equal("principal answered", produced.Value);
         Assert.Equal("user:/help", principalLlm.Conversations.Last()[^1]);
+        await recorder.SettleAsync();
         Assert.Single(recorder.Of<CommandStartedEvent>());
     }
 

@@ -161,7 +161,12 @@ public sealed class CodeCheckEndpointTests : IClassFixture<WebTestFactory>
         var client = slow.CreateClient();
         var id = await Pkg.CreateOpenAsync(client, "check-slow");
 
-        var response = await client.PostJsonAsync($"/api/packages/{id}/code/check", new { language = "csharp", text = "public static class S_" + Guid.NewGuid().ToString("N") + " { }" });
+        // Both check slots are taken, so the request times out waiting for one (GateHold).
+        HttpResponseMessage response;
+        await using (await GateHold.AllAsync(WorkflowDesignerWeb.Api.CodeEndpoints.CheckGate, 2))
+        {
+            response = await client.PostJsonAsync($"/api/packages/{id}/code/check", new { language = "csharp", text = "public static class S_" + Guid.NewGuid().ToString("N") + " { }" });
+        }
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True((await response.ReadJsonAsync())!["timedOut"]!.GetValue<bool>());

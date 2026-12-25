@@ -7,7 +7,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <AssemblyName>workflow-designer</AssemblyName>
     <RootNamespace>WorkflowDesigner.Cli</RootNamespace>
   </PropertyGroup>

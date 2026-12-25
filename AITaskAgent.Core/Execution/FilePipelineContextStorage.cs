@@ -22,7 +22,8 @@ namespace AITaskAgent.Core.Execution;
 /// system; the <c>ctx-</c> prefix keeps names like <c>CON</c> away, and ids too long for a file name are hashed. The id is also
 /// stored inside the file and checked on load.</para>
 /// <para>Loading builds the live context (event channel, services) with the context factory given to
-/// the constructor (by default the registered <see cref="PipelineContextFactory"/>) and writes the
+/// the constructor (by default the last <see cref="PipelineContextFactory"/> built in the process; the
+/// storage that <c>AddAITaskAgentCore</c> registers passes the factory of its own provider) and writes the
 /// stored data onto it.</para>
 /// </remarks>
 public sealed class FilePipelineContextStorage : IPipelineContextStorage
@@ -36,8 +37,8 @@ public sealed class FilePipelineContextStorage : IPipelineContextStorage
     /// <summary>Creates a storage over <paramref name="directory"/> (created if missing).</summary>
     /// <param name="directory">Folder of the context files; a relative path is resolved against the current directory.</param>
     /// <param name="newContext">
-    /// Builds the fresh context a loaded one is restored onto. Null uses the registered
-    /// <see cref="PipelineContextFactory"/> (<see cref="PipelineContextFactory.Create"/>).
+    /// Builds the fresh context a loaded one is restored onto. Null uses <see cref="PipelineContextFactory.Create"/>,
+    /// the last <see cref="PipelineContextFactory"/> built in the process.
     /// </param>
     public FilePipelineContextStorage(string directory, Func<PipelineContext>? newContext = null)
     {
@@ -77,6 +78,9 @@ public sealed class FilePipelineContextStorage : IPipelineContextStorage
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">
+    /// The file holds another correlation id, or its document cannot be restored (see <see cref="PipelineContextSerializer.FromJson"/>).
+    /// </exception>
     public async Task<PipelineContext?> LoadAsync(string correlationId, CancellationToken cancellationToken)
     {
         string path = GetFilePath(correlationId);
@@ -134,6 +138,7 @@ public sealed class FilePipelineContextStorage : IPipelineContextStorage
     private static string EncodeFileName(string id)
     {
         StringBuilder sb = new(id.Length);
+        Span<byte> bytes = stackalloc byte[4];
         foreach (Rune rune in id.EnumerateRunes())
         {
             if (rune.IsAscii && (char.IsAsciiLetterLower((char)rune.Value) || char.IsAsciiDigit((char)rune.Value) || rune.Value == '_'))
@@ -142,7 +147,6 @@ public sealed class FilePipelineContextStorage : IPipelineContextStorage
                 continue;
             }
 
-            Span<byte> bytes = stackalloc byte[4];
             int count = rune.EncodeToUtf8(bytes);
             foreach (byte b in bytes[..count])
             {

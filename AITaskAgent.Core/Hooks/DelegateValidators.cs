@@ -8,7 +8,10 @@ using NJsonSchema;
 namespace AITaskAgent.Core.Hooks;
 
 /// <summary>An <see cref="IStepValidator"/> backed by a delegate (a method of a package unit, a lambda).</summary>
-/// <remarks>An exception thrown by the delegate is wrapped in <see cref="StepHookException"/> so the retry middleware ends the step instead of retrying.</remarks>
+/// <remarks>
+/// An exception thrown by the delegate (other than a cancellation) is wrapped in <see cref="StepHookException"/>, which names the validator
+/// and the step; like any exception from a validator, it makes the retry middleware end the step instead of retrying.
+/// </remarks>
 public sealed class DelegateValidator(string id, StepBase step, Func<ValidateArgs, Task<(bool IsValid, string? Error)>> validate) : IStepValidator
 {
     /// <inheritdoc />
@@ -27,7 +30,7 @@ public sealed class DelegateValidator(string id, StepBase step, Func<ValidateArg
         }
         catch (Exception ex) when (ex is not StepHookException)
         {
-            throw new StepHookException(id, step.Name, ex);
+            throw new StepHookException(Id, step.Name, ex);
         }
     }
 }
@@ -51,7 +54,7 @@ public sealed class DelegateResultValidator(string id, string stepName, Func<Res
         }
         catch (Exception ex) when (ex is not StepHookException)
         {
-            throw new StepHookException(id, stepName, ex);
+            throw new StepHookException(Id, stepName, ex);
         }
     }
 }

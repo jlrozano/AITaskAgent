@@ -218,6 +218,7 @@ public sealed partial class AgentCoordinatorStepTests
             Assert.StartsWith("FINAL ", answer, StringComparison.Ordinal);
             Assert.Contains("internal ran", answer, StringComparison.Ordinal);
             Assert.Equal(1, agentLlm.Calls);
+            await recorder.SettleAsync();
             Assert.Contains(recorder.Of<AgentStartedEvent>(), s => s.AgentName == "internal-one" && s.PlanId == "p-1");
 
             var closedLlm = Immediate("never");

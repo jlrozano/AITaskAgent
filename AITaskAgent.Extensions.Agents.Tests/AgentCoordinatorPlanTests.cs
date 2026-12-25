@@ -123,6 +123,7 @@ public sealed partial class AgentCoordinatorStepTests
         Assert.Contains("written<", answer, StringComparison.Ordinal);
 
         // One process for the plan and one per step, the steps under it; only the plan's end woke the principal.
+        await recorder.SettleAsync();
         var started = recorder.Of<AgentStartedEvent>().ToList();
         Assert.Equal(["p-1.1:alpha:p-1", "p-1.2:beta:p-1", "p-1:plan:"],
             started.Select(s => $"{s.ProcessId}:{s.AgentName}:{s.PlanId}").Order(StringComparer.Ordinal));
@@ -181,6 +182,7 @@ public sealed partial class AgentCoordinatorStepTests
 
         Assert.False(result.HasError, Error(result));
         Assert.Equal(0, writer.Calls);
+        await recorder.SettleAsync();
         var completed = recorder.Of<AgentCompletedEvent>().ToDictionary(c => c.ProcessId);
         Assert.Equal(AgentProcessState.Failed, completed["p-1.1"].Status);
         Assert.Equal(AgentProcessState.Cancelled, completed["p-1.2"].Status);
@@ -313,6 +315,7 @@ public sealed partial class AgentCoordinatorStepTests
         var result = await run.WaitAsync(Limit);
         Assert.False(result.HasError, Error(result));
         Assert.Equal(0, beta.Calls);
+        await recorder.SettleAsync();
         var completed = recorder.Of<AgentCompletedEvent>().ToDictionary(c => c.ProcessId);
         Assert.Equal(AgentProcessState.Cancelled, completed["p-1.1"].Status);
         Assert.Contains("plan p-1 was cancelled", completed["p-1.1"].ErrorMessage, StringComparison.Ordinal);

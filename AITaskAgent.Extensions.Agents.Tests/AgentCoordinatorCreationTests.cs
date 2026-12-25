@@ -64,6 +64,13 @@ public sealed partial class AgentCoordinatorStepTests
             throw new TimeoutException($"No {typeof(T).Name} arrived.");
         }
 
+        /// <summary>
+        /// Delivers every event sent so far and closes the channel. The channel hands events to the subscriber on a loop of its own,
+        /// so right after a run some of them may still be on the way: call this before reading <see cref="All"/> or <see cref="Of{T}"/>
+        /// about a run that has ended. The recorder takes no more events afterwards.
+        /// </summary>
+        public async Task SettleAsync() => await Channel.DisposeAsync();
+
         public async ValueTask DisposeAsync()
         {
             _subscription.Dispose();

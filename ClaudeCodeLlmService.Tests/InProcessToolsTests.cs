@@ -507,18 +507,38 @@ public sealed class InProcessToolsTests : IDisposable
     [Fact]
     public async Task A_cli_that_never_answers_is_killed_on_timeout()
     {
-        var result = await _h.Service.InvokeAsync(Request("ip-hang", new { RetryMaxAttempts = 1 }) with { RequestTimeoutSeconds = 2 });
+        // The request timeout is a wall clock that starts with the call: under load it can end before the fake has started and
+        // recorded its pid, and then there is no process to prove anything about. Each run must time out; the first run whose fake
+        // had started decides. A longer limit is only tried when the precondition was missing, never after a survivor.
+        foreach (var seconds in new[] { 2, 10, 30 })
+        {
+            var before = _h.FakeStarts();
+            var result = await _h.Service.InvokeAsync(Request("ip-hang", new { RetryMaxAttempts = 1 }) with { RequestTimeoutSeconds = seconds });
 
-        Assert.Equal("Timeout", Harness.Kind(result));
-        _h.AssertNoFakeAlive();
+            Assert.Equal("Timeout", Harness.Kind(result));
+            if (_h.FakeStarts() > before)
+            {
+                _h.AssertNoFakeAlive();
+                return;
+            }
+        }
+
+        Assert.Fail("the fake never started before the request timed out, even with 30 s");
     }
 
     [Fact]
     public async Task A_cancelled_call_propagates_and_leaves_nothing_running()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+        using var cts = new CancellationTokenSource();
+        var call = _h.Service.InvokeAsync(Request("ip-hang"), cts.Token);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _h.Service.InvokeAsync(Request("ip-hang"), cts.Token));
+        // Cancel once the fake runs (it records its pid first thing), not after a fixed time: under load the fake may not have started
+        // after 1.5 s, and then there is no process to prove anything about and no pid file to read.
+        Assert.True(await Harness.EventuallyAsync(() => _h.FakeStarts() > 0 || call.IsCompleted, TimeSpan.FromSeconds(30)), "the fake never started");
+        Assert.False(call.IsCompleted, "the call ended before it was cancelled");
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
 
         _h.AssertNoFakeAlive();
     }

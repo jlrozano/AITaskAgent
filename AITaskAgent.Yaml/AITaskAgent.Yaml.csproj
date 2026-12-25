@@ -5,10 +5,10 @@
     <PackageId>AITaskAgent.Yaml</PackageId>
     <TargetFramework>net10.0</TargetFramework>
     <Description>AITaskAgent YAML workflows: schema, loading and execution of declarative pipelines.</Description>
+    <PackageTags>$(PackageTags);yaml</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

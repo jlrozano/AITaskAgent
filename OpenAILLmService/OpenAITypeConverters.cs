@@ -11,7 +11,7 @@ internal static class OpenAITypeConverters
 
     public static JObject ToJObject(this Message message)
     {
-        // Misma optimización: si el native ya es un JObject de este provider, reusar
+        // Same shortcut: if the native value is already a JObject of this provider, reuse it
         if (message.Native?.Provider == ProviderName &&
             message.Native.Value is JObject nativeObj)
         {
@@ -27,7 +27,7 @@ internal static class OpenAITypeConverters
             "assistant" when message.ToolCalls?.Count > 0 => new JObject
             {
                 ["role"]       = "assistant",
-                ["content"]    = message.Content,  // puede ser null, la API lo acepta
+                ["content"]    = message.Content,  // may be null; the API accepts it
                 ["tool_calls"] = new JArray(message.ToolCalls.Select(tc => tc.ToJObject()))
             },
 

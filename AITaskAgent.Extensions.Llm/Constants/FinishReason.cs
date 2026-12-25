@@ -31,7 +31,7 @@ public static class FinishReasonExtensions
 {
     /// <summary>
     /// Parses a string finish reason to the FinishReason enum.
-    /// Returns Other for unknown values.
+    /// Returns Other for unknown values, and Streaming for a null or empty value.
     /// </summary>
     /// <param name="value">Raw finish reason string from LLM.</param>
     /// <returns>Tuple with parsed enum value and raw string if Other.</returns>
@@ -47,9 +47,9 @@ public static class FinishReasonExtensions
             "stop" => (FinishReason.Stop, null),
             "length" => (FinishReason.Length, null),
             "tool_calls" => (FinishReason.ToolCalls, null),
-            "toolcalls" => (FinishReason.ToolCalls, null),  // SDK OpenAI devuelve PascalCase
+            "toolcalls" => (FinishReason.ToolCalls, null),  // The OpenAI SDK returns PascalCase
             "content_filter" => (FinishReason.ContentFilter, null),
-            "contentfilter" => (FinishReason.ContentFilter, null),  // SDK OpenAI devuelve PascalCase
+            "contentfilter" => (FinishReason.ContentFilter, null),  // The OpenAI SDK returns PascalCase
             _ => (FinishReason.Other, value)
         };
     }

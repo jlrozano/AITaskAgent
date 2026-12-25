@@ -68,9 +68,9 @@ echo "pack-local: version $version"
 for p in "${projects[@]}"; do
   csproj="$root/$p/$p.csproj"
   echo "pack-local: dotnet pack $p"
-  # A user-level NuGet source that does not answer (NU1801) and the audit warning of the loader's dependencies (NU1903) must not
-  # turn into errors under TreatWarningsAsErrors.
-  dotnet restore "$csproj" --ignore-failed-sources "-p:WarningsNotAsErrors=NU1801%3BNU1903" "${props[@]}" --verbosity quiet
+  # A user-level NuGet source that does not answer (NU1801) must not turn into an error under TreatWarningsAsErrors. Audit warnings
+  # (NU1902/NU1903) stay errors: a vulnerable dependency must stop the pack.
+  dotnet restore "$csproj" --ignore-failed-sources "-p:WarningsNotAsErrors=NU1801" "${props[@]}" --verbosity quiet
   # --no-incremental: an up-to-date Release output built without the properties above (no embedded symbols) must not be reused.
   dotnet build "$csproj" --no-restore --no-incremental -c Release "${props[@]}" --nologo --verbosity quiet
   dotnet pack "$csproj" --no-restore --no-build -c Release -o "$nuget_out" "${props[@]}" --nologo --verbosity quiet

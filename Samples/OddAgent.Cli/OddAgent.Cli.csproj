@@ -5,7 +5,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <RootNamespace>OddAgent.Cli</RootNamespace>
     <AssemblyName>OddAgent.Cli</AssemblyName>
   </PropertyGroup>

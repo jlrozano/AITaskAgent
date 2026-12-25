@@ -36,7 +36,8 @@ namespace AITaskAgent.Core.Steps;
 /// <para><b>Result.</b> The text of stdout, exactly as the program wrote it (decoded with <see cref="Encoding"/>; the
 /// trailing line break is NOT removed: no step of the framework trims it, so a template that needs it clean uses a
 /// filter or a following step). stderr is not part of the result: it is kept for the error message. A <see cref="StepBase.MaxRetries"/>
-/// of 1 is the default, and an error always carries an exception, so <c>RetryMiddleware</c> never re-runs a command by itself.</para>
+/// of 1 is the default, and an error always carries an exception, so <c>RetryMiddleware</c> never re-runs a failed command (with a
+/// higher <see cref="StepBase.MaxRetries"/>, a validator that rejects the output does make it run again).</para>
 /// <para><b>Errors.</b> An exit code outside <see cref="OkExitCodes"/>, a command the policy denies, a process that cannot
 /// start, an invalid property or output over <see cref="MaxOutputChars"/> fail with <see cref="ExecStepException"/> (its
 /// <see cref="ExecStepException.Kind"/> says which; for a non-zero exit it carries the code and the last 2000 characters of
@@ -370,9 +371,9 @@ public sealed class ExecStep : StepBase
             {
                 await KillTreeAsync(process, job);
             }
-            else
+            else if (OperatingSystem.IsWindows())
             {
-                // Whatever the command left running dies with it (Windows; elsewhere nothing to do).
+                // Whatever the command left running dies with it (Windows; elsewhere there is no job and nothing to do).
                 job?.Terminate();
             }
 
@@ -413,8 +414,11 @@ public sealed class ExecStep : StepBase
         }
         finally
         {
-            // KILL_ON_JOB_CLOSE: closing the handle is the last guarantee.
-            job?.Dispose();
+            // KILL_ON_JOB_CLOSE: closing the handle is the last guarantee (a job only exists on Windows).
+            if (OperatingSystem.IsWindows())
+            {
+                job?.Dispose();
+            }
         }
     }
 
@@ -422,7 +426,10 @@ public sealed class ExecStep : StepBase
     {
         try
         {
-            job?.Terminate();
+            if (OperatingSystem.IsWindows())
+            {
+                job?.Terminate();
+            }
         }
         catch (Exception)
         {

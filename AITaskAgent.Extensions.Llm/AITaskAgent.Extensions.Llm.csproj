@@ -4,11 +4,11 @@
     <IsPackable>true</IsPackable>
     <PackageId>AITaskAgent.Extensions.Llm</PackageId>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>AITaskAgent LLM extension: providers, roles, conversations, tools and LLM steps.</Description>
+    <Description>AITaskAgent LLM extension: LLM steps, provider, profile and agent configuration, conversations, tools, tag handlers and skills. Providers come in their own packages.</Description>
+    <PackageTags>$(PackageTags);openai;gemini;ollama;claude</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

@@ -76,6 +76,43 @@ public sealed class WebTestFactory : WebApplicationFactory<Program>
     }
 }
 
+/// <summary>
+/// Takes every slot of one of the code gates of <see cref="WorkflowDesignerWeb.Api.CodeEndpoints"/> until disposed, so that a request
+/// with a 1 ms limit times out while waiting for a slot, whatever the speed of the machine (a warm completion or check can end before a
+/// 1 ms timer fires). The slots are taken under one lock: two tests holding one slot each and waiting for the other would never end.
+/// </summary>
+internal static class GateHold
+{
+    private static readonly SemaphoreSlim Taking = new(1, 1);
+
+    public static async Task<IAsyncDisposable> AllAsync(SemaphoreSlim gate, int slots)
+    {
+        await Taking.WaitAsync();
+        try
+        {
+            for (var i = 0; i < slots; i++)
+            {
+                await gate.WaitAsync();
+            }
+        }
+        finally
+        {
+            Taking.Release();
+        }
+
+        return new Held(gate, slots);
+    }
+
+    private sealed class Held(SemaphoreSlim gate, int slots) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            gate.Release(slots);
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
 /// <summary>Small helpers over <see cref="HttpClient"/> and SSE text.</summary>
 internal static class Http
 {

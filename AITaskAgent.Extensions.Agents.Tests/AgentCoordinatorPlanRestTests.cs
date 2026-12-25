@@ -99,6 +99,7 @@ public sealed partial class AgentCoordinatorStepTests
 
         // Every agent ran its work once across both runs: the asker twice (its question and the answer), each other once.
         Assert.Equal((2, 1, 1, 1), (asker.Calls, alpha.Calls, beta.Calls, writer.Calls));
+        await recorder.SettleAsync();
         var activations = recorder.Of<AgentStartedEvent>().GroupBy(e => e.ProcessId).ToDictionary(g => g.Key, g => g.Select(e => e.Activation).ToList());
         Assert.Equal([1, 2], activations["p-1.1"]);
         Assert.Equal([1], activations["p-1.2"]);

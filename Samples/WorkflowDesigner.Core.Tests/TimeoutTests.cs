@@ -19,6 +19,8 @@ namespace WorkflowDesigner.Core.Tests;
 /// </summary>
 public sealed class TimeoutTests
 {
+    // The script would run for 45 s (its own limit is 60 s): a cut well before that is the limit under test, and the margin is
+    // wide enough that the start of the script worker under the load of the full suite cannot pass for a missing cut.
     private const string SlowScript = """
         name: slow
         steps:
@@ -26,10 +28,12 @@ public sealed class TimeoutTests
             type: ScriptStep
             timeoutMs: 60000
             script: |
-              const end = Date.now() + 8000;
+              const end = Date.now() + 45000;
               while (Date.now() < end) { }
               return { done: true };
         """;
+
+    private static readonly TimeSpan CutWithin = TimeSpan.FromSeconds(30);
 
     private static JsonObject Timeouts(string json) => new() { ["Timeouts"] = JsonNode.Parse(json) };
 
@@ -208,7 +212,7 @@ public sealed class TimeoutTests
         Assert.Equal(RunStatuses.Failed, info.Status);
         Assert.Equal("Step slow exceeded its limit of 1 s", info.Error);
         Assert.Equal(ErrorTypes.Timeout, info.ErrorType);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(7), $"cut after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < CutWithin, $"cut after {clock.Elapsed}");
 
         List<RunEventDto> events = await Events(ws, runId);
         RunEventDto completed = Assert.Single(events, e => e.Type == RunEventTypes.StepCompleted && e.StepId == "slow");
@@ -226,7 +230,7 @@ public sealed class TimeoutTests
     {
         await using TestWorkspace ws = new(packageName: "other");
         ws.Environment.Save(Timeouts("""{ "Steps": { "LlmStep": 1 } }"""));
-        ws.Store.SaveWorkflow(SlowScript.Replace("8000", "2500", StringComparison.Ordinal));
+        ws.Store.SaveWorkflow(SlowScript.Replace("45000", "2500", StringComparison.Ordinal));
 
         string runId = await ws.Runs.StartAsync(new RunRequest { PackageId = ws.Id, Input = JsonValue.Create("x") });
         RunInfo info = await ws.Runs.WaitAsync(runId).WaitAsync(TimeSpan.FromSeconds(60));
@@ -250,7 +254,7 @@ public sealed class TimeoutTests
         Assert.Equal(RunStatuses.Failed, info.Status);
         Assert.Equal(ErrorTypes.WorkflowTimeout, info.ErrorType);
         Assert.Contains("The workflow exceeded its limit of 1 s", info.Error, StringComparison.Ordinal);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(7), $"cut after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < CutWithin, $"cut after {clock.Elapsed}");
     }
 
     [Fact]

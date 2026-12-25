@@ -43,6 +43,12 @@ public sealed class OddSimBridgeTests
         responder.Start();
         int exit = await SimProgram.RunAsync(args, output, error, harden: false, new SimHooks(timeout ?? TimeSpan.FromMinutes(2), TimeSpan.FromMilliseconds(20)), cancel.Token);
         responder.Stop();
+        if (responder.Fault is not null)
+        {
+            // Without this the run only reports that a response never came, two minutes later.
+            throw new InvalidOperationException("The test responder stopped answering: " + responder.Fault.Message, responder.Fault);
+        }
+
         return new SimOutcome(exit, output.ToString(), error.ToString(), bridge, responder, brain);
     }
 
@@ -272,12 +278,13 @@ public sealed class OddSimBridgeTests
         // The file the agent polls is atomic: a reader never sees a half written status.
         string dir = Path.Combine(Path.GetTempPath(), "odd-sim-atomic-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
+        using CancellationTokenSource stop = new();
+        Task reader = Task.CompletedTask;
         try
         {
             string path = Path.Combine(dir, "status.json");
-            using CancellationTokenSource stop = new();
             int torn = 0;
-            Task reader = Task.Run(() =>
+            reader = Task.Run(() =>
             {
                 while (!stop.IsCancellationRequested)
                 {
@@ -296,6 +303,11 @@ public sealed class OddSimBridgeTests
                     {
                         Interlocked.Increment(ref torn);
                     }
+
+                    // A poller, like the agent: it lets go of the file between reads. Windows cannot rename over an open file, so a
+                    // reader that never lets go starves the writer (AtomicFile gives up after about a second of refusals), which is
+                    // what made this test fail under the load of the full suite.
+                    Thread.Sleep(1);
                 }
             });
 
@@ -305,13 +317,17 @@ public sealed class OddSimBridgeTests
                 AtomicFile.Write(path, new JObject { ["i"] = i, ["pad"] = big }.ToString());
             }
 
-            stop.Cancel();
+            await stop.CancelAsync();
             await reader;
             Assert.Equal(0, torn);
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally
         {
+            // Whatever failed above, the reader stops before the folder is removed: a reader left spinning kept the file open (the
+            // delete failed and hid the first error) and burned a core for the rest of the run.
+            await stop.CancelAsync();
+            await reader;
             Directory.Delete(dir, recursive: true);
         }
     }
@@ -500,6 +516,9 @@ internal sealed class BridgeResponder(string bridge, ScriptedOddLlm brain, Func<
 
     public List<string> StatusViolations { get; } = [];
 
+    /// <summary>What ended the loop, when it was not <see cref="Stop"/>; the run fails with it instead of waiting for an answer that never comes.</summary>
+    public Exception? Fault { get; private set; }
+
     public void Start() => _loop = Task.Run(LoopAsync);
 
     public void Stop()
@@ -536,7 +555,7 @@ internal sealed class BridgeResponder(string bridge, ScriptedOddLlm brain, Func<
                         int number = int.Parse(Path.GetFileName(file).AsSpan(4, 4), System.Globalization.CultureInfo.InvariantCulture);
                         if (done.Add(number))
                         {
-                            JObject request = JObject.Parse(File.ReadAllText(file));
+                            JObject request = JObject.Parse(Shared(() => File.ReadAllText(file)));
                             lock (_requests)
                             {
                                 _requests.Add(request);
@@ -556,13 +575,38 @@ internal sealed class BridgeResponder(string bridge, ScriptedOddLlm brain, Func<
             {
                 return;
             }
+            catch (Exception e)
+            {
+                Fault = e;
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs a file operation that can meet the simulator on the same file: it replaces <c>status.json</c> and reads the responses
+    /// while this agent works on them, and Windows answers a sharing violation or access denied for that instant. A polling agent
+    /// tries again; anything that lasts past two seconds is thrown.
+    /// </summary>
+    private static T Shared<T>(Func<T> io)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return io();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 200)
+            {
+                Thread.Sleep(10);
+            }
         }
     }
 
     private async Task AnswerAsync(int number, JObject request)
     {
         string statusFile = Path.Combine(bridge, "status.json");
-        JObject status = JObject.Parse(File.ReadAllText(statusFile));
+        JObject status = JObject.Parse(Shared(() => File.ReadAllText(statusFile)));
         if ((string?)status["state"] != "waiting" || (string?)status["currentRequest"] != BridgePaths.RequestId(number))
         {
             StatusViolations.Add($"{BridgePaths.RequestId(number)}: status.json said {status["state"]} / {status["currentRequest"]}");
@@ -583,7 +627,11 @@ internal sealed class BridgeResponder(string bridge, ScriptedOddLlm brain, Func<
             AtomicFile.Write(response, text);
 
             // A file that is not JSON looks half written to the bridge for two seconds: age it so the test does not wait.
-            File.SetLastWriteTimeUtc(response, DateTime.UtcNow.AddMinutes(-1));
+            _ = Shared(() =>
+            {
+                File.SetLastWriteTimeUtc(response, DateTime.UtcNow.AddMinutes(-1));
+                return 0;
+            });
 
             // Accepted responses stay; a rejected one is moved away by the bridge within a poll or two.
             bool rejected = false;

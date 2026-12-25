@@ -1,10 +1,23 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using WorkflowDesignerWeb.Api;
 
 namespace WorkflowDesignerWeb.Tests;
 
+/// <summary>
+/// The host of <see cref="CodeEndpointTests"/>: completion gets a minute instead of the host's 5 s. These tests check what the
+/// completion returns, and the first completion of a run loads Roslyn, which under the load of the full suite can take longer than
+/// 5 s and answer <c>timedOut</c> with no items. The cut itself is <see cref="CodeEndpointTests.A_completion_past_the_timeout_answers_200_with_no_items"/>.
+/// </summary>
+public sealed class CodeCompletionHost : IDisposable
+{
+    public WebTestFactory Factory { get; } = new() { Extra = new() { ["WorkflowDesigner:CodeCompletionTimeoutMilliseconds"] = "60000" } };
+
+    public void Dispose() => Factory.Dispose();
+}
+
 /// <summary><c>POST /api/code/complete</c> (C# completion through the package's unit) and <c>GET /api/code/snippets</c> (validator skeletons).</summary>
-public sealed class CodeEndpointTests : IClassFixture<WebTestFactory>
+public sealed class CodeEndpointTests : IClassFixture<CodeCompletionHost>
 {
     private const string Shared = """
         public static class Strings
@@ -15,9 +28,9 @@ public sealed class CodeEndpointTests : IClassFixture<WebTestFactory>
 
     private readonly HttpClient _client;
 
-    public CodeEndpointTests(WebTestFactory factory)
+    public CodeEndpointTests(CodeCompletionHost host)
     {
-        _client = factory.CreateClient();
+        _client = host.Factory.CreateClient();
     }
 
     private static object Body(string text, string? packageId = null, string? stepId = "s1", string language = "csharp")
@@ -110,7 +123,13 @@ public sealed class CodeEndpointTests : IClassFixture<WebTestFactory>
         using WebTestFactory slow = new() { Extra = new() { ["WorkflowDesigner:CodeCompletionTimeoutMilliseconds"] = "1" } };
         var client = slow.CreateClient();
 
-        var response = await client.PostJsonAsync("/api/code/complete", Body("var x = 1;\ncall.|", packageId: null));
+        // Both completion slots are taken, so the request waits for one past its 1 ms. Without this the outcome depended on the
+        // machine: a warm completion can end before a 1 ms timer fires (Windows timers tick every ~15 ms).
+        HttpResponseMessage response;
+        await using (await GateHold.AllAsync(CodeEndpoints.Gate, 2))
+        {
+            response = await client.PostJsonAsync("/api/code/complete", Body("var x = 1;\ncall.|", packageId: null));
+        }
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var node = (await response.ReadJsonAsync())!;

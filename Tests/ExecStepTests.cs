@@ -222,36 +222,70 @@ public sealed class ExecStepTests : IDisposable
 
     // ── Timeout and cancellation ─────────────────────────────────────────
 
+    // The limit is a wall clock started with the process: under load the helper may not have started its grandchild when it
+    // fires, and then there is no grandchild to prove anything with. That run says nothing about the tree kill (it is not a
+    // failure and not a pass), so the scenario is repeated with a longer limit until the grandchild existed before the cut.
+    // Whatever run had a grandchild decides the test, and a grandchild that survives fails it at once.
+    private static readonly int[] TimeoutLadderMs = [1500, 5000, 15000];
+
+    private async Task AssertTimeoutKillsTheTreeAsync(Action<ExecStep, int> setLimit)
+    {
+        foreach (int limitMs in TimeoutLadderMs)
+        {
+            string pidFile = Path.Combine(_dir, $"grandchild-{limitMs}.pid");
+            ExecStep step = Step("spawn", pidFile);
+            setLimit(step, limitMs);
+
+            Stopwatch watch = Stopwatch.StartNew();
+            IStepResult result = await RunAsync(step);
+            watch.Stop();
+
+            Assert.True(result.HasError);
+            Assert.IsType<TimeoutException>(result.Error!.OriginalException);
+            Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(limitMs) + TimeSpan.FromSeconds(20), $"took {watch.Elapsed} with a limit of {limitMs} ms");
+
+            // The step has returned, so the helper is dead: its pid file is complete now or will never be.
+            if (await TryReadPidFileAsync(pidFile) is int grandchild)
+            {
+                await AssertDeadAsync(grandchild);
+                return;
+            }
+        }
+
+        Assert.Fail($"the helper never started its grandchild within {TimeoutLadderMs[^1]} ms, so the tree kill could not be observed");
+    }
+
+    private static async Task<int?> TryReadPidFileAsync(string path)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                // Killed between creating the file and writing the pid: empty, and nobody will ever fill it.
+                return int.TryParse(File.ReadAllText(path), out int pid) ? pid : null;
+            }
+            catch (IOException)
+            {
+                // The killed helper's handle is still being closed.
+                await Task.Delay(50);
+            }
+        }
+
+        return null;
+    }
+
     [Fact]
     public async Task The_own_timeout_kills_the_tree_and_reports_a_timeout()
-    {
-        string pidFile = Path.Combine(_dir, "grandchild.pid");
-        ExecStep step = Step("spawn", pidFile);
-        step.TimeoutMs = 1500;
-
-        Stopwatch watch = Stopwatch.StartNew();
-        IStepResult result = await RunAsync(step);
-        watch.Stop();
-
-        Assert.True(result.HasError);
-        Assert.IsType<TimeoutException>(result.Error!.OriginalException);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
-        await AssertDeadAsync(await WaitForPidFileAsync(pidFile));
-    }
+        => await AssertTimeoutKillsTheTreeAsync((step, ms) => step.TimeoutMs = ms);
 
     [Fact]
     public async Task The_step_timeout_of_the_framework_also_kills_the_tree()
-    {
-        string pidFile = Path.Combine(_dir, "grandchild.pid");
-        ExecStep step = Step("spawn", pidFile);
-        step.Timeout = TimeSpan.FromMilliseconds(1500);
-
-        IStepResult result = await RunAsync(step);
-
-        Assert.True(result.HasError);
-        Assert.IsType<TimeoutException>(result.Error!.OriginalException);
-        await AssertDeadAsync(await WaitForPidFileAsync(pidFile));
-    }
+        => await AssertTimeoutKillsTheTreeAsync((step, ms) => step.Timeout = TimeSpan.FromMilliseconds(ms));
 
     [Fact]
     public async Task Cancellation_kills_the_tree_and_is_reported_as_cancelled()

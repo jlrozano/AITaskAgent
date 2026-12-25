@@ -5,7 +5,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <RootNamespace>OddAgent.Sim</RootNamespace>
     <AssemblyName>OddAgent.Sim</AssemblyName>
   </PropertyGroup>

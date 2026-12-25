@@ -187,7 +187,21 @@ internal sealed class Harness : IDisposable
     }
 
     /// <summary>Processes the fake started so far (exited or not).</summary>
-    public int FakeStarts() => File.Exists(LogFile + ".pids") ? File.ReadAllLines(LogFile + ".pids").Count(l => l.Length > 0) : 0;
+    /// <remarks>A fake that is starting appends its pid while this reads: the read is retried instead of failing on the sharing violation.</remarks>
+    public int FakeStarts()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.Exists(LogFile + ".pids") ? File.ReadAllLines(LogFile + ".pids").Count(l => l.Length > 0) : 0;
+            }
+            catch (IOException) when (attempt < 50)
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
 
     /// <summary>Waits until <paramref name="condition"/> holds, up to <paramref name="timeout"/>; returns whether it held.</summary>
     public static async Task<bool> EventuallyAsync(Func<bool> condition, TimeSpan timeout)

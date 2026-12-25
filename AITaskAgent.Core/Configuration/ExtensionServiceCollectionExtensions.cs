@@ -47,6 +47,7 @@ public static class ExtensionServiceCollectionExtensions
     /// it (with the core's tagged steps) the first time. Registration code fills it before the
     /// provider exists; DI hands out the same instance.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The last <see cref="IStepRegistry"/> registration is a factory or a type, not an instance.</exception>
     public static IStepRegistry GetOrAddStepRegistry(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -113,13 +114,13 @@ public static class ExtensionServiceCollectionExtensions
             ArgumentNullException.ThrowIfNull(method);
             Type[] types = [.. method.GetParameters().Select(p => p.ParameterType), method.ReturnType];
             Delegate hook = method.CreateDelegate(System.Linq.Expressions.Expression.GetDelegateType(types));
-            services.GetOrAddHookRegistry().Add(name, kind, hook, description, "di");
+            Services.GetOrAddHookRegistry().Add(name, kind, hook, description, "di");
             return this;
         }
 
         public IExtensionBuilder AddResponseType(string name, Type type)
         {
-            services.AddSingleton(new RegisteredResponseType(name, type));
+            Services.AddSingleton(new RegisteredResponseType(name, type));
             return this;
         }
 
@@ -127,28 +128,28 @@ public static class ExtensionServiceCollectionExtensions
         public IExtensionBuilder AddToolType(Type toolType)
         {
             ArgumentNullException.ThrowIfNull(toolType);
-            services.AddSingleton(InterfaceNamed(toolType, ToolInterface), toolType);
+            Services.AddSingleton(InterfaceNamed(toolType, ToolInterface), toolType);
             return this;
         }
 
         public IExtensionBuilder AddToolInstance(object tool)
         {
             ArgumentNullException.ThrowIfNull(tool);
-            services.AddSingleton(InterfaceNamed(tool.GetType(), ToolInterface), tool);
+            Services.AddSingleton(InterfaceNamed(tool.GetType(), ToolInterface), tool);
             return this;
         }
 
         public IExtensionBuilder AddToolSourceInstance(object toolSource)
         {
             ArgumentNullException.ThrowIfNull(toolSource);
-            services.AddSingleton(InterfaceNamed(toolSource.GetType(), "AITaskAgent.LLM.Tools.Abstractions.IToolSource"), toolSource);
+            Services.AddSingleton(InterfaceNamed(toolSource.GetType(), "AITaskAgent.LLM.Tools.Abstractions.IToolSource"), toolSource);
             return this;
         }
 
         public IExtensionBuilder AddTemplateSourceInstance(object templateSource)
         {
             ArgumentNullException.ThrowIfNull(templateSource);
-            services.AddSingleton(templateSource is ITemplateSource typed
+            Services.AddSingleton(templateSource is ITemplateSource typed
                 ? typed
                 : throw new ArgumentException("It does not implement ITemplateSource.", nameof(templateSource)));
             return this;

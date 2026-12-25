@@ -4,7 +4,6 @@
   <PropertyGroup>
     <RootNamespace>KitsDemo</RootNamespace>
     <AssemblyName>KitsDemo</AssemblyName>
-    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <!-- The client has its own node_modules and the sources of the kits: none of it is part of the .NET project. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);ClientApp\node_modules\**;ClientApp\dist\**</DefaultItemExcludes>
   </PropertyGroup>

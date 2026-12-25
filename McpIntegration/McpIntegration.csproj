@@ -4,11 +4,11 @@
     <IsPackable>true</IsPackable>
     <PackageId>AITaskAgent.Extensions.Llm.Mcp</PackageId>
     <Description>AITaskAgent integration with the Model Context Protocol: the tools of MCP servers (stdio or HTTP) exposed as LLM tools.</Description>
+    <PackageTags>$(PackageTags);mcp;model-context-protocol</PackageTags>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

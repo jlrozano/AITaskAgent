@@ -18,7 +18,10 @@ public sealed partial class AgentFlowTests
     [Fact]
     public async Task A_plan_is_proposed_with_its_steps_runs_when_the_user_chooses_Ejecutar_and_the_principal_presents_its_report()
     {
-        HttpClient client = await StartAsync();
+        // The overlap of the two researchers is checked below. With no delay a researcher's turn is only yields, and under the load
+        // of the full suite the first one could end before the thread pool started the second; with 20 ms per pause each turn of a
+        // researcher takes some hundreds of milliseconds, far more than that start can lag.
+        HttpClient client = await StartAsync(simulatedDelayMs: 20);
         await using SseClient sse = await SseClient.ConnectAsync(client, "s1");
 
         (HttpStatusCode status, JsonObject started) = await SendAsync(client, "s1", PlanRequest);
