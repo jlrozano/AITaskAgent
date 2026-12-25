@@ -294,6 +294,21 @@ public sealed class LlmCircuitBreakerTests
     }
 
     [Fact]
+    public async Task A_request_the_service_refuses_to_build_is_not_retriable()
+    {
+        // The streaming path of a provider that cannot send an attachment (a PDF over chat completions) throws
+        // NotSupportedException before any call: sending the same request again throws the same.
+        var primary = new ScriptedService("primary", _ => throw new NotSupportedException("PDF only with the Responses API"));
+        var step = BuildStep(new LlmProvider { Service = primary });
+
+        var result = await InvokeOnceAsync(step, new ServiceCollection().BuildServiceProvider());
+
+        var provider = Assert.IsType<LlmProviderException>(result.Error?.OriginalException);
+        Assert.False(provider.IsRetriable);
+        Assert.Equal(1, primary.Calls);
+    }
+
+    [Fact]
     public void The_registry_is_registered_and_takes_the_global_and_per_provider_configuration()
     {
         var values = new Dictionary<string, string?>
