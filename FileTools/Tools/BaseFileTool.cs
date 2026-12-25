@@ -291,6 +291,11 @@ public abstract class BaseFileTool : LlmTool
     /// If path is null/empty, returns the root.
     /// If path is absolute, returns it as-is (callers validate it separately).
     /// If path is relative, combines it with the root.
+    /// A path that starts with <c>/</c> or <c>\</c> but has no drive is relative to the root, as models often write
+    /// <c>/src/Program.cs</c> for a file of the project. On Linux and macOS, where every absolute path has that form, it is
+    /// taken as absolute when it lies in an allowed directory, or when it names nothing under the root and its first folder
+    /// exists at the filesystem root (<c>/home</c>, <c>/tmp</c>...): then it is validated like any absolute path, and refused
+    /// when it is outside.
     /// </summary>
     /// <remarks>
     /// Only the primary root takes part here: directories added via
@@ -323,6 +328,11 @@ public abstract class BaseFileTool : LlmTool
             // If it starts with / or \ but NOT a drive letter (like C:), treat it as relative to root
             if (normalizedPath.StartsWith("/") || normalizedPath.StartsWith("\\"))
             {
+                if (!OperatingSystem.IsWindows() && NamesAnAbsoluteLocation(normalizedPath))
+                {
+                    return Path.GetFullPath(normalizedPath);
+                }
+
                 var relativePath = normalizedPath.TrimStart('/', '\\');
                 return Path.GetFullPath(Path.Combine(root, relativePath));
             }
@@ -333,6 +343,29 @@ public abstract class BaseFileTool : LlmTool
 
         // It's relative, combine with root
         return Path.GetFullPath(Path.Combine(root, normalizedPath));
+    }
+
+    /// <summary>
+    /// On Linux and macOS, whether a <c>/</c> path means the absolute location rather than one under the root: it is inside an
+    /// allowed directory, or nothing of that name exists under the root and its first folder exists at the filesystem root.
+    /// <c>/src/x.cs</c> with no <c>/src</c> on the machine, or with <c>&lt;root&gt;/src/x.cs</c> present, keeps meaning
+    /// <c>&lt;root&gt;/src/x.cs</c>.
+    /// </summary>
+    private static bool NamesAnAbsoluteLocation(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (FileToolsConfiguration.IsAllowed(full))
+        {
+            return true;
+        }
+
+        if (Path.Exists(Path.Combine(FileToolsConfiguration.RootDirectory, path.TrimStart('/'))))
+        {
+            return false;
+        }
+
+        var first = full.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first != null && Path.Exists("/" + first);
     }
 
     // We don't implement ParametersSchema here because derived classes (like ListDirTool)
