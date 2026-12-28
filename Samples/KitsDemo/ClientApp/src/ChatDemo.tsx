@@ -246,11 +246,11 @@ function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, 
         {toolRows.map((tool) => (
           <Check key={tool.name} label={tool.name} hint={tool.description} checked={have.has(tool.name) && !!features.tools[tool.name]} disabled={!have.has(tool.name)} onChange={(v) => patch({ tools: { ...features.tools, [tool.name]: v } })} />
         ))}
-        <Check label={t("chat.goldfish")} hint={t("chat.goldfish.hint")} checked={features.goldfishMemory} onChange={(v) => patch({ goldfishMemory: v })} />
         <label className="kd-field" title={t("chat.maxToolIterations.hint")}>
           {t("chat.maxToolIterations")}{" "}
           <input type="number" min={1} max={1000} step={1} value={features.maxToolIterations} placeholder={defaultIterations?.toString()} onChange={(e) => patch({ maxToolIterations: e.target.value })} />
         </label>
+        <Check label={t("chat.goldfish")} hint={t("chat.goldfish.hint")} checked={features.goldfishMemory} onChange={(v) => patch({ goldfishMemory: v })} />
       </fieldset>
       <fieldset>
         <legend>{t("chat.toolsView")}</legend>
