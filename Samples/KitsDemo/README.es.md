@@ -292,6 +292,7 @@ el typecheck), `DemoLanguage.cs` en el servidor y los textos del coordinador por
 | Pieza | Qué hace |
 |---|---|
 | `KitsDemoApp.cs`, `Program.cs` | El anfitrión: `AddAITaskAgent()`, los nueve servicios LLM, los endpoints de llm-config sobre `llm.json` y los de chat, agentes y ficheros |
+| `ClaudeCodeDemoDefaults.cs` | El defecto de la demo bajo cada petición a `claude-code` (`InProcessMaxResultSizeChars`) |
 | `ChatEndpoints.cs`, `Attachments.cs`, `DemoReply.cs` | La pestaña Chat: un paso del framework por turno, adjuntos, `/demo` |
 | `DemoLanguage.cs` | El idioma de cada petición, sacado de su cabecera `Accept-Language` (`es*` es español; lo demás, inglés) |
 | `Tools/` | `get_current_time`, `web_fetch` (con bloqueo anti-SSRF), `web_search` (Tavily o SearXNG), `create_download`; las herramientas de fichero vienen del proyecto `FileTools` |
@@ -384,11 +385,17 @@ raíz es una por proceso (`FileToolsConfiguration` es estática): todas las sesi
 
 **Ficheros enteros.** Aquí `view_file` lee un fichero entero en una llamada: `KitsDemo:FileTools:MaxViewLines` (líneas por
 llamada) y `KitsDemo:FileTools:MaxLineChars` (caracteres por línea) valen 0, sin límite, por defecto; los del paquete son
-800 y 2000. Para que lo ya leído siga en las peticiones del turno, la demo pone
+800 y 2000. `KitsDemo:FileTools:MaxSearchLineChars`, los caracteres de cada línea que enseña `grep_search`, también vale 0
+(el del paquete es 300). `view_file` lee además varios ficheros en una llamada (`AbsolutePaths`, un `.pas` y su `.dfm`,
+por ejemplo). Para que lo ya leído siga en las peticiones del turno, la demo pone
 `AITaskAgent:Conversation:SlidingWindowMaxTokens` en 150 000 (el defecto del framework es 8192) salvo que la configuración
-diga otra cosa: hay que bajarlo para un modelo de contexto pequeño. Con `claude-code` en `ToolMode` `InProcess`, el propio
-Claude Code no enseña al modelo un resultado de herramienta de más de 50 000 caracteres (lo guarda en un fichero que aquí
-el modelo no puede abrir): ver [File tools](../../docs/guides/file-tools.md#other-settings).
+diga otra cosa: hay que bajarlo para un modelo de contexto pequeño. Con `claude-code` en `ToolMode` `InProcess`, Claude
+Code por sí solo no enseña al modelo un resultado de herramienta de más de unos 50 000 caracteres (lo guarda en un fichero
+que aquí el modelo no puede abrir), así que la demo pone la opción del proveedor `InProcessMaxResultSizeChars` a 500 000, el
+máximo que admite Claude Code, en cada petición que no la traiga; `llm.json` no se toca. Gana un valor puesto en el
+proveedor o en el perfil, y `KitsDemo:ClaudeCode:MaxResultSizeChars` cambia el defecto de la demo (0: se queda el límite de
+Claude Code). Un resultado de más de 500 000 caracteres, contando juntos los ficheros de una llamada a `view_file`, sigue
+sin llegar: ver [File tools](../../docs/guides/file-tools.md#other-settings).
 
 **Anti-SSRF de `web_fetch`**: solo http(s), sin credenciales en la URL; rechaza loopback, redes privadas (10/8, 172.16/12,
 192.168/16, 100.64/10), link-local (169.254/16, incluida la metadata de la nube), multicast, reservadas e IPv6 equivalentes,

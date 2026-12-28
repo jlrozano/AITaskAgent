@@ -248,6 +248,40 @@ public sealed class LongAnalysisTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Grep_search_shows_whole_lines_by_default()
+    {
+        Directory.CreateDirectory(Workspace);
+        await File.WriteAllTextAsync(Path.Combine(Workspace, "Unit3.pas"), "needle " + new string('y', 5000));
+        await StartAsync();
+        ITool grep = _app!.Services.GetRequiredService<ToolCatalog>().Select(["grep_search"]).Single();
+
+        string result = await grep.ExecuteAsync("""{"SearchPath": "Unit3.pas", "Query": "needle"}""", new PipelineContext(), "step", NullLogger.Instance);
+
+        Assert.Contains(new string('y', 5000), result);
+    }
+
+    [Theory]
+    [InlineData(null, null, 500_000)]
+    [InlineData("200000", null, 200_000)]
+    [InlineData("0", null, null)]
+    [InlineData(null, 60_000, 60_000)]
+    public async Task The_claude_code_requests_ask_for_whole_tool_results(string? configured, int? ofTheRequest, int? expected)
+    {
+        await StartAsync(settings: configured is null ? [] : [("KitsDemo:ClaudeCode:MaxResultSizeChars", configured)]);
+        var service = Assert.IsType<ClaudeCodeDemoDefaults>(_app!.Services.GetServices<ILlmService>().Single(s => s.Name == "claude-code"));
+        LlmRequest request = new() { Conversation = new AITaskAgent.LLM.Conversation.Context.ConversationContext(), Model = "haiku" };
+        if (ofTheRequest is not null)
+        {
+            request.Options["inProcessMaxResultSizeChars"] = ofTheRequest;
+        }
+
+        LlmRequest sent = service.With(request);
+
+        Assert.Equal(expected, AITaskAgent.ClaudeCode.ClaudeCodeSettings.From(sent with { Tools = [new ToolDefinition { Name = "t", Description = "t", ParametersJsonSchema = "{}" }] }).InProcessMaxResultSizeChars is > 0 and var size ? size : null);
+        Assert.Equal(ofTheRequest is null ? 0 : 1, request.Options.Count); // the step's own request is left as it was
+    }
+
+    [Fact]
     public async Task The_files_a_turn_read_stay_in_its_requests()
     {
         // Three files of some 15 000 estimated tokens each, far over the framework's default window of 8192. The window

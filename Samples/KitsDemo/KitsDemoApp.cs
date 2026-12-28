@@ -68,6 +68,12 @@ public static class KitsDemoApp
 
         // The providers of the framework. The list of service types the screen offers comes from these registrations (Describe()).
         services.AddClaudeCodeLlmService();
+        // In ToolMode InProcess, Claude Code saves a tool result over about 50 000 characters to a file the model cannot open
+        // here, so whole files would not reach it: the demo asks for the most Claude Code allows, unless the provider or the
+        // profile sets InProcessMaxResultSizeChars or KitsDemo:ClaudeCode:MaxResultSizeChars says otherwise (0: leave it).
+        // AddClaudeCodeLlmService puts its ILlmService at the head of the collection; the wrapper takes that place.
+        int maxResultChars = builder.Configuration.GetValue<int?>("KitsDemo:ClaudeCode:MaxResultSizeChars") ?? ClaudeCodeSettings.MaxResultSizeCharsCeiling;
+        services[0] = ServiceDescriptor.Singleton<ILlmService>(sp => new ClaudeCodeDemoDefaults(sp.GetRequiredService<ClaudeCodeLlmService>(), maxResultChars));
         services.AddCopilotCliLlmService();
         services.AddSingleton<ILlmService, OpenAILlmService>();
         services.AddSingleton<ILlmService, OpenAIResponsesLlmService>();
@@ -102,6 +108,8 @@ public static class KitsDemoApp
         // means no limit of lines per call or of characters per line. Process-wide too.
         FileToolsConfiguration.MaxViewLines = Math.Max(0, builder.Configuration.GetValue<int?>("KitsDemo:FileTools:MaxViewLines") ?? 0);
         FileToolsConfiguration.MaxViewLineChars = Math.Max(0, builder.Configuration.GetValue<int?>("KitsDemo:FileTools:MaxLineChars") ?? 0);
+        // grep_search, likewise: its matching lines and the ones around them are not cut.
+        FileToolsConfiguration.MaxSearchLineChars = Math.Max(0, builder.Configuration.GetValue<int?>("KitsDemo:FileTools:MaxSearchLineChars") ?? 0);
 
         // Chat tools: get_current_time, web_fetch, create_download and the file tools always; web_search only with a search engine configured
         // (KitsDemo:Search, see README). web_fetch returns at most KitsDemo:WebFetch:MaxChars characters of a page (12000).

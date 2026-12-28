@@ -280,6 +280,7 @@ typecheck), `DemoLanguage.cs` on the server and the per-language coordinator tex
 | Part | What it does |
 |---|---|
 | `KitsDemoApp.cs`, `Program.cs` | The host: `AddAITaskAgent()`, the nine LLM services, the llm-config endpoints over `llm.json`, the chat, agents and files endpoints |
+| `ClaudeCodeDemoDefaults.cs` | The demo's default under each `claude-code` request (`InProcessMaxResultSizeChars`) |
 | `ChatEndpoints.cs`, `Attachments.cs`, `DemoReply.cs` | The Chat tab: one framework step per turn, attachments, `/demo` |
 | `DemoLanguage.cs` | The language of each request, from its `Accept-Language` header (`es*` is Spanish, anything else English) |
 | `Tools/` | `get_current_time`, `web_fetch` (with SSRF guard), `web_search` (Tavily or SearXNG), `create_download`; the file tools come from the `FileTools` project |
@@ -371,10 +372,16 @@ not have them; an agent that lists them in its `tools:`, or one created with the
 
 **Whole files.** Here `view_file` reads a whole file in one call: `KitsDemo:FileTools:MaxViewLines` (lines per call) and
 `KitsDemo:FileTools:MaxLineChars` (characters per line) are 0, no limit, by default; the package's own are 800 and 2000.
+`KitsDemo:FileTools:MaxSearchLineChars`, the characters of each line `grep_search` shows, is 0 too (the package's is 300).
+`view_file` also reads several files in one call (`AbsolutePaths`, a `.pas` and its `.dfm`, for instance).
 So that the files already read stay in the requests of the turn, the demo sets
 `AITaskAgent:Conversation:SlidingWindowMaxTokens` to 150 000 (the framework's default is 8192) unless the configuration
-sets it: lower it for a model with a small context. With `claude-code` in `ToolMode` `InProcess`, Claude Code itself does
-not show the model a tool result over 50 000 characters (it saves it to a file, which the model cannot open here): see
+sets it: lower it for a model with a small context. With `claude-code` in `ToolMode` `InProcess`, Claude Code on its own
+does not show the model a tool result over about 50 000 characters (it saves it to a file, which the model cannot open
+here), so the demo sets the provider option `InProcessMaxResultSizeChars` to 500 000, the most Claude Code allows, on each
+request that does not carry it; `llm.json` is not edited. A value in the provider or the profile wins, and
+`KitsDemo:ClaudeCode:MaxResultSizeChars` changes the demo's default (0: leave Claude Code's limit). A result over 500 000
+characters, the files of one `view_file` call together, still does not arrive: see
 [File tools](../../docs/guides/file-tools.md#other-settings).
 
 **`web_fetch` SSRF guard**: http(s) only, no credentials in the URL; it rejects loopback, private networks (10/8, 172.16/12,
