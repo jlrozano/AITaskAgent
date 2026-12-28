@@ -125,11 +125,15 @@ public class OpenAILlmService : ILlmService, IDisposable
         return Gates.For(LlmCallGateRegistry.KeyOf(request.BaseUrl, request.Model), limit);
     }
 
-    /// <summary>The pause the provider asked for with a 429 or 503, shared with every call of the same gate.</summary>
-    internal static void ReportThrottle(LlmCallGate gate, int statusCode, TimeSpan? retryAfter)
+    /// <summary>
+    /// The pause the provider asked for with a 429 or 503, shared with every call of the same gate, capped at
+    /// <paramref name="maxDelay"/> (<see cref="RetryMaxDelaySecondsKey"/>): a raw <c>Retry-After</c> of minutes held every call
+    /// of the deployment for that long, whatever the ceiling.
+    /// </summary>
+    internal static void ReportThrottle(LlmCallGate gate, int statusCode, TimeSpan? retryAfter, TimeSpan maxDelay)
     {
         if (statusCode is 429 or 503 && retryAfter is { } wait)
-            gate.ReportThrottle(wait);
+            gate.ReportThrottle(wait < maxDelay ? wait : maxDelay);
     }
 
     /// <inheritdoc />
@@ -526,7 +530,7 @@ public class OpenAILlmService : ILlmService, IDisposable
             // another call could use once the shared pause is over. Queueing is outside the attempt's own deadline.
             using (await EnterGateAsync(gate, request, cancellationToken))
                 result = await InvokeAttemptAsync(request, info, requestTimeout, cancellationToken);
-            if (!result.IsSuccess) ReportThrottle(gate, info.StatusCode, info.RetryAfter);
+            if (!result.IsSuccess) ReportThrottle(gate, info.StatusCode, info.RetryAfter, maxDelay);
 
             if (result.IsSuccess || !result.IsRetriable || attempt >= maxAttempts)
             {
@@ -930,7 +934,7 @@ public class OpenAILlmService : ILlmService, IDisposable
 
     if (!httpResponse.IsSuccessStatusCode)
     {
-        ReportThrottle(gate, (int)httpResponse.StatusCode, RetryAfterOf(httpResponse, DateTimeOffset.UtcNow));
+        ReportThrottle(gate, (int)httpResponse.StatusCode, RetryAfterOf(httpResponse, DateTimeOffset.UtcNow), RetrySettingsOf(request).MaxDelay);
         var errBody = await ReadErrorBodyAsync(httpResponse, watch);
         watch.Outcome = $"failed with HTTP {(int)httpResponse.StatusCode}";
         _logger.LogError("Streaming API error {Status}: {Body}",
