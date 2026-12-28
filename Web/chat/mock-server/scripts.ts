@@ -197,7 +197,7 @@ export const scripts: Record<string, Script> = {
 /** Elige el guion por palabra clave del mensaje. */
 export function pickScript(text: string): string {
   const t = text.toLowerCase();
-  for (const key of ["agentes", "lineal", "entrada", "informe", "razonamiento", "herramientas", "propuesta", "aprobacion", "pregunta", "error", "lento", "desconocido", "texto"]) {
+  for (const key of ["formulario", "agentes", "lineal", "entrada", "informe", "razonamiento", "herramientas", "propuesta", "aprobacion", "pregunta", "error", "lento", "desconocido", "texto"]) {
     if (t.includes(key)) return key;
   }
   return "texto";

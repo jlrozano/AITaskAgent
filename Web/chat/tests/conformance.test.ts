@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ChatClient } from "../src/client.ts";
 import type { ServerEvent } from "../src/protocol.ts";
 import { chatReducer, initialState, type ChatState } from "../src/state.ts";
-import { scripts } from "../mock-server/scripts.ts";
+import { pickScript, scripts } from "../mock-server/scripts.ts";
 import { startChatMock, type ChatMock } from "../mock-server/server.ts";
 import { asEvents, errorsOf, isFuture, readTurn, validateClientRequest, validateServerEvent } from "./kit.ts";
 
@@ -70,6 +70,11 @@ describe("(a) los eventos del servidor cumplen el esquema", () => {
 });
 
 describe("(b) el cliente procesa los guiones", () => {
+  it("cada guion se elige con su nombre como palabra clave (formulario no tenía ninguna)", () => {
+    // «respuesta» no se elige por texto: es el guion de una respuesta (answer) a una pregunta.
+    for (const name of Object.keys(scripts).filter((n) => n !== "respuesta")) expect(pickScript(`quiero ${name}`)).toBe(name);
+  });
+
   it("texto: concatena y cierra", async () => {
     const { state, events } = await runClient(mock.url, "texto");
     const m = state.messages[0]!;

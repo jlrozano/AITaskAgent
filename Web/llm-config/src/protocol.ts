@@ -71,7 +71,8 @@ export interface Inference {
 }
 
 export interface Provider {
-  ServiceType: string;
+  /** Exact name of an `ILlmService`; when missing the engine uses the provider's name (protocol: optional). */
+  ServiceType?: string;
   BaseUrl?: string;
   ApiKey?: string;
   ApiVersion?: string;
