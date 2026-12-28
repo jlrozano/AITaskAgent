@@ -488,7 +488,9 @@ public sealed class GeminiLlmService : ILlmService
             yield break;
         }
 
-        await using (enumerator)
+        // A read abandoned by a cancellation is still running inside the SDK: the enumerator is disposed once it ends, never under it.
+        Task<bool>? abandonedRead = null;
+        try
         {
             // Process first chunk if exists
             var toolCallCounters = new Dictionary<int, int>();
@@ -504,14 +506,61 @@ public sealed class GeminiLlmService : ILlmService
                 yield break;
             }
 
-            // Continue with remaining chunks
-            while (await enumerator.MoveNextAsync())
+            // Continue with remaining chunks. The SDK's iterator (Google.GenAI 0.10.0) does not take the token, so the wait for
+            // each chunk is bounded by it here: a cancelled stream ends at once, even one that stalls before its next chunk.
+            while (true)
             {
+                var read = enumerator.MoveNextAsync();
+                bool hasNext;
+                if (read.IsCompleted)
+                {
+                    hasNext = await read;
+                }
+                else
+                {
+                    var pending = read.AsTask();
+                    try
+                    {
+                        hasNext = await pending.WaitAsync(cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        abandonedRead = pending;
+                        throw;
+                    }
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
                 var response = enumerator.Current;
                 foreach (var chunk in ProcessStreamChunk(response, toolCallCounters))
                 {
                     yield return chunk;
                 }
+            }
+        }
+        finally
+        {
+            if (abandonedRead == null)
+            {
+                await enumerator.DisposeAsync();
+            }
+            else
+            {
+                _ = abandonedRead.ContinueWith(
+                    read =>
+                    {
+                        _ = read.Exception; // observed: the abandoned read may end in an error nobody waits for
+                        return enumerator.DisposeAsync().AsTask();
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default).Unwrap().ContinueWith(
+                        t => _ = t.Exception, // observed: a failed dispose of an abandoned stream is nobody's error
+                        TaskScheduler.Default);
             }
         }
     }
