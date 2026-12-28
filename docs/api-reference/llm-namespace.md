@@ -104,15 +104,17 @@ public record LlmModelSettings(
 ```
 
 Pricing lives on the provider, not in the `ILlmService`: every provider prices the same way and no
-service ever receives the model catalogue. `BaseLlmStep` calls `CalculateCost` after each
-invocation and writes the value into `LlmResult.CostUsd`. The model is looked up
+service ever receives the model catalogue. After each successful invocation whose service reported no cost,
+`BaseLlmStep` calls `CalculateCost` and writes the value into `LlmResult.CostUsd`; a service that reports its own cost
+(`claude-code` does) keeps it. The model is looked up
 case-insensitively, first by the model the service reports and then by the requested one; cached
 prompt tokens are clamped to the prompt tokens and billed at `CachedInputPricePerMillion`.
 
 `Service` is resolved at binding time by matching the JSON `ServiceType` (defaulting to the
 provider key) against the `Name` of each registered `ILlmService`: an exact match first; otherwise a
 partial match is accepted only when it names a single service (with a warning), and several partial
-matches or none are a startup error. `CircuitBreaker` overrides the global circuit breaker settings
+matches or none are a binding error, raised the first time the environment is resolved (not at startup; see
+[Extensions](extensions.md#llm-configuration-access)). `CircuitBreaker` overrides the global circuit breaker settings
 for this provider; see [Resilience](../guides/resilience.md). `InferenceKeys` is filled at binding time from the
 service's schema (`ILlmService.Describe()`); an agent's `InferenceOverrides` apply to the provider only for those keys,
 and all of them apply when it is null (a provider built in code).
@@ -159,7 +161,8 @@ public record LlmFallback(
     LlmInferenceSettings? Inference = null);
 ```
 
-A profile's `Fallbacks` default to `LlmEnvironment.FallbackProviders` when the profile declares none.
+A profile bound from configuration that declares no `Fallbacks` takes those of `FallbackProviders`; a profile built in code has
+only the ones you give it.
 `BaseLlmStep` walks the chain through `IFallbackable.SwitchToNextFallback`, rewinding the
 conversation to its initial bookmark on each switch. It only switches when the error's
 `OriginalException` is an `LlmProviderException`, and refuses a fallback whose `Model` or
@@ -198,9 +201,13 @@ public record LlmInferenceSettings
 LlmRequest request = null!;
 -->
 ```csharp
+using Newtonsoft.Json.Linq;
+
 // Inside an ILlmService implementation:
 var topK = request.GetOption<int?>("TopK");
-var thinkingBudget = request.GetOption<int?>("ThinkingBudget");
+// GetOption reads only the top-level keys of Options: a nested value is read through its parent object.
+var thinkingBudget = request.GetOption<JObject>("ThinkingConfig")?["ThinkingBudget"]?.Value<int?>()
+    ?? request.GetOption<int?>("ThinkingBudget");
 ```
 
 Configuration mirrors that split:
@@ -371,7 +378,7 @@ public sealed class LlmResult
     public int? CompletionTokens { get; init; }
     public int? ReasoningTokens { get; init; }
     public int? CachedPromptTokens { get; init; }
-    public decimal? CostUsd { get; internal set; }   // filled by BaseLlmStep
+    public decimal? CostUsd { get; internal set; }   // the service's own, else filled by BaseLlmStep from the provider's prices
     public string? Model { get; init; }
     public object? NativeResponse { get; init; }
 
@@ -615,7 +622,7 @@ public abstract class LlmTool : ITool, IDisplayable
 the tool loop returns to the model as the call's error (the step is not cancelled). Zero, a negative value or
 `Timeout.InfiniteTimeSpan` means no limit; a tool that ignores its cancellation token is not cut.
 
-`LlmTool` implements `ITool` and `IDisplayable` — it is not an `IEnrichable`/`IEnrichableStep`. `DisplayStart` / `DisplayEnd` are the templates of
+`LlmTool` implements `ITool` and `IDisplayable` — it is not an `IEnrichable`. `DisplayStart` / `DisplayEnd` are the templates of
 `ToolStartedEvent.Display` / `ToolCompletedEvent.Display`; see [Display text](observability-namespace.md#display-text).
 
 **Source:** [LlmTool.cs](../../AITaskAgent.Extensions.Llm/Tools/Base/LlmTool.cs)

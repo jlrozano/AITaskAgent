@@ -149,8 +149,7 @@ LLM step YAML knows.
 The tag is optional for `Add`: `registry.Add<MyStep>()` (and `builder.AddStep<MyStep>()`) uses the explicit tag if one is passed, else the
 `[StepTag]` of the class, else the **class name** (`Type.Name`, without namespace). Only the assembly scan, `AddFromAssembly` /
 `builder.AddStepsFromAssembly`, skips classes without `[StepTag]`. Registering the same type under the same tag twice does nothing; a tag already
-taken by another type throws `InvalidOperationException`. (The XML documentation of `IStepRegistry.Add` still says a type without a tag is rejected; the
-implementation does not do that.) The factory sets the step's `Name` to its YAML `id`. A property whose type is `List<IStep>` or `Dictionary<string, List<IStep>>` is a
+taken by another type throws `InvalidOperationException`. The factory sets the step's `Name` to its YAML `id`. A property whose type is `List<IStep>` or `Dictionary<string, List<IStep>>` is a
 container property: its YAML value is built recursively into steps (this is how `GroupStep.Steps` or `ParallelStep.Branches` work). The full
 configuration contract is in [YAML pipelines](../guides/yaml-pipelines.md).
 
@@ -256,7 +255,9 @@ step.Enrichable = new MyEnricher();   // StepBase's default hooks delegate to it
 ```
 
 An exception thrown by an `enrich*` hook slot is logged and ignored. An exception thrown by the attached `Enrichable` (or by your own override) is
-not caught by `StepBase`: it propagates out of `ObservabilityMiddleware` like an exception of the step. See
+not caught by `StepBase`: it propagates out of the middlewares, and the pipeline ends the run with an error result. Unlike an exception
+of `ExecuteAsync`, no fallback is tried; thrown before the step runs (`EnrichActivityBefore`, `EnrichStartedEvent`), neither
+`FinalizeAsync` runs nor `step.completed` is emitted. See
 [Event system](../guides/event-system.md#enriching-events) for the events and [OpenTelemetry](../guides/opentelemetry.md) for
 the activity tags.
 

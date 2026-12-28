@@ -44,7 +44,7 @@ Register the service in DI (`services.AddSingleton<ILlmService, GeminiLlmService
 
 Gemini-specific inference options (`TopK`, `EnableThinking`, `ThinkingBudget`, and a nested `ThinkingConfig` with `IncludeThoughts` / `ThinkingBudget`) are read from `Inference.Options`, as is `ChoiceCount` (number of candidates).
 
-Usage: completion tokens are the candidates' plus the thinking tokens (also reported as reasoning tokens, billed as output), prompt tokens include the tool results fed back to the model, and the cached-content tokens are reported so the cached price applies. A prompt blocked by the safety filters (`promptFeedback.blockReason`) is a failed call that is not retried. The SDK (0.10.0) takes no `CancellationToken`: cancelling a call, or a stream before its first chunk, stops waiting for it at once, but the HTTP request is abandoned, not aborted; once a stream has started, a cancellation is seen when its next chunk arrives.
+Usage: completion tokens are the candidates' plus the thinking tokens (also reported as reasoning tokens, billed as output), prompt tokens include the tool results fed back to the model, and the cached-content tokens are reported so the cached price applies. A prompt blocked by the safety filters (`promptFeedback.blockReason`) is a failed call that is not retried. The SDK (0.10.0) takes no `CancellationToken`: cancelling a call, or a stream before its first chunk, stops waiting for it at once, but the HTTP request is abandoned, not aborted; once a stream has started, the token is not looked at again: cancelling does not cut the stream, whose remaining chunks are still delivered.
 
 ## Context Caching in Conversations
 
@@ -112,7 +112,8 @@ conversation.Metadata["Gemini.CachedContentName"] = "cachedContents/xyz...";
 
 `svc.FileManager` wraps the Gemini Files API: `UploadAsync` (from a path, a byte array or a stream),
 `UploadManyAsync`, `GetAsync`, `ListAsync`, `DeleteAsync` and `WaitForProcessingAsync` (for files such as
-videos that need processing after upload). Each returns the SDK's file information, including the URI.
+videos that need processing after upload). The upload, get, list and wait methods return the SDK's file
+information, including the URI; `DeleteAsync` returns nothing.
 
 The framework's `Message` has no way to reference an uploaded file: the service sends text, inline
 attachments and tool calls only. An uploaded file is used through SDK contents you build yourself, for

@@ -23,6 +23,7 @@ public static class LlmServiceCollectionExtensions
 {
     public static IServiceCollection AddAITaskAgent(this IServiceCollection services);      // Core + LLM
     public static IServiceCollection AddAITaskAgentLlm(this IServiceCollection services);   // only the LLM extension
+    public static IServiceCollection AddLlmEnvironmentValidator(this IServiceCollection services); // ILlmEnvironmentValidator (TryAdd)
     public static IServiceProvider   UseAITaskAgent(this IServiceProvider serviceProvider); // UseCore + conversation storage + register ITools
 }
 
@@ -36,6 +37,12 @@ public static class YamlServiceCollectionExtensions
 public static class ScriptServiceCollectionExtensions
 {
     public static IServiceCollection AddScriptExtension(this IServiceCollection services);
+    public static IServiceCollection AddScriptLibrary(this IServiceCollection services, IScriptLibrary library);
+    public static IServiceCollection AddScriptHostFunction(this IServiceCollection services, IScriptHostFunction function);
+    public static IServiceCollection ConfigureScriptHost(this IServiceCollection services, ScriptHostOptions options);
+    public static IServiceCollection ConfigureJsValidators(this IServiceCollection services, JsValidatorOptions options);
+    public static IServiceCollection AddScriptObject<T>(this IServiceCollection services, string name,
+        Func<IServiceProvider, T>? factory = null, string? description = null) where T : class;
 }
 
 // AITaskAgent.Extensions.CSharp (namespace AITaskAgent.CSharp)
@@ -329,7 +336,10 @@ LlmAgent agent = env.GetAgent("default");       // what a step runs as: a profil
 LlmProvider provider = env.Providers["Gemini"];  // connection + model catalogue with prices
 ```
 
-Binding fails loudly at startup for a profile without a `Provider` or pointing at an unknown provider,
+Binding is an `IConfigureOptions<LlmEnvironment>`, so it runs the first time the environment is resolved
+(`IOptions<LlmEnvironment>`, `ILlmAgentResolver`, usually the first LLM step), not at startup: neither `UseAITaskAgent()` nor
+`UseAITaskAgentCore()` resolves it and there is no `ValidateOnStart`. A host that wants the error at startup resolves
+`IOptions<LlmEnvironment>.Value` right after `UseAITaskAgent()`. Binding then fails loudly for a profile without a `Provider` or pointing at an unknown provider,
 a provider whose `ServiceType` matches no registered `ILlmService.Name`, a property the provider's service requires and does not default (`BaseUrl` for most; `ApiVersion` for `azure-openai`) or a missing
 `Model`, a fallback pointing at an unknown provider or without a `Model`, or a `DefaultProfile` that is
 not among the configured profiles. See [LLM Namespace](llm-namespace.md).

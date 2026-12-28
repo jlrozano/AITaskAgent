@@ -22,8 +22,8 @@ timeouts and key-safe logging. They differ in the wire format and in how they ad
   (models served without a reasoning parser). The Responses API sends `reasoning.effort`,
   `reasoning.summary` and `text.verbosity`, and returns the reasoning summary as the response's
   `Reasoning`.
-- **Open-weight tool calls.** When a response has no native tool calls but contains XML-style calls of
-  the request's tools, they are converted into tool calls. See
+- **Open-weight tool calls** (chat completions only). When a response has no native tool calls but its text
+  contains calls of the request's tools (XML-like or JSON notations), they are converted into tool calls. See
   [Open Weight Models](../docs/guides/open-weight-models.md).
 - **Resilience.** Transient failures of non-streaming calls (HTTP 429, 500, 502, 503, 504, timeouts,
   network errors) are retried inside the service. A 429 or 503 also pauses every other call to the same endpoint and model (see
@@ -45,7 +45,8 @@ using Microsoft.Extensions.DependencyInjection;
 var services = new ServiceCollection();
 services.AddAITaskAgent();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();
-services.AddSingleton<ILlmService, OpenAILLmService.OpenAIResponsesLlmService>();   // only if a provider uses it
+services.AddSingleton<ILlmService, OpenAILLmService.OpenAIResponsesLlmService>();   // used by "Responses" below
+services.AddSingleton<ILlmService, OpenAILLmService.AzureOpenAILlmService>();       // used by "Azure" below
 ```
 
 Each constructor takes an `ILogger<T>` and an optional `AITaskAgent.Resilience.RetryPolicy` with the
@@ -54,7 +55,8 @@ Without one, the defaults below apply.
 
 A provider entry is bound to a service by `ServiceType` (or by the provider's key when `ServiceType` is
 omitted), compared with the service's `Name`. An exact name wins; a partial name is accepted only when
-it matches a single registered service (with a warning), and is a startup error when it matches several (`azure`
+it matches a single registered service (with a warning), and is a binding error (raised the first time the
+configuration is resolved, not at startup) when it matches several (`azure`
 matches both `azure-openai` and `azure-openai-responses`). Use the exact name.
 
 ## Configuration
@@ -144,7 +146,7 @@ name (`o` and a digit) at the start or after a separator (`o3`, `openai/o4-mini`
 | `MaxConcurrentRequests` | 9 | Calls in flight at once per base URL and model; 0 or less: no limit. Settable on provider and profile |
 | `RetryMaxAttempts` | 7 | Attempts per call, the first one included |
 | `RetryInitialDelaySeconds` | 5 | First backoff, and floor of every wait after a 429 or 503 |
-| `RetryMaxDelaySeconds` | 60 | Ceiling of a retry wait |
+| `RetryMaxDelaySeconds` | 60 | Ceiling of the computed retry wait; the shared pause after a 429 or 503 can be longer (see [Concurrency and throttling](#concurrency-and-throttling)) |
 | `StreamingNoProgressTimeoutSeconds` | 300 | Longest provider time of a stream without a useful event (text, reasoning or tool-call delta, output item, completion); keep-alives and status events such as `response.in_progress` do not restart it, unlike `StreamingInactivityTimeoutSeconds`. 0 or less: no limit |
 | `reasoning_effort` | — | Responses only: sent as `reasoning.effort`. `none` re-enables `Temperature`/`TopP` |
 | `reasoning_summary` | — | Responses only: sent as `reasoning.summary` |
@@ -169,9 +171,11 @@ instance makes them:
   gate wins; later different values for the same base URL and model are ignored.
 - When the API answers 429 or 503, the wait before the retry is the larger of its `Retry-After`
   (`retry-after-ms` on Azure) and `RetryInitialDelaySeconds × 2^(attempt-1)`, capped at
-  `RetryMaxDelaySeconds`. That wait is also published to the gate: other calls to the same base URL
-  and model do not start until it is over (shared pauses are capped at 120 s), and then leave staggered
-  by a small deterministic delay instead of all at once.
+  `RetryMaxDelaySeconds`. The pause is also published to the gate: calls to the same base URL and
+  model do not start until it is over, and then leave staggered by a small deterministic delay instead of
+  all at once. The `Retry-After` of the response reaches the gate as received, capped only at 120 s, and the
+  retry goes through the gate too: with `Retry-After: 100` and the defaults, the call waits about 100 s,
+  not 60.
 - Other transient failures wait for the server's `Retry-After` when it sends one, else an exponential
   backoff starting at `RetryInitialDelaySeconds`.
 - A queued call waits outside the per-attempt timeout; the retry wait does not hold a slot.

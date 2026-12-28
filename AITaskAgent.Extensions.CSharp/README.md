@@ -25,12 +25,18 @@ services.AddCSharpExtension();          // registers the CSharpStep tag (idempot
   schema, into **one assembly**: `new CSharpUnitCompiler(options).CompileAsync(sources)` with `CSharpUnitSources` (one `CSharpStepSource(StepId, Code,
   FirstLine)` per step, the shared text and the schemas) returns a `UnitCompilation` (`Success`, `Unit`, `Diagnostics`). The host registers the unit
   with `services.AddCSharpUnit(compilation.Unit, packageName)`; each `CSharpStep` looks up the method compiled for its `Name` (the YAML `id`). Without a
-  registered unit, or with a unit compiled from another version of the package, the step returns an error result.
-- **One unit per service collection.** `AddCSharpUnit` removes any unit registered before (`RemoveAll<ICSharpUnit>`): a second call replaces the first.
-  The service provider disposes the unit with itself.
+  registered unit, or with a unit that has no method for that id, the step returns an error result. The lookup is by step id only: a unit
+  compiled from an older version of the package that still has the id runs the old code, so compile and register the unit again when
+  the code changes.
+- **One unit per service collection: call `AddCSharpUnit` once.** A second call replaces the compiled steps (`RemoveAll<ICSharpUnit>`) but
+  not the hook registry the first one wrapped: hooks with the same names in both units make resolving `IHookRegistry` fail («defined more
+  than once»), and otherwise the first unit's hooks stay. The service provider disposes the unit with itself once a `CSharpStep` has resolved it.
 - `[Hook]`, `[Validator]`, `[ResultValidator]` on public static methods of `shared.cs` are registered in `IHookRegistry` as
   `Class.Method` (`[Hook(Name = "…")]` sets another name), source `unit:<package>`. The registry is decorated, not replaced; a name that
-  another source also registers is an error («defined more than once») when the provider first resolves `IHookRegistry`. `[ResponseType("Name")]` on a class makes the unit compute its schema
+  another source also registers is an error («defined more than once») when the provider first resolves `IHookRegistry`. What is
+  decorated is the registry registered when `AddCSharpUnit` is called, so call it after every other hook registration
+  (`AddAITaskAgentYaml`, `AddExtension` of an extension with hooks, `GetOrAddHookRegistry`): a registry registered later can take its
+  place, and then the unit's hooks are not found. `[ResponseType("Name")]` on a class makes the unit compute its schema
   (`CSharpUnit.ResponseTypes`), but `AddCSharpUnit` does **not** add it to `SchemaRegistry`: the host adds the schemas it wants
   (`schemas.Add(t.Name, t.Schema)` for each entry with a schema).
   The four attributes live in `AITaskAgent.Abstractions` (namespace `AITaskAgent.Core.Hooks`, a global using of the unit); plugins use the same

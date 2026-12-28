@@ -109,7 +109,7 @@ await foreach (IProgressEvent evt in subscription.Reader.ReadAllAsync(cancellati
 }
 ```
 
-The front end then switches on `eventType` (or the SSE `event:` name). The `PipelineVisualizer` sample wraps every
+The front end then switches on `EventType` (or the SSE `event:` name). The `PipelineVisualizer` sample wraps every
 event in `{ type, eventType, stepName, correlationId, timestamp, data }` before writing it
 (`Samples/PipelineVisualizer/Services/SseEventBroadcaster.cs`).
 
@@ -409,8 +409,8 @@ The full model of the template is in [Event system](../guides/event-system.md#di
 2. **Always set `CorrelationId`** from `context.CorrelationId`: it routes the event to per-execution subscribers.
 3. **Keep events small**: send identifiers and figures, not large payloads; subscribers buffer them.
 4. **Handle nulls** in subscribers: optional properties may be missing, and handler exceptions are only logged.
-5. **Keep sending cheap**: `SendEventAsync` only writes into in-memory buffers, but building the payload (serializing a
-   snapshot, for example) runs on the step's path.
+5. **Keep sending cheap**: `SendEventAsync` never waits for a subscriber, but the event is logged on the step's thread before it
+   is written into the in-memory buffers, and building the payload (serializing a snapshot, for example) runs there too.
 
 ## See Also
 

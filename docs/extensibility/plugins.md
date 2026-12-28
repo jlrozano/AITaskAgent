@@ -33,7 +33,7 @@ What they do depends on the builder that runs `Register`:
 
 | Member | `services.AddExtension(...)` (plain host) | `PluginLoader` / `PluginExtensionRunner` |
 |---|---|---|
-| `AddStep`, `AddStepsFromAssembly` | registered in the collection's `IStepRegistry` | registered in the loader's registry |
+| `AddStep`, `AddStepsFromAssembly` | registered in the collection's `IStepRegistry` | captured; `PluginLoader` then registers them in its registry, a host that uses the runner registers `Capture.CapturedSteps` itself |
 | `AddHook`, `AddHooksFromAssembly` | added to the collection's `HookRegistry` (source `di`, via `GetOrAddHookRegistry`) | captured; returned in `LoadedPlugin.Hooks` |
 | `AddResponseType`, `AddResponseTypesFromAssembly` | a `RegisteredResponseType` service, **not consumed by the framework** (see [Pitfalls](#pitfalls)) | captured; returned in `LoadedPlugin.ResponseTypes` |
 | `AddToolType`, `AddToolInstance`, `AddToolSourceInstance` | DI singletons under `ITool` / `IToolSource` | captured |
@@ -102,7 +102,9 @@ public sealed class UppercaseStep : StepBase
     protected override Task<IStepResult> ExecuteAsync(
         IStepResult input, PipelineContext context, int attempt, IStepResult? lastStepResult, CancellationToken cancellationToken)
     {
-        string source = Text ?? (input.Value as JToken)?.ToString() ?? input.Value?.ToString() ?? string.Empty;
+        string source = !string.IsNullOrEmpty(Text)
+            ? Text
+            : (input.Value as JToken)?.ToString() ?? input.Value?.ToString() ?? string.Empty;
         string suffix = context.ServiceProvider.GetService<IConfiguration>()?[SuffixKey] ?? string.Empty;
         return Task.FromResult<IStepResult>(new JsonStepResult(this, new JValue(source.ToUpperInvariant() + suffix)));
     }
@@ -185,7 +187,7 @@ LoadReport folder = await plugins.InstallFolderAsync(pluginFolder);       // use
 | `Sources` | empty | NuGet sources (folders or URLs). |
 | `CacheDirectory`, `InstallDirectory` | required | Package cache; where `plugins.json` and the locks are written. |
 | `AllowNetwork` | `false` | Resolve against the sources. Without it only the cache and locks already written are used. |
-| `AllowRemote` | `true` | `false` reads folder sources only. |
+| `AllowRemote` | `true` | `false` reads local folder sources only: URLs and UNC or device paths are left out. |
 | `TargetFramework` | `net10.0` | Framework of the `lib/` folder used. |
 | `MaxFolderFiles` | 20 000 | Most files a folder plugin may have (all are hashed); more is `invalid-plugin`. |
 | `MaxExtractedEntryBytes`, `MaxExtractedPackageBytes` | 256 MiB, 1 GiB | Decompression limits. |
@@ -195,15 +197,16 @@ LoadReport folder = await plugins.InstallFolderAsync(pluginFolder);       // use
 Lifecycle of an install:
 
 1. The package is resolved and locked (NuGet) or the folder is hashed (folder). The contributions are read **from metadata**, without loading anything.
-   Collisions (a step tag, hook name or response type name another owner has) are checked here.
+   Collisions are checked here: a step tag another plugin or the host has, or a hook or response type name another plugin has (see
+   [Pitfalls](#pitfalls)).
 2. `ITrustPolicy.ApproveAsync(TrustRequest)` is asked. Nothing is loaded before it says yes.
 3. The plugin's assemblies are loaded into an isolated load context. If it has an `IExtension`, it is created there, `Info()` is called and
    `Register` runs against a capturing builder; otherwise the discovery rules apply. Collisions are checked again.
 4. `Accept` runs; then the steps are registered in the loader's `IStepRegistry` and the plugin is recorded in `plugins.json` with the approved hash.
    `PluginsChanged` is raised.
 
-Install and reload methods report problems in the `LoadReport` instead of throwing; only cancellation is thrown (an I/O failure of the install
-folder becomes the problem `store-failed`). Check `Approved`, `Recorded`, `Registered`, `Skipped`, `Problems` (`LoadProblem(Code, Message)`) and `RestartRequired`.
+Install and reload methods report problems in the `LoadReport` instead of throwing (an I/O failure of the install folder becomes the problem
+`store-failed`); they do throw on cancellation, on an exception of the trust policy or of `Accept`, and on a blank folder (`ArgumentException`). Check `Approved`, `Recorded`, `Registered`, `Skipped`, `Problems` (`LoadProblem(Code, Message)`) and `RestartRequired`.
 The codes are listed in the XML documentation of `LoadProblem`; the ones a plugin author meets most are `collision`, `multiple-extensions`,
 `extension-not-found`, `invalid-extension`, `extension-failed` (`Register` threw), and the warnings `info-mismatch` and `info-failed`.
 
@@ -265,7 +268,7 @@ an `ExtensionCapture`, comparison) for a host that references the plugin directl
 
 `PluginContext(Id, Version, Folder, Section)` is what a plugin receives when the host builds its contributions: `IExtensionBuilder.Plugin` during
 `Register`, `IToolSource.Create(PluginContext)`, `ConfigurationDefaults(PluginContext)`. `Section` is the plugin's own `IConfiguration`
-section (empty when it has none).
+section (empty when it has none). While `PluginLoader` runs `Register` it is always empty: the loader does not compose configuration.
 
 A plugin without `IExtension` declares its settings with at most one `IPluginConfiguration` class (public parameterless constructor):
 `OptionsType`, `Schema()` (by default `TypeSchemaBuilder.Build(OptionsType, configuration: true)`), `Defaults(PluginContext)` and `RootSections`.
@@ -339,7 +342,9 @@ The C# extension compiles a package's C# into one in-process unit; a host decide
 - **Adding is live; removing and updating are not.** Load contexts are not collectible and `IStepRegistry` has no removal: `RemoveAsync` and a new
   version take effect after a restart (`restart-required`).
 - **No sandbox.** A plugin runs in the host process with its permissions; the trust policy is the only barrier.
-- **All or nothing.** A plugin that collides with another owner on a step tag, hook name or response type name is not registered at all.
+- **All or nothing.** A plugin that collides on a step tag (with another plugin or the host), or on a hook or response type name (with another
+  plugin), is not registered at all. The host's own hook and response type names are not checked: check them in `Accept`, or
+  `PluginRegistration.AddHooks` throws later.
 - **Different tag fallbacks.** An untagged step is registered by the loader under its full name, by `IStepRegistry.Add` under its short name.
 - A host without `AITaskAgent.Core` makes a plugin built on `StepBase` load its own private copy of Core.
 

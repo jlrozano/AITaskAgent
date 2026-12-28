@@ -72,6 +72,7 @@ Declare a provider and a profile in `appsettings.json`:
           }
         }
       },
+      "DefaultProfile": "Writer",
       "Profiles": {
         "Writer": { "Provider": "ClaudeCode", "Model": "sonnet" }
       }
@@ -80,7 +81,7 @@ Declare a provider and a profile in `appsettings.json`:
 }
 ```
 
-`BaseUrl` is omitted here: the provider then looks `claude` up in `PATH`. `Tools: ""` leaves Claude Code without built-in tools: text in, text out. See [docs/guides/configuration.md](../docs/guides/configuration.md) for the general shape of providers and profiles, and [docs/guides/llm-steps.md](../docs/guides/llm-steps.md) for the steps that use a profile.
+`BaseUrl` is omitted here: the provider then looks `claude` up in `PATH`. `Tools: ""` leaves Claude Code without built-in tools: text in, text out. `DefaultProfile` is needed because the binder rejects a configuration whose default profile (`default` unless named) does not exist. `RequestTimeoutSeconds` limits each attempt of the provider, but the pipeline also cuts the whole step at its step timeout, 10 minutes by default (`AITaskAgent:Timeouts:DefaultStepTimeout`, or the step's own `Timeout`): raise it when a call may run longer. See [docs/guides/configuration.md](../docs/guides/configuration.md) for the general shape of providers and profiles, and [docs/guides/llm-steps.md](../docs/guides/llm-steps.md) for the steps that use a profile.
 
 ## 3. How it maps onto the framework
 
@@ -93,7 +94,7 @@ The provider receives an `LlmRequest` like any other and reinterprets some of it
 | `ApiKey`, `ApiVersion` | Not used; the schema does not declare them. |
 | `Model` of the profile | An alias (`sonnet`, `opus`, `haiku`) or a full model id, passed as `--model` when not empty. `ListModelsAsync` returns the three aliases as a fixed list; a full id can be typed by hand (`AllowsCustomModel: true`). |
 | `Inference.Options` | All the settings of section 20. `BaseLlmStep` merges provider and profile options (scalars: the profile wins; **arrays are united**, so a profile cannot shorten a provider list). |
-| `RequestTimeoutSeconds` | Limit per attempt. Absent: 600 s. `0` or negative: no limit. Above 86,400: no limit. |
+| `RequestTimeoutSeconds` | Limit per attempt. Absent: 600 s. `0` or negative: no limit. Above 86,400: no limit. The pipeline's step timeout (10 minutes by default, across all attempts) still applies. |
 | `MaxTokens` | Only with `PassMaxTokens: true`, as `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. |
 | JSON `ResponseFormat` | An instruction at the end of the system prompt, with the JSON Schema when there is one. |
 | `Message.Attachments` | Temporary files that Claude Code reads with its `Read` tool (section 5.1). |
@@ -164,7 +165,7 @@ The provider does not guess name pairs: `ToolNameHints` comes from the configura
 
 The prompt travels as text, so an image or PDF cannot go inside it. With `Attachments: Files` (default) each attachment is saved as a temporary file and the prompt tells the model to open it with Claude Code's `Read` tool, which reads images and PDFs (`ClaudeCodeAttachments.cs`). This costs one extra round trip per attachment. `Attachments: Reject` makes any call with attachments fail with `NotSupported` (not retriable). See [docs/guides/attachments.md](../docs/guides/attachments.md) for how attachments are added to a conversation.
 
-**Supported types**, by `MediaType` (case ignored, parameters such as `; charset=utf-8` ignored): `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `application/pdf`, `text/markdown`, `text/csv`, `text/html`, `application/json`, and any other `text/*` (saved as `.txt`). The attachment's `Kind` is not used. Another type, an attachment larger than `MaxAttachmentBytes` (20 MiB by default, computed from the base64 length) or an attachment on a non-user message fails with `NotSupported` before anything starts. Invalid base64, and a configuration that denies `Read` entirely in `DisallowedTools`, fail with `InvalidSettings`.
+**Supported types**, by `MediaType` (case ignored, parameters such as `; charset=utf-8` ignored): `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `application/pdf`, `text/markdown`, `text/csv`, `text/html`, `application/json`, and any other `text/*` (saved as `.txt`). The attachment's `Kind` is not used. Another type, an attachment larger than `MaxAttachmentBytes` (20 MiB by default, computed from the base64 length) or an attachment on an assistant or tool message fails with `NotSupported` before anything starts. The attachments of a `system` message are dropped: only its text joins the system prompt. Invalid base64, and a configuration that denies `Read` entirely in `DisallowedTools`, fail with `InvalidSettings`.
 
 **Files and prompt.** The folder is `<TempDirectory>/attachments/<guid>/` and each file is `att-<n>.<ext>`; the attachment's `Name` is never used as a path. After the message text, one line per attachment is added:
 
@@ -213,7 +214,7 @@ The catalog of `LlmRequest.Tools` (name, description and compact JSON Schema) an
 <tool name="TOOL_NAME">{"argument": "value"}</tool>
 ```
 
-The provider turns each tag into a `ToolCall` with id `cc_<16 hex>`, returns the text outside the tags as `Content` and sets `FinishReason.ToolCalls`. The framework runs the tools and calls again with the extended conversation. Without tools in the request, the mode only removes Claude Code's built-in tools.
+The provider turns each tag into a `ToolCall` with id `cc_<16 hex>`, returns the text outside the tags as `Content` and sets `FinishReason.ToolCalls`. The framework runs the tools and calls again with the extended conversation. Without tools in the request, the mode only takes away what Claude Code could run itself (the options emptied above).
 
 The reader is strict about what it accepts and tolerant about the rest. A name outside the catalog, a body that is not a JSON object, or a tag without `name` or without closing are **problems**, not exceptions: the provider logs a warning and makes **one** more call with the rejected answer as an assistant turn and a `[system note]` saying what was wrong. It keeps the second reading unless it has problems and fewer calls than the first; if the second call fails, it uses what could be read from the first. With no readable call, the text is the answer. Usage of both calls is added together. In streaming, once the text before the first tag has reached the caller there is no second call (it would repeat that text): the provider warns and uses what could be read.
 
@@ -262,7 +263,7 @@ sequenceDiagram
 
 ### 7.2 The live turn and how to retire it
 
-`ClaudeCodeLiveTurns` is a static registry shared by all service instances, because the framework creates one service per profile and a conversation can go through any of them. A turn keeps everything from its **first invocation**: the hooks and the activity observer are installed when the process starts, so changing them in the metadata between invocations has no effect on that turn. From later invocations only `RequestTimeoutSeconds` and `InProcessIdleTimeoutSeconds` are honoured.
+`ClaudeCodeLiveTurns` is a static registry shared by all service instances: the framework serves every profile with the one registered instance, but a host can build others, and a conversation can go through any of them. A turn keeps everything from its **first invocation**: the hooks and the activity observer are installed when the process starts, so changing them in the metadata between invocations has no effect on that turn. From later invocations only `RequestTimeoutSeconds` and `InProcessIdleTimeoutSeconds` are honoured.
 
 A turn ends through one of these paths:
 
@@ -472,9 +473,9 @@ Details:
 - **Branches.** A conversation cloned into parallel branches shares the id (`Clone()` copies `Metadata` shallowly), and the branches diverge inside the same Claude Code session. Do not use `Conversation` there.
 - **Stable system prompt.** A system prompt that changes between turns (dates, counters, variable catalogs) opens a new session every call; the Information line `the system prompt changed` reveals it.
 - **The session grows**: it keeps every tool exchange of every turn; Claude Code compacts it if needed.
-- **Suspension.** When a suspended step resumes, only the user's answer is sent.
+- **Suspension.** When a suspended step resumes, only what follows the last message the session saw is sent: the user's answer and, when the step suspended after running tools, their results.
 
-**Lifecycle on disk.** Claude Code stores the session in `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<cwd folder>/<id>.jsonl`, with the prompts and the full content of tool reads. After each call (also a failed one) the provider records the session in `<TempDirectory>/sessions.json`, unless `SessionRetentionHours` is `0`. The index is written atomically under a cross-process lock file; if the lock is not obtained in 5 s the operation is skipped.
+**Lifecycle on disk.** Claude Code stores the session in `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<cwd folder>/<id>.jsonl`, with the prompts and the full content of tool reads. After each call that returns, also a failed one (a cancelled call propagates before this step), the provider records the session in `<TempDirectory>/sessions.json`, unless `SessionRetentionHours` is `0`. The index is written atomically under a cross-process lock file; if the lock is not obtained in 5 s the operation is skipped.
 
 The sweep runs at the start of a call with a session, at most once per hour per folder and process; it deletes sessions **in the index** unused for `SessionRetentionHours` (168 by default). Other sessions of the user are never touched. To delete the session of a finished conversation now:
 
@@ -498,14 +499,14 @@ With `OnMaxTurns: Fail` (default), a call that exceeds `MaxTurns` fails with `Ma
 
 - **Detecting the stop:** either the monitor stops the process (more round trips than `MaxTurns`) or the CLI emits a `result` with `subtype: error_max_turns`.
 - **Resume:** same arguments and environment as the first run (the same `--tools` matter, otherwise the cache is not reused), `--resume <id>`, and `MaxTurnsAnswerPrompt` as the prompt (default: "Stop investigating now. Do not call any tool. Using only what you have already gathered, write the complete final answer now, in the format the instructions ask for."). The resume has its own cap of 3 round trips (`ClaudeCodeSettings.ResumeMaxTurns`); beyond it, the call fails with `MaxTurns`. It runs in the same concurrency slot and checks the quota cool-down first. Hooks are registered again; the observer keeps receiving events unless it threw before.
-- **Usage:** the stopped run emits no `result`; its tokens are summed from the stream and added to those of the resume.
+- **Usage:** the stopped run's tokens are summed from the stream (a run the monitor killed emits no `result`; the CLI's `error_max_turns` result is not read for usage) and added to those of the resume.
 - **Cost is under-reported:** `CostUsd` is only the resume's cost; the killed run reports none.
 - **Files:** without a session per conversation, the session file is deleted when the call ends (success or failure) unless `KeepSessions: true`. With `SessionMode: Conversation` the resume uses the conversation's session and does not delete it.
 - Not applied once streamed content was emitted (in practice it never is, because with Claude Code tools the text is not streamed live).
 
 ## 12. Isolation, permissions, writing and allowed commands
 
-Each call combines two independent barriers: the **isolation mode**, which decides how much of the user's Claude Code configuration enters the session and how far file tools reach, and the **permission rules**, which say which tool may act on what. In addition the provider always passes `--strict-mcp-config` (only the MCP servers of the profile's configuration load, plus the in-process server), `--permission-mode` (`dontAsk` by default: whatever no rule allows is denied; `bypassPermissions` is rejected) and `--permission-prompts none`.
+Each call combines two independent barriers: the **isolation mode**, which decides how much of the user's Claude Code configuration enters the session and how far file tools reach, and the **permission rules**, which say which tool may act on what. In addition the provider always passes `--strict-mcp-config` (only the MCP servers of the profile's configuration load, plus the in-process server), `--permission-mode` (`dontAsk` by default: whatever no rule allows is denied; `bypassPermissions` is rejected) and `--permission-prompts none` (option `PermissionPrompts`; an empty value omits the flag).
 
 ### 12.1 What each mode isolates
 
@@ -534,7 +535,7 @@ The practical consequence: **"Claude Code only reads its working directory and `
 ### 12.3 Permission rules
 
 - `--tools`: `Tools`, plus the shell with `AllowedCommands`, plus `Read`, `Write`, `Edit` with `WritableDirs`, plus `Read` with attachments.
-- `--allowedTools` (`ClaudeCodeCommand.AllowedRules`): the call's tools except `Bash` and `PowerShell` (never allowed whole), entries with parentheses and, with `WritableDirs`, `Write` and `Edit`; every MCP server whole (`mcp__<name>`); the in-process server in `InProcess`; one `<Shell>(<path> *)` rule per allowed command; one `Edit(//<path>/**)` rule per writable folder; and the rules of `AllowedTools`.
+- `--allowedTools` (`ClaudeCodeCommand.AllowedRules`): the call's tools except `Bash` and `PowerShell` (never allowed whole), entries with parentheses and, with `WritableDirs`, `Write` and `Edit`; every `McpServers` server whole (`mcp__<name>`; the servers of an `McpConfig` file get no rule, so allow them in `AllowedTools`); the in-process server in `InProcess`; one `<Shell>(<path> *)` rule per allowed command; one `Edit(//<path>/**)` rule per writable folder; and the rules of `AllowedTools`.
 - `--disallowedTools`: `DisallowedTools` (default `Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch`) and, for each `DenyReadPaths` pattern, `Read(p)`, `Grep(p)` and `Glob(p)`. Deny rules win over allow rules.
 - `--add-dir`: `AddDirs`, `WritableDirs` and the attachment folder.
 
@@ -605,7 +606,7 @@ If `Env` or `PassEnv` already carry `DISABLE_PROMPT_CACHING` or `CLAUDE_CODE_PRO
 
 ## 15. Concurrency, quota and retries
 
-**Concurrency.** The framework builds one service per profile, but they all draw on the same subscription, so the limit is per executable and shared between instances: one gate per **resolved path** of the executable (`claude` in `PATH` and its absolute path share limit and cool-down). **The limit of whoever creates the gate first wins.** `MaxConcurrentRequests` (2 by default) is the number of `claude` processes read at the same time.
+**Concurrency.** The framework serves every `claude-code` profile with the one registered service instance, and any other instance a host builds draws on the same subscription, so the limit is per executable and shared between instances: one gate per **resolved path** of the executable (`claude` in `PATH` and its absolute path share limit and cool-down). **The limit of whoever creates the gate first wins.** `MaxConcurrentRequests` (2 by default) is the number of `claude` processes read at the same time.
 
 **Quota.** The stream carries `rate_limit_event` lines with the utilization of the subscription's windows. The monitor keeps the fullest window and stops the call if the status does not start with `allowed`, or if utilization reaches `QuotaStopUtilization` (0.95 by default; `0` disables the threshold, not the stop on refusal). An `allowed_warning` status lets the call continue with a warning. That stop, and any failure classified as `QuotaExhausted` from its text, starts the gate's cool-down: for `QuotaCooldownSeconds` (300 by default; `0` disables it) every call on that executable fails immediately with `QuotaExhausted`, without starting a process. Quota monitoring needs `OutputMode: Stream`.
 
@@ -613,14 +614,14 @@ If `Env` or `PassEnv` already carry `DISABLE_PROMPT_CACHING` or `CLAUDE_CODE_PRO
 
 ## 16. Errors
 
-Every failure returns `LlmResult.Failure` with an `LlmProviderException` whose message starts with `[claude-code:<kind>]` and whose `Data["ClaudeCodeErrorKind"]` holds the kind (`ClaudeCodeErrorKind`). Each failure logs an Error line with kind, retriability and detail. Two exceptions: caller cancellation propagates as `OperationCanceledException`, and in streaming `InvokeStreamingAsync` throws the same `LlmProviderException` instead of returning it (section 18).
+Every failure returns `LlmResult.Failure` with an `LlmProviderException` whose message starts with `[claude-code:<kind>]` and whose `Data["ClaudeCodeErrorKind"]` holds the kind (`ClaudeCodeErrorKind`). Each failure logs an Error line with kind, retriability and detail, except a call refused during the quota cool-down, which logs nothing. Two exceptions: caller cancellation propagates as `OperationCanceledException`, and in streaming `InvokeStreamingAsync` throws the same `LlmProviderException` instead of returning it (section 18).
 
 | Kind | When | Retriable |
 |---|---|---|
 | `CliNotFound` | the executable is not at the path nor in `PATH` | no |
 | `StartFailed` | the process does not start, or temp files cannot be created | no |
 | `InvalidSettings` | invalid options, forbidden or managed flag in `ExtraArgs`, forbidden variable, executable that is a script, invalid in-process server name, invalid `WritableDirs`, invalid base64 in an attachment, attachments with `Read` denied | no |
-| `NotSupported` | unsupported attachment type or size, attachment on a non-user message, any attachment with `Attachments: Reject`; framework tools with `FrameworkTools: Reject` in `Native` | no |
+| `NotSupported` | unsupported attachment type or size, attachment on an assistant or tool message, any attachment with `Attachments: Reject`; framework tools with `FrameworkTools: Reject` in `Native` | no |
 | `McpUnavailable` | an `McpServers` server, or the in-process server, is not `connected` in the `init` line: the call stops before spending a turn | no |
 | `Timeout` | `RequestTimeoutSeconds` exceeded; the process tree is killed | reported yes, not repeated by the provider |
 | `QuotaExhausted` | stop by utilization or refusal, or usage-limit text; starts the cool-down | no |
@@ -668,9 +669,9 @@ Whether an assistant message is the answer or narration before a tool is only kn
 | Case | During the call | Final chunk |
 |---|---|---|
 | `Native` without own tools (`Tools: ""`, no MCP, no attachments) | text, piece by piece, as content | `IsComplete`, reason, usage; empty `Delta` |
-| `Tags` with framework tools | text before the first `<tool` tag | rest of the content and the calls as `ToolCallUpdates` |
+| `Tags` with framework tools, no attachments | text before the first `<tool` tag | rest of the content and the calls as `ToolCallUpdates` |
 | `InProcess` without own tools | the text of each segment | at a pause, `ToolCallUpdates` and reason `ToolCalls`; at the end, the usage |
-| Own tools on (`Native` with `Tools`, MCP or attachments; mixed `InProcess`; `InProcess` already refusing calls) | narration of each message that ends in a tool, as `IsThinking` | the whole answer |
+| Own tools on (`Native` with `Tools` or MCP; attachments in any mode; mixed `InProcess`; `InProcess` already refusing calls) | narration of each message that ends in a tool, as `IsThinking` | the whole answer |
 | `OutputMode: Json` | nothing | everything, with a one-time warning |
 
 The final chunk carries `IsComplete`, `FinishReason`, `RawFinishReason`, the tokens, `NativeChunk` with the `result` object and, in `Tags` and `InProcess`, one complete `ToolCallUpdate` per call.
@@ -679,7 +680,7 @@ The final chunk carries `IsComplete`, `FinishReason`, `RawFinishReason`, the tok
 
 **Cost in streaming.** `LlmStreamChunk` has no cost field, so the provider's `total_cost_usd` does not reach the step: `BaseLlmStep` prices the final chunk's tokens from the provider's `Models` list. Without a price there, the cost stays empty. `Meter` still records the list cost reported by the CLI.
 
-**Retriability in streaming.** `BaseLlmStep` wraps an exception thrown by a streaming provider in a new `LlmProviderException` whose `IsRetriable` comes from `LlmProviderFailure.IsClientError` (only an HTTP 4xx other than 408 and 429 is not retriable), so a quota failure in streaming ends up marked retriable for the framework's retry and circuit-breaker logic.
+**Retriability in streaming.** `BaseLlmStep` wraps an exception thrown by a streaming provider in a new `LlmProviderException` whose `IsRetriable` comes from `LlmProviderFailure.IsWorthRetrying` (only a `NotSupportedException` or an HTTP 4xx other than 408 and 429 is not retriable), so a quota failure in streaming ends up marked retriable for the framework's retry and circuit-breaker logic.
 
 **Reasoning.** Claude Code's `thinking` blocks arrive with empty text and only a `signature` (observed with 2.1.325), so there is no reasoning text to show. A `thinking_delta` with text would be emitted as `IsThinking`.
 
@@ -729,7 +730,7 @@ Behaviour:
 - Each request runs in its own task, so a slow tool does not block `ping` or other calls; responses are written serially.
 - A tool that fails answers with `isError: true` and the message (readable by the model) instead of a protocol error; a result longer than `maxResultChars` (120,000 by default, minimum 1,000) is cut with a `[truncated: ...; narrow the query]` note.
 
-The generated MCP config file is named after a hash of its content, so concurrent calls with the same servers share it. Values in `McpServers`, `AddDirs` and the other options are not templated: set them per configuration (or on the command line, for example `--AITaskAgent:LlmProviders:Providers:ClaudeCode:Inference:Options:AddDirs:0=<path>`).
+The generated MCP config file is named after a hash of its content, so concurrent calls with the same servers share it. Values in `McpServers`, `AddDirs` and the other options take no placeholders other than `${NAME}`, which the configuration binder replaces with the environment variable in every string of the LLM section; set anything else per configuration (or on the command line, for example `--AITaskAgent:LlmProviders:Providers:ClaudeCode:Inference:Options:AddDirs:0=<path>`).
 
 ## 20. Options reference
 

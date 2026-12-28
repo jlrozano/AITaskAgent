@@ -366,8 +366,14 @@ registered as `ITools` by `AddAITaskAgent()`, using the process-wide `AvailableT
 <!-- snippet: with database-tool -->
 <!-- snippet: context
 IServiceCollection services = new ServiceCollection();
+IDbConnection db = null!;
 -->
 ```csharp
+// A bare ServiceCollection has neither configuration nor logging; a host builder registers both.
+services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddJsonFile("appsettings.json").Build());
+services.AddLogging();
+services.AddSingleton<IDbConnection>(db);   // your connection: DatabaseTool asks for it
+
 services.AddSingleton<ITool, WeatherTool>();
 services.AddSingleton<ITool, DatabaseTool>();
 services.AddAITaskAgent();
@@ -407,9 +413,9 @@ Steps that take tool **names** resolve them in two different ways:
 - `TemplateLlmStep` (and `IntentionAnalyzerStep`, which derives from it) reads the static
   `AvailableTools.Instance` in its constructor, so those tools must be registered before the step is constructed. A
   name the registry does not have is left out, with a warning logged on the step's first run.
-- `YamlLlmStep` (`type: LlmStep` with `tools:`) does not read the static registry. `ResolveTools()` looks each name up,
-  ignoring case, in the provider the step was created with: first the `ITool` services, then the `ITools` registry, then the
-  `ToolAlias` services. The first match wins, so a bare tool name beats an alias of the same name.
+- `YamlLlmStep` (`type: LlmStep` with `tools:`) resolves through the service provider the step was created with: `ResolveTools()`
+  looks each name up, ignoring case, first in the `ITool` services, then in the `ITools` registry (the one `AddAITaskAgent()`
+  registers is `AvailableTools.Instance`), then in the `ToolAlias` services. The first match wins, so a bare tool name beats an alias of the same name.
   A name nobody provides fails with an error that lists the available ones.
 
 `ToolAlias(string Name, ITool Tool)` is a record that makes an existing tool reachable under another name. The framework only
@@ -424,8 +430,9 @@ An `IExtension` registers tools on its `IExtensionBuilder` with the typed helper
 engine), `AddTool(ITool)` (a shared instance), `AddToolSource(IToolSource)` and `AddToolsFromAssembly(Assembly)` (every public
 concrete `ITool` class with a public parameterless constructor, one instance per engine, and every public `IToolSource`
 with one, created once at registration). An `IToolSource` is
-`IEnumerable<ITool> Create(PluginContext context)`: the host calls it once per engine with the plugin's folder and
-configuration section.
+`IEnumerable<ITool> Create(PluginContext context)`. The framework registers the source but never calls `Create`: the
+application does, once per engine, with the plugin's folder and configuration section, and registers the tools it returns
+(the sample workflow designer does this). A source nobody calls contributes no tool.
 
 ## Testing Tools
 
@@ -456,9 +463,10 @@ public async Task WeatherTool_ReturnsWeather()
 }
 ```
 
-`ExecuteAsync` sends `ToolStartedEvent` / `ToolCompletedEvent` through the context and reads the default
-tool timeout from `context.ServiceProvider`. A bare `PipelineContext` like the one above has an empty
-service provider, so only the tool's own `ExecutionTimeout` applies.
+This `WeatherTool` is the plain `ITool` one, so the call runs its `ExecuteAsync` and nothing else. On an `LlmTool`,
+`ExecuteAsync` also sends `ToolStartedEvent` / `ToolCompletedEvent` through the context and reads the default tool
+timeout from `context.ServiceProvider`; a bare `PipelineContext` like the one above has an empty service provider, so
+only the tool's own `ExecutionTimeout` applies.
 
 ## See also
 

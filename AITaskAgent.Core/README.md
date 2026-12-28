@@ -129,7 +129,8 @@ Both are executed by `RetryMiddleware`; if one fails, it emits a `StepValidation
 
 ### Centralized Constants
 
-**Decision:** All magic strings are centralized in `static partial` classes to ease maintenance and extensibility.
+**Decision:** The strings the framework shares (event types, telemetry tags, validation types, message roles) are constants of
+`static partial` classes, to ease maintenance.
 
 **Structure:**
 ```
@@ -144,10 +145,11 @@ AITaskAgent.Extensions.Llm/Constants/
 ```
 
 **Advantages:**
-- Zero scattered magic strings
+- One place for the shared strings
 - Centralized IntelliSense
-- Extensible with `partial` from LLM
 - Safe refactoring
+
+`partial` works inside one assembly only: the LLM extension has its own `LlmConstants`.
 
 
 
@@ -175,7 +177,7 @@ The framework follows a **Pipeline** architecture where each task is decomposed 
 ### Design Principles
 
 1. **Template Method Pattern**: The base classes control the observability flow; the derived classes implement the specific logic.
-2. **Virtual Hooks**: Methods that derived classes can override to enrich metrics, events and traces.
+2. **Virtual Hooks**: Methods that derived classes can override to enrich events and traces.
 3. **Separation of Responsibilities**: Logs, Traces, Metrics and Events are independent pillars.
 4. **Extensibility**: Designed as an extensible library (NuGet package `AITaskAgent.Core` or project reference) - all base classes can be derived from.
 
@@ -224,7 +226,7 @@ IStep (interface)
 │   │   └── Flow control (declarable in YAML through their [StepTag]); ParallelStep.FailFast (true by default)
 │   │
 │   ├── ExecStep
-│   │   └── Runs an .exe/.bat/.cmd without a shell and returns its stdout; optional IExecStepPolicy from DI
+│   │   └── Runs an executable without a shell (a .bat/.cmd through cmd.exe /d /s /c) and returns its stdout; optional IExecStepPolicy from DI
 │   │
 │   └── BaseLlmStep (abstract, non-generic)
 │       │   ├── BuildUserMessageAsync()      [protected virtual] - User message
@@ -273,7 +275,7 @@ IStepResult (interface)
         │   ├── Model                [public] - Model used (metadata)
         │   ├── FinishReason         [public] - Finish reason (metadata)
         │   ├── Reasoning            [public] - Model reasoning, if any (metadata)
-        │   └── AssistantMessage     [public] - Raw assistant message
+        │   └── AssistantMessage     [public] - Text of the answer (the error message on failure)
         │
         └── LlmStepResult<T>         [USE THIS for structured JSON responses]
             └── Value                [public T?] - Content deserialized from the LLM
@@ -596,7 +598,8 @@ public sealed class SentimentAnalysisResult(IStep step) : LlmStepResult<Sentimen
         if (Value.Confidence < 0 || Value.Confidence > 1)
             return Task.FromResult((false, (string?)"Confidence must be between 0 and 1"));
 
-        return Task.FromResult((true, (string?)null));
+        // Own check passed: base runs the validators attached to the result (YAML resultValidators)
+        return base.ValidateAsync(context);
     }
 }
 ```
@@ -818,7 +821,7 @@ ObservabilityMiddleware.InvokeAsync()
 │       ├─ VALIDATION - Semantic (IStep.ValidateAsync → IStepValidator):
 │       │   └─ On failure: EVENTS: StepValidationEvent { ValidationType: "semantic" } and retry
 │       │
-│       ├─ METRICS: aitaskagent.step.retries on every retry
+│       ├─ METRICS: aitaskagent.step.retries on every recoverable failure, the last attempt's included
 │       └─ Success: FinalizeAsync(result), then the onFinalize hook
 │
 ├─5. TRACES: SetTag("step.duration_ms"), SetTag("step.success"), SetStatus(OK/Error)
@@ -941,7 +944,7 @@ Pipeline.ExecuteAsync(name, steps, input, context, ...)
 | `ToolStartedEvent` | `LlmTool.ExecuteAsync()` | Start of tool | `ToolName`, `StepName`, `AdditionalData` (`parameters`: the JSON arguments of the call), `Display` |
 | `ToolCompletedEvent` | `LlmTool.ExecuteAsync()` | End of tool | `Success`, `Duration`, `ErrorMessage`, `Display`, `AdditionalData` (`parameters` and, if it goes well, `result`: the returned text, untruncated; the same keys as `McpToolWrapper`) |
 
-`Display` is the optional text a step or tool wants shown for that moment (see [Display text](../docs/guides/event-system.md#display-text)); it is null unless a template was declared.
+`Display` is the optional text a step or tool wants shown for that moment (see [Display text](../docs/guides/event-system.md#display-text)); it is null unless the step or tool declares a template or a registered `IDisplayTextProvider` supplies one.
 
 There are more events in `AITaskAgent.Abstractions/Observability/Events/` (`StepRoutingEvent`, `PipelineSuspendedEvent`/`PipelineResumingEvent`/`PipelineResumedEvent`, `BranchStartedEvent`/`BranchCompletedEvent`, `LoopExhaustedEvent`, `StepTimeoutEvent`) and in `AITaskAgent.Extensions.Llm/Observability/Events/` (`TagStartedEvent`/`TagCompletedEvent`, and `LlmRequestEvent`, which an LLM step sends with the prompts it is about to send, only on the first attempt of a round, not on retries).
 
@@ -1029,7 +1032,10 @@ public async Task StreamEvents(CancellationToken ct)
     
     await foreach (IProgressEvent evt in subscription.Reader.ReadAllAsync(ct))
     {
-        string json = JsonConvert.SerializeObject(evt);
+        // StepCompletedEvent.StepResult holds the live result: a router's NextSteps are step instances, and
+        // StepBase.Resume points back to the step itself, so Newtonsoft stops with a self-referencing loop. Send it without it.
+        IProgressEvent payload = evt is StepCompletedEvent completed ? completed with { StepResult = null } : evt;
+        string json = JsonConvert.SerializeObject(payload);
         await Response.WriteAsync($"data: {json}\n\n", ct);
         await Response.Body.FlushAsync(ct);
     }
@@ -1089,10 +1095,11 @@ using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.Models;
 using AITaskAgent.LLM.Conversation.Context;
 
-// Create the steps (SaveResultsStep: a step of your own)
+// Create the steps (SaveResultsStep: a step of your own). Each step receives the previous result; when the type
+// differs, its Value is rewrapped in the input type the step declares (SentimentData fits StepResult<object>).
 IReadOnlyList<IStep> steps = [
-    new DataValidationStep(),
     new SentimentAnalysisStep(agent),
+    new DataValidationStep(),
     new SaveResultsStep()
 ];
 
