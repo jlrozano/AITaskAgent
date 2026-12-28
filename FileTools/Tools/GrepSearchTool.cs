@@ -211,12 +211,14 @@ public sealed class GrepSearchTool : BaseFileTool
             try
             {
                 // Skip huge files in a directory search, and say so; a file given as SearchPath is always searched.
-                // Binaries are recognised below by a NUL character.
+                // Binaries (TextFileEncoding.LooksBinary: a PDF header or a NUL byte) are skipped.
                 if (!searchingOneFile && new FileInfo(file).Length > MaxFileBytes)
                 {
                     tooLarge.Add(Path.GetRelativePath(resolvedSearchPath, file));
                     continue;
                 }
+
+                if (await TextFileEncoding.IsBinaryFileAsync(file, cancellationToken)) continue;
 
                 // Same decoding rule as view_file, so an accented query also matches in a Latin-1 file.
                 var lines = await TextFileEncoding.ReadAllLinesAsync(file, cancellationToken);

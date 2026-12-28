@@ -29,7 +29,11 @@ Tool arguments are matched case-insensitively and a few aliases are accepted (`p
 parse gets a `TOOL_CALL_ERROR` text back that tells the model to retry.
 
 `grep_search` and `find_by_name` skip `.git`, `bin` and `obj` (and `grep_search` also `node_modules`). `grep_search`
-also skips binary files (a line with a NUL character) and, in a directory search, files over 1 MB. Results are sorted by path, so a capped result is the same on every run.
+also skips binary files and, in a directory search, files over 1 MB. Results are sorted by path, so a capped result is the same on every run.
+A file is binary by its content, whatever its extension: it starts with a PDF header, or its first 64 KB hold a NUL byte
+(images, Office documents, archives, executables); text with a UTF-16 or UTF-32 BOM, and Latin-1 text, are text. `view_file`
+answers `Binary file content not displayed.` for one; `view_file_outline`, `view_code_item`, `replace_file_content` and
+`multi_replace_file_content` return an error and leave the file as it is.
 
 ## Registration
 

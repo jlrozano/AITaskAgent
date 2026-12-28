@@ -15,7 +15,7 @@ public sealed class ViewFileTool : BaseFileTool
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
     /// <inheritdoc />
-    public override string Description => "View the contents of a text file from the local filesystem.\n- The lines of the file are 1-indexed\n- The output is the file contents from StartLine to EndLine (inclusive), after a header with the total number of lines and the range shown\n- You can view at most 800 lines at a time; without StartLine or EndLine the tool shows the first 800 lines\n- Lines longer than 2000 characters are cut, and the cut is marked\n- Binary files (images, videos, executables) are not displayed";
+    public override string Description => "View the contents of a text file from the local filesystem.\n- The lines of the file are 1-indexed\n- The output is the file contents from StartLine to EndLine (inclusive), after a header with the total number of lines and the range shown\n- You can view at most 800 lines at a time; without StartLine or EndLine the tool shows the first 800 lines\n- Lines longer than 2000 characters are cut, and the cut is marked\n- Binary files (images, PDF, Office documents, archives, executables...) are not displayed";
     /// <inheritdoc />
     public override string? UsageGuidelines => "Use to read file contents. For file structure overview, use view_file_outline first.";
 
@@ -88,8 +88,8 @@ public sealed class ViewFileTool : BaseFileTool
             return $"Error: File not found at {resolvedPath}";
         }
 
-        // Check for binary files (simplistic check)
-        if (IsBinaryFile(resolvedPath))
+        // By content, not by extension: a PDF, an Office document or an archive decoded as Latin-1 is noise for the model.
+        if (await TextFileEncoding.IsBinaryFileAsync(resolvedPath, cancellationToken))
         {
             return "Binary file content not displayed.";
         }
@@ -138,13 +138,6 @@ public sealed class ViewFileTool : BaseFileTool
         }
 
         return sb.ToString();
-    }
-
-    private static bool IsBinaryFile(string path)
-    {
-        // Simple extension check for demo
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        return ext is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".mp4" or ".avi" or ".exe" or ".dll";
     }
 
     private record Arguments(string AbsolutePath, int? StartLine, int? EndLine);

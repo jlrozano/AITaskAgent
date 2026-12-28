@@ -55,6 +55,42 @@ public static class TextFileEncoding
         return [.. lines];
     }
 
+    /// <summary>Bytes of the start of a file <see cref="IsBinaryFileAsync"/> looks at.</summary>
+    internal const int BinarySniffBytes = 64 * 1024;
+
+    /// <summary>
+    /// Whether <paramref name="bytes"/> (the start of a file) are binary content rather than text: a PDF header, or a NUL
+    /// byte, which no text in a single-byte encoding or in UTF-8 carries (images, Office documents, archives, executables,
+    /// compressed data). A UTF-16 or UTF-32 BOM is text, NULs included. Latin-1 or windows-1252 text is never binary here:
+    /// bytes over 0x7F are not looked at.
+    /// </summary>
+    internal static bool LooksBinary(ReadOnlySpan<byte> bytes)
+    {
+        if (DetectBom(bytes) is not null)
+            return false;
+        if (bytes.StartsWith("%PDF-"u8))
+            return true;
+        return bytes.IndexOf((byte)0) >= 0;
+    }
+
+    /// <summary><see cref="LooksBinary"/> on the first <see cref="BinarySniffBytes"/> of the file at <paramref name="path"/>.</summary>
+    internal static async Task<bool> IsBinaryFileAsync(string path, CancellationToken ct = default)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 1, useAsync: true);
+        var buffer = new byte[BinarySniffBytes];
+        int read = 0;
+        while (read < buffer.Length)
+        {
+            int n = await stream.ReadAsync(buffer.AsMemory(read), ct);
+            if (n == 0)
+                break;
+            read += n;
+        }
+
+        return LooksBinary(buffer.AsSpan(0, read));
+    }
+
     /// <summary>The encoding a BOM at the start of <paramref name="bytes"/> declares, and the BOM's length.</summary>
     private static (Encoding Encoding, int Length)? DetectBom(ReadOnlySpan<byte> bytes)
     {
