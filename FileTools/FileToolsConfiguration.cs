@@ -56,6 +56,39 @@ public static class FileToolsConfiguration
         set => Volatile.Write(ref _defaultEncoding, value);
     }
 
+    private static int _maxViewLines = 800;
+    private static int _maxViewLineChars = Tools.ViewFileTool.MaxLineChars;
+
+    /// <summary>
+    /// Most lines one <c>view_file</c> call returns; 0 means no limit, so a whole file is read in one call. 800 by default.
+    /// The tool states the limit in effect in its description.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public static int MaxViewLines
+    {
+        get => Volatile.Read(ref _maxViewLines);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            Volatile.Write(ref _maxViewLines, value);
+        }
+    }
+
+    /// <summary>
+    /// Characters <c>view_file</c> shows of each line before cutting it (the cut is marked); 0 means no limit.
+    /// <see cref="Tools.ViewFileTool.MaxLineChars"/> (2000) by default. It does not change what <c>grep_search</c> shows.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public static int MaxViewLineChars
+    {
+        get => Volatile.Read(ref _maxViewLineChars);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            Volatile.Write(ref _maxViewLineChars, value);
+        }
+    }
+
     private static IReadOnlyList<string> _searchExcluded = [];
 
     /// <summary>

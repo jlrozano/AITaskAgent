@@ -15,13 +15,25 @@ public sealed class ViewFileTool : BaseFileTool
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
     /// <inheritdoc />
-    public override string Description => "View the contents of a text file from the local filesystem.\n- The lines of the file are 1-indexed\n- The output is the file contents from StartLine to EndLine (inclusive), after a header with the total number of lines and the range shown\n- You can view at most 800 lines at a time; without StartLine or EndLine the tool shows the first 800 lines\n- Lines longer than 2000 characters are cut, and the cut is marked\n- Binary files (images, videos, executables) are not displayed";
+    /// <remarks>States the limits of <see cref="FileToolsConfiguration"/> in effect when it is read.</remarks>
+    public override string Description => "View the contents of a text file from the local filesystem.\n- The lines of the file are 1-indexed\n- The output is the file contents from StartLine to EndLine (inclusive), after a header with the total number of lines and the range shown\n"
+        + (FileToolsConfiguration.MaxViewLines is > 0 and var lines
+            ? $"- You can view at most {lines} lines at a time; without StartLine or EndLine the tool shows the first {lines} lines\n"
+            : "- There is no limit of lines per call: read the whole file in one call, without StartLine or EndLine; you do not need view_file_outline first\n")
+        + (FileToolsConfiguration.MaxViewLineChars is > 0 and var chars
+            ? $"- Lines longer than {chars} characters are cut, and the cut is marked\n"
+            : "- Lines are shown whole, however long\n")
+        + "- Binary files (images, videos, executables) are not displayed";
+
     /// <inheritdoc />
-    public override string? UsageGuidelines => "Use to read file contents. For file structure overview, use view_file_outline first.";
+    public override string? UsageGuidelines => FileToolsConfiguration.MaxViewLines > 0
+        ? "Use to read file contents. For file structure overview, use view_file_outline first."
+        : "Use to read file contents. Read the whole file in one call, without StartLine or EndLine; do not call view_file_outline first.";
 
-    private const int MaxLines = 800;
-
-    /// <summary>Characters shown of each line: a minified file has lines of hundreds of kilobytes.</summary>
+    /// <summary>
+    /// Default of <see cref="FileToolsConfiguration.MaxViewLineChars"/>, the characters shown of each line: a minified file
+    /// has lines of hundreds of kilobytes.
+    /// </summary>
     public const int MaxLineChars = 2000;
 
     /// <inheritdoc />
@@ -111,11 +123,12 @@ public sealed class ViewFileTool : BaseFileTool
 
         if (start > end) return "Error: StartLine cannot be greater than EndLine.";
 
-        // Enforce max lines
-        if (end - start + 1 > MaxLines)
+        // Enforce the configured limits (0: none). Read once, so a change meanwhile does not mix two of them in one answer.
+        var maxLines = FileToolsConfiguration.MaxViewLines;
+        var maxChars = FileToolsConfiguration.MaxViewLineChars;
+        if (maxLines > 0 && end - start + 1 > maxLines)
         {
-            // Truncate to MaxLines
-            end = start + MaxLines - 1;
+            end = start + maxLines - 1;
         }
 
         // 0-based index for array
@@ -132,8 +145,8 @@ public sealed class ViewFileTool : BaseFileTool
         for (int i = arrayStart; i <= arrayEnd; i++)
         {
             var line = lines[i];
-            sb.AppendLine(line.Length > MaxLineChars
-                ? $"{i + 1}: {line[..MaxLineChars]}… [line cut: {line.Length} characters]"
+            sb.AppendLine(maxChars > 0 && line.Length > maxChars
+                ? $"{i + 1}: {line[..maxChars]}… [line cut: {line.Length} characters]"
                 : $"{i + 1}: {line}");
         }
 
