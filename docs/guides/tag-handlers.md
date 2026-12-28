@@ -217,7 +217,8 @@ before `OnCompleteTagAsync` with the same arguments, must not throw or change st
 | `TagStartedEvent` | The scanner, at the opening tag | `TagName`, `Attributes` |
 | `TagCompletedEvent` | `TagHandlerBase` after the action; the scanner for a tag that never closed | `TagName`, `Success`, `Duration`, `ErrorMessage`, `AdditionalData` |
 
-Both carry `StepName` set to the context's current step path and the run's `CorrelationId`. A handler
+Both carry `StepName`, the name of the LLM step whose response carried the tag (as the tool events), and the run's
+`CorrelationId`; a scanner used outside a step puts `context.CurrentStepPath` instead. A handler
 that implements `ITagHandler` directly gets `TagStartedEvent` from the scanner but emits no
 `TagCompletedEvent` unless it sends one itself. See [Event System](event-system.md).
 

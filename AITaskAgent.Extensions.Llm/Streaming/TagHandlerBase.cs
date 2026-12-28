@@ -61,7 +61,8 @@ public abstract class TagHandlerBase : ITagHandler
         {
             TagCompletedEvent completedEvent = new()
             {
-                StepName = context.CurrentStepPath,
+                // The LLM step whose response carried the tag; called outside a step's scanner, the enclosing path as before.
+                StepName = StreamingTagParser.HandlingStep.Value ?? context.CurrentStepPath,
                 TagName = TagName,
                 Success = success,
                 Duration = stopwatch.Elapsed,

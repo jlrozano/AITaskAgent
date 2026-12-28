@@ -36,6 +36,15 @@ public sealed partial class StreamingTagParser
     private readonly Dictionary<string, ITagHandler> _handlers;
     private readonly ILogger _logger;
 
+    /// <summary>
+    /// The name of the LLM step whose response is scanned, for the <c>StepName</c> of the tag events (as the tool events carry it).
+    /// <c>BaseLlmStep</c> sets it; a scanner used on its own keeps <c>context.CurrentStepPath</c>.
+    /// </summary>
+    internal string? StepName { get; init; }
+
+    /// <summary>The step name of the scanner whose handler is running, for <see cref="TagHandlerBase"/>'s completed event.</summary>
+    internal static readonly AsyncLocal<string?> HandlingStep = new();
+
     private readonly StringBuilder _tagBuffer = new();
     private readonly StringBuilder _bodyBuffer = new();
     private readonly HashSet<string> _executedTags = new(StringComparer.OrdinalIgnoreCase);
@@ -148,7 +157,7 @@ public sealed partial class StreamingTagParser
 
                             await context.SendEventAsync(new TagStartedEvent
                             {
-                                StepName = context.CurrentStepPath,
+                                StepName = StepName ?? context.CurrentStepPath,
                                 TagName = tagName,
                                 Attributes = attributes,
                                 CorrelationId = context.CorrelationId
@@ -301,7 +310,7 @@ public sealed partial class StreamingTagParser
             {
                 await context.SendEventAsync(new TagCompletedEvent
                 {
-                    StepName = context.CurrentStepPath,
+                    StepName = StepName ?? context.CurrentStepPath,
                     TagName = _activeTagName,
                     Success = false,
                     ErrorMessage = "Tag was never closed; its text was kept as plain text and no action ran.",
@@ -349,7 +358,16 @@ public sealed partial class StreamingTagParser
         string placeholder;
         try
         {
-            placeholder = await handler.OnCompleteTagAsync(attributes, body, context, cancellationToken) ?? string.Empty;
+            HandlingStep.Value = StepName;
+            try
+            {
+                placeholder = await handler.OnCompleteTagAsync(attributes, body, context, cancellationToken) ?? string.Empty;
+            }
+            finally
+            {
+                HandlingStep.Value = null;
+            }
+
             _executedTags.Add(tagName);
             if (countsAsProgress) _progressTags.Add(tagName);
             _completedTagReferences.Add(placeholder);

@@ -838,7 +838,7 @@ public abstract partial class BaseLlmStep
             if (result.IsSuccess && TagHandlers?.Count > 0 && result.Candidates.Count > 0)
             {
                 var candidate = result.Candidates[0];
-                var scanner = new StreamingTagParser(TagHandlers, Logger);
+                var scanner = new StreamingTagParser(TagHandlers, Logger) { StepName = Name };
 
                 string? purgedReasoning = null;
                 if (!string.IsNullOrEmpty(candidate.Reasoning))
@@ -916,7 +916,7 @@ public abstract partial class BaseLlmStep
 
                 if (!tagScanners.TryGetValue(idx, out var scanner))
                 {
-                    tagScanners[idx] = scanner = new StreamingTagParser(handlers, Logger);
+                    tagScanners[idx] = scanner = new StreamingTagParser(handlers, Logger) { StepName = Name };
                 }
                 return scanner;
             }
