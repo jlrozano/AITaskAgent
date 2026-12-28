@@ -147,14 +147,14 @@ Aunque el step falle, lo que ya escribió con `call.Set`, en el log o con `call.
 ## Reintentos, tiempo y cancelación
 
 - **Reintentos.** `maxRetries` (el número total de intentos) vale 1 por defecto: un cuerpo que falla es determinista. Si lo subes, el código vuelve a ejecutarse tras un `call.Fail("…")` sin excepción o tras el rechazo de un validador (`validators`); `call.Attempt` dice en qué intento vas y `call.LastResult` trae el resultado del anterior.
-- **Tiempo.** El límite es el del step (`timeout`, o el de la pestaña «Tiempos»). Al vencer, `call.CancellationToken` se cancela y la ejecución termina con `Step id exceeded its limit of N s` y un evento `step.timeout`.
+- **Tiempo.** El límite es el del step (`timeout`, o el de la pestaña «Tiempos»). Al vencer, `call.CancellationToken` se cancela y, si el cuerpo atiende el token (o termina en error), la ejecución termina con `Step id exceeded its limit of N s` y un evento `step.timeout`. Un cuerpo que ignora el token y devuelve `call.Ok(…)` conserva su éxito.
 - **La cancelación es cooperativa.** Nadie puede interrumpir tu código: pasa `call.CancellationToken` a todo lo que tarde (`await Task.Delay(100, call.CancellationToken)`) o comprueba `call.CancellationToken.ThrowIfCancellationRequested()` dentro de los bucles. Un bucle sin fin que no mira el token **no se puede parar**.
 
 ## Confianza y aislamiento
 
 - **No está aislado.** El código corre en el proceso del diseñador con sus permisos: ficheros, memoria, entorno. Un `Environment.Exit` cierra el diseñador.
 - **Hace falta confianza.** Un paquete con C# solo se ejecuta si confías en él. Sin confianza el step termina con `the package is not trusted to run C# code in this run.` (y los hooks y validadores C# del paquete tampoco se enlazan).
-- **Las referencias son una lista cerrada**: la biblioteca base de .NET (colecciones, LINQ, texto, JSON, tareas, `System.IO`, criptografía), el motor (`AITaskAgent.*`), `Newtonsoft.Json`, `NJsonSchema` y las abstracciones de `Microsoft.Extensions` (inyección de dependencias, logging, configuración). No están `System.Net.Http`, `System.Console` ni `System.Diagnostics.Process`: usarlos es un error de compilación. Es una barrera contra descuidos, no contra código malicioso.
+- **Las referencias son una lista cerrada**: la biblioteca base de .NET (colecciones, LINQ, texto, JSON, tareas, `System.IO`, criptografía), el motor (los ensamblados `AITaskAgent.Abstractions`, `AITaskAgent.Core`, `AITaskAgent.Extensions.CSharp` y, en el diseñador, `AITaskAgent.Extensions.Llm`), `Newtonsoft.Json`, `NJsonSchema` y las abstracciones de `Microsoft.Extensions` (inyección de dependencias, logging, configuración). No están `System.Net.Http`, `System.Console` ni `System.Diagnostics.Process`: usarlos es un error de compilación. Es una barrera contra descuidos, no contra código malicioso.
 - Compilar y cargar la unidad no ejecuta nada tuyo: el código solo corre cuando el step se ejecuta.
 
 ## Tipos propios, librerías y servicios
@@ -162,7 +162,7 @@ Aunque el step falle, lo que ya escribió con `call.Set`, en el log o con `call.
 - **`csharp/shared.cs`** es el sitio de las clases y métodos que comparten los steps (y de los hooks y validadores). Lo que declares ahí se usa por su nombre desde cualquier cuerpo. Ahí sí puedes escribir `using`.
 - **Schemas.** Cada schema del paquete es una clase con su nombre: `new Persona { Nombre = "Ana" }`, `call.InputAs<Persona>()`.
 - **NuGet.** Los paquetes NuGet que declare el paquete del workflow se añaden a las referencias de la unidad.
-- **Servicios.** `call.Services` es el `IServiceProvider` de la ejecución. Dentro de un cuerpo, pide un servicio con `call.Services.GetService(typeof(IStepRegistry))` (el método genérico `GetService<T>()` necesita un `using` que solo cabe en `shared.cs`).
+- **Servicios.** `call.Services` es el `IServiceProvider` de la ejecución. Dentro de un cuerpo, pide un servicio con `call.Services.GetService(typeof(IStepRegistry))` (el método genérico `GetService<T>()` necesita `global using Microsoft.Extensions.DependencyInjection;` en `shared.cs`: un `using` normal solo vale para su propio fichero, no para los cuerpos de los steps).
 - **No declares tipos en el cuerpo de un step**: un cuerpo que cierra su método y declara otras clases se rechaza (`WFCS008`). Las clases van en `shared.cs`.
 
 ## Encolar steps: `call.Ok(valor, nextSteps)`

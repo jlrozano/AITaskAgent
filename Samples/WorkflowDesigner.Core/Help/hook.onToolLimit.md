@@ -32,6 +32,8 @@ El step termina en error sin reintentar.
 ## Ejemplo en C#
 
 ```csharp
+using AITaskAgent.LLM.Steps;
+
 [Hook(Description = "Pide una respuesta con lo consultado")]
 public static Task<ToolLimitDecision> Auditor_OnToolLimit(ToolLimitArgs args)
     => Task.FromResult(ToolLimitDecision.FinalAnswer("Responde ya con lo que has consultado."));

@@ -5,7 +5,7 @@ Se ejecuta **después de cada intento que terminó sin error** y **antes de vali
 ## Cuándo y en qué orden
 
 - Una vez por intento con éxito, dentro del bucle de reintentos. Si el step reintenta (por un error recuperable o porque un validador rechazó el resultado), `postProcess` vuelve a ejecutarse en el intento siguiente.
-- Nunca con un resultado de error: si el intento falla, no se llama.
+- Nunca con un resultado de error ni con uno que suspende el step: en esos casos no se llama.
 - Va antes de `resultValidators` (y del `outputSchema`) y de `validators`: los validadores ven lo que deje tu hook.
 - Está dentro del *timeout* del step.
 
@@ -19,7 +19,7 @@ Se ejecuta **después de cada intento que terminó sin error** y **antes de vali
 | `Context` | `PipelineContext` | `vars` | lectura (sus variables, escritura) | El estado del run; `Context.Metadata` son las variables. |
 | `Attempt` | `int` | `attempt` | lectura | Número de intento: 1 el primero. |
 | `CancellationToken` | `CancellationToken` | — | lectura | Se cancela con el run o al vencer el *timeout*. |
-| `IsSuspended` | `bool` | `isSuspended` | lectura | `true` si el resultado trae datos de suspensión (normalmente se deja pasar). |
+| `IsSuspended` | `bool` | `isSuspended` | lectura | Siempre `false` aquí: `postProcess` no se ejecuta con un resultado que suspende el step. |
 
 `Result` lo fija el step antes de llamarte. Si lo dejas como está, sigue ese resultado. Si le asignas otro (C#), tiene que ser asignable al tipo de salida del step; si no, el step termina en error.
 
@@ -35,7 +35,7 @@ Una excepción (C#) o un error (JS, incluido pasarse de tiempo o de memoria) ter
 [Hook(Description = "Calcula el total del pedido")]
 public static Task Pedido_PostProcess(PostProcessArgs args)
 {
-    if (args.IsSuspended || args.Result.Value is not JObject pedido)
+    if (args.Result.Value is not JObject pedido)
     {
         return Task.CompletedTask;
     }
@@ -50,7 +50,6 @@ public static Task Pedido_PostProcess(PostProcessArgs args)
 
 ```javascript
 exports.total = function (args) {
-  if (args.isSuspended) return;
   var r = args.result;
   r.total = r.lineas.reduce(function (s, l) { return s + l.importe; }, 0);
   args.vars.ultimoTotal = r.total;

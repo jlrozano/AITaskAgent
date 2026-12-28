@@ -13,7 +13,7 @@ Comprueba el **contrato de la respuesta**: que el valor tiene la forma que se es
 |---|---|---|---|---|
 | `Result` | `IStepResult` | `result` | lectura | El resultado a validar. En JS, su valor. |
 | `Context` | `PipelineContext` | `vars` | lectura (sus variables, escritura) | El estado del run. |
-| `CancellationToken` | `CancellationToken` | — | lectura | Cancelación. |
+| `CancellationToken` | `CancellationToken` | — | lectura | Nunca se cancela (vale `CancellationToken.None`): cancelar el run no llega a un validador de resultado. Una comprobación lenta va en un validador del step (`validators`), que sí recibe el token del step. |
 | `Value` | `object?` | — | lectura | Atajo de `Result.Value`. |
 | `As<T>()` | `T?` | — | método | El valor convertido a `T`. |
 

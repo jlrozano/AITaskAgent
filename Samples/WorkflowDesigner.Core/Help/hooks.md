@@ -20,7 +20,7 @@ Cada slot corresponde a un método del step. El step calcula primero su propio v
 
 - lee lo que necesite de `args`;
 - cambia el miembro de escritura de su slot (`args.Result`, `args.Message`, `args.Error`…) si quiere otro valor;
-- no devuelve nada (`Task` en C#; nada en JavaScript).
+- en JavaScript no devuelve nada. En C# devuelve `Task`, salvo los slots síncronos que devuelven el valor que publican o envían: `enrichStarted` (el evento de inicio), `enrichCompleted` (el evento de fin) y `configureRequest` (la petición); `onToolLimit` devuelve `Task<ToolLimitDecision>` y `enrichActivityBefore` / `enrichActivityAfter` no devuelven nada (`void`).
 
 Si no tocas el miembro de escritura, el step sigue con su valor por defecto. No hay `next` que llamar.
 
@@ -55,6 +55,6 @@ Las funciones JavaScript se ejecutan en el proceso aislado de scripts de la ejec
 - Los miembros de escritura (`args.result`, `args.message`…) se cambian por dentro (`args.result.total = 5`) o se reasignan (`args.message = '…'`): al terminar, los cambios vuelven como un parche que se aplica a los argumentos reales.
 - `args.vars` son las variables del pipeline que son JSON; lo que escribas se aplica al terminar.
 - No hay objetos con comportamiento (el step, la actividad, el token de cancelación, los servicios): solo datos (de la actividad, sus identificadores y etiquetas; de la petición al modelo, sus campos). Lo que el host o un plugin ofrece está en `host.<objeto>.<método>(args)`.
-- Una función no puede devolver un valor (ni una `Promise`): es síncrona.
+- Una función **hook** no puede devolver un valor; un **validador** sí (`true`, `false`, un texto o `{ isValid, error }`). Ninguna puede devolver una `Promise`: son síncronas.
 
 Los slots **síncronos** (`enrich*`, `configureRequest`) también admiten JavaScript: el step espera al proceso de scripts como mucho el límite de la llamada más un margen, y si no responde el hook falla con la regla de su slot (en `enrich*` se registra y se ignora; en `configureRequest` el step termina en error). El único slot que solo admite C# es `onConversationCreated`: su argumento es la conversación misma, un objeto con métodos; para decidir la conversación desde JavaScript está `selectConversation`.
