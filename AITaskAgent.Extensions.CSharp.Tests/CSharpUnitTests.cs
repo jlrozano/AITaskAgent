@@ -34,6 +34,32 @@ public sealed class CSharpUnitTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_unit_compiled_from_another_body_of_the_same_step_fails_instead_of_running_the_old_code()
+    {
+        // The step looked its method up by id only: a unit compiled from an older version of the package ran the old body in silence.
+        (_, CSharpStepSource old) = UnitHarness.Step("calc", "return call.Ok(\"old\");");
+        (string yaml, _) = UnitHarness.Step("calc", "return call.Ok(\"new\");");
+        using UnitHarness harness = await UnitHarness.CreateAsync(CSharpUnitSources.Of([old]));
+
+        IStepResult result = await harness.RunAsync(UnitHarness.Document(yaml));
+
+        Assert.True(result.HasError);
+        Assert.Contains("another version of the code of step 'calc'", result.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_same_body_with_other_line_endings_and_trailing_space_still_runs()
+    {
+        (_, CSharpStepSource compiled) = UnitHarness.Step("calc", "var x = 1;\r\nreturn call.Ok(x);  \r\n");
+        (string yaml, _) = UnitHarness.Step("calc", "var x = 1;\nreturn call.Ok(x);");
+        using UnitHarness harness = await UnitHarness.CreateAsync(CSharpUnitSources.Of([compiled]));
+
+        IStepResult result = await harness.RunAsync(UnitHarness.Document(yaml));
+
+        Assert.False(result.HasError, result.Error?.Message);
+    }
+
+    [Fact]
     public async Task Steps_share_the_helpers_of_the_shared_file_and_the_previous_result_flows_through()
     {
         const string shared = """
@@ -120,9 +146,11 @@ public sealed class CSharpUnitTests(ITestOutputHelper output)
     public async Task A_step_can_return_next_steps_built_with_the_registry()
     {
         (string parentYaml, CSharpStepSource parent) = UnitHarness.Step("parent", """
-            var child = call.CreateStep("CSharpStep", "child", new JObject { ["code"] = "return call.Ok(\"from child\");" });
+            var child = call.CreateStep("CSharpStep", "child", new JObject { ["code"] = "return call.Ok(\"from child, after \" + call.InputAs<string>());" });
             return call.Ok("from parent", [child]);
             """);
+        // A step built at run time runs the method the unit compiled for its id, so its code must be the one compiled (another
+        // body is refused: see A_unit_compiled_from_another_body_of_the_same_step_fails_instead_of_running_the_old_code).
         CSharpStepSource childSource = new("child", "return call.Ok(\"from child, after \" + call.InputAs<string>());", 1);
         using UnitHarness harness = await UnitHarness.CreateAsync(CSharpUnitSources.Of([parent, childSource]));
 

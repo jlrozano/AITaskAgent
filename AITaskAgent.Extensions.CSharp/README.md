@@ -25,7 +25,9 @@ services.AddCSharpExtension();          // registers the CSharpStep tag (idempot
   schema, into **one assembly**: `new CSharpUnitCompiler(options).CompileAsync(sources)` with `CSharpUnitSources` (one `CSharpStepSource(StepId, Code,
   FirstLine)` per step, the shared text and the schemas) returns a `UnitCompilation` (`Success`, `Unit`, `Diagnostics`). The host registers the unit
   with `services.AddCSharpUnit(compilation.Unit, packageName)`; each `CSharpStep` looks up the method compiled for its `Name` (the YAML `id`). Without a
-  registered unit, or with a unit compiled from another version of the package, the step returns an error result.
+  registered unit, with a unit that has no method for that id, or with one whose method was compiled from another body of the step
+  (another version of the package; line endings and trailing white space aside), the step returns an error result instead of
+  running the old code: compile and register the unit again when the code changes.
 - **One unit per service collection.** `AddCSharpUnit` removes any unit registered before (`RemoveAll<ICSharpUnit>`): a second call replaces the first.
   The service provider disposes the unit with itself.
 - `[Hook]`, `[Validator]`, `[ResultValidator]` on public static methods of `shared.cs` are registered in `IHookRegistry` as

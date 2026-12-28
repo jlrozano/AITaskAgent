@@ -119,7 +119,11 @@ public sealed partial class CSharpUnitCompiler(CSharpCompileOptions? options = n
 
         try
         {
-            CSharpUnit unit = CSharpUnit.Load(hash, build.Assembly, build.Symbols, _options.AdditionalReferences, _options.NativeLibraryDirectories, _options.IsSharedAssembly);
+            // The bodies go with the unit, so a CSharpStep whose code differs from what was compiled (a unit of another version of
+            // the package registered for this pipeline) fails instead of running the old code. Same hash, same bodies: valid for
+            // a cached assembly too.
+            CSharpUnit unit = CSharpUnit.Load(hash, build.Assembly, build.Symbols, _options.AdditionalReferences, _options.NativeLibraryDirectories, _options.IsSharedAssembly)
+                .WithSources(sources.Steps);
             return new UnitCompilation(hash, build.Diagnostics, unit, source, watch.Elapsed);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
