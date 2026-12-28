@@ -38,6 +38,8 @@ export interface Features {
   reasoning: string;
   /** Tool-iteration limit of a turn, as typed: "" = the server's (KitsDemo:Chat:MaxToolIterations). */
   maxToolIterations: string;
+  /** Time limit of a turn in minutes, as typed: "" = the server's (KitsDemo:Chat:TurnTimeoutMinutes). */
+  turnTimeoutMinutes: string;
   /** true: each message starts without what the tools of the earlier ones read. */
   goldfishMemory: boolean;
 }
@@ -65,6 +67,7 @@ export const defaultFeatures: Features = {
   model: "",
   reasoning: "",
   maxToolIterations: "",
+  turnTimeoutMinutes: "",
   goldfishMemory: false,
 };
 

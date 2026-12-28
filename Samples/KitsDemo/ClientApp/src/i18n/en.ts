@@ -41,6 +41,8 @@ export const en = {
   "chat.goldfish.hint": "On: each message starts without what the tools read before. Off: files read are sent again with every message.",
   "chat.maxToolIterations": "Tool iterations",
   "chat.maxToolIterations.hint": "Most rounds of tool calls of a turn (1-1000). Empty: the server's (KitsDemo:Chat:MaxToolIterations).",
+  "chat.turnTimeout": "Time limit (min)",
+  "chat.turnTimeout.hint": "Most a turn may take, in minutes (1-1440). Empty: the server's (KitsDemo:Chat:TurnTimeoutMinutes).",
   "chat.toolsView": "What you see of the tools",
   "chat.feedbackLevel": "Feedback level",
   "chat.feedbackLevel.off": "no level (checkboxes)",

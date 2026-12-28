@@ -342,8 +342,10 @@ Las secciones siguientes son el contrato detallado de la demo: herramientas, end
 `ChatEndpoints.cs` ejecuta cada turno como **un paso del framework** (`BaseLlmStep` + `Pipeline`) con su bucle de herramientas
 (máx. `KitsDemo:Chat:MaxToolIterations` iteraciones, 100 por defecto, entre 1 y 1000; al tope se pide una respuesta final).
 El mismo ajuste limita al principal, a los agentes y a los agentes creados de la pestaña Agentes. El panel de
-características puede cambiarlo para el turno del chat (vacío: el del servidor). Un turno largo tiene además el plazo de
-paso del framework, `AITaskAgent:Timeouts:DefaultStepTimeout` (10 minutos por defecto). Los eventos del framework se traducen a `chat-protocol/1`:
+características puede cambiarlo para el turno del chat (vacío: el del servidor). El turno del chat tiene además un tiempo
+máximo, `KitsDemo:Chat:TurnTimeoutMinutes` (60 por defecto, entre 1 y 1440), que el panel también puede cambiar. Un turno
+cortado por él, por el usuario o por un fallo conserva en la conversación las llamadas a herramientas que tienen resultado,
+salvo con la memoria de pez. Los eventos del framework se traducen a `chat-protocol/1`:
 `LlmResponseEvent` (streaming) a `text.delta`/`thinking.delta`, `ToolStartedEvent`/`ToolCompletedEvent` a
 `tool.started`/`tool.completed` (con entrada, salida, tiempo y error). El paso hace streaming salvo que el perfil o el
 proveedor digan `UseStreaming=false`.
@@ -359,6 +361,7 @@ el servidor lo respeta; lo demás son props del kit:
 |---|---|---|
 | Herramientas (una por una) | El servidor ofrece al modelo solo las marcadas: `options.tools = ["get_current_time", ...]` | servidor |
 | Iteraciones de herramientas | Campo numérico, vacío por defecto y con el límite del servidor como texto de ejemplo (`maxToolIterations` de `GET /api/chat/models`); viaja como `options.maxToolIterations` y el servidor lo mantiene entre 1 y 1000 | ambos |
+| Tiempo máximo (min) | Campo numérico, vacío por defecto y con el límite del servidor como texto de ejemplo (`turnTimeoutMinutes` de `GET /api/chat/models`); viaja como `options.turnTimeoutMinutes` y el servidor lo mantiene entre 1 y 1440 | ambos |
 | Nivel de feedback, llamadas a herramientas, inspector, razonamiento | `feedbackLevel`, `showToolCalls`, `toolInspector`, `showThinking` de `ChatView` (con un nivel elegido, las tres casillas quedan desactivadas: un filtro explícito ganaría al nivel) | cliente |
 | Adjuntos | Botón de clip del cuadro de mensaje («Adjuntar ficheros», el `attachments` de `ChatView`): sube a `POST .../attachments`; el turno lleva `options.attachments = [ids]` | ambos |
 | Selector de modelo | Desplegable en la `toolbar` con los perfiles y los `Models` de cada proveedor; viaja como `options.profile` (`options.role` se acepta como alias) o `options.modelRef = { profileId, modelId }` (la misma forma que devuelve `turn.start`) | ambos |

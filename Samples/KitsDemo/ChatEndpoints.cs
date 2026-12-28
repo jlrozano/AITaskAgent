@@ -46,6 +46,37 @@ public sealed class ChatSessions
             }
         }
 
+        /// <summary>
+        /// A turn that was cut: what was asked, the tool calls that got their result and what was answered so far. A call without a result
+        /// is left out, since a provider needs every call answered right after it.
+        /// </summary>
+        public void RememberInterrupted(string user, IReadOnlyList<Message> seen, string answer)
+        {
+            List<Message> traffic = [];
+            for (int i = 0; i < seen.Count; i++)
+            {
+                if (seen[i].ToolCalls is not { Count: > 0 } calls)
+                {
+                    continue;
+                }
+
+                List<Message> results = [.. seen.Skip(i + 1).TakeWhile(m => m.Role == "tool")];
+                List<ToolCall> answered = [.. calls.Where(c => results.Any(r => r.ToolCallId == c.Id))];
+                if (answered.Count > 0)
+                {
+                    traffic.Add(seen[i] with { ToolCalls = answered });
+                    traffic.AddRange(answered.Select(c => results.First(r => r.ToolCallId == c.Id)));
+                }
+            }
+
+            History.Add(new Message { Role = "user", Content = user });
+            History.AddRange(traffic);
+            if (answer.Length > 0 || traffic.Count > 0)
+            {
+                History.Add(new Message { Role = "assistant", Content = answer.Length > 0 ? answer : "(The turn was cut before the answer was given.)" });
+            }
+        }
+
         public AttachmentStore Attachments { get; } = new();
 
         public bool TryBegin(CancellationToken requestAborted, out CancellationTokenSource turn)
@@ -111,6 +142,7 @@ public static class ChatEndpoints
             {
                 defaultProfile = env.DefaultProfile,
                 maxToolIterations = ToolIterations.Configured(configuration),
+                turnTimeoutMinutes = TurnTimeout.Configured(configuration),
                 profiles = env.Names.Select(n => (Name: n, Profile: env.GetProfile(n))).Select(p => new { name = p.Name, provider = p.Profile.Provider.Name, model = p.Profile.Model, reasoning = TurnReasoning.Describe(p.Profile.Provider, p.Profile.Inference) }),
                 providers = env.Providers.Select(p => new
                 {
@@ -254,10 +286,11 @@ public static class ChatEndpoints
 /// legacy <c>role</c> is read as an alias), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
 /// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files),
 /// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>),
-/// <c>forgetToolResults</c> (true: what the tools of earlier turns and of this one return is not sent again) and
-/// <c>maxToolIterations</c> (a number, kept within 1..1000; absent: the server's <c>KitsDemo:Chat:MaxToolIterations</c>).
+/// <c>forgetToolResults</c> (true: what the tools of earlier turns and of this one return is not sent again),
+/// <c>maxToolIterations</c> (a number, kept within 1..1000; absent: the server's <c>KitsDemo:Chat:MaxToolIterations</c>) and
+/// <c>turnTimeoutMinutes</c> (a number, kept within 1..1440; absent: the server's <c>KitsDemo:Chat:TurnTimeoutMinutes</c>).
 /// </summary>
-internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null, int? MaxToolIterations = null, bool ForgetToolResults = false)
+internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null, int? MaxToolIterations = null, bool ForgetToolResults = false, int? TurnTimeoutMinutes = null)
 {
     public static TurnOptions From(JsonObject? options)
     {
@@ -265,7 +298,8 @@ internal sealed record TurnOptions(string? Profile, string? ProfileId, string? M
         static List<string> Strings(JsonNode? n) => n is JsonArray a ? [.. a.Select(Str).OfType<string>()] : [];
         JsonNode? model = options?["modelRef"];
         int? iterations = options?["maxToolIterations"] is JsonValue number && number.TryGetValue(out double asked) ? ToolIterations.Clamp(asked) : null;
-        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]), iterations, options?["forgetToolResults"] is JsonValue flag && flag.TryGetValue(out bool forget) && forget);
+        int? minutes = options?["turnTimeoutMinutes"] is JsonValue limit && limit.TryGetValue(out double wanted) ? TurnTimeout.Clamp(wanted) : null;
+        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]), iterations, options?["forgetToolResults"] is JsonValue flag && flag.TryGetValue(out bool forget) && forget, minutes);
     }
 }
 
@@ -493,8 +527,10 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
 
         // The system prompt goes as the step's own: the turn's agent has none, or it would be sent twice (agent + step).
         LlmAgent turnAgent = LlmAgent.FromProfile(new LlmProfile { Provider = prov, Model = agent.Profile.Model, Inference = inference });
-        BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnAgent, userText, system)
+        TimeSpan timeLimit = TimeSpan.FromMinutes(options.TurnTimeoutMinutes ?? TurnTimeout.Configured(services.GetRequiredService<IConfiguration>()));
+        ChatTurnStep step = new("kitsdemo-chat", turnAgent, userText, system)
         {
+            Timeout = timeLimit,
             Tools = tools,
             ToolResultRetention = options.ForgetToolResults ? AITaskAgent.Configuration.ToolResultRetention.Discard : AITaskAgent.Configuration.ToolResultRetention.Full,
             MaxToolIterations = options.MaxToolIterations ?? ToolIterations.Configured(services.GetRequiredService<IConfiguration>()),
@@ -521,6 +557,11 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         }
 
         LlmPipelineContext context = new(services.GetRequiredService<IEventChannel>(), services) { Conversation = conversation };
+
+        // What this turn adds to the conversation, copied before the framework rewinds it: an interrupted turn keeps it.
+        int before = conversation.History.Messages.Count;
+        List<Message> seen = [];
+        step.BeforeFinalize = () => seen = [.. conversation.History.Messages.Skip(before)];
 
         // The files create_download makes in this turn belong to this chat session (GET /api/files?sid=chat:{sessionId}).
         context.Metadata[DownloadStore.SessionMetadataKey] = DownloadSession;
@@ -615,7 +656,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
 
         try
         {
-            IStepResult result = await new Pipeline().ExecuteAsync("kitsdemo-chat", [step], new LlmStringStepResult(step) { Content = userText }, context, cancellationToken: ct);
+            IStepResult result = await new Pipeline().ExecuteAsync("kitsdemo-chat", [step], new LlmStringStepResult(step) { Content = userText }, context, pipelineTimeout: timeLimit + TimeSpan.FromMinutes(1), cancellationToken: ct);
             if (result.HasError)
             {
                 failure = result.Error?.Message ?? language.Pick("The model step failed.", "El paso del modelo falló.");
@@ -658,17 +699,21 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         }
 
         // The history keeps what was said, also a cut answer, so the next turn has the context (attachments are not kept: one turn only).
-        // A turn that ended leaves in the conversation what was said and the tool traffic it keeps; a cancelled or failed
-        // one only what was said.
+        // A turn that ended leaves in the conversation what was said and the tool traffic it keeps; so does a cancelled or
+        // failed one, with the calls that got their result.
         if (failure is null && reason == "completed")
         {
             List<Message> said = [.. conversation.History.Messages.Where(m => m.Role != "system")];
             session.History.Clear();
             session.History.AddRange(said);
         }
-        else
+        else if (options.ForgetToolResults)
         {
             session.Remember(userText, answer.ToString());
+        }
+        else
+        {
+            session.RememberInterrupted(userText, seen, answer.ToString());
         }
 
         await sse.Emit("done", ("reason", reason), ("toolCalls", calls));

@@ -40,6 +40,8 @@ export const es: Dictionary = {
   "chat.goldfish.hint": "Marcada: cada mensaje empieza sin lo que las herramientas leyeron antes. Desmarcada: lo leído se envía de nuevo en cada mensaje.",
   "chat.maxToolIterations": "Iteraciones de herramientas",
   "chat.maxToolIterations.hint": "Máximo de rondas de llamadas a herramientas de un turno (1-1000). Vacío: el del servidor (KitsDemo:Chat:MaxToolIterations).",
+  "chat.turnTimeout": "Tiempo máximo (min)",
+  "chat.turnTimeout.hint": "Lo que puede durar un turno, en minutos (1-1440). Vacío: el del servidor (KitsDemo:Chat:TurnTimeoutMinutes).",
   "chat.toolsView": "Qué se ve de las herramientas",
   "chat.feedbackLevel": "Nivel de feedback",
   "chat.feedbackLevel.off": "sin nivel (casillas)",

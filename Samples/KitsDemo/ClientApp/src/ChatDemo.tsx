@@ -27,6 +27,8 @@ interface ModelCatalog {
   defaultProfile: string;
   /** The server's tool-iteration limit of a turn, shown when the panel asks for none. */
   maxToolIterations: number;
+  /** The server's time limit of a turn in minutes, shown when the panel asks for none. */
+  turnTimeoutMinutes: number;
   profiles: { name: string; provider: string; model: string; reasoning?: Reasoning | null }[];
   providers: { name: string; models: string[]; reasoning?: Reasoning | null }[];
 }
@@ -93,10 +95,11 @@ export function ChatDemo() {
     }
     if (features.reasoningPicker && reasoning && features.reasoning !== "") o.reasoning = features.reasoning;
     if (features.maxToolIterations !== "") o.maxToolIterations = Number(features.maxToolIterations);
+    if (features.turnTimeoutMinutes !== "") o.turnTimeoutMinutes = Number(features.turnTimeoutMinutes);
     if (features.goldfishMemory) o.forgetToolResults = true;
     if (features.attachments && pending.length) o.attachments = pending.map((p) => p.id);
     return o;
-  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.maxToolIterations, features.goldfishMemory, features.attachments, pending]);
+  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.maxToolIterations, features.turnTimeoutMinutes, features.goldfishMemory, features.attachments, pending]);
 
   const chat = useChat({ client, host, sessionId, options });
 
@@ -203,7 +206,7 @@ export function ChatDemo() {
   );
 
   return (
-    <Workbench id="chat" title={t("chat.panel")} side={<FeaturePanel features={features} patch={patch} reset={reset} serverTools={serverTools} defaultIterations={catalog?.maxToolIterations} onNew={newConversation} files={files} />}>
+    <Workbench id="chat" title={t("chat.panel")} side={<FeaturePanel features={features} patch={patch} reset={reset} serverTools={serverTools} defaultIterations={catalog?.maxToolIterations} defaultTimeout={catalog?.turnTimeoutMinutes} onNew={newConversation} files={files} />}>
       <div className="kd-chat" ref={threadRef}>
         <FilesContext.Provider value={files}>
         <ChatView
@@ -234,7 +237,7 @@ function Check({ label, hint, checked, disabled, onChange }: { label: string; hi
   );
 }
 
-function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, onNew, files }: { features: Features; patch: (p: Partial<Features>) => void; reset: () => void; serverTools: ServerTool[]; defaultIterations?: number; onNew: () => void; files: SessionFiles }) {
+function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, defaultTimeout, onNew, files }: { features: Features; patch: (p: Partial<Features>) => void; reset: () => void; serverTools: ServerTool[]; defaultIterations?: number; defaultTimeout?: number; onNew: () => void; files: SessionFiles }) {
   const { t } = useT();
   const level = features.feedbackLevel !== "off";
   const have = new Set(serverTools.map((tool) => tool.name));
@@ -249,6 +252,10 @@ function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, 
         <label className="kd-field" title={t("chat.maxToolIterations.hint")}>
           {t("chat.maxToolIterations")}{" "}
           <input type="number" min={1} max={1000} step={1} value={features.maxToolIterations} placeholder={defaultIterations?.toString()} onChange={(e) => patch({ maxToolIterations: e.target.value })} />
+        </label>
+        <label className="kd-field" title={t("chat.turnTimeout.hint")}>
+          {t("chat.turnTimeout")}{" "}
+          <input type="number" min={1} max={1440} step={1} value={features.turnTimeoutMinutes} placeholder={defaultTimeout?.toString()} onChange={(e) => patch({ turnTimeoutMinutes: e.target.value })} />
         </label>
         <Check label={t("chat.goldfish")} hint={t("chat.goldfish.hint")} checked={features.goldfishMemory} onChange={(v) => patch({ goldfishMemory: v })} />
       </fieldset>

@@ -329,8 +329,9 @@ The sections below are the detailed contract of the demo: tools, endpoints, even
 `ChatEndpoints.cs` runs each turn as **one framework step** (`BaseLlmStep` + `Pipeline`) with its tool loop (at most
 `KitsDemo:Chat:MaxToolIterations` iterations, 100 by default, within 1..1000; at the limit a final answer is requested).
 The same setting limits the principal, the agents and the agents created in the Agents tab. The Features panel can change
-it for the chat turn (empty: the server's). A long turn also has the framework's step timeout,
-`AITaskAgent:Timeouts:DefaultStepTimeout` (10 minutes by default). Framework events become `chat-protocol/1`: `LlmResponseEvent`
+it for the chat turn (empty: the server's). A chat turn also has a time limit, `KitsDemo:Chat:TurnTimeoutMinutes`
+(60 by default, within 1..1440), which the panel can change too. A turn cut by it, by the user or by a failure keeps in
+the conversation the tool calls that got their result, unless the goldfish memory is on. Framework events become `chat-protocol/1`: `LlmResponseEvent`
 (streaming) becomes `text.delta`/`thinking.delta`, `ToolStartedEvent`/`ToolCompletedEvent` become
 `tool.started`/`tool.completed` (with input, output, time and error). The step streams unless the profile or provider says
 `UseStreaming=false`.
@@ -346,6 +347,7 @@ The switches of the panel are saved in `localStorage`. What the server cares abo
 |---|---|---|
 | Tools (one by one) | The server offers the model only those checked: `options.tools = ["get_current_time", ...]` | server |
 | Tool iterations | Number field, empty by default with the server's limit as placeholder (`maxToolIterations` of `GET /api/chat/models`); travels as `options.maxToolIterations` and the server keeps it within 1..1000 | both |
+| Time limit (min) | Number field, empty by default with the server's limit as placeholder (`turnTimeoutMinutes` of `GET /api/chat/models`); travels as `options.turnTimeoutMinutes` and the server keeps it within 1..1440 | both |
 | Feedback level, tool calls, inspector, reasoning | `feedbackLevel`, `showToolCalls`, `toolInspector`, `showThinking` of `ChatView` (with a level chosen, the three switches are disabled: an explicit filter would win over the level) | client |
 | Attachments | Clip button of the message box («Attach files», the `attachments` of `ChatView`): uploads to `POST .../attachments`; the turn carries `options.attachments = [ids]` | both |
 | Model picker | Drop-down in the `toolbar` with the profiles and the `Models` of each provider; travels as `options.profile` (`options.role` accepted as alias) or `options.modelRef = { profileId, modelId }` (the same shape `turn.start` returns) | both |
