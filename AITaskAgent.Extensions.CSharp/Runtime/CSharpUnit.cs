@@ -24,6 +24,7 @@ namespace AITaskAgent.CSharp;
 public sealed class CSharpUnit : ICSharpUnit, IDisposable
 {
     private readonly Dictionary<string, CSharpStepMethod> _steps;
+    private readonly Dictionary<string, string> _stepCodes = new(StringComparer.Ordinal);
     private AssemblyLoadContext? _context;
 
     private CSharpUnit(string hash, AssemblyLoadContext? context, Dictionary<string, CSharpStepMethod> steps, List<UnitHook> hooks, List<UnitResponseType> responseTypes)
@@ -55,6 +56,27 @@ public sealed class CSharpUnit : ICSharpUnit, IDisposable
 
     /// <inheritdoc/>
     public bool TryGetStep(string stepId, out CSharpStepMethod method) => _steps.TryGetValue(stepId, out method!);
+
+    /// <summary>
+    /// Whether the body the unit compiled for <paramref name="stepId"/> is <paramref name="code"/> (line endings and trailing
+    /// white space aside). True when the unit does not know the body it was compiled from (loaded without its sources).
+    /// </summary>
+    internal bool CompiledFrom(string stepId, string code)
+        => !_stepCodes.TryGetValue(stepId, out string? compiled) || compiled == NormalizeCode(code);
+
+    /// <summary>The body as the compiler sees it: <c>\n</c> line endings, no trailing white space.</summary>
+    internal static string NormalizeCode(string code) => code.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+
+    /// <summary>Records the bodies the unit was compiled from (the compiler calls it with the sources of the hash).</summary>
+    internal CSharpUnit WithSources(IEnumerable<CSharpStepSource> steps)
+    {
+        foreach (CSharpStepSource step in steps)
+        {
+            _stepCodes[step.StepId] = NormalizeCode(step.Code);
+        }
+
+        return this;
+    }
 
     /// <summary>Unloads the context. Safe to call twice; a step still running keeps its code until it ends.</summary>
     public void Dispose()

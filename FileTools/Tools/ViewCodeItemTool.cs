@@ -115,6 +115,14 @@ public sealed class ViewCodeItemTool : BaseFileTool
                 """;
         }
 
+        if (await TextFileEncoding.IsBinaryFileAsync(resolvedFile, cancellationToken))
+        {
+            return $"""
+                TOOL_ERROR: '{resolvedFile}' is a binary file (not source code).
+                Guidance: Code items are read from text files only. Do not retry this file.
+                """;
+        }
+
         var (sourceCode, _) = await TextFileEncoding.ReadAllTextAsync(resolvedFile, cancellationToken);
         var request = new CodeItemRequest(resolvedFile, sourceCode, args.NodePaths);
 

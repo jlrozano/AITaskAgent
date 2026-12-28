@@ -68,6 +68,64 @@ public sealed class StreamingTagParserTests
             => throw new TaskCanceledException("the handler's own request timed out");
     }
 
+    /// <summary>Answers every call with the same text.</summary>
+    private sealed class FixedAnswerService(string answer) : AITaskAgent.LLM.Abstractions.ILlmService
+    {
+        public string Name => "fixed";
+
+        public Task<AITaskAgent.LLM.Models.LlmResult> InvokeAsync(AITaskAgent.LLM.Models.LlmRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(AITaskAgent.LLM.Models.LlmResult.Success([new AITaskAgent.LLM.Models.LlmResponse
+            {
+                Content = answer,
+                FinishReason = AITaskAgent.LLM.Constants.FinishReason.Stop
+            }]));
+
+        public IAsyncEnumerable<AITaskAgent.LLM.Models.LlmStreamChunk> InvokeStreamingAsync(AITaskAgent.LLM.Models.LlmRequest request, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public int EstimateTokenCount(string text) => text.Length / 4;
+
+        public int GetMaxContextTokens(string? model = null) => 8192;
+    }
+
+    [Fact]
+    public async Task The_tag_events_of_a_step_carry_the_steps_name_also_at_the_top_level()
+    {
+        // StepName was the path of the enclosing steps (context.CurrentStepPath): empty for a step at the top level, and the
+        // container's path, not the step, inside one. The tool events name the step.
+        var handler = new RecordingHandler();
+        var step = new AITaskAgent.LLM.Steps.StatelessTemplateLlmStep<AITaskAgent.LLM.Results.LlmStringStepResult, AITaskAgent.LLM.Results.LlmStringStepResult>(
+            "Writer",
+            AITaskAgent.LLM.Configuration.LlmAgent.FromProfile(new AITaskAgent.LLM.Configuration.LlmProfile
+            {
+                Provider = new AITaskAgent.LLM.Configuration.LlmProvider { Service = new FixedAnswerService("done <write_file path=\"x\">b</write_file>") },
+                Model = "m",
+                Inference = new AITaskAgent.LLM.Configuration.LlmInferenceSettings { UseStreaming = false }
+            }),
+            templateProvider: null,
+            promptTemplateString: "{{Input}}")
+        {
+            TagHandlers = [handler]
+        };
+        var events = new List<IProgressEvent>();
+        var channel = new EventChannel();
+        var subscription = channel.Subscribe((ev, _) => { lock (events) events.Add(ev); return Task.CompletedTask; });
+        var context = new LlmPipelineContext(channel);
+
+        var result = await ((AITaskAgent.Core.Abstractions.IStep)step).ExecuteAsync(
+            new AITaskAgent.LLM.Results.LlmStringStepResult(new AITaskAgent.Core.Steps.EmptyStep("Seed")) { Content = "go" }, context, 1, null, CancellationToken.None);
+        subscription.Dispose();
+        await channel.DisposeAsync();
+
+        Assert.False(result.HasError, result.Error?.Message);
+        Assert.Single(handler.Calls);
+        lock (events)
+        {
+            Assert.Equal("Writer", Assert.Single(events.OfType<TagStartedEvent>()).StepName);
+            Assert.Equal("Writer", Assert.Single(events.OfType<TagCompletedEvent>()).StepName);
+        }
+    }
+
     [Fact]
     public async Task A_cancellation_the_handler_raises_on_its_own_is_a_tag_failure_not_a_cancelled_turn()
     {

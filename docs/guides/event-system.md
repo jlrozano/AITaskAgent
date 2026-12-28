@@ -26,7 +26,7 @@ public interface IProgressEvent
 {
     const string CommonLogFormat = "{EventType} from {StepName} | CorrelationId: {CorrelationId}";
 
-    string StepName { get; }          // Emitting step (TagStartedEvent and TagCompletedEvent carry the step path)
+    string StepName { get; }          // Emitting step (for TagStartedEvent and TagCompletedEvent, the LLM step whose response carried the tag)
     string EventType { get; }         // e.g., "step.completed"
     DateTimeOffset Timestamp { get; }
     string? CorrelationId { get; }

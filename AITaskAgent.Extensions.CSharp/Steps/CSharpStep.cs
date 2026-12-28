@@ -71,6 +71,11 @@ public sealed partial class CSharpStep : StepBase
             return Fail($"the compiled unit has no method for step '{Name}': the unit was compiled from another version of the package.");
         }
 
+        if (unit is CSharpUnit compiled && !compiled.CompiledFrom(Name, Code))
+        {
+            return Fail($"the compiled unit was built from another version of the code of step '{Name}': compile the package again.");
+        }
+
         try
         {
             IStepResult? result = await method(new StepCall(this, input, context, attempt, lastStepResult, services, cancellationToken));

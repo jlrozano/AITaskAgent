@@ -8,7 +8,7 @@ Aviso **después de elegir la conversación** que va a usar el step LLM, en el p
 - **Se repite** si un cambio de proveedor reinicia la invocación: tiene que ser idempotente.
 - **No** se llama en un turno que se reanuda tras una suspensión.
 - Lo que añadas a la conversación se descarta al terminar el turno (el step la devuelve al punto marcado antes del aviso).
-- **No la vacíes** (`Conversation.History.Clear()`): borra también ese punto marcado y el step falla al terminar. Para empezar de cero usa `selectConversation`.
+- **Puedes vaciarla** (`Conversation.History.Clear()`): el turno empieza entonces en lo que el aviso deje, y lo que añadas después de vaciarla se queda en la conversación. Para usar una conversación vacía sin tocar la compartida, `selectConversation`.
 
 ## Parámetros
 

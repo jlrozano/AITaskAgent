@@ -568,8 +568,8 @@ public sealed record TagCompletedEvent : ProgressEventBase
 }
 ```
 
-`TagHandlerBase` sets `StepName` to `context.CurrentStepPath`, the path of the steps that **enclose** the running one (empty for a
-top-level step), not the step's name, and lets a handler add its own data to
+`TagHandlerBase` sets `StepName` to the name of the LLM step whose response carried the tag, as the tool events do (a handler
+called outside a step's scanner gets `context.CurrentStepPath`, the enclosing path), and lets a handler add its own data to
 this event by overriding `protected virtual TagCompletedEvent EnrichCompletedEvent(TagCompletedEvent baseEvent,
 Dictionary<string, string> attributes, string content, string? placeholder)` (`placeholder` is null when the action
 failed). `WriteFileTagHandler` uses it to report the written file.

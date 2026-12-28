@@ -196,6 +196,22 @@ public class CallGateTests
     }
 
     [Fact]
+    public async Task The_shared_pause_is_capped_at_the_retry_ceiling_of_the_call()
+    {
+        // The pause was reported with the raw Retry-After (capped only at the gate's 120 s), so with Retry-After: 100 s every
+        // call of the deployment waited 100 s although RetryMaxDelaySeconds (here 5 s) promises it caps the shared pause too.
+        var handler = new ProbeHandler((_, _) => Task.FromResult(TooMany(100_000)));
+        using var service = new FakeService(handler, FreshRegistry(), attempts: 1).Init();
+        var request = Request();
+
+        var result = await Within(service.InvokeAsync(request));
+
+        Assert.False(result.IsSuccess);
+        var pause = service.GateOf(request).NotBefore - DateTimeOffset.UtcNow;
+        Assert.True(pause <= TimeSpan.FromSeconds(5), $"shared pause of {pause}");
+    }
+
+    [Fact]
     public void The_longest_retry_after_wins_and_is_capped()
     {
         var clock = new DateTimeOffset(2026, 10, 5, 10, 0, 0, TimeSpan.Zero);

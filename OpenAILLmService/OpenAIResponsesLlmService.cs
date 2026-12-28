@@ -436,7 +436,7 @@ public class OpenAIResponsesLlmService : OpenAILlmService
         using var response = httpResponse;
         if (!response.IsSuccessStatusCode)
         {
-            ReportThrottle(gate, (int)response.StatusCode, RetryAfterOf(response, DateTimeOffset.UtcNow));
+            ReportThrottle(gate, (int)response.StatusCode, RetryAfterOf(response, DateTimeOffset.UtcNow), RetrySettingsOf(request).MaxDelay);
             var errBody = await ReadErrorBodyAsync(response, watch);
             watch.Outcome = $"failed with HTTP {(int)response.StatusCode}";
             Logger.LogError("Streaming API error {Status}: {Body}", (int)response.StatusCode, errBody);

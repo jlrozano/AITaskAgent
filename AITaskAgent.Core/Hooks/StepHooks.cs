@@ -389,8 +389,9 @@ public record StepHooks
     public HookAround<PostProcessArgs, IStepResult>? PostProcess { get; init; }
 
     /// <summary>
-    /// Once, after the last attempt and after <c>FinalizeAsync</c>, with the final result. An exception fails the step. Not called when
-    /// the run is cancelled during the wait between attempts or during validation (the cancellation propagates instead).
+    /// Once, after the last attempt and after <c>FinalizeAsync</c>, with the final result. An exception fails the step. Also called when
+    /// the run is cancelled, wherever the cancellation arrives (inside an attempt, during the wait between attempts or during
+    /// validation): the final result is then the cancellation error.
     /// </summary>
     [Description("Once, after the last attempt (success or error).")]
     public Func<FinalizeArgs, Task>? OnFinalize { get; init; }

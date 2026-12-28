@@ -547,8 +547,10 @@ public abstract partial class BaseLlmStep
                     ? (first.Message, first.Expected && ex.IsExpected)
                     : (ex.Message, ex.IsExpected);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
+                // A requested cancellation is not a tool failure: it propagates (the rest of the batch does not run, and the
+                // step is finalized as cancelled, which rewinds the turn). A tool's own limit is a TimeoutException and stays here.
                 // An LlmTool logs its own failure once (with or without stack, by kind); only the others are logged here.
                 if (!ex.Data.Contains(LlmTool.FailureLoggedDataKey) && Logger.IsEnabled(LogLevel.Error))
                 {
@@ -836,7 +838,7 @@ public abstract partial class BaseLlmStep
             if (result.IsSuccess && TagHandlers?.Count > 0 && result.Candidates.Count > 0)
             {
                 var candidate = result.Candidates[0];
-                var scanner = new StreamingTagParser(TagHandlers, Logger);
+                var scanner = new StreamingTagParser(TagHandlers, Logger) { StepName = Name };
 
                 string? purgedReasoning = null;
                 if (!string.IsNullOrEmpty(candidate.Reasoning))
@@ -914,7 +916,7 @@ public abstract partial class BaseLlmStep
 
                 if (!tagScanners.TryGetValue(idx, out var scanner))
                 {
-                    tagScanners[idx] = scanner = new StreamingTagParser(handlers, Logger);
+                    tagScanners[idx] = scanner = new StreamingTagParser(handlers, Logger) { StepName = Name };
                 }
                 return scanner;
             }

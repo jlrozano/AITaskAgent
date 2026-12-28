@@ -171,11 +171,10 @@ instance makes them:
   gate wins; later different values for the same base URL and model are ignored.
 - When the API answers 429 or 503, the wait before the retry is the larger of its `Retry-After`
   (`retry-after-ms` on Azure) and `RetryInitialDelaySeconds × 2^(attempt-1)`, capped at
-  `RetryMaxDelaySeconds`. The pause is also published to the gate: calls to the same base URL and
-  model do not start until it is over, and then leave staggered by a small deterministic delay instead of
-  all at once. The `Retry-After` of the response reaches the gate as received, capped only at 120 s, and the
-  retry goes through the gate too: with `Retry-After: 100` and the defaults, the call waits about 100 s,
-  not 60.
+  `RetryMaxDelaySeconds`. The pause is also published to the gate, capped at `RetryMaxDelaySeconds` as well
+  (and never over 120 s): calls to the same base URL and model do not start until it is over, and then leave
+  staggered by a small deterministic delay instead of all at once. With `Retry-After: 100` and the defaults,
+  the call waits 60 s.
 - Other transient failures wait for the server's `Retry-After` when it sends one, else an exponential
   backoff starting at `RetryInitialDelaySeconds`.
 - A queued call waits outside the per-attempt timeout; the retry wait does not hold a slot.

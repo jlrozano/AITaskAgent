@@ -35,6 +35,9 @@ public sealed class GeminiTimeoutAndCancellationTests : IDisposable
     /// <summary>What every non-streaming request gets; a streaming one gets its headers and then nothing.</summary>
     private string Body { get; set; } = "{}";
 
+    /// <summary>When set, a streaming request gets this event first and then nothing (a stream that stalls after it started).</summary>
+    private string? FirstEvent { get; set; }
+
     private async Task ServeAsync()
     {
         while (!_stop.IsCancellationRequested)
@@ -59,7 +62,7 @@ public sealed class GeminiTimeoutAndCancellationTests : IDisposable
                         // A stream whose first event never comes: the headers and a blank line go out, then nothing.
                         ctx.Response.ContentType = "text/event-stream";
                         ctx.Response.SendChunked = true;
-                        await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes("\n"));
+                        await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(FirstEvent == null ? "\n" : $"data: {FirstEvent}\r\n\r\n"));
                         await ctx.Response.OutputStream.FlushAsync();
                         await Task.Delay(Timeout.Infinite, _stop.Token);
                     }
@@ -130,6 +133,40 @@ public sealed class GeminiTimeoutAndCancellationTests : IDisposable
         {
             await foreach (var _ in service.InvokeStreamingAsync(request, cts.Token)) { }
         });
+
+        // Bounded, so a regression fails instead of hanging the run (WaitAsync's TimeoutException is not a cancellation).
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => consume.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_stream_that_already_started_propagates_the_cancellation()
+    {
+        // The loop over the remaining chunks never looked at the token and the SDK's iterator does not take it: a stream that
+        // stalled after its first chunk kept the cancelled step waiting until the server answered or the connection dropped.
+        FirstEvent = """{"candidates":[{"content":{"role":"model","parts":[{"text":"hola"}]}}]}""";
+        var conversation = new ConversationContext();
+        conversation.AddUserMessage("hola");
+        var request = new LlmRequest
+        {
+            BaseUrl = $"http://localhost:{Port}/",
+            Model = "fake-model",
+            ApiKey = "k",
+            Conversation = conversation
+        };
+        var service = new GeminiLlmServiceClass(NullLogger<GeminiLlmServiceClass>.Instance);
+        using var cts = new CancellationTokenSource();
+        var firstChunk = new TaskCompletionSource();
+
+        var consume = Task.Run(async () =>
+        {
+            await foreach (var _ in service.InvokeStreamingAsync(request, cts.Token))
+            {
+                firstChunk.TrySetResult();
+            }
+        });
+
+        await firstChunk.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        cts.Cancel();
 
         // Bounded, so a regression fails instead of hanging the run (WaitAsync's TimeoutException is not a cancellation).
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => consume.WaitAsync(TimeSpan.FromSeconds(20)));

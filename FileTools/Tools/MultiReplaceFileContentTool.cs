@@ -176,6 +176,11 @@ public sealed class MultiReplaceFileContentTool : BaseFileTool
             }
         }
 
+        if (await TextFileEncoding.IsBinaryFileAsync(resolvedTargetFile, cancellationToken))
+        {
+            return $"Error: {resolvedTargetFile} is a binary file; its content cannot be edited as text.";
+        }
+
         var (originalContent, encoding) = await FileToolsHelper.ReadWithEncodingAsync(resolvedTargetFile, cancellationToken);
 
         // ApplyChunk keeps the file's own line endings each time and gives each replacement those of the text it replaces.

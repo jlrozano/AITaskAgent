@@ -25,9 +25,9 @@ services.AddCSharpExtension();          // registers the CSharpStep tag (idempot
   schema, into **one assembly**: `new CSharpUnitCompiler(options).CompileAsync(sources)` with `CSharpUnitSources` (one `CSharpStepSource(StepId, Code,
   FirstLine)` per step, the shared text and the schemas) returns a `UnitCompilation` (`Success`, `Unit`, `Diagnostics`). The host registers the unit
   with `services.AddCSharpUnit(compilation.Unit, packageName)`; each `CSharpStep` looks up the method compiled for its `Name` (the YAML `id`). Without a
-  registered unit, or with a unit that has no method for that id, the step returns an error result. The lookup is by step id only: a unit
-  compiled from an older version of the package that still has the id runs the old code, so compile and register the unit again when
-  the code changes.
+  registered unit, with a unit that has no method for that id, or with one whose method was compiled from another body of the step
+  (another version of the package; line endings and trailing white space aside), the step returns an error result instead of
+  running the old code: compile and register the unit again when the code changes.
 - **One unit per service collection: call `AddCSharpUnit` once.** A second call replaces the compiled steps (`RemoveAll<ICSharpUnit>`) but
   not the hook registry the first one wrapped: hooks with the same names in both units make resolving `IHookRegistry` fail («defined more
   than once»), and otherwise the first unit's hooks stay. The service provider disposes the unit with itself once a `CSharpStep` has resolved it.

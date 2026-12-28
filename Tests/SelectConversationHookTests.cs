@@ -211,6 +211,32 @@ public sealed class SelectConversationHookTests
         Assert.Equal(["user:earlier question", "assistant:earlier answer", "user:ping"], Assert.Single(secondary.Requests).Messages);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnConversationCreated_may_reset_the_conversation_and_the_turn_still_ends_cleanly(bool failFirst)
+    {
+        // History.Clear() also drops the bookmark the step took just before the hook: finalizing (or the fallback round's
+        // rewind) then threw "Bookmark ... not found".
+        ConversationProbeLlm primary = new(_ => failFirst ? LlmResult.Failure(new HttpRequestException("503"), true) : LlmResult.Success([new LlmResponse { Content = "ok", FinishReason = FinishReason.Stop }]));
+        ConversationProbeLlm secondary = new();
+        (YamlPipelineFactory factory, HookRegistry hooks) = Kit(primary, secondary);
+        hooks.Add("Conv.Reset", HookKind.Hook, (Func<ConversationCreatedArgs, Task>)(a =>
+        {
+            a.Conversation.History.Clear();
+            return Task.CompletedTask;
+        }));
+        LlmPipelineContext context = Seeded();
+        string yaml = "name: p\nsteps:\n  - id: Ask\n    type: LlmStep\n    userPrompt: ping\n    hooks:\n      onConversationCreated: Conv.Reset\n";
+
+        IStepResult result = await factory.CreateFromYaml(yaml).ExecuteAsync(new JObject(), context);
+
+        Assert.False(result.HasError, result.Error?.Message);
+        ConversationProbeLlm answered = failFirst ? secondary : primary;
+        Assert.Equal(["user:ping"], Assert.Single(answered.Requests).Messages);
+        Assert.Equal(["user:ping", "assistant:ok"], context.Conversation.History.Messages.Select(m => $"{m.Role}:{m.Content}"));
+    }
+
     [Fact]
     public async Task An_exception_in_selectConversation_is_a_fatal_hook_error_and_no_model_is_called()
     {

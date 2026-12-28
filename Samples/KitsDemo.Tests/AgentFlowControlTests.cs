@@ -66,7 +66,10 @@ public sealed partial class AgentFlowTests
         await sse.WaitAsync("flow.resumed");
         JsonObject command = await sse.WaitAsync("command.completed");
         Assert.Equal(("cancel", "process.cancelled", processId), ((string)command["command"]!, (string)command["code"]!, (string)command["args"]!["processId"]!));
-        JsonObject stopped = await sse.WaitAsync(e => (string)e["type"]! == "agent.completed" && (string)e["processId"]! == processId);
+        // The process ends while the command runs: its agent.completed may come before or after command.completed.
+        static bool IsStop(JsonObject e, string id) => (string)e["type"]! == "agent.completed" && (string?)e["processId"] == id;
+        JsonObject stopped = sse.Seen.SkipWhile(e => (string)e["type"]! != "flow.resumed").FirstOrDefault(e => IsStop(e, processId))
+            ?? await sse.WaitAsync(e => IsStop(e, processId));
         Assert.Equal("cancelled", (string)stopped["status"]!);
     }
 

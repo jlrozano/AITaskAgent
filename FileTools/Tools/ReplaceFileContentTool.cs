@@ -131,6 +131,11 @@ public sealed class ReplaceFileContentTool : BaseFileTool
         // Reflection-based argument parsing bypasses `required`, so a null here would otherwise
         // reach FileToolsHelper.ApplyChunk's .Replace(...) call and throw a NullReferenceException.
 
+        if (await TextFileEncoding.IsBinaryFileAsync(resolvedTargetFile, cancellationToken))
+        {
+            return $"Error: {resolvedTargetFile} is a binary file; its content cannot be edited as text.";
+        }
+
         var (content, encoding) = await FileToolsHelper.ReadWithEncodingAsync(resolvedTargetFile, cancellationToken);
 
         string? result;

@@ -9,8 +9,9 @@ using System.Text.RegularExpressions;
 namespace AITaskAgent.FileTools.Tools;
 
 /// <summary>
-/// Tool to generate an outline of a file.
-/// Uses Roslyn for C# files and Regex for others.
+/// Tool to generate an outline of a file: Roslyn for C# (<c>.cs</c>), regular expressions for Python (<c>.py</c>) and
+/// JavaScript/TypeScript (<c>.js</c>, <c>.ts</c>, <c>.jsx</c>, <c>.tsx</c>); any other text file gets "Outline not supported for
+/// this file type.", and a binary file a tool error.
 /// </summary>
 public sealed class ViewFileOutlineTool : BaseFileTool
 {
@@ -88,6 +89,14 @@ public sealed class ViewFileOutlineTool : BaseFileTool
             return $"""
                 TOOL_ERROR: File '{resolvedPath}' not found.
                 Guidance: Verify the file path exists. Use find_by_name or list_dir to discover files first.
+                """;
+        }
+
+        if (await TextFileEncoding.IsBinaryFileAsync(resolvedPath, cancellationToken))
+        {
+            return $"""
+                TOOL_ERROR: '{resolvedPath}' is a binary file (not source code).
+                Guidance: The outline only reads text files. Do not retry this file.
                 """;
         }
 
