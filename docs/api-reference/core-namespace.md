@@ -3,8 +3,8 @@
 `AITaskAgent.Core.*`
 
 > From v2 the contracts live in the `AITaskAgent.Abstractions` assembly (`IStep`, `IStepResult`, `IStepRegistry`,
-> `IExtension`, `PipelineContext`, the step results and the base events), while the engine (`Pipeline`, `StepBase`,
-> the basic steps, middlewares) lives in `AITaskAgent.Core`. Namespaces did not change. See
+> `IExtension`, `PipelineContext`, the base step results and the base events), while the engine (`Pipeline`, `StepBase`,
+> the basic steps and their results such as `JsonStepResult`, middlewares) lives in `AITaskAgent.Core`. Namespaces did not change. See
 > [ARCHITECTURE-v2](../ARCHITECTURE-v2.md).
 
 ## IPipeline / Pipeline
@@ -121,7 +121,8 @@ take `PipelineContext`, the base class, and the record's polymorphism is enough 
 - `Runtime` is the engine executing the context, assigned by the pipeline when a run starts and
   propagated to branch clones; it is `null` before a run and on a context just loaded from storage.
   Composite steps run their children through it (falling back to an `IPipelineRuntime` from
-  `ServiceProvider`, which the core registration does not add), and the context's loggers come from `Runtime.LoggerFactory` first.
+  `ServiceProvider`, which the core registration does not add), and the context's loggers come from `Runtime.LoggerFactory` first
+  (`StepBase.Logger` does not: it uses `ServiceProvider` only).
   `EventChannel`, `ServiceProvider` and `Runtime` are not serialized.
 - The path is mutated only by the framework (`AddPathPart` / `RemovePathPart` are `internal`; the assemblies that
   need them get `InternalsVisibleTo`).
@@ -213,7 +214,7 @@ public abstract class StepBase(string name, Type inputType, Type outputType)
     protected virtual StepStartedEvent EnrichStartedEvent(StepStartedEvent baseEvent, IStepResult input, PipelineContext context);
     protected virtual IStepCompletedEvent EnrichCompletedEvent(IStepCompletedEvent baseEvent, IStepResult result, PipelineContext context);
 
-    // After each attempt that returned no error, before validation; default dispatches Hooks.PostProcess
+    // After each attempt that returned neither an error nor a suspension, before validation; default dispatches Hooks.PostProcess
     protected virtual Task<IStepResult> PostProcessAsync(
         IStepResult input, IStepResult result, PipelineContext context, int attempt, CancellationToken cancellationToken);
 
@@ -251,7 +252,7 @@ declares `[HooksType(typeof(LlmStepHooks))]`, so its `Hooks` is an `LlmStepHooks
 The C# slots that replace a built-in behaviour (`PostProcess`, and the `BuildUserMessage`, `BuildSystemMessage` and `ParseResponse` slots
 of `LlmStepHooks`) are typed `HookAround<TArgs, T>`: they receive `next`, the built-in behaviour. The other slots are plain
 `Func`/`Action` delegates with no `next` (`OnFinalize` and the enrichment slots among them). The "after" form (no `next`; the hook edits a writable value of its arguments)
-is what the JavaScript and YAML hooks use, bound through `HookForms.After`.
+is what JavaScript hooks use, bound through `HookForms.After`; a C# hook named in YAML may have either form.
 
 | Type | Purpose |
 |------|---------|
@@ -263,7 +264,7 @@ is what the JavaScript and YAML hooks use, bound through `HookForms.After`.
 | `IHookRegistry` / `HookRegistry` | Named delegates by `HookKind` (`Hook`, `StepValidator`, `ResultValidator`): `TryGet(name, kind, delegateType, out hook)`, `List()`; `HookRegistry.Add(name, kind, hook, description = null, source = "host")` rejects a duplicate name; `services.GetOrAddHookRegistry()` returns the collection's instance |
 | `PostProcessArgs`, `FinalizeArgs`, `TimeoutArgs`, `EnrichActivityArgs`, `EnrichStartedArgs`, `EnrichCompletedArgs`, `ValidateArgs`, `ResultValidateArgs` | Argument records of the `StepHooks` slots and of validator methods |
 | `HookForms` | `HookForms.After` adapts a hook of the "after" form (no `next`) to a `HookAround` slot |
-| `HookSlots` | `HookSlots.For(stepType)`: the slots a step type exposes (its `[HooksType]`) |
+| `HookSlots` | `HookSlots.For(stepType)`: the slots of a step type that `hooks:` can set (its `[HooksType]`; code-only slots such as `OnTimeout` are left out) |
 | `StepHookException` | Wraps an exception thrown by a hook or a validator bound by name: a fatal error of the step, never retried |
 | `DelegateValidator`, `DelegateResultValidator`, `SchemaResultValidator` | `IStepValidator` / `IResultValidator` adapters over a delegate, and the result validator behind `schema:<name>` |
 
@@ -310,7 +311,7 @@ public abstract class TypedStep<TIn, TOut>(string name)
 | `LoopStep` | `IStepResult` | `IStepResult` | Repeats its `Steps` up to `MaxIterations` |
 | `BreakStep` | `IStepResult` | `BreakStepResult` | Exits the enclosing `LoopStep`, tunnelling the input value; with `When` (template expression) it exits only if the expression is truthy; an empty or blank `When` is rejected (`ArgumentException`), `null` means unconditional |
 | `SwitchStep<TIn>` | `TIn` | selected result type | Dynamic routing via `NextSteps` |
-| `ExecStep` | `IStepResult` | stdout text | Runs an external executable or batch file (no shell; tag `ExecStep`); failures raise `ExecStepException` (`Kind`); a host can register an `IExecStepPolicy` to deny commands or confine the working directory |
+| `ExecStep` | `IStepResult` | stdout text | Runs an external executable or batch file (no shell; tag `ExecStep`); a failure is an error result carrying an `ExecStepException` (`Kind`) or a `TimeoutException`, and only cancellation is thrown; a host can register an `IExecStepPolicy` to deny commands or confine the working directory |
 | `SuspendStep` | `IStepResult` | the response (`JsonStepResult`) | Suspends the pipeline asking for input (`AwaitingInputResult`); on resume returns the response (tag `SuspendStep`); see [Human in the loop](../guides/human-in-the-loop.md) |
 | `CSharpStep` | `IStepResult` | what the body returns | C# written in the pipeline, compiled by the host; lives in `AITaskAgent.Extensions.CSharp` (tag `CSharpStep`); see [Extensions](extensions.md) |
 | `DeclarativeSwitchStep` (tag `SwitchStep`) | `IStepResult` | chosen case's output | Declarative switch for YAML: `On` expression, `Cases` and `Default` with child steps; case keys that match ignoring case and surrounding spaces are a construction error in YAML |
@@ -416,14 +417,14 @@ Beyond `IStep`/`IStepResult`, `AITaskAgent.Core.Abstractions` (assembly `AITaskA
 | `IResume` | `SaveStateAsync` / `RestoreStateAsync` for suspended steps |
 | `ITimeoutAware` | `Task<bool> OnTimeoutAsync(PipelineContext context, TimeSpan timeout, CancellationToken cancellationToken)`: asked by the timeout middleware when the step's own limit expires, before cancelling it; `true` lets the step end by itself (`StepBase` implements it) |
 | `IFactory<T>` / `Factory<T>` | Resolve a service by a string key (defaults to its `Name` property) |
-| `IPipeline` | The executor contract |
+| `IPipeline` | (`AITaskAgent.Core.Execution`) The executor contract |
 | `IStepRegistry` | Single, injectable registry of step types by tag (explicit, else `[StepTag]`, else the class name; only `AddFromAssembly` requires `[StepTag]`): `Add`, `AddFromAssembly`, `TryGetType`, `Create(tag, JObject?, IServiceProvider?)` (without a provider only constructors callable with default values are tried; if none, `InvalidOperationException`), `Describe(tag)`, `Describe(Type)`, `GetRegisteredTypes()` |
 | `IExtension` / `IExtensionBuilder` | A unit that registers services and steps; see [Extensions](extensions.md), [Custom extensions](../extensibility/custom-extensions.md) and [Plugins](../extensibility/plugins.md) |
 | `IPipelineRunHook` / `IPipelineRunHookProvider` | Once-per-run preparation named by steps, validators or hook targets; see [Custom steps](../extensibility/custom-steps.md#once-per-run-preparation) |
 | `IPluginConfiguration` / `PluginContext` | Plugin-level settings and identity; see [Plugins](../extensibility/plugins.md) |
 | `IJsonSchemaStep` | A step whose input and output are described with a `JsonSchema` loaded at run time (the YAML `inputSchema` / `outputSchema` keys) |
 | `IPersistableContextState` | (`AITaskAgent.Core.Execution`, assembly Core) A derived context's own state for `PipelineContextSerializer`; see [Human in the loop](../guides/human-in-the-loop.md#persisting-a-context-of-your-own) |
-| `IPipelineContextStorage` | Persist/restore a suspended `PipelineContext` by correlation id; `Pipeline` saves a suspended run into it and deletes the entry when a resumed run completes without error (see [IPipeline](#ipipeline--pipeline)) |
+| `IPipelineContextStorage` | (`AITaskAgent.Core.Execution`) Persist/restore a suspended `PipelineContext` by correlation id; `Pipeline` saves a suspended run into it and deletes the entry when a resumed run completes without error (see [IPipeline](#ipipeline--pipeline)) |
 
 See [Human in the loop](../guides/human-in-the-loop.md) for how `IResume`, `SuspendInfo` and
 `IPipelineContextStorage` fit together.

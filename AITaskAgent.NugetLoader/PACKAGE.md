@@ -8,7 +8,7 @@ approves its exact content. Loading is all or nothing. It references `AITaskAgen
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.NugetLoader
+dotnet add package AITaskAgent.NugetLoader --prerelease
 ```
 
 ## Minimal example

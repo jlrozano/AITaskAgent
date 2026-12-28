@@ -49,7 +49,7 @@ Everything is closed by default; the step declares what it uses and the host dec
 Without a registration the script also has a small native library (`hash`, `base64`, `uuid`, `date`, `path`) and `nextStep({ type, id, ... })`, which
 queues steps the host builds with the step registry and returns as `NextSteps`. `ScriptChecks.Check` (names against the catalog and the grant, hints for
 `host.x.y(` and `require('x')` not declared) and `ScriptSyntax.CheckAsync` (compiles scripts and libraries in one worker, runs nothing, joined in the same
-bundle a run compiles, so validation and run agree; each issue carries the `Line` and the `Column` of the item's own text) are the
+bundle a run compiles, so validation and run agree; each issue carries the `Line` of the item's own text, and the overload that takes `exports` also the `Column`) are the
 static checks. The worker and the host check the protocol version (`ready.proto`, `load.proto`,
 `run.proto`, currently version 6): a mismatch fails with a message.
 
@@ -65,7 +65,7 @@ Any step that derives from `StepBase` can name a function a JavaScript library e
 ```
 
 ```javascript
-// library "orders" (services.AddScriptLibrary, a package's scripts/orders.js or a plugin's js/orders.js)
+// library "orders", registered by the host with services.AddScriptLibrary (the framework reads no folder by itself)
 exports.checkTotal = function (args) {
   var r = args.result;                                   // read-only facade over the result's JSON value
   var sum = r.lines.reduce(function (s, l) { return s + l.qty * l.price; }, 0);
@@ -109,7 +109,7 @@ synchronous slots below) can be changed inside or reassigned; the
 changes come back as a patch the host applies to the real arguments (`args.result` keeps its result object, type and metrics); a read-only member throws a
 `TypeError` naming it. The function must not return anything (a returned value, a `Promise` included, is an error). It runs where a C# hook of the slot runs
 (at the end of the step's method, with the step's own value already in `args`), in the run's worker with the validators' limits; a run whose only JavaScript
-is a hook starts the worker. Every slot takes JavaScript except `onConversationCreated` (its argument is the `ConversationContext`
+is a hook starts the worker. Every `hooks:` slot takes JavaScript except `onConversationCreated` (its argument is the `ConversationContext`
 itself, an object with methods; `JsHookSlots.Unsupported(slot)` says so); `selectConversation` is the JavaScript way to decide the conversation.
 
 **Synchronous slots** (`enrichActivityBefore/After`, `enrichStarted/Completed`, `configureRequest`). Their delegates are synchronous
@@ -128,8 +128,8 @@ refuses the write), plus `input`/`result`; `configureRequest` the request (`mess
 An extension offers a .NET object to scripts with `builder.AddScriptObject<Inventory>("inventory")` (or `services.AddScriptObject<T>(name)`): each public
 instance method becomes `host.inventory.<method>(args)` in camelCase (one JSON argument at most, plus an optional `CancellationToken`/`ScriptCallContext`;
 no properties, no delegates, no overloads; `Task` results are awaited). Registering the object is its grant: a ScriptStep lists the methods it uses in
-`allow`, a JavaScript validator may call them all. A plugin's JavaScript libraries are the `js/*.js` files of its folder (`ScriptLibraryFolder.Load`; a
-`.nupkg` ships them as `plugin/js/`; see [Plugins](../docs/extensibility/plugins.md#code-carrying-steps-scriptstep-and-csharpstep)).
+`allow`, a JavaScript validator may call them all. A plugin's JavaScript libraries are the `js/*.js` files of its folder (a
+`.nupkg` ships them as `plugin/js/`): the host reads them with `ScriptLibraryFolder.Load` and registers them; see [Plugins](../docs/extensibility/plugins.md#code-carrying-steps-scriptstep-and-csharpstep)).
 
 ## How it is assembled
 
@@ -184,8 +184,8 @@ it is looked up, the environment variable `AITASKAGENT_SCRIPT_WORKER` points to 
 ## Known pending item
 
 The Linux path (memory watchdog instead of a *job object*) runs the test suite in a Linux container; macOS has not been run. There is no per-process CPU limit
-beyond `timeoutMs`. Script calls of one run are serialized, so parallel branches do not run JavaScript in parallel. One hook slot stays C#-only,
-`onConversationCreated` (see «JavaScript hooks»); the synchronous slots block a thread-pool thread while they wait for the worker (bounded).
+beyond `timeoutMs`. Script calls of one run are serialized, so parallel branches do not run JavaScript in parallel. One `hooks:` slot stays C#-only,
+`onConversationCreated` (see «JavaScript hooks»), and `OnTimeout` is not a `hooks:` slot: it is set from C# only; the synchronous slots block a thread-pool thread while they wait for the worker (bounded).
 
 ## See also
 

@@ -16,6 +16,7 @@ Con `true` el step usa la conversación del contexto; con `false`, una conversac
 
 - En el **primer intento de cada ronda**, antes de todo lo demás del step: después de elegir el step su conversación y antes de marcar el punto de vuelta de la ronda, de `onConversationCreated`, de `buildUserMessage`/`buildSystemMessage` y de `configureRequest`.
 - Los reintentos de la misma ronda (respuesta mal formada, validador que rechaza) **no** lo repiten: siguen en la conversación elegida.
+- Tampoco se llama en un turno que se reanuda tras una suspensión: sigue en la conversación que ya tenía.
 - **Se repite** si un fallo del proveedor hace que el step cambie al proveedor de respaldo (*fallback*): esa ronda empieza de nuevo y vuelve a preguntar. Por eso el hook tiene que ser **idempotente**: decide con la entrada, el historial y las variables, nunca con un contador propio. La conversación de la ronda fallida ya se ha devuelto a su estado anterior cuando el hook vuelve a correr.
 - Se ejecuta en todos los steps LLM, también en los que cambian por código cómo eligen la conversación: lo llama el propio motor justo después de esa elección, no la elección.
 
@@ -42,6 +43,8 @@ El step termina en error **sin reintentar** y sin cambiar de proveedor (`StepHoo
 Usar el historial solo si la entrada lleva `followUp`:
 
 ```csharp
+using AITaskAgent.LLM.Steps;
+
 [Hook(Description = "Historial solo en las preguntas de seguimiento")]
 public static Task Pedido_SelectConversation(SelectConversationArgs args)
 {

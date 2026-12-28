@@ -116,7 +116,7 @@ Packages (those of an open package require its edit session, which is a working 
 | `POST /packages/new-id` | `{ name }` (file name) → new id for a zip with a duplicate id (`duplicate-id`) |
 | `GET /packages/{id}/export?secrets=keep\|strip&style=variables\|empty&format=zip\|json` | The saved zip (download). `strip` removes all keys (`${WD_<SERVER>_<KEY>}` or empty) and lists the variables in the `X-Required-Variables` header (or in the body with `format=json`: `{ fileName, contentBase64, requiredVariables, blanked }`); does not need a password |
 | `GET\|PUT /packages/{id}/workflow` · `GET …/yaml` | `{ document, layout, yaml }` / `{ document, layout? }` → `{ yaml }` · `workflow.yaml` (download) |
-| `GET\|PUT /packages/{id}/config` | The configuration with masked keys (formerly `/environment`). `PUT` responds 204, or 200 `{ warnings[], changed }` if there are warnings; 423 `secrets_locked` if a new key has to be encrypted without a password; 422 `wrong_master_key` |
+| `GET\|PUT /packages/{id}/config` | The configuration with masked keys (formerly `/environment`). `PUT` responds 204, or 200 `{ warnings[], changed, savedToPackage }` if there are warnings (`savedToPackage`: the `config.json` entry was also written into the zip); 423 `secrets_locked` if a new key has to be encrypted without a password; 422 `wrong_master_key` |
 | `GET /packages/{id}/template-origins` | Inserted templates (`manifest.templates`) with `status`: `unchanged` \| `changed` \| `missing` |
 | `GET\|PUT\|DELETE /packages/{id}/schemas/{n}` · `…/prompts/{n}` | As before, inside the package; `GET …/schemas` and `…/prompts` list |
 | `POST /packages/{id}/providers/{name}/models` | Models the provider reports, asked to the provider's LLM service (`ILlmService.ListModelsAsync`: OpenAI-compatible `GET {BaseUrl}/models`, OpenRouter with context window and prices, Gemini `models.list`, a fixed list for `claude-code`; `azure-openai` does not list) with the package's **saved** key (never returned or logged): `{ models: [{ name, displayName?, contextWindow?, inputPricePerMillion?, outputPricePerMillion?, cachedInputPricePerMillion? }], source: api\|cache\|builtin }`. 423 `secrets_locked`, 403 untrusted, 404 provider, 422 `models_not_supported` / `models_no_key` / `models_bad_config`, 502 `models_unauthorized` / `models_unreachable` / `models_failed`. Cached for a minute |
@@ -139,7 +139,9 @@ Library (`{kind}` = `configs` or `templates`):
 | `POST /library/{kind}/import?name=` · `GET /library/{kind}/{n}/export` | Zip as body (20 MiB, same checks as a package) → 201 · download (for `configs`, also `?secrets=strip`) |
 | `GET\|PUT /library/configs/{n}` | Masked configuration · save from the editor (204, or 200 `{ warnings, changed }`) |
 | `POST /library/configs` | `{ name, fromPackage, secrets?: keep\|strip, style?, description?, overwrite? }` → 201 |
-| `POST /library/configs/{n}/apply` | `{ package, mode?: replace\|merge }` → `{ mode, conflicts[], reenter[], warnings[] }`; leaves the package unsaved and untrusted if it brings MCP |
+| `GET /library/configs/{n}/sections` · `GET /library/configs/from-package/{id}/sections` | The sections of a library configuration · of the saved `config.json` of another package, with their counts |
+| `POST /library/configs/{n}/apply` | `{ package, mode?: replace\|merge, sections? }` → `{ mode, conflicts[], reenter[], warnings[] }`; leaves the package unsaved and untrusted if it brings MCP |
+| `POST /library/configs/from-package` | `{ package, fromPackage, mode?: merge\|replace, sections? }` → the same result as `apply`, taking the saved `config.json` of another package as the source |
 | `GET /library/templates/{n}` | `{ manifest, template, layout?, parameters?, requires, schemas[], prompts[], sha256, warnings[] }` |
 | `POST /library/templates/suggest` | `{ package, stepIds[], document? }` → candidates for a parameter of “Save as template” |
 | `POST /library/templates` | `{ name, description?, fromPackage, stepIds[], parameters[{ key, name, description? }], document?, overwrite? }` → 201 |
@@ -155,7 +157,7 @@ The routes from before the packages (`/workflows` except `to-yaml` and `from-yam
 or `RootDirectory`) only runs, lists tools or validates a workflow with `tools` after `POST /packages/{id}/trust`: until then
 those routes give 403 `untrusted_package` with what has to be confirmed. The confirmation stores a hash of those
 sections in `<data>/packages/<id>/trust.json`; edits made from the designer (`PUT …/config`) keep the trust of a package that is already trusted, and a configuration changed outside the designer (or an imported package) asks for it again.
-A package without extra servers or folders asks for nothing.
+A package that asks for none of the items listed in this section (MCP servers, folders, a root, commands, C# code, NuGet packages, plugin steps, host functions) asks for nothing.
 
 **Commands (`ExecStep`).** A workflow with an `ExecStep` (nested ones and those inserted from templates included) also needs the trust to
 **run** (403 `untrusted_package` before the first run; **validating does not need it**). `trust` gains `exec`: for each command the executable, its arguments

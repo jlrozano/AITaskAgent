@@ -13,7 +13,7 @@ and metrics. C# files also get a Roslyn outline and declaration lookup.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.FileTools
+dotnet add package AITaskAgent.Extensions.Llm.FileTools --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.
@@ -37,6 +37,9 @@ services.AddFileTools(rootDirectory: "/srv/agent/workspace", "/srv/agent/referen
 
 The roots can also come from the `AITaskAgent:FileTools` configuration section (`RootDirectory`,
 `AdditionalAllowedDirectories`) with `services.AddFileTools(configuration)`.
+
+`view_file` returns at most 800 lines per call and cuts lines at 2000 characters. `FileToolsConfiguration.MaxViewLines`
+and `MaxViewLineChars` change both (0: no limit), and the tool's description states the ones in effect.
 
 ## Documentation
 

@@ -4,7 +4,7 @@ Añade etiquetas a la traza OpenTelemetry del step (su *span*) **después de eje
 
 ## Cuándo y en qué orden
 
-- Una vez por ejecución del step, al terminar: después del último intento, de la validación y de `onFinalize`.
+- Una vez por ejecución del step, al terminar: después del último intento, de la validación y de `onFinalize`. No se llama si el step termina con una excepción (por ejemplo, si `onFinalize` lanza): el motor publica entonces un evento de fin sin enriquecer.
 - Es síncrono: el step espera a que termine.
 
 ## Parámetros

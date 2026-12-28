@@ -114,8 +114,9 @@ OpenAiPluginRegistry.RegisterNormalizer(new MyToolCallNormalizer());  // IRespon
 
 Two are registered out of the box: `ThinkTagReasoningExtractor` and `XmlToolCallNormalizer`.
 
-The registry is static and global, so registration affects every provider instance in the process
-and there is no way to unregister.
+The registry is static and global, so registration affects every chat-completions provider instance
+(`OpenAILlmService` and the Azure and OpenRouter services built on it) in the process, and there is no
+way to unregister. The other providers never consult it.
 
 ## Configuration that helps
 

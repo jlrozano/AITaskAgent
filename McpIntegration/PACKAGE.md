@@ -7,7 +7,7 @@ tool they offer as an `ITool`, so an LLM step can call it like a local tool. Bui
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.Mcp
+dotnet add package AITaskAgent.Extensions.Llm.Mcp --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm` and `ModelContextProtocol.Core` 2.5.0 (which brings

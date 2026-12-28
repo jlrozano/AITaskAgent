@@ -10,7 +10,7 @@ the CLI's stored login.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.CopilotCli
+dotnet add package AITaskAgent.Extensions.Llm.CopilotCli --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.
@@ -37,7 +37,7 @@ services.AddCopilotCliLlmService();   // registers the "copilot-cli" ILlmService
 ```
 
 `BaseUrl` is required and must be the absolute path of the native `copilot` executable, not a URL and not a
-`.cmd`/`.bat`/`.ps1`/`.sh` shim. The provider cannot list models; the profile's `Model`, when set, is passed to the CLI as `--model`. Attachments are not sent (text only); the service logs a warning when a request carries them.
+`.cmd`/`.bat`/`.ps1`/`.sh` shim. The provider cannot list models; the profile's `Model` (required, as in every profile) is passed to the CLI as `--model`. Attachments are not sent (text only); the service logs a warning when a request carries them.
 
 ## Documentation
 

@@ -112,7 +112,8 @@ conversation.Metadata["Gemini.CachedContentName"] = "cachedContents/xyz...";
 
 `svc.FileManager` wraps the Gemini Files API: `UploadAsync` (from a path, a byte array or a stream),
 `UploadManyAsync`, `GetAsync`, `ListAsync`, `DeleteAsync` and `WaitForProcessingAsync` (for files such as
-videos that need processing after upload). Each returns the SDK's file information, including the URI.
+videos that need processing after upload). The upload, get, list and wait methods return the SDK's file
+information, including the URI; `DeleteAsync` returns nothing.
 
 The framework's `Message` has no way to reference an uploaded file: the service sends text, inline
 attachments and tool calls only. An uploaded file is used through SDK contents you build yourself, for

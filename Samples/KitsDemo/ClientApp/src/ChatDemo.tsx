@@ -25,6 +25,8 @@ interface ServerTool { name: string; description: string }
 interface Reasoning { key: string; levels: string[]; closed: boolean; value: string | null }
 interface ModelCatalog {
   defaultProfile: string;
+  /** The server's tool-iteration limit of a turn, shown when the panel asks for none. */
+  maxToolIterations: number;
   profiles: { name: string; provider: string; model: string; reasoning?: Reasoning | null }[];
   providers: { name: string; models: string[]; reasoning?: Reasoning | null }[];
 }
@@ -90,9 +92,10 @@ export function ChatDemo() {
       o.modelRef = { profileId, modelId };
     }
     if (features.reasoningPicker && reasoning && features.reasoning !== "") o.reasoning = features.reasoning;
+    if (features.maxToolIterations !== "") o.maxToolIterations = Number(features.maxToolIterations);
     if (features.attachments && pending.length) o.attachments = pending.map((p) => p.id);
     return o;
-  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.attachments, pending]);
+  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.maxToolIterations, features.attachments, pending]);
 
   const chat = useChat({ client, host, sessionId, options });
 
@@ -199,7 +202,7 @@ export function ChatDemo() {
   );
 
   return (
-    <Workbench id="chat" title={t("chat.panel")} side={<FeaturePanel features={features} patch={patch} reset={reset} serverTools={serverTools} onNew={newConversation} files={files} />}>
+    <Workbench id="chat" title={t("chat.panel")} side={<FeaturePanel features={features} patch={patch} reset={reset} serverTools={serverTools} defaultIterations={catalog?.maxToolIterations} onNew={newConversation} files={files} />}>
       <div className="kd-chat" ref={threadRef}>
         <FilesContext.Provider value={files}>
         <ChatView
@@ -230,7 +233,7 @@ function Check({ label, hint, checked, disabled, onChange }: { label: string; hi
   );
 }
 
-function FeaturePanel({ features, patch, reset, serverTools, onNew, files }: { features: Features; patch: (p: Partial<Features>) => void; reset: () => void; serverTools: ServerTool[]; onNew: () => void; files: SessionFiles }) {
+function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, onNew, files }: { features: Features; patch: (p: Partial<Features>) => void; reset: () => void; serverTools: ServerTool[]; defaultIterations?: number; onNew: () => void; files: SessionFiles }) {
   const { t } = useT();
   const level = features.feedbackLevel !== "off";
   const have = new Set(serverTools.map((tool) => tool.name));
@@ -242,6 +245,10 @@ function FeaturePanel({ features, patch, reset, serverTools, onNew, files }: { f
         {toolRows.map((tool) => (
           <Check key={tool.name} label={tool.name} hint={tool.description} checked={have.has(tool.name) && !!features.tools[tool.name]} disabled={!have.has(tool.name)} onChange={(v) => patch({ tools: { ...features.tools, [tool.name]: v } })} />
         ))}
+        <label className="kd-field" title={t("chat.maxToolIterations.hint")}>
+          {t("chat.maxToolIterations")}{" "}
+          <input type="number" min={1} max={1000} step={1} value={features.maxToolIterations} placeholder={defaultIterations?.toString()} onChange={(e) => patch({ maxToolIterations: e.target.value })} />
+        </label>
       </fieldset>
       <fieldset>
         <legend>{t("chat.toolsView")}</legend>

@@ -293,7 +293,7 @@ Two independent brakes: `MaxToolIterations` is the hard ceiling and fails the LL
 repetition check cuts the loop early and gracefully when the model keeps asking for the same calls.
 A tool can also end the loop itself by throwing `ToolLoopStopRequestedException`: its message is
 the tool result, the rest of the batch still runs, and the step returns that message as the final
-answer without another LLM call. Set `IsExpected = true` on it when ending the turn is the tool's
+answer without another LLM call (unless an `onToolLimit` hook asks for a final answer). Set `IsExpected = true` on it when ending the turn is the tool's
 normal outcome (a question to the user): the step then logs the stop at debug level instead of as a
 warning. An `LlmTool` reports an expected stop as a successful call (`ToolCompletedEvent` with
 `Success = true` and the message as its result, logged at debug level); any other exception from
@@ -422,7 +422,8 @@ If the requested tool is not among the turn's tools (`EffectiveTools`: the agent
 
 The lookup is by `Name`, ignoring case. If the name matches a registered **tag handler**
 instead, the message restates that tag's instructions (or, if the tag already ran in the same
-response, tells the model the action is done).
+response, tells the model the action is done). On a step that offers no tools at all, such as one
+with only tags, the result of any call is `Error: No tools available`.
 
 ---
 
@@ -671,7 +672,7 @@ protected override async Task<string> InternalExecuteAsync(
     QueryArgs? args;
     try
     {
-        args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson);
+        args = JsonSerializer.Deserialize<QueryArgs>(argumentsJson, Json);
     }
     catch (JsonException ex)
     {

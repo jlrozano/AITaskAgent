@@ -87,7 +87,8 @@ execution ...`).
 
 ## 3. Add an LLM provider
 
-Three things have to line up, and the framework enforces all three at startup:
+Three things have to line up, and the framework enforces all three when `IOptions<LlmEnvironment>` is first
+resolved (resolve it at startup to fail early):
 
 | Piece | Where | Rule |
 |---|---|---|

@@ -14,7 +14,7 @@ package, five services, each selected by the `ServiceType` of a configured provi
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.OpenAI
+dotnet add package AITaskAgent.Extensions.Llm.OpenAI --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.

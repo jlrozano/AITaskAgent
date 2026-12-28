@@ -43,12 +43,14 @@ LoadReport folder = await plugins.InstallFolderAsync(pluginFolder);         // a
 foreach (LoadedPlugin p in plugins.Loaded)
 {
     PluginRegistration.AddHooks(hookRegistry, p);                          // source "plugin:<id>"
-    // p.Tools (parameterless ITool), p.ToolSources, p.TemplateSources, p.ResponseTypes, p.Configuration: the host wires them.
+    // p.Tools, p.ToolSources, p.TemplateSources (types), p.ResponseTypes, p.Configuration: the host wires them.
+    // Instances an IExtension registered (AddTool(instance)) are only in p.Extension.ToolInstances.
 }
 ```
 
-The install methods and `LoadInstalledAsync` report problems in the `LoadReport` (`Problems`, `Skipped`) instead of throwing; only
-cancellation is thrown (an I/O failure of the install folder is reported as `store-failed`). `PluginLoader.InspectFolder(folder)` reads a folder (manifest, tree hash,
+The install methods and `LoadInstalledAsync` report problems in the `LoadReport` (`Problems`, `Skipped`) instead of throwing (an I/O
+failure of the install folder is reported as `store-failed`). What they do throw: cancellation, an exception of your trust policy or of
+`Accept`, and `ArgumentException` for a blank folder. `PluginLoader.InspectFolder(folder)` reads a folder (manifest, tree hash,
 contributions) without loading or recording anything.
 
 ## What a plugin contributes
@@ -67,7 +69,8 @@ interfaces are followed into the plugin's dependency files (metadata) and into t
 - `ITemplateSource`; at most one `IPluginConfiguration` (two is `multiple-configurations`).
 - `IExtension` (entry point): the one public concrete class that implements it (public parameterless constructor), or the one `plugin.json`
   names with `"extension": "Full.Type.Name"`, is reported as `PluginContributions.Extension`; several without a name are `multiple-extensions`, a name that
-  is not there `extension-not-found`, an `IExtension` that cannot be created `invalid-extension` (all stop the plugin, from metadata, before trust).
+  is not there `extension-not-found`, and only `IExtension` classes that cannot be created `invalid-extension` (all stop the plugin, from metadata,
+  before trust; next to one that can be created, those that cannot are the warning `ignored-extension`).
 
 A plugin with an `IExtension` is **driven by it**: after approval (never before) the loader creates it inside the plugin's load context, calls `Info()` and
 runs `Register` against an `ExtensionCapture`; what it really registered is what `LoadedPlugin` carries (steps go to the loader's registry), and a
@@ -93,16 +96,20 @@ public sealed class AllowListTrust(IReadOnlySet<string> allowedIds) : ITrustPoli
 
 Before loading, every cached `.nupkg` is checked against the lock and every
 extracted file against its `.nupkg`; a folder plugin's own assemblies are loaded from bytes checked against the tree, and its load context
-loads a private dependency only when it is a file of the approved tree with the approved hash.
+loads a private dependency only when it is a file of the approved tree with the approved hash. The load context of a NuGet plugin does
+the same with the hashes of the check, for its dependencies and native libraries: a file changed after the approval is not loaded
+(`content-changed`).
 
 A host that approves in two steps over HTTP (as the sample workflow designer does) protects against installs nobody meant and against
 cross-site requests, not against another process of the same user: without authentication, any local process can ask and then approve.
 
 ## All or nothing
 
-A plugin whose step tag, hook name or response type name another owner already has (another plugin of the loader, or the host) is not
-registered at all (`collision`, the message names both owners); checked from metadata before trust, and again after loading. The host
-adds its own checks (tool names) with `PluginLoaderOptions.Accept`. Another version of a loaded plugin is recorded for the next start
+A plugin is not registered at all (`collision`, the message names both owners) when another owner already has one of its step tags
+(another plugin of the loader, or the host) or one of its hook or response type names (another plugin of the loader); checked from
+metadata before trust, and again after loading. The loader does not see the host's own hook and response type names: a hook name the
+host already uses makes `PluginRegistration.AddHooks` throw, after the plugin has been registered. The host adds its checks (those names,
+tool names) with `PluginLoaderOptions.Accept`. Another version of a loaded plugin is recorded for the next start
 (`restart-required`).
 
 ## Local repository of `.nupkg` files
@@ -111,7 +118,8 @@ adds its own checks (tool names) with `PluginLoaderOptions.Accept`. Another vers
 the only things read (zip signature, one `.nuspec` at the root, nuspec under 1 MiB of real bytes and without DTD, id and version from the
 nuspec, id checked as a NuGet id), the file is written to a temporary file with a size limit (100 MiB) and moved to `id.version.nupkg`
 (lower case, normalized version). The same bytes again are idempotent; other bytes for the same id and version are `package_conflict`.
-Adding loads nothing: register the folder as a source of the loader (`Sources`) and install from it, offline with `AllowRemote = false`.
+Adding loads nothing: register the folder as a source of the loader (`Sources`) and install from it, offline with `AllowNetwork = true` (without it no source is
+read) and `AllowRemote = false`.
 
 ## Limits
 
@@ -125,8 +133,6 @@ Adding loads nothing: register the folder as a source of the loader (`Sources`) 
   time end with whichever wrote last.
 - Dependencies in the shared set (`AITaskAgent.*`, `Microsoft.Extensions.*`, …) come from the host only when the host can load them by
   name. A host without `AITaskAgent.Core` makes a package built on `StepBase` download and load its own private copy of Core.
-- NuGet dependencies are read again when the load context first resolves them and native libraries are loaded from their path: a file
-  swapped in the cache between the check and that moment is not detected (whoever can write the cache can already run code as the user).
 - A folder plugin ships its dependencies in the folder: the `nuget` section of a legacy `extension.json` is ignored (with a warning).
 
 ## See also

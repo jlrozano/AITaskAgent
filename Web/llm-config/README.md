@@ -14,7 +14,7 @@ The screen adapts to the provider. The server publishes, for every registered `I
 |---|---|
 | `x-path: BaseUrl / ApiKey / ApiVersion` | connection fields (a service without `ApiKey`, like `claude-code`, simply has no key field) |
 | `x-path: Inference.<Key>` / `Inference.Options.<Key>` | typed inference fields / the service's own options (number, integer, boolean, enum, list, JSON) |
-| `required` (and no `default`) | required marker and a local error when empty |
+| `required` | required marker and a local error when empty (a connection field with a `default` is not required; an `Inference` one still is) |
 | `minimum` / `maximum` / `type: integer` | local range validation |
 | `x-secret: true` | a masked field: a saved value shows as «Value saved» + «Change» (labels `secretSaved`, `secretChange`); `${VAR}` references are shown in clear text |
 | `x-scope` (`provider`, `profile`; `role` is read as `profile`) | where the field appears (provider form, profile form, «Defaults (all profiles)») |
@@ -96,11 +96,11 @@ When the editor is served from another origin than the API, the server must expo
 
 ### Values the kit does not understand
 
-A key whose type does not fit its field (`"${LLM_TEMP}"` in `Temperature`, `"4096"` in `MaxTokens`, a string in `Stop`) is kept as it came and written back unchanged. The form shows it as a hint on the field; typing a value there replaces it.
+A key whose type does not fit its field (`"${LLM_TEMP}"` in `Temperature`, `"4096"` in `MaxTokens`, a string in `Stop`) is kept as it came and written back unchanged. A number or boolean field shows it as a hint (typing a value there replaces it); a text field shows it as its value. A list field (`Stop`) does not show it, and adding an item replaces it.
 
 ### Required inference
 
-Like the framework binder, a required `Inference` property that a provider does not have is demanded of the provider when its `x-scope` lacks `profile`; when it includes `profile`, each profile and fallback (the profile's own, or the global ones for profiles without any) that uses the provider must supply it, or `ProfileDefaults`. A `default` in the schema does not exempt an `Inference` property (it does exempt `BaseUrl`/`ApiKey`/`ApiVersion`). A provider that no profile uses is not checked.
+Like the framework binder, a required `Inference` property that a provider does not have is demanded of the provider when its `x-scope` lacks `profile`; when it includes `profile`, each profile and fallback (the profile's own, or the global ones for profiles without any) that uses the provider must supply it, or `ProfileDefaults`. A `default` in the schema does not exempt an `Inference` property (it does exempt `BaseUrl`/`ApiKey`/`ApiVersion`). A provider that no profile uses is still checked for what it has to declare itself; the profile-scoped properties go unchecked, as nobody has to supply them.
 
 ## Language
 

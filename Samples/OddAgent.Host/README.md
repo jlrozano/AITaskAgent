@@ -42,7 +42,7 @@ It listens on `http://127.0.0.1:5200` (loopback). Configuration errors are print
 
 ## Time limits of the engine
 
-The framework's own defaults (10 minutes per step, 60 minutes per run) can cut a real turn: a model that loops over tools plus a real `dotnet test` may not fit (a step then fails with `Step work exceeded its limit of 600 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
+The framework's own defaults (10 minutes per step, 60 minutes per run) can cut a real turn: a model that loops over tools plus a real `dotnet test` may not fit (a step then fails with `Step <id> exceeded its limit of 600 s`). The limits are settings of `odd.settings.json` (or environment variables, which win), in minutes, applied by `OddRuntime` to `AITaskAgent:Timeouts`:
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|
@@ -62,7 +62,7 @@ The framework's own defaults (10 minutes per step, 60 minutes per run) can cut a
 - **This host can run commands in `RepoRoot`** (and edit its files). Treat it like a shell on that repository.
 - It listens on loopback only. To change it (`Kestrel:Endpoints:Http:Url`, `urls`, `ASPNETCORE_URLS`), set `HostApiKey`: a non-loopback address without a key makes the host refuse to start. Even with a key, put TLS in front of it; the key travels in a header.
 - The allow list holds **names**, not command lines: allowing `dotnet` allows everything `dotnet` can do (`dotnet run`, `dotnet tool`...). Shell interpreters (`cmd`, `powershell`, `bash`, `sh`, `env`, `wsl`...) are always blocked, in the allow list file too. `run_command` has no shell: executable plus argument list.
-- A permission answer must name the command that is pending in that conversation; anything else is refused.
+- A permission answer must name the command that is pending in that conversation; anything else is refused (the one exception is `grant: true` for a command denied earlier, which is accepted with nothing pending).
 - Browsers' `EventSource` cannot send headers: with a `HostApiKey`, read `/events` with `fetch` or through a proxy that adds the header.
 - SSE events are a fixed projection of the framework's events (no step results, tool arguments or prompts); free text is cut to `EventTextMaxChars`, and the host key and the provider key are masked wherever they would appear.
 - Persisted files hold the workflow's JSON keys (plan, decisions, user messages), the pending permission, the cost and, for a suspended run, its step results: no API key, no allow list, no live object.
@@ -102,7 +102,7 @@ Answer:
 
 The workflow's context also carries `conversationId` (the `idConversacion`, set by the host in every turn, never taken from stored keys) and `projectName` (the repository folder as a memory segment); the `remember` prompt gives both to `memory_save` / `memory_session_summary`.
 
-Errors: 400 `empty_message`, `invalid_json`, `invalid_request`, `invalid_permission`, `blocked_command`; 401 `unauthorized`; 404 `conversation_not_found`, `context_not_found`; 409 `turn_in_progress` (one turn at a time per conversation; different conversations run in parallel), `permission_pending`, `no_pending_permission`, `permission_mismatch`, `context_lost`; 413 `message_too_long`; 503 `too_many_conversations`. The 409 about permissions carry `permission`.
+Errors: 400 `empty_message`, `invalid_json`, `invalid_request`, `invalid_permission`, `blocked_command`; 401 `unauthorized`; 404 `conversation_not_found`, `context_not_found`; 409 `turn_in_progress` (one turn at a time per conversation; different conversations run in parallel), `permission_pending`, `no_pending_permission`, `permission_mismatch`, `context_lost`; 413 `message_too_long`; 503 `too_many_conversations`. The 409 about permissions carry `permission`, except `no_pending_permission`.
 
 **Permission.** After `awaiting_permission`:
 
@@ -111,7 +111,7 @@ curl -s http://127.0.0.1:5200/turn -H "Content-Type: application/json" \
   -d '{"idConversacion":"3f2a...","permission":{"command":"node","grant":true}}'
 ```
 
-`grant: true` adds the name to the allow list (persisted) and resumes the agent with the standard "permission granted" message; `grant: false` denies it for that turn ("permission denied"). Either way the agent continues the same plan (no new classification or exploration). A shell interpreter is refused with 400 whatever the pending request.
+`grant: true` adds the name to the allow list (persisted) and resumes the agent with the standard "permission granted" message; `grant: false` denies it for the rest of the conversation ("permission denied"). Either way the agent continues the same plan (no new classification or exploration). A shell interpreter is refused with 400 whatever the pending request.
 
 **Suspended run.** `status: suspended` ends the turn with a question; the run itself is kept (in memory and, with `PersistenceDir`, on disk, so it survives a restart):
 
@@ -124,9 +124,9 @@ The steps already done are not repeated. An answer the step's schema rejects sus
 
 ### `GET /events?idConversacion=<id>`
 
-`text/event-stream`. Each event: `id: <n>` (increasing per conversation), `event: <type>`, `data: <json>`. Reconnect with `Last-Event-ID` (or `?lastEventId=`) to get what was missed (bounded buffer; an `odd.gap` event says older ones were dropped; after a host restart ids start again, and a cursor from before it replays the buffer). `: keep-alive` comments keep idle connections open; the stream ends when the client disconnects or the conversation expires.
+`text/event-stream`. Each event: `id: <n>` (increasing per conversation), `event: <type>`, `data: <json>`. Reconnect with `Last-Event-ID` (or `?lastEventId=`) to get what was missed (bounded buffer; an `odd.gap` event says older ones were dropped; after a host restart ids start again, and a cursor from before it replays the buffer when it is above the new last id). `: keep-alive` comments keep idle connections open; the stream ends when the client disconnects or the conversation expires.
 
-Types: `turn.started`, `turn.completed` (`status`, `costUsd`), `pipeline.started`, `pipeline.completed`, `pipeline.suspended`, `step.started`, `step.completed`, `step.routing`, `step.validation`, `step.timeout`, `branch.started`, `branch.completed`, `loop.exhausted`, `llm.response` (final answers only; no streaming or thinking chunks), `tool.started`, `tool.completed`, `tag.started`, `tag.completed`.
+Types: `turn.started`, `turn.completed` (`status`, `costUsd`), `pipeline.started`, `pipeline.completed`, `pipeline.suspended`, `step.started`, `step.completed`, `step.routing`, `step.validation`, `step.timeout`, `branch.started`, `branch.completed`, `loop.exhausted`, `llm.request`, `llm.response` (final answers only; no streaming or thinking chunks), `tool.started`, `tool.completed`, `tag.started`, `tag.completed`.
 
 ```bash
 curl -N "http://127.0.0.1:5200/events?idConversacion=3f2a..." -H "X-Api-Key: $KEY"

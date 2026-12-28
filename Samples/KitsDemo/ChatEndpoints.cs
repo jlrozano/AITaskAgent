@@ -92,7 +92,7 @@ public static class ChatEndpoints
     /// The profiles (every name of the resolver that resolves to a profile, legacy <c>Roles</c> entries included) and the
     /// models each provider declares, so the chat can offer them.
     /// </summary>
-    private static IResult GetModels(IOptionsSnapshot<LlmEnvironment> environment, HttpContext http)
+    private static IResult GetModels(IOptionsSnapshot<LlmEnvironment> environment, IConfiguration configuration, HttpContext http)
     {
         try
         {
@@ -100,6 +100,7 @@ public static class ChatEndpoints
             return Results.Json(new
             {
                 defaultProfile = env.DefaultProfile,
+                maxToolIterations = ToolIterations.Configured(configuration),
                 profiles = env.Names.Select(n => (Name: n, Profile: env.GetProfile(n))).Select(p => new { name = p.Name, provider = p.Profile.Provider.Name, model = p.Profile.Model, reasoning = TurnReasoning.Describe(p.Profile.Provider, p.Profile.Inference) }),
                 providers = env.Providers.Select(p => new
                 {
@@ -241,17 +242,19 @@ public static class ChatEndpoints
 /// <summary>
 /// What the chat panel asks of one turn, read from <c>MessageRequest.options</c>: <c>profile</c> (a profile or agent name; the
 /// legacy <c>role</c> is read as an alias), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
-/// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files) and
-/// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>).
+/// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files),
+/// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>) and
+/// <c>maxToolIterations</c> (a number, kept within 1..1000; absent: the server's <c>KitsDemo:Chat:MaxToolIterations</c>).
 /// </summary>
-internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null)
+internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null, int? MaxToolIterations = null)
 {
     public static TurnOptions From(JsonObject? options)
     {
         static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
         static List<string> Strings(JsonNode? n) => n is JsonArray a ? [.. a.Select(Str).OfType<string>()] : [];
         JsonNode? model = options?["modelRef"];
-        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]));
+        int? iterations = options?["maxToolIterations"] is JsonValue number && number.TryGetValue(out double asked) ? ToolIterations.Clamp(asked) : null;
+        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]), iterations);
     }
 }
 
@@ -350,7 +353,6 @@ internal sealed class SseWriter(HttpResponse response)
 /// </summary>
 internal sealed class ChatTurn(string sessionId, string text, TurnOptions options, ChatSessions.Session session, IServiceProvider services, SseWriter sse, UiLanguage language = UiLanguage.En)
 {
-    private const int MaxToolIterations = 6;
     private const int MaxToolOutputChars = 16384;
 
     /// <summary>The <c>code</c> of the <c>notice</c> that follows a <c>create_download</c> that worked; its message is the tool's JSON.</summary>
@@ -483,7 +485,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnAgent, userText, system)
         {
             Tools = tools,
-            MaxToolIterations = MaxToolIterations,
+            MaxToolIterations = options.MaxToolIterations ?? ToolIterations.Configured(services.GetRequiredService<IConfiguration>()),
             Hooks = new LlmStepHooks
             {
                 OnToolLimit = _ => Task.FromResult(ToolLimitDecision.FinalAnswer("You have reached the tool call limit of this turn. Answer now with what you have, without asking for more tools.")),

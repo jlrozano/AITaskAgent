@@ -7,7 +7,7 @@ JSON validated at run time against JSON Schema files. No C# is generated.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Yaml
+dotnet add package AITaskAgent.Yaml --prerelease
 ```
 
 It depends on `AITaskAgent.Core`. The step types available in YAML are the ones registered by the extensions you add:

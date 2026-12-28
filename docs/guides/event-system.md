@@ -167,7 +167,9 @@ public interface IEventChannel
 `SendAsync` delivers an event to:
 
 - every subscriber whose `correlationId` equals the event's `CorrelationId`, and
-- every **global** subscriber (`correlationId` left null), which receives everything.
+- every **global** subscriber (`correlationId` left null), whatever the event's correlation id.
+
+An event with `SuppressFromUser = true` is logged but reaches no subscriber.
 
 This is what makes a single singleton channel safe for a server handling many concurrent
 executions: a request handler subscribes with its own correlation id and sees only its own events.
@@ -263,7 +265,10 @@ await using IEventSubscription subscription =
 
 await foreach (IProgressEvent evt in subscription.Reader.ReadAllAsync(cancellationToken))
 {
-    await response.WriteAsync($"data: {JsonConvert.SerializeObject(evt)}\n\n");
+    // A projection: some events carry live objects (StepCompletedEvent.StepResult reaches the step
+    // and its configuration), which must not be serialized to a client as they are.
+    var data = JsonConvert.SerializeObject(new { evt.EventType, evt.StepName, evt.CorrelationId, evt.Timestamp });
+    await response.WriteAsync($"data: {data}\n\n");
 }
 ```
 
@@ -314,15 +319,15 @@ around an existing conversation) does the same when you build the context yourse
 | `PipelineSuspendedEvent` | `pipeline.suspended` | `Pipeline` | Execution suspended awaiting external input |
 | `PipelineResumingEvent` | `pipeline.resuming` | `Pipeline` | A resumed run starts (right after `PipelineStartedEvent`) |
 | `PipelineResumedEvent` | `pipeline.resumed` | `Pipeline` | The answer is handed over: the suspended step gets its input, or a pause accepts it (not emitted when a pause rejects it) |
-| `StepStartedEvent` | `step.started` | `ObservabilityMiddleware` (first attempt), `RetryMiddleware` (retries) | Before each attempt |
+| `StepStartedEvent` | `step.started` | `ObservabilityMiddleware` (first attempt), `RetryMiddleware` (retries) | Before each attempt, except the first one after a provider fallback |
 | `StepCompletedEvent` | `step.completed` | `ObservabilityMiddleware` | After step execution |
-| `StepRoutingEvent` | `step.routing` | `SwitchStep<T>` (and `RouterStep`, which derives from it) | Route selection; `DeclarativeSwitchStep` (YAML `switch`) does not emit it |
+| `StepRoutingEvent` | `step.routing` | `SwitchStep<T>` (and `RouterStep`, which derives from it) | Route selection; `DeclarativeSwitchStep` (YAML `switch`) emits it too, through the `SwitchStep<T>` it runs |
 | `StepValidationEvent` | `step.validation` | `RetryMiddleware` | Structural or semantic validation result |
 | `StepTimeoutEvent` | `step.timeout` | `TimeoutMiddleware` | Step exceeded its timeout |
 | `BranchStartedEvent` | `branch.started` | `ParallelStep` | A parallel branch starts |
 | `BranchCompletedEvent` | `branch.completed` | `ParallelStep` | A parallel branch finishes |
 | `LoopExhaustedEvent` | `loop.exhausted` | `LoopStep` | `MaxIterations` reached without a break |
-| `LlmRequestEvent` | `llm.request` | `BaseLlmStep` | What the step sends to the model (rendered system prompt and user message, model, tools), once per step invocation before the first call |
+| `LlmRequestEvent` | `llm.request` | `BaseLlmStep` | What the step sends to the model (rendered system prompt and user message, model, tools), once per round (the first attempt of the step, and again after a provider fallback); not on retries, tool iterations or a turn resumed after a suspension |
 | `LlmResponseEvent` | `llm.response` | `BaseLlmStep` | LLM response (streaming chunk or final) |
 | `ToolStartedEvent` | `tool.started` | `LlmTool`, `McpToolWrapper` | Tool execution begins |
 | `ToolCompletedEvent` | `tool.completed` | `LlmTool`, `McpToolWrapper` | Tool execution ends |
@@ -346,8 +351,8 @@ which is what a progress UI actually has to model:
 <!-- Source: docs/assets/diagrams/event-lifecycle-map.excalidraw -->
 
 Two consequences are worth stating outright, because they break the obvious implementation:
-`StepStartedEvent` arrives **more than once** for the same step (once per attempt, from two
-different middlewares), while `StepCompletedEvent` arrives **once** — so pairing them one-to-one
+`StepStartedEvent` arrives **more than once** for the same step (one per attempt, from two
+different middlewares; the first attempt after a provider fallback sends none), while `StepCompletedEvent` arrives **once** — so pairing them one-to-one
 will leak. And a run that suspends still ends with `PipelineCompletedEvent`, but with `Success = false` and `ErrorMessage = "Suspended awaiting input"`.
 
 A step served from the cache (a resumed run replaying finished steps) sends no event of its own; it only shows up in

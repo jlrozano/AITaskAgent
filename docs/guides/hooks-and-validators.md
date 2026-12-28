@@ -245,7 +245,7 @@ besides the generic ones. Assign an `LlmStepHooks` (not a plain `StepHooks`) to 
 |-------------|-----------------------|--------|------------|--------------|
 | `selectConversation` | `Func<SelectConversationArgs, Task>` | First attempt of each round, right after `GetConversationContext` | `args.UseHistory`: `true` = the context's shared conversation, `false` = a fresh empty one | Fatal, no retry, no fallback |
 | `onConversationCreated` | `Func<ConversationCreatedArgs, Task>` | First attempt of each round, after the conversation is chosen | Nothing (notification; receives the `ConversationContext`) | Fatal |
-| `buildUserMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round | `args.Message` (null or empty sends no user message) | Fatal |
+| `buildUserMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round | `args.Message` (null or empty: an empty user message is sent and the turn is not recorded in the conversation) | Fatal |
 | `buildSystemMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round, while building the request | `args.Message` | Fatal |
 | `configureRequest` | `Func<ConfigureRequestArgs, LlmRequest>` | First attempt of each round, after the request is built and before the JSON response format is applied | The request (return it; `null` keeps the original) | Fatal |
 | `onToolLimit` | `Func<ToolLimitArgs, Task<ToolLimitDecision>>` | Each attempt whose tool loop ended without an answer | `ToolLimitDecision.Fail` or `ToolLimitDecision.FinalAnswer(prompt)` | Fatal |
@@ -418,7 +418,8 @@ Consequences worth knowing:
 
 > [!NOTE]
 > A validator that throws ends the step: it is not retried. Return `(false, error)` when the model should get another
-> attempt with the error as feedback. An `OperationCanceledException` thrown by a validator is not caught and propagates.
+> attempt with the error as feedback. An `OperationCanceledException` thrown by a validator is not a validator failure: if the run's token is
+> cancelled it is handled as a cancellation (the step is finalized with it), otherwise it propagates.
 
 ---
 

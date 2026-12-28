@@ -124,7 +124,7 @@ with the template `IProgressEvent.CommonLogFormat`
 interface implementation of `IProgressEvent.WriteLog` does for events that do not derive from this
 record (such as `StepProgressEvent`). Override it in a derived event to log its own payload;
 `LlmRequestEvent` and `LlmResponseEvent` do, and so do the agent events of `AITaskAgent.Extensions.Agents`
-(through `AgentEventBase` and `CoordinatorQuestionEventBase`).
+(through `AgentEventBase`, `CoordinatorEventBase` and `CoordinatorQuestionEventBase`).
 
 ---
 
@@ -374,7 +374,8 @@ public sealed record LoopExhaustedEvent : ProgressEventBase
 #### LlmRequestEvent
 
 Emitted by `BaseLlmStep` on the first attempt of an invocation (again after a switch to a fallback, which restarts at
-attempt 1), once it has built the request and before calling the model. Retries within a round do not emit it.
+attempt 1), once it has built the request and before calling the model. Retries within a round do not emit it, and neither
+does the resumption of a suspended turn.
 
 <!-- snippet: signatures -->
 ```csharp
@@ -429,7 +430,8 @@ public sealed record LlmResponseEvent : ProgressEventBase
 `ChoiceIndex` identifies the candidate when the model returns several. `PromptTokens`,
 `CompletionTokens`, `CachedPromptTokens` and `CostUsd` are only set on the final event of the
 primary choice (so summing them over a run counts each call once) and are `null` when the service
-reports no split, no cache figure or the model has no price in `LlmProvider.Models`.
+reports no split, no cache figure or, for a service that reports no cost of its own, the model has no price in
+`LlmProvider.Models`.
 
 ---
 
@@ -491,8 +493,8 @@ public interface IDisplayTextProvider
 }
 ```
 
-A template declared by the step or tool (`DisplayStart` / `DisplayEnd`) wins over the one from `IDisplayTextProvider`. The provider is called once
-per start and end event. `DisplayTextRenderer` (`AITaskAgent.Core`, static) renders the template (`StepStart`, `StepEnd`, `ToolStart`, `ToolEnd`); a text
+A template declared by the step or tool (`DisplayStart` / `DisplayEnd`) wins over the one from `IDisplayTextProvider`. The provider is asked, once
+per start and end event, only when there is no declared template. `DisplayTextRenderer` (`AITaskAgent.Core`, static) renders the template (`StepStart`, `StepEnd`, `ToolStart`, `ToolEnd`); a text
 longer than `DisplayTextRenderer.MaxLength` (500) is cut with an ellipsis, and file includes are refused. Template models, YAML `display:` and
 examples are in [Display text](../guides/event-system.md#display-text).
 
@@ -506,8 +508,8 @@ examples are in [Display text](../guides/event-system.md#display-text).
 > [!NOTE]
 > Unlike standard Tools (`ITool`), Tag Handlers (`ITagHandler`) represent side-effects the model
 > triggers by writing an in-text tag (e.g. `<write_file>`) instead of a tool call. The framework
-> scans every response for tags with `StreamingTagParser` - streamed or not, content or reasoning
-> channel - and calls `OnCompleteTagAsync` exactly once per closed tag, with its complete body. A
+> scans each response for tags with `StreamingTagParser` (the first candidate only, when there are
+> several) - streamed or not, content or reasoning channel - and calls `OnCompleteTagAsync` exactly once per closed tag, with its complete body. A
 > tag never creates a new turn in the conversation history and is "fire-and-forget" from the
 > Agent's cognitive perspective. These events provide observability for those side-effects.
 
@@ -588,7 +590,8 @@ Always present, in this order, after any user-registered middleware:
 retry loop runs inside the single `next()` call made by the middlewares above it. That is why it
 emits its own `StepStartedEvent` for attempts after the first, and why those retry events are not enriched.
 
-`ObservabilityMiddleware` calls the step's `IEnrichable` methods around the first attempt; in `StepBase` they run the
+`ObservabilityMiddleware` calls the step's `IEnrichable` methods once per step: the "before" ones before the first attempt, the "after"
+ones when the retry loop has ended, with the final result. In `StepBase` they run the
 override, the attached `Enrichable` and the `enrich*` hooks. See [Middlewares](../guides/middlewares.md),
 [Event System - Enriching events](../guides/event-system.md#enriching-events) and
 [Hooks and Validators](../guides/hooks-and-validators.md).
@@ -653,7 +656,8 @@ public static class TelemetryTags
 Note `correlation.id`, not `correlation_id`.
 
 The spans are created on `Telemetry.Source` (`AITaskAgent.Core.Base.Telemetry`) through `Telemetry.StartActivity`, which
-returns null while `Telemetry.TracingEnabled` is false. The metric instruments live in an `internal` class; hosts add
+returns null while `Telemetry.TracingEnabled` is false (the opt-in event bridge creates its own spans on a separate source,
+`AITaskAgent.Events`). The metric instruments live in an `internal` class; hosts add
 their own `Meter`. See [OpenTelemetry](../guides/opentelemetry.md).
 
 **Source:** [AITaskAgentConstants.TelemetryTags.cs](../../AITaskAgent.Abstractions/Constants/AITaskAgentConstants.TelemetryTags.cs)

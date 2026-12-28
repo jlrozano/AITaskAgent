@@ -27,6 +27,8 @@ Se registra en el log y se publica `BaseEvent`. En JavaScript igual: un error, u
 ## Ejemplo en C#
 
 ```csharp
+using AITaskAgent.Observability.Events;
+
 [Hook(Description = "Añade el cliente al evento de inicio")]
 public static StepStartedEvent Pedido_EnrichStarted(EnrichStartedArgs args)
     => args.BaseEvent with

@@ -8,7 +8,7 @@ uses (`[StepTag]`, `[Hook]`). It contains no engine: the engine is `AITaskAgent.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Abstractions
+dotnet add package AITaskAgent.Abstractions --prerelease
 ```
 
 ## Minimal example

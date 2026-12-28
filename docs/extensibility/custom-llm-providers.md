@@ -75,8 +75,10 @@ provider's `ServiceType` (defaulting to the provider key when absent) is matched
 against the `Name` of every registered `ILlmService`. An exact match wins. Otherwise a substring match
 is accepted only when it names exactly one service, and a warning asks you to use the exact name; a
 substring that matches several services (`azure` with `azure-openai` and `azure-openai-responses`
-registered) is a startup error. No match means the binder throws at startup rather than silently
-sending the prompt to another vendor.
+registered) is an error. No match means the binder throws rather than silently sending the prompt to
+another vendor. The binding runs the first time `LlmEnvironment` is resolved (`IOptions<LlmEnvironment>.Value` or an `ILlmAgentResolver`),
+not in `UseAITaskAgent`; resolve it right after building the provider, or run `ILlmEnvironmentValidator`, to see the error at
+startup.
 
 <!-- snippet: signatures -->
 ```csharp
@@ -153,7 +155,9 @@ request.Temperature, request.MaxTokens, request.TopP, request.Stop, request.UseS
 request.Options          // JObject: everything vendor-specific
 ```
 
-Vendor-specific parameters are read from `Options` with `GetOption<T>` (case-insensitive):
+Vendor-specific parameters are read from `Options` with `GetOption<T>` (case-insensitive). It reads top-level keys only: a
+value nested in an object of `Options` (Gemini's `ThinkingConfig.ThinkingBudget`) is not found by its own name; read the
+object (`GetOption<JObject>("ThinkingConfig")`) and then its property.
 
 <!-- snippet: context
 LlmRequest request = null!;
@@ -403,7 +407,8 @@ User messages can carry images and PDFs in `Message.Attachments` (`MessageAttach
 `MediaType`, `DataBase64`, `Name`). A service converts the attachments it supports into the vendor's
 format (`DataUrl` and `Data` give the content as a data URL or as bytes) and, for one it cannot send,
 returns `LlmResult.Failure(new NotSupportedException(...), isRetriable: false)`: retrying an unsupported
-request changes nothing. Keep the base64 out of your logs (`MessageAttachment.ToString()` already omits
+request changes nothing. `InvokeStreamingAsync` has no result to return, so there the exception is thrown. Not every shipped
+service refuses: `copilot-cli` sends text only, logs a warning and drops the attachments. Keep the base64 out of your logs (`MessageAttachment.ToString()` already omits
 it; a logged request body does not). See [Attachments](../guides/attachments.md) for what the shipped
 services do.
 
@@ -425,6 +430,10 @@ configuration binder picks per provider by `Name`.
 IServiceCollection services = new ServiceCollection();
 -->
 ```csharp
+// A bare ServiceCollection has neither configuration nor logging; a host builder registers both.
+services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddJsonFile("appsettings.json").Build());
+services.AddLogging();
+
 services.AddSingleton<ILlmService, GeminiLlmService.GeminiLlmService>();
 services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();
 services.AddSingleton<ILlmService, CustomLlmService>();
@@ -454,8 +463,7 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
             {
               "Name": "my-model-large",
               "InputPricePerMillion": 3.0,
-              "OutputPricePerMillion": 15.0,
-              "Inference": { "MaxTokens": 8192 }
+              "OutputPricePerMillion": 15.0
             }
           ]
         }
@@ -476,7 +484,10 @@ There is no keyed registration and no `ILlmServiceFactory`: selection happens th
 }
 ```
 
-Binding fails at startup — deliberately, and loudly — when `ServiceType` matches no registered
+An entry of `Models` is read for its name and prices only (cost and the validator's model check); inference settings go in the
+profile's or the provider's `Inference`.
+
+Binding fails — deliberately, and loudly, the first time `LlmEnvironment` is resolved (see above) — when `ServiceType` matches no registered
 service, when a property the service's schema requires is missing (`BaseUrl` for a service that does not default it), when a profile names no provider or an unknown one, when a profile omits
 `Model`, or when `DefaultProfile` is not among the configured profiles (checked only when at least one profile is configured).
 

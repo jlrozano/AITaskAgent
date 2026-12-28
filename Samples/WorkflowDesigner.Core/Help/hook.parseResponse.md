@@ -4,7 +4,7 @@ Convierte la **respuesta del modelo** en el resultado del step. El step ya ha he
 
 ## Cuándo y en qué orden
 
-- En **cada intento**, con cada respuesta del modelo (después de `onToolLimit` si el bucle de herramientas se agotó).
+- En **cada intento**, una vez, con la respuesta final del bucle de herramientas (después de `onToolLimit` si el bucle de herramientas se agotó).
 - Va antes de `postProcess` y de la validación.
 
 ## Parámetros
@@ -27,6 +27,8 @@ Una excepción (o un error en JS) termina el step en error **sin reintentar**.
 ## Ejemplo en C#
 
 ```csharp
+using AITaskAgent.LLM.Steps;
+
 [Hook(Description = "Rechaza respuestas sin referencia")]
 public static Task Pedido_ParseResponse(ParseResponseArgs args)
 {

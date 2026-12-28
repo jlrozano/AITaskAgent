@@ -30,6 +30,9 @@ El step termina en error sin reintentar (`StepHookException`). En JavaScript igu
 ## Ejemplo en C#
 
 ```csharp
+using AITaskAgent.LLM.Models;
+using AITaskAgent.LLM.Steps;
+
 [Hook(Description = "Fuerza el uso de herramientas")]
 public static LlmRequest Pedido_ConfigureRequest(ConfigureRequestArgs args)
 {

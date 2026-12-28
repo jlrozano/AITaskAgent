@@ -339,7 +339,10 @@ Las secciones siguientes son el contrato detallado de la demo: herramientas, end
 #### El turno
 
 `ChatEndpoints.cs` ejecuta cada turno como **un paso del framework** (`BaseLlmStep` + `Pipeline`) con su bucle de herramientas
-(máx. 6 iteraciones; al tope se pide una respuesta final). Los eventos del framework se traducen a `chat-protocol/1`:
+(máx. `KitsDemo:Chat:MaxToolIterations` iteraciones, 100 por defecto, entre 1 y 1000; al tope se pide una respuesta final).
+El mismo ajuste limita al principal, a los agentes y a los agentes creados de la pestaña Agentes. El panel de
+características puede cambiarlo para el turno del chat (vacío: el del servidor). Un turno largo tiene además el plazo de
+paso del framework, `AITaskAgent:Timeouts:DefaultStepTimeout` (10 minutos por defecto). Los eventos del framework se traducen a `chat-protocol/1`:
 `LlmResponseEvent` (streaming) a `text.delta`/`thinking.delta`, `ToolStartedEvent`/`ToolCompletedEvent` a
 `tool.started`/`tool.completed` (con entrada, salida, tiempo y error). El paso hace streaming salvo que el perfil o el
 proveedor digan `UseStreaming=false`.
@@ -354,6 +357,7 @@ el servidor lo respeta; lo demás son props del kit:
 | Casilla | Qué hace | Dónde |
 |---|---|---|
 | Herramientas (una por una) | El servidor ofrece al modelo solo las marcadas: `options.tools = ["get_current_time", ...]` | servidor |
+| Iteraciones de herramientas | Campo numérico, vacío por defecto y con el límite del servidor como texto de ejemplo (`maxToolIterations` de `GET /api/chat/models`); viaja como `options.maxToolIterations` y el servidor lo mantiene entre 1 y 1000 | ambos |
 | Nivel de feedback, llamadas a herramientas, inspector, razonamiento | `feedbackLevel`, `showToolCalls`, `toolInspector`, `showThinking` de `ChatView` (con un nivel elegido, las tres casillas quedan desactivadas: un filtro explícito ganaría al nivel) | cliente |
 | Adjuntos | Botón de clip del cuadro de mensaje («Adjuntar ficheros», el `attachments` de `ChatView`): sube a `POST .../attachments`; el turno lleva `options.attachments = [ids]` | ambos |
 | Selector de modelo | Desplegable en la `toolbar` con los perfiles y los `Models` de cada proveedor; viaja como `options.profile` (`options.role` se acepta como alias) o `options.modelRef = { profileId, modelId }` (la misma forma que devuelve `turn.start`) | ambos |
@@ -377,6 +381,14 @@ absoluta); las rutas relativas se resuelven contra ella y una ruta de fuera se r
 defecto `llm.json` queda fuera de su alcance. En la pestaña Chat salen desmarcadas porque leen y escriben en el disco
 del servidor. Los agentes de serie no las tienen; sí un agente que las liste en sus `tools:` o uno creado con ellas. La
 raíz es una por proceso (`FileToolsConfiguration` es estática): todas las sesiones y agentes comparten la carpeta.
+
+**Ficheros enteros.** Aquí `view_file` lee un fichero entero en una llamada: `KitsDemo:FileTools:MaxViewLines` (líneas por
+llamada) y `KitsDemo:FileTools:MaxLineChars` (caracteres por línea) valen 0, sin límite, por defecto; los del paquete son
+800 y 2000. Para que lo ya leído siga en las peticiones del turno, la demo pone
+`AITaskAgent:Conversation:SlidingWindowMaxTokens` en 150 000 (el defecto del framework es 8192) salvo que la configuración
+diga otra cosa: hay que bajarlo para un modelo de contexto pequeño. Con `claude-code` en `ToolMode` `InProcess`, el propio
+Claude Code no enseña al modelo un resultado de herramienta de más de 50 000 caracteres (lo guarda en un fichero que aquí
+el modelo no puede abrir): ver [File tools](../../docs/guides/file-tools.md#other-settings).
 
 **Anti-SSRF de `web_fetch`**: solo http(s), sin credenciales en la URL; rechaza loopback, redes privadas (10/8, 172.16/12,
 192.168/16, 100.64/10), link-local (169.254/16, incluida la metadata de la nube), multicast, reservadas e IPv6 equivalentes,

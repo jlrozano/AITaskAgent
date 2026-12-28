@@ -68,7 +68,7 @@ activation, and a link always points to something that started earlier. Each lin
 | `question` | `Agent.principal` | The agent whose question to the coordinator woke this turn |
 | `request` | `Agent.<name>` | The span of another trace it was started from (the request that brought an answer) |
 
-The links of the coordinator also carry `agent.name` and `agent.process_id`. A plan has no span of its own: a link to a plan
+The links of the coordinator also carry `agent.name` and `agent.process_id`, except `request`, which only has `link.type`. A plan has no span of its own: a link to a plan
 goes to the agents of its steps. A result of an **earlier flow**, or of a process restored from a saved state, has no span to
 link to: its id is still in `agent.inputs` or `agent.results`. `conversation.id` joins the traces of the flows of one
 conversation. A question and its answer share `question.id`.
@@ -88,8 +88,11 @@ on the bars of the Aspire Dashboard). What each level carries:
 | `Debug` | How: sizes, iterations, the events of the channel. Without the text of the conversation |
 | `Trace` | The content: prompts, answers, streamed chunks, tool arguments and results, request bodies |
 
-Content is therefore in the logs only at `Trace`, and in the spans only with `AITaskAgent:Observability:IncludeContent`
-(default `false`), each value cut at `MaxContentChars` (8192). Both can hold customer data.
+In normal operation content is therefore in the logs only at `Trace`, and in the spans only with
+`AITaskAgent:Observability:IncludeContent` (default `false`), each value cut at `MaxContentChars` (8192). Error paths are the
+exception: what fails to be read is quoted at higher levels (the FileTools log the arguments they cannot parse at `Warning`,
+and the OpenAI-compatible provider logs rejected or unreadable response bodies and cut tool calls at `Warning` or `Error`).
+Treat spans and logs at any level as able to hold customer data.
 
 ## Basic Setup
 

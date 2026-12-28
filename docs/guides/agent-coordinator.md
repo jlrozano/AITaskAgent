@@ -458,9 +458,9 @@ The `/` space of a flow is, by precedence: the host's commands (`ICommandRegistr
 coordinator answers by itself (`AgentCommandNames`), the host's skills (`ISkillRegistry`) and the agents
 (`SlashEntryKind.Agent`). A command of the host with a built-in name replaces the built-in one; a command hides a skill of
 the same name, and a skill hides an agent: **commands > skills > agents**. The agent stays launchable by the principal
-(`agent_<name>`, `launch_agent`); only its `/name` is taken. `AgentCoordinatorStep.GetSlashEntries(services)` lists the
-agents of the catalog (not the creator: `/create-agent` is its way in); `AgentSession.GetSlashEntries()` also lists those of
-the conversation and of the library that can be launched now. Both sort by name, for a `/` menu; an agent's entry has its
+(`agent_<name>`, `launch_agent`); only its `/name` is taken. `AgentCoordinatorStep.GetSlashEntries(services)` lists that
+whole `/` space, with the agents of the catalog (not the creator: `/create-agent` is its way in);
+`AgentSession.GetSlashEntries()` also lists the agents of the conversation and of the library that can be launched now. Both sort by name, for a `/` menu; an agent's entry has its
 description and the usage `/name <task>`.
 
 Both lists, `/help` and the entries and suggestion of `command.unknown` hold only what the user can call. An entry the
@@ -545,7 +545,7 @@ skill) and `Message` the same way.
 | `agent.launched` | `/name task` launched the agent (`ProcessId` of the event is the process) | `name`, `processId`, `status` (`running` or `queued`) | |
 | `agent.unavailable` | `/name task`: the agent no longer fits the creation options | `name`, `reason` | |
 | `command.usage` | arguments missing or not valid (an agent without a task: also `name`) | `usage` | |
-| `command.succeeded` / `command.failed` | a command of the host succeeded / a command failed (or threw) | | the host command's `CommandResult.Value`, as it gave it |
+| `command.succeeded` / `command.failed` | a command of the host succeeded / a command failed (or threw) | `processId` when a `/create-agent` failed | the host command's `CommandResult.Value`, as it gave it |
 | `command.cancelled` | the command, or the process it ran, was cancelled | `reason` (and `processId`) | |
 | `command.closing` | the coordinator is closing | | |
 | `command.notUserInvocable` | a `/name` of a command, a skill or an agent the user may not call: `user-invocable: false`, or a command of `DisabledCommands` (see [Who can launch an agent](#who-can-launch-an-agent)) | `name`, `kind` (`command`, `skill` or `agent`) | |
@@ -739,7 +739,8 @@ active. The close:
   waiting is cancelled;
 - keeps the processes that wait for an answer as they are (no `Cancelled` completion);
 - ends the step with a suspended result: an `AwaitingInputResult` whose `SuspendInfo` is
-  `AgentCoordinatorStep.RestSuspendMarker`, whose message is the question the flow waits on and whose `DataToReview` is
+  `AgentCoordinatorStep.RestSuspendMarker`, whose message is the principal's question to the user (or, when only agents
+  are waiting, a text that says how many of their questions are pending, or that the time limit closed the flow) and whose `DataToReview` is
   the `AgentFlowSnapshot` of that moment, as a JSON object, with `CloseReason` = `Idle`. `AgentCoordinatorStep.GetRestSnapshot(result)`
   reads the snapshot, also from the result as a storage gives it back, and returns `null` for any other result.
 

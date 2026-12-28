@@ -11,7 +11,7 @@ application's output and publish folders. V8's native files come for `win-x64` a
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Script
+dotnet add package AITaskAgent.Extensions.Script --prerelease
 ```
 
 It depends on `AITaskAgent.Core`. To declare the step in YAML, add `AITaskAgent.Yaml` too.

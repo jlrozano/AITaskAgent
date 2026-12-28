@@ -8,7 +8,7 @@ output, streaming, thinking and images are supported.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.Ollama
+dotnet add package AITaskAgent.Extensions.Llm.Ollama --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.

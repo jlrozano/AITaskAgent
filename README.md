@@ -109,8 +109,8 @@ one. Group, switch and router steps work this way, so the graph is built while i
 `ParallelStep` runs each branch on `CloneForBranch()` (own conversation and step path; shared metadata and results).
 `MaxDegreeOfParallelism` caps concurrency. `FailFast` (default `true`) fails the step when any branch fails; with `false`
 each branch keeps its own error. A failing branch never cancels the others. The step returns a `ParallelResult` whose `Value`
-maps each branch's step name to its result (`GetResult(name)`, `GetResult<T>(name)`). `LoopStep` checks its exit after the last step
-of an iteration; `LoopExhaustedEvent` means the loop never converged.
+maps each branch's step name to its result (`GetResult(name)`, `GetResult<T>(name)`). `LoopStep` leaves when an iteration ends
+in a `BreakStep` that broke (the steps after it in that iteration do not run); `LoopExhaustedEvent` means the loop never converged.
 
 ![Group, Switch and Router push onto result.NextSteps; Loop and Parallel run their children themselves](docs/assets/images/flow-control-nextsteps.png)
 
@@ -204,8 +204,9 @@ is told and given (system prompt, tools, skills) is the agent's (`LlmAgent`, or 
 }
 ```
 
-`ServiceType` is matched against the `Name` of a registered `ILlmService`. Configuration is validated at startup: an unknown
-provider in a profile, a missing model or a missing required key stops the application. `ProfileDefaults` sets inference
+`ServiceType` is matched against the `Name` of a registered `ILlmService`. Configuration is validated when
+`IOptions<LlmEnvironment>` is first resolved (not by `AddAITaskAgent()` or `UseAITaskAgent()`; resolve it at startup to fail
+early): an unknown provider in a profile, a missing model or a missing required key throws. `ProfileDefaults` sets inference
 defaults for every profile; the former keys `Roles`, `DefaultRole` and `RoleDefaults` are read until 1.0 with a warning
 ([Profiles (formerly Roles)](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/configuration.md#profiles-formerly-roles)); vendor parameters go in `Inference.Options` and pass through verbatim.
 
@@ -247,8 +248,9 @@ more than mutating ones), or when a tool throws `ToolLoopStopRequestedException`
 `UsageGuidelines` go into the system prompt. Tools are registered in DI and reached by name through `ITools`; YAML steps
 declare them as `tools: [...]`. A `ToolAlias` service gives a tool another name for that list (for instance
 `FileTools:write_to_file`): the model still sees `ITool.Name`, and a bare name wins over an alias. Tools that need arguments
-or dependencies come from an `IToolSource` (`builder.AddToolSource(...)`), created once per engine with the plugin's
-`PluginContext` (folder and configuration section).
+or dependencies can come from an `IToolSource` (`builder.AddToolSource(...)`) in a host that loads plugins, which calls its
+`Create` with the plugin's `PluginContext` (folder and configuration section), as the workflow designer does. The library only
+registers the source: a plain host registers its tools as `ITool` instead.
 
 ![The tool loop and its exits: final answer, iteration cap, repetition cut, tool stop request and suspension for input](docs/assets/images/tool-invocation-loop.png)
 
@@ -300,11 +302,12 @@ Both stages are pluggable through `OpenAiPluginRegistry`, which is process-wide.
 ### Human-in-the-loop
 
 A run can stop, wait for a person or another system, and resume later. Finished steps are served from the cache on resume, so
-an LLM call or a write is never repeated. The suspended context is saved in `IPipelineContextStorage` (memory, or one JSON
+what they did is not repeated; what had not finished runs again (the step that suspended and any container waiting for it). The suspended context is saved in `IPipelineContextStorage` (memory, or one JSON
 file per run) and reloaded by correlation id.
 
 Three ways to ask: `SuspendStep` in YAML; a step returning a `SuspendStepResult` in code; `PipelineSuspension.Request(...)`
-from a tool, tag handler or hook (the run pauses after the step that made the request). The model itself can ask with
+from a tool, tag handler or hook (an LLM step stops its tool loop, suspends and goes on with its turn on resume; any other step
+finishes and the run pauses before the next one). The model itself can ask with
 `request_user_input` (`RequestUserInputTool`, `RequestUserInputTagHandler`). That tool derives from `SuspendTool`, the base for
 any tool whose call pauses the run: the subclass turns the arguments into a `SuspensionRequest`, or into an error text the
 model can correct.
@@ -447,7 +450,8 @@ cache (5 minutes by default).
 
 Prices are configuration: each provider lists models with `InputPricePerMillion`, `OutputPricePerMillion` and optionally
 `CachedInputPricePerMillion`. `LlmProvider.CalculateCost(...)` returns `null` for an unpriced model, never 0 by accident.
-The cost is on the step result (`CostUsd`), on `LlmResponseEvent` and in the `aitaskagent.llm.cost` metric. No price table is
+The cost is on the step result (`CostUsd`), on `LlmResponseEvent` and in the `aitaskagent.llm.cost` metric: the one the
+service reports when it reports one (`claude-code` does), else computed from the configured prices. No price table is
 kept in code; OpenRouter's listing API returns prices.
 
 → details: [Configuration, cost calculation](https://github.com/jlrozano/AITaskAgent/blob/master/docs/guides/configuration.md#cost-calculation),
@@ -937,7 +941,7 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
 
 | Mechanism | Scope | Behaviour |
 |-----------|-------|-----------|
-| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MillisecondsBetweenRetries` on `IStep`, overridable; the spelling is the code's) |
+| `RetryMiddleware` | Every step | Up to `MaxRetries` attempts in total, the first included (3 on `StepBase`). Retries results without an exception (invalid output, failed validation) and feeds the error back. Exceptions are fatal. A 100 ms pause between attempts by default (`MillisecondsBetweenRetries` on `IStep`, overridable) |
 | `TimeoutMiddleware` | Every step | `step.Timeout`, else `DefaultStepTimeout`. Global across retries. Expiry yields an error result and a `StepTimeoutEvent` |
 | Provider fallback | LLM steps | A `LlmProviderException` moves the step to the next `Fallbacks` entry of its profile, or to `FallbackProviders`. The attempt counter resets and the conversation is rewound. Other failures do not switch |
 | `CircuitBreaker` | Each LLM provider | Opens after `FailureThreshold` (5) consecutive failures for `OpenDurationSeconds` (60). While open, calls fail at once and the fallback chain takes over. 4xx other than 408/429 do not count |
@@ -998,7 +1002,8 @@ using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
 using Microsoft.Extensions.DependencyInjection;
 
-// services must already hold IConfiguration (the generic host registers one).
+// services must already hold IConfiguration and logging (the generic host registers both;
+// on a bare ServiceCollection, call services.AddLogging() and register an IConfiguration).
 // Use AddAITaskAgentCore() / UseAITaskAgentCore() when no step calls an LLM.
 services.AddAITaskAgent();
 var provider = services.BuildServiceProvider();
@@ -1037,13 +1042,13 @@ var env = provider.GetRequiredService<IOptions<LlmEnvironment>>().Value;
 var analyse = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "AnalyseText",
     agent: env.GetAgent("default"),
-    prompt: "Analyse the sentiment of the last user message.",
+    prompt: "Analyse the sentiment of: I love this framework.",   // the user message; the step input is not sent
     systemPrompt: "You are an analyst.")
 {
     Tools = [new WeatherTool()],
     MaxToolIterations = 5
 };
-var llmResult = await pipeline.ExecuteAsync("Sentiment", [analyse], "I love this framework.");
+var llmResult = await pipeline.ExecuteAsync("Sentiment", [analyse], "start");
 ```
 
 For YAML pipelines see [Declarative pipelines](#declarative-pipelines-yaml). Next: [Starting a new project](https://github.com/jlrozano/AITaskAgent/blob/master/docs/getting-started/new-project.md)
