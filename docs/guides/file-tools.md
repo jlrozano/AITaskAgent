@@ -14,13 +14,13 @@ model (JSON arguments, text results, error messages written as guidance for the 
 
 | Tool name (as the model sees it) | Class | Read-only | What it does |
 |---|---|---|---|
-| `view_file` | `ViewFileTool` | yes | Shows a file with 1-based line numbers. By default at most 800 lines per call (the first 800 when `StartLine`/`EndLine` are omitted) and lines over 2000 characters are cut, with the cut marked; both limits are [settings](#other-settings). Arguments: `AbsolutePath`, `StartLine`, `EndLine`. |
+| `view_file` | `ViewFileTool` | yes | Shows a file with 1-based line numbers. By default at most 800 lines per call (the first 800 when `StartLine`/`EndLine` are omitted) and lines over 2000 characters are cut, with the cut marked; both limits are [settings](#other-settings). Arguments: `AbsolutePath`, `AbsolutePaths`, `StartLine`, `EndLine`. `AbsolutePaths` reads several files in one call (one of the two arguments is required): each file comes under its own header, the range and the limits apply to each, and a file that is missing, outside the sandbox or unreadable reports its error in its place while the others are shown. A refused path given only as `AbsolutePath` fails the call. |
 | `write_to_file` | `WriteToFileTool` | no | Creates the file `TargetFile`, or replaces a whole file when `Overwrite` is `true`. Content in `CodeContent` (one string) or `CodeLines` (array of lines). Missing directories are created. |
 | `replace_file_content` | `ReplaceFileContentTool` | no | Replaces one contiguous block of `TargetFile` with `ReplacementContent`: `TargetContent` must match text exactly inside the line window `StartLine`..`EndLine`; more than one match in the window is an error unless `AllowMultiple` is `true`. |
 | `multi_replace_file_content` | `MultiReplaceFileContentTool` | no | Same as above for several non-contiguous blocks of one file (`ReplacementChunks`). |
 | `list_dir` | `ListDirTool` | yes | Lists the children of a directory (`DirectoryPath`; empty = the root). |
 | `find_by_name` | `FindByNameTool` | yes | Recursive glob search (`Pattern`, default `**/*`; `Extensions`, `Excludes`, `Directory`). Paginated with `Skip`/`Take` (50 results by default, at most 100). `.git`, `bin` and `obj` are always excluded. |
-| `grep_search` | `GrepSearchTool` | yes | Text or regex search (`Query`, `IsRegex`, `CaseInsensitive`, `SearchPath`, `Includes`). Returns JSON with `Filename`, `LineNumber`, `LineContent`; capped at 50 matches, each line cut to 300 characters. |
+| `grep_search` | `GrepSearchTool` | yes | Text or regex search (`Query`, `IsRegex`, `CaseInsensitive`, `SearchPath`, `Includes`). Returns JSON with `Filename`, `LineNumber`, `LineContent`; 50 matches per call (`Take`, at most 100), `Skip` pages through the rest, and `ContextLines` (none by default, at most 20) adds the numbered lines around each match as `Before` and `After`. Each line is cut to 300 characters by default ([setting](#other-settings)). |
 | `view_file_outline` | `ViewFileOutlineTool` | yes | Outline of classes and functions: Roslyn for `.cs` files, a regular-expression outline for `.py`, `.js`, `.ts`, `.jsx` and `.tsx`; other extensions answer that the outline is not supported. |
 | `view_code_item` | `ViewCodeItemTool` | yes | Shows named declarations (`File`, `NodePaths` such as `Order.Total` or `Order.total(int,String)` for an overload). C# is built in; other languages need an `ICodeItemLocator` (see below). |
 
@@ -129,7 +129,8 @@ allowed. `find_by_name` and `grep_search` check every hit, so a glob with `..` c
 | Member | Default | Effect |
 |---|---|---|
 | `MaxViewLines` | 800 | Most lines one `view_file` call returns. 0: no limit, so a call without `StartLine`/`EndLine` returns the whole file. A negative value is refused. |
-| `MaxViewLineChars` | 2000 | Characters `view_file` shows of each line before cutting it. 0: no limit. It does not change the 300 of `grep_search`. A negative value is refused. |
+| `MaxViewLineChars` | 2000 | Characters `view_file` shows of each line before cutting it. 0: no limit. It does not change what `grep_search` shows. A negative value is refused. |
+| `MaxSearchLineChars` | 300 | Characters `grep_search` shows of each line, matching or of context, before cutting it. 0: no limit. A negative value is refused. |
 | `DefaultEncoding` | ISO-8859-1 (Latin-1) | Encoding for files that have no BOM and are not valid UTF-8. Every read decodes by BOM, then UTF-8, then this encoding; an edited file is written back with the encoding it was read with (a new file is UTF-8 without BOM). |
 | `SearchExcludedDirectories` | empty | Full paths that `grep_search` does not enter in a directory search; a file there can still be read by path. |
 | `HiddenFromDiscovery` | null | `Func<string, bool>` over full paths: `grep_search` (directory search), `find_by_name` and `list_dir` skip what it returns `true` for. It does not block a path given explicitly. A predicate that throws is treated as "not hidden". |
@@ -143,6 +144,7 @@ using AITaskAgent.FileTools;
 
 FileToolsConfiguration.MaxViewLines = 0;      // whole files
 FileToolsConfiguration.MaxViewLineChars = 0;  // whole lines
+FileToolsConfiguration.MaxSearchLineChars = 0; // and in grep_search
 ```
 
 Removing the limits of the tool does not remove those on the way to the model:
@@ -151,7 +153,9 @@ Removing the limits of the tool does not remove those on the way to the model:
   not fit are left out of the next request of the same turn (see [Configuration](configuration.md)). Size it to the model.
 - **Claude Code, `ToolMode: InProcess`.** The tools are served over MCP and Claude Code saves a large result to a file
   instead of showing it to the model ([MCP output limits](https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings):
-  50,000 characters and 25,000 tokens by default); the provider offers no setting that raises the first one.
+  50,000 characters and 25,000 tokens by default). The provider option `InProcessMaxResultSizeChars` raises it, up to
+  500,000 characters per result ([Claude Code provider](../../ClaudeCodeLlmService/README.md#76-options-in-inprocess-and-limits)).
+  The files of one `view_file` call make one result.
 
 ## Writing behaviour
 

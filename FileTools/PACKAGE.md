@@ -39,7 +39,11 @@ The roots can also come from the `AITaskAgent:FileTools` configuration section (
 `AdditionalAllowedDirectories`) with `services.AddFileTools(configuration)`.
 
 `view_file` returns at most 800 lines per call and cuts lines at 2000 characters. `FileToolsConfiguration.MaxViewLines`
-and `MaxViewLineChars` change both (0: no limit), and the tool's description states the ones in effect.
+and `MaxViewLineChars` change both (0: no limit), and the tool's description states the ones in effect. It reads one file
+(`AbsolutePath`) or several (`AbsolutePaths`), each under its own header and with its own error.
+
+`grep_search` returns 50 matches per call (`Take`, `Skip`), with `ContextLines` lines around each one on request, and
+cuts lines at 300 characters (`FileToolsConfiguration.MaxSearchLineChars`; 0: no limit).
 
 ## Documentation
 

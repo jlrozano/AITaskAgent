@@ -128,6 +128,7 @@ public sealed class UnknownArgumentGuard(ITool inner) : ITool
         "directory" => ["path", "directorypath", "dir", "folder"],
         "filepath" => ["path", "file", "absolutepath", "targetfile"],
         "absolutepath" => ["path", "filepath", "file", "targetfile"],
+        "absolutepaths" => ["paths", "filepaths", "files"],
         "targetfile" => ["path", "filepath", "file", "absolutepath"],
         "searchpath" => ["path", "directory", "dir"],
         "searchdirectory" => ["path", "directory", "dir", "searchpath"],

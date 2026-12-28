@@ -58,6 +58,7 @@ public static class FileToolsConfiguration
 
     private static int _maxViewLines = 800;
     private static int _maxViewLineChars = Tools.ViewFileTool.MaxLineChars;
+    private static int _maxSearchLineChars = Tools.GrepSearchTool.MaxLineChars;
 
     /// <summary>
     /// Most lines one <c>view_file</c> call returns; 0 means no limit, so a whole file is read in one call. 800 by default.
@@ -76,7 +77,8 @@ public static class FileToolsConfiguration
 
     /// <summary>
     /// Characters <c>view_file</c> shows of each line before cutting it (the cut is marked); 0 means no limit.
-    /// <see cref="Tools.ViewFileTool.MaxLineChars"/> (2000) by default. It does not change what <c>grep_search</c> shows.
+    /// <see cref="Tools.ViewFileTool.MaxLineChars"/> (2000) by default. It does not change what <c>grep_search</c> shows
+    /// (<see cref="MaxSearchLineChars"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public static int MaxViewLineChars
@@ -86,6 +88,21 @@ public static class FileToolsConfiguration
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             Volatile.Write(ref _maxViewLineChars, value);
+        }
+    }
+
+    /// <summary>
+    /// Characters <c>grep_search</c> shows of each line, matching or of context, before cutting it (the cut ends in
+    /// <c>…</c>); 0 means no limit. <see cref="Tools.GrepSearchTool.MaxLineChars"/> (300) by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public static int MaxSearchLineChars
+    {
+        get => Volatile.Read(ref _maxSearchLineChars);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            Volatile.Write(ref _maxSearchLineChars, value);
         }
     }
 

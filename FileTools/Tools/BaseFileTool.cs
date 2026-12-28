@@ -255,6 +255,7 @@ public abstract class BaseFileTool : LlmTool
         "directory" => ["path", "directorypath", "dir", "folder"],
         "filepath" => ["path", "file", "absolutepath", "targetfile"],
         "absolutepath" => ["path", "filepath", "file", "targetfile"],  // LLM often sends TargetFile
+        "absolutepaths" => ["paths", "filepaths", "files"],
         "targetfile" => ["path", "filepath", "file", "absolutepath"],
         "searchpath" => ["path", "directory", "dir"],
         "searchdirectory" => ["path", "directory", "dir", "searchpath"],

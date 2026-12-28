@@ -19,9 +19,12 @@ namespace AITaskAgent.FileTools.Tools;
 /// so a capped result is the same on every run; version-control, build-output and dependency folders
 /// (<see cref="ExcludedDirectoryNames"/>) and the host's <see cref="FileToolsConfiguration.SearchExcludedDirectories"/>
 /// are skipped; binary files are skipped; files over 1 MB are skipped too, except the file given as <c>SearchPath</c>;
-/// and each line is cut to <see cref="MaxLineChars"/> characters. Files skipped for size, files that could not be read
+/// and each line is cut to <see cref="FileToolsConfiguration.MaxSearchLineChars"/> characters. An answer is a page of
+/// matches: <c>Take</c> of them (<see cref="MaxMatches"/> by default, at most <see cref="MaxTake"/>) after the first
+/// <c>Skip</c>, each with the <c>ContextLines</c> lines before and after it (none by default, at most
+/// <see cref="MaxContextLines"/>) in <c>Before</c> and <c>After</c>. Files skipped for size, files that could not be read
 /// and a listing that stopped early are reported in elements with <c>Incomplete=true</c> and a <c>Note</c> (or in
-/// <c>Note:</c> lines after "No results found"). When the cap is reached the last element of the array says so. None of
+/// <c>Note:</c> lines after "No results found"). When the page is full the last element of the array says so. None of
 /// these elements carries a <c>Filename</c>.
 /// </remarks>
 public sealed class GrepSearchTool : BaseFileTool
@@ -32,17 +35,26 @@ public sealed class GrepSearchTool : BaseFileTool
     /// <inheritdoc/>
     public override bool IsReadOnly => true;
     /// <inheritdoc />
-    public override string Description => "Use this tool to find exact pattern matches within files or directories. Results returned in JSON format including Filename, LineNumber, and LineContent. Total results capped at 50; a last element with Truncated=true says the cap was reached.";
+    public override string Description => "Use this tool to find exact pattern matches within files or directories. Results returned in JSON format including Filename, LineNumber, and LineContent. Results capped at 50 per call (Take changes it, up to 100); a last element with Truncated=true says the cap was reached, and Skip reads the following ones. ContextLines adds the lines before and after each match.";
     /// <inheritdoc />
     public override string? UsageGuidelines => "Use to find text patterns or code references across files. Supports regex. Narrow large searches with SearchPath or Includes globs (e.g. '**/*.java', '**/*.xml').";
 
     /// <summary>Upper bound on a single regex match, to defend against catastrophic backtracking.</summary>
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(3);
 
-    /// <summary>Maximum matches returned by one search.</summary>
+    /// <summary>Matches returned by one search when <c>Take</c> does not say otherwise.</summary>
     public const int MaxMatches = 50;
 
-    /// <summary>Characters kept of each matching line: a minified file has lines of hundreds of kilobytes.</summary>
+    /// <summary>Most matches <c>Take</c> can ask for in one search.</summary>
+    public const int MaxTake = 100;
+
+    /// <summary>Most lines <c>ContextLines</c> adds on each side of a match.</summary>
+    public const int MaxContextLines = 20;
+
+    /// <summary>
+    /// Default of <see cref="FileToolsConfiguration.MaxSearchLineChars"/>, the characters kept of each line: a minified
+    /// file has lines of hundreds of kilobytes.
+    /// </summary>
     public const int MaxLineChars = 300;
 
     /// <summary>Files larger than this are not searched.</summary>
@@ -86,6 +98,18 @@ public sealed class GrepSearchTool : BaseFileTool
                         "type": "array",
                         "items": { "type": "string" },
                         "description": "Glob patterns to filter files."
+                    },
+                    "ContextLines": {
+                        "type": "integer",
+                        "description": "Optional number of lines to show before and after each match. Default: 0. Max: 20"
+                    },
+                    "Skip": {
+                        "type": "integer",
+                        "description": "Optional number of matches to skip (pagination). Default: 0"
+                    },
+                    "Take": {
+                        "type": "integer",
+                        "description": "Optional number of matches to take (pagination). Default: 50. Max: 100"
                     }
                 },
                 "required": [
@@ -118,6 +142,13 @@ public sealed class GrepSearchTool : BaseFileTool
 
         var results = new List<object>();
         int matchCount = 0;
+        int skipped = 0;
+        var skip = Math.Max(0, args.Skip ?? 0);
+        var take = args.Take is > 0 and var asked ? Math.Min(asked, MaxTake) : MaxMatches;
+        var contextLines = Math.Clamp(args.ContextLines ?? 0, 0, MaxContextLines);
+        // Read once, so a change meanwhile does not mix two limits in one answer.
+        var maxChars = FileToolsConfiguration.MaxSearchLineChars;
+        string Cut(string text) => maxChars > 0 && text.Length > maxChars ? text[..maxChars] + "…" : text;
 
         Regex regex;
         try
@@ -206,17 +237,19 @@ public sealed class GrepSearchTool : BaseFileTool
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (matchCount >= MaxMatches) break;
+            if (matchCount >= take) break;
 
             try
             {
                 // Skip huge files in a directory search, and say so; a file given as SearchPath is always searched.
-                // Binaries are recognised below by a NUL character.
+                // Binaries (TextFileEncoding.LooksBinary: a PDF header or a NUL byte) are skipped.
                 if (!searchingOneFile && new FileInfo(file).Length > MaxFileBytes)
                 {
                     tooLarge.Add(Path.GetRelativePath(resolvedSearchPath, file));
                     continue;
                 }
+
+                if (await TextFileEncoding.IsBinaryFileAsync(file, cancellationToken)) continue;
 
                 // Same decoding rule as view_file, so an accented query also matches in a Latin-1 file.
                 var lines = await TextFileEncoding.ReadAllLinesAsync(file, cancellationToken);
@@ -224,22 +257,41 @@ public sealed class GrepSearchTool : BaseFileTool
 
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    if (matchCount >= MaxMatches) break;
+                    if (matchCount >= take) break;
 
                     if (regex.IsMatch(lines[i]))
                     {
+                        if (skipped < skip)
+                        {
+                            skipped++;
+                            continue;
+                        }
+
                         // Use resolvedSearchPath so relative→absolute comparison works correctly
                         var relativePath = File.Exists(resolvedSearchPath)
                             ? Path.GetFileName(file)
                             : Path.GetRelativePath(resolvedSearchPath, file);
 
-                        var content = lines[i].Trim();
-                        results.Add(new
+                        var content = Cut(lines[i].Trim());
+                        if (contextLines == 0)
                         {
-                            Filename = relativePath,
-                            LineNumber = i + 1,
-                            LineContent = content.Length > MaxLineChars ? content[..MaxLineChars] + "…" : content
-                        });
+                            results.Add(new { Filename = relativePath, LineNumber = i + 1, LineContent = content });
+                        }
+                        else
+                        {
+                            // Context keeps its indentation, and each line says its number.
+                            var from = Math.Max(0, i - contextLines);
+                            var to = Math.Min(lines.Length - 1, i + contextLines);
+                            results.Add(new
+                            {
+                                Filename = relativePath,
+                                LineNumber = i + 1,
+                                LineContent = content,
+                                Before = Enumerable.Range(from, i - from).Select(n => $"{n + 1}: {Cut(lines[n].TrimEnd())}").ToList(),
+                                After = Enumerable.Range(i + 1, to - i).Select(n => $"{n + 1}: {Cut(lines[n].TrimEnd())}").ToList()
+                            });
+                        }
+
                         matchCount++;
                     }
                 }
@@ -270,19 +322,25 @@ public sealed class GrepSearchTool : BaseFileTool
             notes.Add($"{unreadable.Count} file(s) could not be read ({ListSome(unreadable)}).");
 
         if (results.Count == 0)
-            return notes.Count == 0 ? "No results found" : "No results found\nNote: " + string.Join("\nNote: ", notes);
+        {
+            // Every file was walked, so the matches passed over are all there are.
+            var none = skipped > 0
+                ? $"No results in this page (Skip={skip}). Total matches: {skipped}. Try reducing Skip."
+                : "No results found";
+            return notes.Count == 0 ? none : none + "\nNote: " + string.Join("\nNote: ", notes);
+        }
 
         // Elements without Filename: readers that take the matches (ClaimAuditor) skip them.
         foreach (var note in notes)
             results.Add(new { Incomplete = true, Note = note });
 
-        if (matchCount >= MaxMatches)
+        if (matchCount >= take)
         {
             // An element without Filename: readers that take the matches (ClaimAuditor) skip it.
             results.Add(new
             {
                 Truncated = true,
-                Note = $"Results capped at {MaxMatches}; there may be more matches. Narrow SearchPath or Includes to see the rest."
+                Note = $"Results capped at {take}; there may be more matches. Call again with Skip={skip + take} and the same arguments to see the rest, or narrow SearchPath or Includes."
             });
         }
         return JsonConvert.SerializeObject(results, Formatting.Indented);
@@ -321,5 +379,8 @@ public sealed class GrepSearchTool : BaseFileTool
         string Query,
         bool CaseInsensitive,
         bool IsRegex,
-        List<string>? Includes);
+        List<string>? Includes,
+        int? ContextLines,
+        int? Skip,
+        int? Take);
 }
