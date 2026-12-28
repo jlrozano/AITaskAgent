@@ -547,8 +547,10 @@ public abstract partial class BaseLlmStep
                     ? (first.Message, first.Expected && ex.IsExpected)
                     : (ex.Message, ex.IsExpected);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
+                // A requested cancellation is not a tool failure: it propagates (the rest of the batch does not run, and the
+                // step is finalized as cancelled, which rewinds the turn). A tool's own limit is a TimeoutException and stays here.
                 // An LlmTool logs its own failure once (with or without stack, by kind); only the others are logged here.
                 if (!ex.Data.Contains(LlmTool.FailureLoggedDataKey) && Logger.IsEnabled(LogLevel.Error))
                 {

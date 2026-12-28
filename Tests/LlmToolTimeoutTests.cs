@@ -190,4 +190,28 @@ public sealed class LlmToolTimeoutTests
         Assert.Contains("slow_tool", answer);
         Assert.Contains("did not finish", answer);
     }
+    [Fact]
+    public async Task In_the_step_tool_loop_a_cancellation_of_the_caller_cancels_the_step_instead_of_becoming_a_tool_error()
+    {
+        // The tool propagated the cancellation, and the loop turned it into "Error executing tool: ..." for the model and asked
+        // the provider again (a provider that ignores the token then answered as if nothing had happened).
+        IStep step = new StatelessTemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
+            "Agent",
+            LlmAgent.FromProfile(new LlmProfile
+            {
+                Provider = new LlmProvider { Service = new ToolCallingService() },
+                Model = "m",
+                Inference = new LlmInferenceSettings { UseStreaming = false }
+            }),
+            templateProvider: null,
+            promptTemplateString: "{{Input}}")
+        {
+            Tools = [new SlowTool()]
+        };
+        var context = new LlmPipelineContext(null, NoServices);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => step.ExecuteAsync(
+            new LlmStringStepResult(new EmptyStep("Seed")) { Content = "go" }, context, attempt: 1, lastStepResult: null, cts.Token));
+    }
 }
