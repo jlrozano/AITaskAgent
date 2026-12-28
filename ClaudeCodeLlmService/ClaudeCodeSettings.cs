@@ -254,6 +254,8 @@ public sealed class ClaudeCodeSettings
     public const string InProcessQualifyToolNamesKey = "InProcessQualifyToolNames";
     /// <summary>Option name of <see cref="InProcessIdleTimeout"/>, in seconds.</summary>
     public const string InProcessIdleTimeoutSecondsKey = "InProcessIdleTimeoutSeconds";
+    /// <summary>Option name of <see cref="InProcessMaxResultSizeChars"/>.</summary>
+    public const string InProcessMaxResultSizeCharsKey = "InProcessMaxResultSizeChars";
     /// <summary>Option name of <see cref="Attachments"/>.</summary>
     public const string AttachmentsKey = "Attachments";
     /// <summary>Option name of <see cref="MaxAttachmentBytes"/>.</summary>
@@ -291,6 +293,12 @@ public sealed class ClaudeCodeSettings
     public const string DefaultInProcessServerName = "aitask";
     /// <summary>Default <see cref="InProcessIdleTimeout"/>, in seconds (10 minutes).</summary>
     public const double DefaultInProcessIdleTimeoutSeconds = 600;
+
+    /// <summary>
+    /// The largest size Claude Code lets an MCP tool declare for its results, in characters: a longer result is saved to a
+    /// file whatever the tool declares. Measured with 2.1.355: 500,000 characters reach the model, 500,001 do not.
+    /// </summary>
+    public const int MaxResultSizeCharsCeiling = 500_000;
 
     /// <summary>Largest attachment (decoded) the provider saves for Claude Code to read: 20 MB.</summary>
     public const long DefaultMaxAttachmentBytes = 20L * 1024 * 1024;
@@ -465,6 +473,14 @@ public sealed class ClaudeCodeSettings
     /// Claude Code rejects as an unknown tool (a wasted round trip; measured on 2026-11-16). See <see cref="ClaudeCodeHints.QualifyToolNames"/>.
     /// </summary>
     public bool InProcessQualifyToolNames { get; init; } = true;
+
+    /// <summary>
+    /// <see cref="ToolMode.InProcess"/>: the size of result, in characters, that each framework tool declares to Claude Code
+    /// (<c>_meta["anthropic/maxResultSizeChars"]</c> in <c>tools/list</c>). 0 (the default): nothing is declared, and Claude
+    /// Code saves a result over about 50,000 characters to a file instead of showing it to the model. It caps what it honours at
+    /// <see cref="MaxResultSizeCharsCeiling"/>.
+    /// </summary>
+    public int InProcessMaxResultSizeChars { get; init; }
 
     /// <summary>With <see cref="ToolMode.Tags"/>, the options of the native tool loop that were set and are ignored (<c>Tools</c>, <c>AllowedTools</c>, <c>McpServers</c>, <c>McpConfig</c>, <c>AddDirs</c>, <c>AllowedCommands</c>, <c>WritableDirs</c>): the service warns once.</summary>
     public IReadOnlyList<string> IgnoredInTagsMode { get; init; } = [];
@@ -796,6 +812,7 @@ public sealed class ClaudeCodeSettings
             InProcessServerName = inProcessServer,
             InProcessToolNames = toolMode == ToolMode.InProcess ? [.. request.Tools!.Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal)] : [],
             InProcessQualifyToolNames = request.GetOption<bool?>(InProcessQualifyToolNamesKey) ?? true,
+            InProcessMaxResultSizeChars = request.GetOption<int?>(InProcessMaxResultSizeCharsKey) is { } size && size > 0 ? size : 0,
             InProcessIdleTimeout = request.GetOption<double?>(InProcessIdleTimeoutSecondsKey) is { } idle && idle > 0
                 ? TimeSpan.FromSeconds(idle)
                 : TimeSpan.FromSeconds(DefaultInProcessIdleTimeoutSeconds),

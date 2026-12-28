@@ -164,7 +164,7 @@ public partial class ClaudeCodeLlmService
         var observer = request.Conversation?.Metadata.GetValueOrDefault(ClaudeCodeActivity.ObserverKey) as IClaudeCodeActivityObserver;
         var monitorLock = new Lock();
         var monitor = new ClaudeCodeStreamMonitor(settings, observer);
-        var server = new ClaudeCodeInProcessServer(settings.InProcessServerName, [.. request.Tools!], _logger)
+        var server = new ClaudeCodeInProcessServer(settings.InProcessServerName, [.. request.Tools!], _logger, settings.InProcessMaxResultSizeChars)
         {
             Refusal = NoMoreTools(request) ? ClaudeCodeLiveTurn.RefusalText : null
         };

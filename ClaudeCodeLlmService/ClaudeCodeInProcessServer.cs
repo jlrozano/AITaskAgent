@@ -45,7 +45,8 @@ internal sealed class ClaudeCodePendingCall
 /// </para>
 /// <para>
 /// <c>tools/list</c> offers the tools without <c>readOnlyHint</c>: <see cref="ToolDefinition"/> does not say whether a tool only reads, so the CLI sends
-/// the calls one at a time.
+/// the calls one at a time. With a <c>maxResultSizeChars</c> over 0 each tool carries
+/// <c>_meta["anthropic/maxResultSizeChars"]</c>, the size of result Claude Code shows to the model instead of saving it to a file.
 /// </para>
 /// <para>Thread safety: <see cref="HandleAsync"/> may run concurrently; one instance serves one process.</para>
 /// </remarks>
@@ -65,8 +66,11 @@ internal sealed class ClaudeCodeInProcessServer
     private int _runaway;
     private int _anonymous;
 
-    public ClaudeCodeInProcessServer(string name, IReadOnlyList<ToolDefinition> tools, ILogger? logger = null)
+    private readonly int _maxResultSizeChars;
+
+    public ClaudeCodeInProcessServer(string name, IReadOnlyList<ToolDefinition> tools, ILogger? logger = null, int maxResultSizeChars = 0)
     {
+        _maxResultSizeChars = maxResultSizeChars;
         Name = name;
         _tools = tools;
         _logger = logger ?? NullLogger.Instance;
@@ -174,12 +178,15 @@ internal sealed class ClaudeCodeInProcessServer
         var list = new JArray();
         foreach (var tool in _tools)
         {
-            list.Add(new JObject
+            var entry = new JObject
             {
                 ["name"] = tool.Name,
                 ["description"] = tool.Description ?? "",
                 ["inputSchema"] = Schema(tool)
-            });
+            };
+            if (_maxResultSizeChars > 0)
+                entry["_meta"] = new JObject { ["anthropic/maxResultSizeChars"] = _maxResultSizeChars };
+            list.Add(entry);
         }
 
         return list;

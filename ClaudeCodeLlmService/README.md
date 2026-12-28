@@ -337,6 +337,14 @@ Calls by the bare name are counted as `MisnamedFramework` (section 9) and appear
 | `Isolation: Auto` | `Safe` without built-in file tools, attachments, external servers, commands or writable folders; otherwise `Restricted`. The in-process server does not count. |
 | `PromptCache: Auto` | `FiveMinutes`. |
 | `FrameworkTools` | Does not apply. |
+| `InProcessMaxResultSizeChars` | Characters of a framework tool's result that reach the model. 0 (default): Claude Code's own limit. |
+
+**Large tool results.** Claude Code does not show the model a tool result over about 50,000 characters: it saves it to a file and gives the model the first 2 KB and the path, which the model cannot open without a file tool that reaches it. `MAX_MCP_OUTPUT_TOKENS` does not change that. With `InProcessMaxResultSizeChars` over 0, every tool of the in-process server declares `_meta["anthropic/maxResultSizeChars"]` in `tools/list` with that value, and results up to it arrive whole. Claude Code caps the declaration at **500,000** characters (`ClaudeCodeSettings.MaxResultSizeCharsCeiling`): measured with 2.1.355 against a local fake API, 500,000 characters arrived whole and 500,001 were saved to a file, whatever larger value was declared. The count is of characters, not bytes, and each result is measured on its own (three of 450,000 characters in one reply all arrived). A large result also has to fit the model's context window.
+
+<!-- snippet: skip fragment of appsettings.json -->
+```json
+"Options": { "ToolMode": "InProcess", "InProcessMaxResultSizeChars": 500000 }
+```
 
 `AllowedCommands`, `AddDirs`, `WritableDirs`, external `McpServers` and `DenyReadPaths` still apply to Claude Code's own tools. `DenyReadPaths` does not affect framework tools, which apply their own exclusions.
 

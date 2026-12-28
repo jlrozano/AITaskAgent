@@ -112,6 +112,9 @@ internal static class ClaudeCodeProviderSchema
             call, DefaultInProcessIdleTimeoutSeconds);
         schema.AddOption(InProcessQualifyToolNamesKey, JsonObjectType.Boolean,
             "ToolMode InProcess: write the tool names of the step's system prompt with their mcp__<name>__ prefix.", call, true);
+        schema.AddOption(InProcessMaxResultSizeCharsKey, JsonObjectType.Integer,
+            "ToolMode InProcess: characters of a framework tool's result that Claude Code shows to the model; over about 50000 it saves the result to a file " +
+            $"instead. 0 or less: Claude Code's own limit. Claude Code caps it at {MaxResultSizeCharsCeiling}.", call, 0);
         schema.AddOption(ToolNameHintsKey, JsonObjectType.Object,
             "Tool names the step's instructions use (key) and what they are called in this session (value); written as a table at the head of the system prompt.", call)
             .AdditionalPropertiesSchema = new JsonSchema { Type = JsonObjectType.String };

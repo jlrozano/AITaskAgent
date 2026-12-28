@@ -201,6 +201,7 @@ public sealed class ProviderDescriptionTests
         Assert.Equal(defaults.PermissionPrompts, schema.Properties[ClaudeCodeSettings.PermissionPromptsKey].Default);
         Assert.Equal(defaults.InProcessServerName, schema.Properties[ClaudeCodeSettings.InProcessServerNameKey].Default);
         Assert.Equal(defaults.InProcessQualifyToolNames, schema.Properties[ClaudeCodeSettings.InProcessQualifyToolNamesKey].Default);
+        Assert.Equal(defaults.InProcessMaxResultSizeChars, schema.Properties[ClaudeCodeSettings.InProcessMaxResultSizeCharsKey].Default);
         Assert.Equal(defaults.InProcessIdleTimeout.TotalSeconds, schema.Properties[ClaudeCodeSettings.InProcessIdleTimeoutSecondsKey].Default);
         Assert.Equal(defaults.MaxTurnsAnswerPrompt, schema.Properties[ClaudeCodeSettings.MaxTurnsAnswerPromptKey].Default);
         Assert.Equal(defaults.MaxAttachmentBytes, schema.Properties[ClaudeCodeSettings.MaxAttachmentBytesKey].Default);

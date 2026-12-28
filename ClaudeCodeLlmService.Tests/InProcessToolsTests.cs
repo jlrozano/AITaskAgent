@@ -125,6 +125,20 @@ public sealed class InProcessToolsTests : IDisposable
         Assert.Contains("framework: mcp__aitask__lookup_code x1", _h.Logger.All);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0, null)]
+    [InlineData(500_000, 500_000)]
+    public async Task The_listed_tools_declare_the_result_size_only_when_the_option_sets_it(int? option, int? declared)
+    {
+        var request = Request("ip-call", option is null ? null : new { InProcessMaxResultSizeChars = option });
+
+        await _h.RunTurnAsync(request, Value);
+
+        var listed = Assert.Single((JArray)OnlyCall()["toolsListed"]!);
+        Assert.Equal(declared, listed["_meta"]?["anthropic/maxResultSizeChars"]?.Value<int>());
+    }
+
     [Fact]
     public async Task Two_rounds_are_three_invocations_of_one_process_and_their_usage_adds_up_to_the_result()
     {
