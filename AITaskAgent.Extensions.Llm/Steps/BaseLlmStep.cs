@@ -649,6 +649,15 @@ public abstract partial class BaseLlmStep(
             {
                 await HookDispatch.NotifyAsync(nameof(LlmStepHooks.OnConversationCreated), Name,
                     () => onCreated(new ConversationCreatedArgs(this, context, state.Conversation, attempt)));
+
+                // The hook may reset the conversation (History.Clear() drops every bookmark) or remove messages: the bookmark
+                // is then taken again where the hook left the history, which becomes the turn's starting point. Otherwise
+                // finalizing, or a fallback round, rewound to a bookmark that no longer existed and threw.
+                if (!state.Conversation.History.Bookmarks.TryGetValue(state.InitialBookmark, out var position)
+                    || position > state.Conversation.History.Messages.Count)
+                {
+                    state.InitialBookmark = state.Conversation.History.CreateBookmarkAt(state.Conversation.History.Messages.Count);
+                }
             }
 
             // The repeat detector compares tool calls within one turn only: a turn that legitimately

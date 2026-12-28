@@ -254,7 +254,11 @@ besides the generic ones. Assign an `LlmStepHooks` (not a plain `StepHooks`) to 
 A *round* starts at attempt 1 of an invocation and again when a provider fallback resets the attempt counter. Retries
 inside a round reuse the request and only add the error feedback to the conversation, so the message builders and
 `configureRequest` do not run again on a retry. `selectConversation` and `onConversationCreated` must be idempotent:
-they run again after a fallback.
+they run again after a fallback. A turn resumed after a suspension is not a new round: `selectConversation`,
+`onConversationCreated` and `buildUserMessage` do not run again (nor is `LlmRequestEvent` sent); `buildSystemMessage`
+and `configureRequest` do, to rebuild the request. What `onConversationCreated` adds to the conversation is dropped
+when the turn ends. It may also clear it (`History.Clear()`): the turn then starts from what the hook leaves, and what
+it adds after clearing stays. To use an empty conversation without touching the shared one, use `selectConversation`.
 
 - **`parseResponse`**: an `Error` with text, or a null `Result`, turns the attempt into a recoverable error and the step
   **retries** with that text as feedback, like a failed validator. An exception is fatal.

@@ -1,11 +1,14 @@
 # onConversationCreated
 
-Aviso **después de elegir la conversación** que va a usar el step LLM, en el primer intento de cada ronda. Sirve para preparar la conversación (añadir contexto, reiniciarla).
+Aviso **después de elegir la conversación** que va a usar el step LLM, en el primer intento de cada ronda. Sirve para añadir a la conversación contexto que solo vale para este turno.
 
 ## Cuándo y en qué orden
 
 - En el primer intento de la invocación del step, después de `selectConversation` y antes de construir los mensajes.
 - **Se repite** si un cambio de proveedor reinicia la invocación: tiene que ser idempotente.
+- **No** se llama en un turno que se reanuda tras una suspensión.
+- Lo que añadas a la conversación se descarta al terminar el turno (el step la devuelve al punto marcado antes del aviso).
+- **Puedes vaciarla** (`Conversation.History.Clear()`): el turno empieza entonces en lo que el aviso deje, y lo que añadas después de vaciarla se queda en la conversación. Para usar una conversación vacía sin tocar la compartida, `selectConversation`.
 
 ## Parámetros
 
@@ -25,6 +28,8 @@ El step termina en error sin reintentar.
 ## Ejemplo en C#
 
 ```csharp
+using AITaskAgent.LLM.Steps;
+
 [Hook(Description = "Anota que la conversación está lista")]
 public static Task Pedido_OnConversationCreated(ConversationCreatedArgs args)
 {
