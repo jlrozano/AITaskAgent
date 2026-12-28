@@ -118,6 +118,7 @@ interface Environment {
 
 interface Provider { ServiceType?: string; BaseUrl?: string; ApiKey?: string; ApiVersion?: string; Models?: ModelSettings[]; Inference?: Inference; CircuitBreaker?: JsonValue; [k: string]: unknown }
 // ServiceType: nombre exacto de un ILlmService; si falta, el binder usa el nombre del proveedor; un nombre parcial se acepta solo si coincide con un único servicio (el servidor lo avisa en warnings).
+// (El tipo `Provider` del kit, en src/protocol.ts, lo declara obligatorio.)
 interface ModelSettings { Name: string; InputPricePerMillion?: number; OutputPricePerMillion?: number; CachedInputPricePerMillion?: number; Inference?: Inference }
 // Profile.Provider y Profile.Model son obligatorios; DefaultProfile vale "default" si falta y debe existir en Profiles cuando hay perfiles.
 // Un perfil no tiene SystemPrompt ni Skills: si llegan, se conservan tal cual y el framework los ignora con aviso.

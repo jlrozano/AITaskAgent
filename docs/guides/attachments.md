@@ -119,9 +119,9 @@ attachment property. There are two ways to get an attachment in front of the mod
 
 | Provider service (`Name`) | Images | PDF | How they are sent |
 |---------------------------|--------|-----|-------------------|
-| `openai`, `azure-openai`, `openrouter` (chat completions) | Yes | **No** | `image_url` content parts with a data URL (`detail: auto`). A PDF fails the call with a `NotSupportedException` (marked non-retriable when the call is not streamed) |
+| `openai`, `azure-openai`, `openrouter` (chat completions) | Yes | **No** | `image_url` content parts with a data URL (`detail: auto`). A PDF fails the call with a `NotSupportedException` (not retried) |
 | `openai-responses`, `azure-openai-responses` (Responses API) | Yes | Yes | `input_image` / `input_file` parts with a data URL; a PDF without `Name` is sent as `document.pdf` |
-| `ollama` (native API) | Yes | **No** | Base64 strings in the message's `images` array. A PDF fails the call with a `NotSupportedException` (marked non-retriable when the call is not streamed) |
+| `ollama` (native API) | Yes | **No** | Base64 strings in the message's `images` array. A PDF fails the call with a `NotSupportedException` (not retried) |
 | `gemini` | Yes | Yes | Inline data parts (`InlineData` with the attachment's `MediaType`) |
 | `claude-code` | Yes | Yes | Written as temporary files that the model opens with Claude Code's `Read` tool (default `Attachments: Files`); see the [claude-code README](../../ClaudeCodeLlmService/README.md) |
 | `copilot-cli` | **No** | **No** | Not sent: the prompt carries only the text of the messages, and attachments are dropped with a warning in the log, not an error |
@@ -133,10 +133,10 @@ Notes per provider:
 - **Whether a model accepts images** is the model's business: the services send them whenever the
   message has them. A text-only model behind an OpenAI-compatible endpoint answers with the provider's
   own error.
-- **claude-code** accepts images (png, jpeg, webp, gif), PDF, `application/json` and `text/*` media types. An attachment on a
-  non-user message, an unsupported media type, or one over `MaxAttachmentBytes` (default 20 MiB,
-  decoded) fails the call with `NotSupportedException`. With `Attachments: Reject` any attachment
-  fails the call. The temporary folder is deleted after the call.
+- **claude-code** accepts images (png, jpeg, webp, gif), PDF, `application/json` and `text/*` media types. An attachment on an
+  assistant or tool message, an unsupported media type, or one over `MaxAttachmentBytes` (default 20 MiB,
+  decoded) fails the call with `NotSupportedException`; the attachments of a `system` message are dropped
+  (only its text is sent). With `Attachments: Reject` any attachment fails the call. The temporary folder is deleted after the call.
 - **Gemini** passes the media type through unchanged; the framework does not check it. It sends the
   attachments of a message whatever its role.
 
@@ -166,8 +166,8 @@ the usage of the response.
 
 ## Pitfalls
 
-- A PDF through chat completions or Ollama fails the call (marked non-retriable only when the call is
-  not streamed). Use a Responses or Gemini provider for PDFs, or send the text.
+- A PDF through chat completions or Ollama fails the call, without retries: the same request would fail
+  again. Use a Responses or Gemini provider for PDFs, or send the text.
 - An attachment added to the shared conversation is re-sent with every later request until the sliding
   window drops it (never, when it is among the first `KeepFirstNMessages` messages, which the window
   always keeps), and it is billed each time. Prefer the one-turn pattern when the model only needs it
