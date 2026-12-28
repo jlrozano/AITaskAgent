@@ -64,7 +64,7 @@ namespace AITaskAgent.Script.Steps;
 /// are captured by a bootstrap closure and removed from the global scope) and a bare V8 has no file, network or
 /// process APIs. <c>context.get/set</c>, <c>log</c> and <c>progress</c> cross to the host as JSON over the worker's stdin/stdout.</para>
 /// <para><b>Limits.</b> Per call. A call that breaks one kills the run's worker; the next call starts another from
-/// the same scripts. Wall-clock <see cref="TimeoutMs"/> (the worker interrupts the engine and names the line;
+/// the same scripts. Wall-clock <see cref="TimeoutMs"/> (the worker interrupts the engine and reports the limit it exceeded, without the line;
 /// if V8 cannot be interrupted, for example in one long native call, the host kills the worker two seconds later);
 /// a V8 heap cap (<see cref="MaxHeapMb"/>, checked while the script runs and again when it ends); an ArrayBuffer
 /// cap of the same size; a stack cap (<see cref="MaxStackKb"/>). <see cref="MaxHeapMb"/> and
