@@ -93,9 +93,10 @@ export function ChatDemo() {
     }
     if (features.reasoningPicker && reasoning && features.reasoning !== "") o.reasoning = features.reasoning;
     if (features.maxToolIterations !== "") o.maxToolIterations = Number(features.maxToolIterations);
+    if (features.goldfishMemory) o.forgetToolResults = true;
     if (features.attachments && pending.length) o.attachments = pending.map((p) => p.id);
     return o;
-  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.maxToolIterations, features.attachments, pending]);
+  }, [serverTools, features.tools, features.modelPicker, features.model, features.reasoningPicker, features.reasoning, reasoning, features.maxToolIterations, features.goldfishMemory, features.attachments, pending]);
 
   const chat = useChat({ client, host, sessionId, options });
 
@@ -245,6 +246,7 @@ function FeaturePanel({ features, patch, reset, serverTools, defaultIterations, 
         {toolRows.map((tool) => (
           <Check key={tool.name} label={tool.name} hint={tool.description} checked={have.has(tool.name) && !!features.tools[tool.name]} disabled={!have.has(tool.name)} onChange={(v) => patch({ tools: { ...features.tools, [tool.name]: v } })} />
         ))}
+        <Check label={t("chat.goldfish")} hint={t("chat.goldfish.hint")} checked={features.goldfishMemory} onChange={(v) => patch({ goldfishMemory: v })} />
         <label className="kd-field" title={t("chat.maxToolIterations.hint")}>
           {t("chat.maxToolIterations")}{" "}
           <input type="number" min={1} max={1000} step={1} value={features.maxToolIterations} placeholder={defaultIterations?.toString()} onChange={(e) => patch({ maxToolIterations: e.target.value })} />

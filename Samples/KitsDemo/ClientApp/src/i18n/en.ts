@@ -37,6 +37,8 @@ export const en = {
   "chat.empty.demoFile": "/demo file",
   "chat.tools": "Tools (server)",
   "chat.tools.noSearch": "No search engine configured (KitsDemo:Search, see the README).",
+  "chat.goldfish": "Goldfish memory",
+  "chat.goldfish.hint": "On: each message starts without what the tools read before. Off: files read are sent again with every message.",
   "chat.maxToolIterations": "Tool iterations",
   "chat.maxToolIterations.hint": "Most rounds of tool calls of a turn (1-1000). Empty: the server's (KitsDemo:Chat:MaxToolIterations).",
   "chat.toolsView": "What you see of the tools",

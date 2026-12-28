@@ -36,6 +36,8 @@ export const es: Dictionary = {
   "chat.empty.demoFile": "/demo fichero",
   "chat.tools": "Herramientas (servidor)",
   "chat.tools.noSearch": "No hay buscador configurado (KitsDemo:Search, ver README).",
+  "chat.goldfish": "Memoria de pez",
+  "chat.goldfish.hint": "Marcada: cada mensaje empieza sin lo que las herramientas leyeron antes. Desmarcada: lo leído se envía de nuevo en cada mensaje.",
   "chat.maxToolIterations": "Iteraciones de herramientas",
   "chat.maxToolIterations.hint": "Máximo de rondas de llamadas a herramientas de un turno (1-1000). Vacío: el del servidor (KitsDemo:Chat:MaxToolIterations).",
   "chat.toolsView": "Qué se ve de las herramientas",

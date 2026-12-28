@@ -1115,8 +1115,11 @@ Previsto para una versión futura (0.2). **Nada de esto está disponible todaví
 
 ## Límites (a propósito)
 
+La pestaña Chat guarda lo que devolvieron las herramientas y lo vuelve a enviar con cada mensaje de la conversación; la
+casilla «Memoria de pez» del panel lo desactiva. Un turno cancelado o fallido solo guarda lo que se dijo.
+
 En la pestaña Chat no hay propuestas, preguntas ni reanudación de turno (si el stream se corta, el kit informa
-`connection.lost`). El historial vive en memoria por sesión y guarda solo el texto, no el tráfico de herramientas. No se aplican
+`connection.lost`). El historial vive en memoria por sesión. No se aplican
 los `Fallbacks` del perfil: el turno corre solo en el proveedor del perfil (el circuito del proveedor, que vive en
 `BaseLlmStep`, sí se aplica).
 

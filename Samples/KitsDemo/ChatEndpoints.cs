@@ -34,7 +34,17 @@ public sealed class ChatSessions
         private readonly object _gate = new();
         private CancellationTokenSource? _turn;
 
-        public List<(bool IsUser, string Text)> History { get; } = [];
+        /// <summary>What the next turn sends: what was said and, unless the turn forgets it, what its tools read.</summary>
+        public List<Message> History { get; } = [];
+
+        public void Remember(string user, string? answer)
+        {
+            History.Add(new Message { Role = "user", Content = user });
+            if (!string.IsNullOrEmpty(answer))
+            {
+                History.Add(new Message { Role = "assistant", Content = answer });
+            }
+        }
 
         public AttachmentStore Attachments { get; } = new();
 
@@ -243,10 +253,11 @@ public static class ChatEndpoints
 /// What the chat panel asks of one turn, read from <c>MessageRequest.options</c>: <c>profile</c> (a profile or agent name; the
 /// legacy <c>role</c> is read as an alias), <c>modelRef</c> (<c>{ profileId, modelId }</c>,
 /// the same shape <c>turn.start</c> answers with), <c>tools</c> (names to offer), <c>attachments</c> (ids of uploaded files),
-/// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>) and
+/// <c>reasoning</c> (a value of the reasoning option of the service, for this turn only; see <see cref="TurnReasoning"/>),
+/// <c>forgetToolResults</c> (true: what the tools of earlier turns and of this one return is not sent again) and
 /// <c>maxToolIterations</c> (a number, kept within 1..1000; absent: the server's <c>KitsDemo:Chat:MaxToolIterations</c>).
 /// </summary>
-internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null, int? MaxToolIterations = null)
+internal sealed record TurnOptions(string? Profile, string? ProfileId, string? ModelId, IReadOnlyList<string> Tools, IReadOnlyList<string> Attachments, string? Reasoning = null, int? MaxToolIterations = null, bool ForgetToolResults = false)
 {
     public static TurnOptions From(JsonObject? options)
     {
@@ -254,7 +265,7 @@ internal sealed record TurnOptions(string? Profile, string? ProfileId, string? M
         static List<string> Strings(JsonNode? n) => n is JsonArray a ? [.. a.Select(Str).OfType<string>()] : [];
         JsonNode? model = options?["modelRef"];
         int? iterations = options?["maxToolIterations"] is JsonValue number && number.TryGetValue(out double asked) ? ToolIterations.Clamp(asked) : null;
-        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]), iterations);
+        return new TurnOptions(Str(options?["profile"]) ?? Str(options?["role"]), Str(model?["profileId"]), Str(model?["modelId"]), Strings(options?["tools"]), Strings(options?["attachments"]), Str(options?["reasoning"]), iterations, options?["forgetToolResults"] is JsonValue flag && flag.TryGetValue(out bool forget) && forget);
     }
 }
 
@@ -485,6 +496,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         BaseLlmStep<LlmStringStepResult, LlmStringStepResult> step = new("kitsdemo-chat", turnAgent, userText, system)
         {
             Tools = tools,
+            ToolResultRetention = options.ForgetToolResults ? AITaskAgent.Configuration.ToolResultRetention.Discard : AITaskAgent.Configuration.ToolResultRetention.Full,
             MaxToolIterations = options.MaxToolIterations ?? ToolIterations.Configured(services.GetRequiredService<IConfiguration>()),
             Hooks = new LlmStepHooks
             {
@@ -500,9 +512,12 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         };
 
         ConversationContext conversation = new(1_000_000, prov.Service.EstimateTokenCount);
-        foreach ((bool isUser, string past) in session.History)
+        foreach (Message past in session.History)
         {
-            _ = isUser ? conversation.AddUserMessage(past) : conversation.AddAssistantMessage(past);
+            if (!options.ForgetToolResults || (past.Role != "tool" && past.ToolCalls is not { Count: > 0 }))
+            {
+                conversation.AddMessage(past);
+            }
         }
 
         LlmPipelineContext context = new(services.GetRequiredService<IEventChannel>(), services) { Conversation = conversation };
@@ -643,10 +658,17 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         }
 
         // The history keeps what was said, also a cut answer, so the next turn has the context (attachments are not kept: one turn only).
-        session.History.Add((true, userText));
-        if (answer.Length > 0)
+        // A turn that ended leaves in the conversation what was said and the tool traffic it keeps; a cancelled or failed
+        // one only what was said.
+        if (failure is null && reason == "completed")
         {
-            session.History.Add((false, answer.ToString()));
+            List<Message> said = [.. conversation.History.Messages.Where(m => m.Role != "system")];
+            session.History.Clear();
+            session.History.AddRange(said);
+        }
+        else
+        {
+            session.Remember(userText, answer.ToString());
         }
 
         await sse.Emit("done", ("reason", reason), ("toolCalls", calls));
@@ -668,8 +690,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
             await Task.Delay(5, CancellationToken.None);
         }
 
-        session.History.Add((true, text));
-        session.History.Add((false, shown.ToString()));
+        session.Remember(text, shown.ToString());
         await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
     }
 
@@ -704,8 +725,7 @@ internal sealed class ChatTurn(string sessionId, string text, TurnOptions option
         ct.ThrowIfCancellationRequested();
         string reply = DemoReply.FileReply(entry.Name, entry.Url, language);
         await sse.Emit("text.delta", ("text", reply));
-        session.History.Add((true, text));
-        session.History.Add((false, reply));
+        session.Remember(text, reply);
         await sse.Emit("done", ("reason", "completed"), ("toolCalls", 1));
     }
 

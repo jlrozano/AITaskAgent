@@ -1090,8 +1090,11 @@ Planned for a future version (0.2). **None of this is available yet**; the names
 
 ## Limits (on purpose)
 
+The Chat tab keeps what the tools returned and sends it again with every message of the conversation; «Goldfish memory»
+in the panel turns that off. A cancelled or failed turn keeps only what was said.
+
 In the Chat tab: no proposals, questions or turn resuming (if the stream breaks, the kit reports `connection.lost`). The
-history lives in memory per session and keeps only text (not tool traffic). Profile `Fallbacks` are not applied: the
+history lives in memory per session. Profile `Fallbacks` are not applied: the
 turn runs on the profile's provider alone (the provider's circuit breaker, which lives in `BaseLlmStep`, does apply).
 
 A skill called with `/name` is in the principal's prompt for that activation only. The next activation (for example
