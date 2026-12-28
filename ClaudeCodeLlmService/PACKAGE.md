@@ -10,7 +10,7 @@ and never handles keys. The process inherits the host's permissions; read the fu
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.ClaudeCode
+dotnet add package AITaskAgent.Extensions.Llm.ClaudeCode --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.
@@ -32,6 +32,7 @@ services.AddClaudeCodeLlmService();   // registers the "claude-code" ILlmService
 ```json
 "AITaskAgent": { "LlmProviders": {
   "Providers": { "ClaudeCode": { "ServiceType": "claude-code" } },
+  "DefaultProfile": "writer",
   "Profiles": { "writer": { "Provider": "ClaudeCode", "Model": "sonnet" } }
 } }
 ```

@@ -7,7 +7,7 @@ image and PDF attachments.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.Gemini
+dotnet add package AITaskAgent.Extensions.Llm.Gemini --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.

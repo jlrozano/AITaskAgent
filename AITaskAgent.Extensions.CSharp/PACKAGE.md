@@ -10,7 +10,7 @@ registered in DI can deny a step, hook or validator before it runs.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.CSharp
+dotnet add package AITaskAgent.Extensions.CSharp --prerelease
 ```
 
 It depends on `AITaskAgent.Core`. To declare the step in YAML, add `AITaskAgent.Yaml` too.

@@ -60,7 +60,9 @@ versions never go to nuget.org.
    solution, which is what the workflow runs, in Release) and `npm test` in both kits.
 2. Optionally check the packages locally: `dotnet pack AITaskAgent.slnx -c Release -o <folder>` (use `dotnet pack`: the script
    package relies on the `_IsPacking` property it sets, see `AITaskAgent.Extensions.Script.csproj`).
-3. Tag and push the tag: `git tag v0.1.0` and `git push origin v0.1.0`.
+3. Tag and push the tag. The first release is a preview: `git tag v0.1.0-preview.1` and `git push origin v0.1.0-preview.1`. While
+   only preview versions exist, consumers install with `dotnet add package <id> --prerelease` and `npm install <kit>@next`, as the
+   package READMEs say; drop both when a stable version is published.
 4. Follow the run in the Actions tab. The packages are also uploaded as a workflow artifact. A re-run is safe for NuGet
    (`--skip-duplicate`); npm refuses a version that already exists, so a failure after the NuGet push needs a new version or a
    manual `npm publish` of the kit that was left out.
@@ -87,7 +89,7 @@ sample and is not published.
 nuget.org validates and indexes new packages, which takes a few minutes before they can be installed. A published version cannot be
 deleted from nuget.org, only unlisted; npm allows `npm unpublish` only within 72 hours.
 
-## Known points before 0.1.0
+## Known points before 0.1.0-preview.1
 
 - `AITaskAgent.Extensions.Llm.Mcp` depends on the stable `ModelContextProtocol.Core` `2.5.0` (the client, without the hosting
   extensions of `ModelContextProtocol`), which requires `Microsoft.Extensions.Logging.Abstractions` `11.0.1` (and through it

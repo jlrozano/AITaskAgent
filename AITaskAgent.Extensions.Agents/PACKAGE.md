@@ -8,7 +8,7 @@ principal, and a sub-agent can stop to ask the user or the principal a question.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Agents
+dotnet add package AITaskAgent.Extensions.Agents --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.

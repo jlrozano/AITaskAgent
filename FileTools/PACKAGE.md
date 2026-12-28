@@ -13,7 +13,7 @@ and metrics. C# files also get a Roslyn outline and declaration lookup.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.FileTools
+dotnet add package AITaskAgent.Extensions.Llm.FileTools --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm`.

@@ -13,17 +13,18 @@ This package has no provider of its own: add one (`AITaskAgent.Extensions.Llm.Op
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm
+dotnet add package AITaskAgent.Extensions.Llm --prerelease
 ```
 
-It depends on `AITaskAgent.Core`. The example below also uses the generic host, which is not a dependency of the package:
-add `Microsoft.Extensions.Hosting` too.
+It depends on `AITaskAgent.Core`. The example below also uses the OpenAI provider
+(`AITaskAgent.Extensions.Llm.OpenAI`) and the generic host (`Microsoft.Extensions.Hosting`), which are not dependencies of
+this package: add both.
 
 ## Minimal example
 
 ```json
 { "AITaskAgent": { "LlmProviders": {
-  "Providers": { "OpenAI": { "ServiceType": "openai", "ApiKey": "${OPENAI_API_KEY}" } },
+  "Providers": { "OpenAI": { "ServiceType": "openai", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "${OPENAI_API_KEY}" } },
   "DefaultProfile": "default",
   "Profiles": { "default": { "Provider": "OpenAI", "Model": "gpt-4o-mini" } }
 } } }
@@ -34,6 +35,7 @@ using AITaskAgent.Configuration;
 using AITaskAgent.Core.Execution;
 using AITaskAgent.Core.StepResults;
 using AITaskAgent.Core.Steps;
+using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Configuration;
 using AITaskAgent.LLM.Results;
 using AITaskAgent.LLM.Steps;
@@ -42,7 +44,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddAITaskAgent();   // core + LLM services; also register the ILlmService of each ServiceType you use
+builder.Services.AddAITaskAgent();   // core + LLM services
+builder.Services.AddSingleton<ILlmService, OpenAILLmService.OpenAILlmService>();   // the service of ServiceType "openai"
 using IHost host = builder.Build();
 host.Services.UseAITaskAgent();
 

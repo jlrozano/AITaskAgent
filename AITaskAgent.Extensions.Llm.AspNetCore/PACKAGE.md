@@ -8,7 +8,7 @@ own `Describe()`.
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Extensions.Llm.AspNetCore
+dotnet add package AITaskAgent.Extensions.Llm.AspNetCore --prerelease
 ```
 
 It depends on `AITaskAgent.Extensions.Llm` and on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`).

@@ -7,7 +7,7 @@ OpenTelemetry instrumentation (spans, metrics and an opt-in bridge that turns ev
 ## Install
 
 ```shell
-dotnet add package AITaskAgent.Core
+dotnet add package AITaskAgent.Core --prerelease
 ```
 
 It depends on `AITaskAgent.Abstractions`. The example below also uses the generic host, which is not a dependency of the
