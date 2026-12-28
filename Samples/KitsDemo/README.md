@@ -374,9 +374,9 @@ not have them; an agent that lists them in its `tools:`, or one created with the
 `KitsDemo:FileTools:MaxLineChars` (characters per line) are 0, no limit, by default; the package's own are 800 and 2000.
 `KitsDemo:FileTools:MaxSearchLineChars`, the characters of each line `grep_search` shows, is 0 too (the package's is 300).
 `view_file` also reads several files in one call (`AbsolutePaths`, a `.pas` and its `.dfm`, for instance).
-So that the files already read stay in the requests of the turn, the demo sets
-`AITaskAgent:Conversation:SlidingWindowMaxTokens` to 150 000 (the framework's default is 8192) unless the configuration
-sets it: lower it for a model with a small context. With `claude-code` in `ToolMode` `InProcess`, Claude Code on its own
+So that the files already read stay in the requests of the turn, the demo turns the framework's
+sliding window off (`AITaskAgent:Conversation:UseSlidingWindow`, `true` in the framework, with 8192 tokens) unless the
+configuration sets it: past the model's context the provider answers with an error. With `claude-code` in `ToolMode` `InProcess`, Claude Code on its own
 does not show the model a tool result over about 50 000 characters (it saves it to a file, which the model cannot open
 here), so the demo sets the provider option `InProcessMaxResultSizeChars` to 500 000, the most Claude Code allows, on each
 request that does not carry it; `llm.json` is not edited. A value in the provider or the profile wins, and

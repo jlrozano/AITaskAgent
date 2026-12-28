@@ -49,12 +49,13 @@ public static class KitsDemoApp
         // The framework binds AITaskAgent:LlmProviders from IConfiguration: llm.json is one more source, reloaded when it changes.
         builder.Configuration.AddJsonFile(llmFile, optional: false, reloadOnChange: true);
 
-        // Each request sends the history the framework's sliding window keeps: 8192 tokens by default, which drops the files
-        // a turn read a moment ago. Raised here unless the configuration says otherwise (size it to the model's context).
-        const string window = "AITaskAgent:Conversation:SlidingWindowMaxTokens";
+        // The framework's sliding window drops the oldest messages once the history passes its budget, and with them the
+        // files a turn has read. Off here unless the configuration says otherwise: past the model's context the provider
+        // answers with an error, which is better than an answer built on part of what was read.
+        const string window = "AITaskAgent:Conversation:UseSlidingWindow";
         if (builder.Configuration[window] is null)
         {
-            builder.Configuration.AddInMemoryCollection([new(window, "150000")]);
+            builder.Configuration.AddInMemoryCollection([new(window, "false")]);
         }
 
         IServiceCollection services = builder.Services;

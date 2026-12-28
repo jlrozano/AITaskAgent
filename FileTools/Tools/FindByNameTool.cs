@@ -87,8 +87,8 @@ public sealed class FindByNameTool : BaseFileTool
         ValidatePath(resolvedDirectory);
 
         // Pagination
-        var skip = args.Skip ?? 0;
-        var take = args.Take ?? 50;
+        var skip = Math.Max(0, args.Skip ?? 0);
+        var take = args.Take is > 0 and var asked ? asked : 50; // 0 is "not set" for models
         if (take > 100) take = 100; // Hard limit
 
         await NotifyProgressAsync($"🔍 Searching for '{args.Pattern ?? "**/*"}' in '{resolvedDirectory}' (Page: {skip}-{skip + take})", context, cancellationToken);

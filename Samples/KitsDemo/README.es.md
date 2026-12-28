@@ -387,9 +387,9 @@ raíz es una por proceso (`FileToolsConfiguration` es estática): todas las sesi
 llamada) y `KitsDemo:FileTools:MaxLineChars` (caracteres por línea) valen 0, sin límite, por defecto; los del paquete son
 800 y 2000. `KitsDemo:FileTools:MaxSearchLineChars`, los caracteres de cada línea que enseña `grep_search`, también vale 0
 (el del paquete es 300). `view_file` lee además varios ficheros en una llamada (`AbsolutePaths`, un `.pas` y su `.dfm`,
-por ejemplo). Para que lo ya leído siga en las peticiones del turno, la demo pone
-`AITaskAgent:Conversation:SlidingWindowMaxTokens` en 150 000 (el defecto del framework es 8192) salvo que la configuración
-diga otra cosa: hay que bajarlo para un modelo de contexto pequeño. Con `claude-code` en `ToolMode` `InProcess`, Claude
+por ejemplo). Para que lo ya leído siga en las peticiones del turno, la demo desactiva la ventana deslizante del framework
+(`AITaskAgent:Conversation:UseSlidingWindow`, `true` en el framework, con 8192 tokens) salvo que la configuración diga otra
+cosa: si se pasa del contexto del modelo, el proveedor responde con un error. Con `claude-code` en `ToolMode` `InProcess`, Claude
 Code por sí solo no enseña al modelo un resultado de herramienta de más de unos 50 000 caracteres (lo guarda en un fichero
 que aquí el modelo no puede abrir), así que la demo pone la opción del proveedor `InProcessMaxResultSizeChars` a 500 000, el
 máximo que admite Claude Code, en cada petición que no la traiga; `llm.json` no se toca. Gana un valor puesto en el

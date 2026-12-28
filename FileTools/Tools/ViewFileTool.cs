@@ -66,11 +66,11 @@ public sealed class ViewFileTool : BaseFileTool
                     },
                     "EndLine": {
                         "type": "integer",
-                        "description": "Optional. Endline to view, 1-indexed as usual, inclusive. This value must be greater than or equal to StartLine."
+                        "description": "Optional. Endline to view, 1-indexed as usual, inclusive. Omitted or 0: to the end of the file. Otherwise it must be greater than or equal to StartLine."
                     },
                     "StartLine": {
                         "type": "integer",
-                        "description": "Optional. Startline to view, 1-indexed as usual, inclusive. This value must be less than or equal to EndLine."
+                        "description": "Optional. Startline to view, 1-indexed as usual, inclusive. Omitted or 0: from the first line."
                     }
                 }
             }
@@ -178,10 +178,10 @@ public sealed class ViewFileTool : BaseFileTool
             return $"{Header(resolvedPath)}\nTotal Lines: 0\n(The file is empty.)\n";
         }
 
-        // Default or specific range. Without EndLine the range runs to the end of the file, so a StartLine past it is
+        // Default or specific range. Without EndLine (or with 0, which models send for "not set") the range runs to the end of the file, so a StartLine past it is
         // "End of file reached." below, not a StartLine > EndLine error.
         int start = Math.Max(1, args.StartLine ?? 1);
-        int end = args.EndLine ?? Math.Max(totalLines, start);
+        int end = args.EndLine is > 0 ? args.EndLine.Value : Math.Max(totalLines, start);
 
         if (start > end) return "Error: StartLine cannot be greater than EndLine.";
 
