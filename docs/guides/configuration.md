@@ -395,8 +395,9 @@ silent empty string.
 
 ## Startup validation
 
-Binding `LlmEnvironment` is strict and **fails fast** at startup with an explicit message. There is
-no silent fallback to "whatever service happens to be registered".
+Binding `LlmEnvironment` is strict and **fails fast** with an explicit message. It happens when
+`IOptions<LlmEnvironment>` is first resolved, not at `AddAITaskAgent()` or `UseAITaskAgent()`: resolve it
+at startup to fail there. There is no silent fallback to "whatever service happens to be registered".
 
 | Mistake | Exception message (abridged) |
 |---------|------------------------------|
@@ -503,7 +504,7 @@ no pricing configured or either of its two prices is `null`. Cached prompt token
 | `Timeouts.DefaultPipelineTimeout` | `TimeSpan` | `01:00:00` | Yes — `PipelineOptions` |
 | `Timeouts.DefaultStepTimeout` | `TimeSpan` | `00:10:00` | Yes — `PipelineOptions` |
 | `Timeouts.DefaultToolTimeout` | `TimeSpan` | `-00:00:00.001` (`Timeout.InfiniteTimeSpan`: no limit) | Yes — opt-in limit per call of tools derived from `LlmTool` that set no `ExecutionTimeout`; zero or negative means no limit. On expiry the call fails with a `TimeoutException` returned to the model and the step goes on. Does not apply to MCP tools (`McpToolWrapper` implements `ITool`, not `LlmTool`): each of those calls is bounded by the server's `McpServerConfig.TimeoutSeconds` (30 by default) on every transport, `Stdio` included, and ends with the same kind of `TimeoutException` (on HTTP it is also the `HttpClient.Timeout`) |
-| `Conversation.MaxTokens` | `int` | `8192` | Partly — the transient `ConversationContext` registered in DI and the new conversation of `LlmPipelineContextFactory.CreateForConversationAsync` take it; the conversation of a context from `NewContext()` / `Create()` (the pipeline's default context) does not, and gets 4000, the `ConversationContext` constructor's default |
+| `Conversation.MaxTokens` | `int` | `8192` | Yes — the transient `ConversationContext` registered in DI and the conversations `LlmPipelineContextFactory` builds (`NewContext()` / `Create()`, the pipeline's default context, and `CreateForConversationAsync`); a `ConversationContext` constructed by hand defaults to 4000 |
 | `Conversation.UseBookmarks` | `bool` | `true` | Yes — the DI factory passes `config.Conversation`; constructing a `ConversationContext` by hand without `ConversationOptions` keeps the default |
 | `Conversation.UseSlidingWindow` | `bool` | `true` | Yes — copied into every `LlmRequest` by `BaseLlmStep` |
 | `Conversation.KeepFirstNMessages` | `int` | `2` | Yes — the DI factory passes `config.Conversation`; by hand without `ConversationOptions` it is 2 |

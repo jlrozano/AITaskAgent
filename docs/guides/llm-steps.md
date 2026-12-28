@@ -293,12 +293,14 @@ var step = new BaseLlmStep<LlmStringStepResult, LlmStringStepResult>(
 Things to keep in mind:
 
 - `SelectConversation` and `OnConversationCreated` run again after a provider fallback restarts the
-  invocation, so they must be idempotent.
+  invocation, so they must be idempotent. A turn resumed after a suspension does not run them, nor
+  `BuildUserMessage`; `BuildSystemMessage` and `ConfigureRequest` do run, to rebuild the request.
 - `ToolLimitDecision.FinalAnswer(prompt)` adds `prompt` as a user message and calls the model once
   more, in the same attempt, with `tool_choice: none`. `ToolLimitDecision.Fail` (or no hook) keeps the
   default behaviour: the iteration limit is an error and a loop cut is the answer.
 - Any exception thrown by a hook (other than a cancellation) is wrapped in a `StepHookException` that
-  names the hook and the step.
+  names the hook and the step. The `enrich*` hooks are the exception: their failures are logged and
+  ignored.
 - The same slots can be declared in YAML and JavaScript; see the guide below for those forms.
 
 For the full hook model (generic `StepHooks`, validators, YAML/JavaScript forms, error handling) see
@@ -312,7 +314,7 @@ Each provider call (not one refused by an open circuit breaker) records the metr
 `aitaskagent.llm.requests`, `aitaskagent.llm.tokens`, `aitaskagent.llm.cost` (USD) and
 `aitaskagent.llm.duration` (ms) on the `AITaskAgent.Pipeline` meter, and a successful call emits
 `LlmResponseEvent`. `LlmRequestEvent` is emitted once per round, on its first attempt (and again after a
-provider fallback), not on every retry or tool iteration. The step-level activity and `StepStarted`/`StepCompleted`
+provider fallback), not on every retry or tool iteration, and not on a turn resumed after a suspension. The step-level activity and `StepStarted`/`StepCompleted`
 events can be enriched (override, `Enrichable` or `Hooks`); the LLM request/response events have no
 enrichment point of their own. See [OpenTelemetry](opentelemetry.md).
 

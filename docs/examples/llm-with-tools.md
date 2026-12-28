@@ -218,14 +218,14 @@ var step = new TemplateLlmStep<LlmStringStepResult, LlmStringStepResult>(
     name: "Assistant",
     agent: agent,
     templateProvider: new FileTemplateProvider("./prompts"),
-    tools: ["calculator", "weather"]);
+    tools: ["calculator"]);
 ```
 
 An agent (`LlmAgent`) can also carry its own `Tools`, which a step that runs as it offers together with the step's.
 
 **Cost.** `LlmStringStepResult.CostUsd` is filled by `BaseLlmStep` from
 `LlmProvider.CalculateCost`, using the per-million prices declared in the provider's `Models`
-list. Without prices in configuration it stays null.
+list, unless the service reports a cost itself (`claude-code` does). Without either it stays null.
 
 **Loop bounds.** `MaxToolIterations` (default 5) caps the tool-calling loop. On top of that the
 step detects a model repeating the same calls with identical arguments and stops early — a

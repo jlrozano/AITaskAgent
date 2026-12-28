@@ -65,9 +65,9 @@ a host that loads it as a plugin compares it with what `Register` really registe
 See [Middlewares](middlewares.md) for the full chain, the two validation layers, and the four
 ways out of the retry loop.
 
-`FinalizeAsync` runs once, after the last attempt — success, final failure or suspension — never per
-attempt. The one exception: a cancellation during the wait between two attempts leaves the retry loop
-without calling it.
+`FinalizeAsync` runs once, after the last attempt — success, final failure, suspension or cancellation
+(also one that arrives during the wait between two attempts or while a validator runs) — never per
+attempt.
 The retry loop happens inside Observability's single call, so only the first attempt's
 `StepStartedEvent` comes from the middleware; the rest are emitted by `RetryMiddleware` itself.
 

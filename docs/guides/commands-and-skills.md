@@ -262,7 +262,8 @@ system) and files larger than `SkillLoadOptions.MaxResourceBytes` (256 KiB by de
 `SkillResourceException` whose message is written for the model.
 
 The list leaves out what a read would refuse (hidden entries, links) and is bounded: at most
-`SkillLoadOptions.MaxListedDepth` levels (6), at most `MaxScannedEntries` entries looked at (2000), and the folders of
+`SkillLoadOptions.MaxListedDepth` levels (6), at most `MaxScannedEntries` entries looked at (2000), at most
+`MaxListedResources` files listed (200), and the folders of
 `SkippedFolders` (`node_modules`, `bin`, `obj`, `__pycache__`, `venv`, `dist`, `target`) are not entered.
 
 ### Skills in an LLM step

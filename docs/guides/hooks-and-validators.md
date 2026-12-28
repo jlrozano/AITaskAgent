@@ -245,7 +245,7 @@ besides the generic ones. Assign an `LlmStepHooks` (not a plain `StepHooks`) to 
 |-------------|-----------------------|--------|------------|--------------|
 | `selectConversation` | `Func<SelectConversationArgs, Task>` | First attempt of each round, right after `GetConversationContext` | `args.UseHistory`: `true` = the context's shared conversation, `false` = a fresh empty one | Fatal, no retry, no fallback |
 | `onConversationCreated` | `Func<ConversationCreatedArgs, Task>` | First attempt of each round, after the conversation is chosen | Nothing (notification; receives the `ConversationContext`) | Fatal |
-| `buildUserMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round | `args.Message` (null or empty sends no user message) | Fatal |
+| `buildUserMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round | `args.Message` (null or empty: an empty user message is sent and the turn is not recorded in the conversation) | Fatal |
 | `buildSystemMessage` | `HookAround<BuildMessageArgs, string?>` (or after form) | First attempt of each round, while building the request | `args.Message` | Fatal |
 | `configureRequest` | `Func<ConfigureRequestArgs, LlmRequest>` | First attempt of each round, after the request is built and before the JSON response format is applied | The request (return it; `null` keeps the original) | Fatal |
 | `onToolLimit` | `Func<ToolLimitArgs, Task<ToolLimitDecision>>` | Each attempt whose tool loop ended without an answer | `ToolLimitDecision.Fail` or `ToolLimitDecision.FinalAnswer(prompt)` | Fatal |
@@ -254,7 +254,11 @@ besides the generic ones. Assign an `LlmStepHooks` (not a plain `StepHooks`) to 
 A *round* starts at attempt 1 of an invocation and again when a provider fallback resets the attempt counter. Retries
 inside a round reuse the request and only add the error feedback to the conversation, so the message builders and
 `configureRequest` do not run again on a retry. `selectConversation` and `onConversationCreated` must be idempotent:
-they run again after a fallback.
+they run again after a fallback. A turn resumed after a suspension is not a new round: `selectConversation`,
+`onConversationCreated` and `buildUserMessage` do not run again (nor is `LlmRequestEvent` sent); `buildSystemMessage`
+and `configureRequest` do, to rebuild the request. What `onConversationCreated` adds to the conversation is dropped
+when the turn ends, and it must not clear it (`History.Clear()` also removes the bookmark of the turn, and the step
+then fails when it finishes); to start empty, use `selectConversation`.
 
 - **`parseResponse`**: an `Error` with text, or a null `Result`, turns the attempt into a recoverable error and the step
   **retries** with that text as feedback, like a failed validator. An exception is fatal.
@@ -414,7 +418,8 @@ Consequences worth knowing:
 
 > [!NOTE]
 > A validator that throws ends the step: it is not retried. Return `(false, error)` when the model should get another
-> attempt with the error as feedback. An `OperationCanceledException` thrown by a validator is not caught and propagates.
+> attempt with the error as feedback. An `OperationCanceledException` thrown by a validator is not a validator failure: if the run's token is
+> cancelled it is handled as a cancellation (the step is finalized with it), otherwise it propagates.
 
 ---
 

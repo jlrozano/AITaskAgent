@@ -176,12 +176,14 @@ which is what gets persisted.
 
 - An exception from the handler does not fail the turn: the tag is replaced by
   `[Error processing tag {name}: {message}]`, the error is logged and (with `TagHandlerBase`) a failed
-  `TagCompletedEvent` is emitted. The model sees that placeholder in its history.
+  `TagCompletedEvent` is emitted. The model sees that placeholder in its history, unless it wrote the tag
+  in its reasoning, which is not kept.
 - A cancellation of the turn propagates. A cancellation the handler raises on its own (its own timeout)
   is treated as a handler failure.
 - If the model calls a tag's name as if it were a tool, the tool result it receives is the tag's
   `GetInstructions()` again, with a reminder to type the tag. If the tag already ran in that same
-  response, it is told instead that the action is done and must not be repeated.
+  response, it is told instead that the action is done and must not be repeated. This needs the step
+  to offer at least one tool: with tags only, the result is just `Error: No tools available`.
 
 ## Tags and the repeat detector
 

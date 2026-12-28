@@ -138,7 +138,8 @@ Built-in middleware for automatic retries with validation.
 
 ### Behavior
 
-1. Executes the step (emitting a `StepStartedEvent` for every attempt after the first)
+1. Executes the step (emitting a `StepStartedEvent` for every attempt after the first; none for the first
+   attempt after a provider fallback, which restarts the count)
 2. If it **throws** → the exception is fatal. No retry: the step is finalized and an error result
    is returned. A fallback switch is attempted first if the step implements `IFallbackable`, except for an
    `OperationCanceledException` thrown while the token is cancelled, which never asks for a fallback
@@ -223,7 +224,7 @@ RetryPolicy policy = new() { MaxAttempts = 4, InitialDelay = TimeSpan.FromMillis
 string body = await policy.ExecuteAsync(attempt => http.GetStringAsync(url, ct), logger, ct);
 ```
 
-`ExecuteAsync(Func<int, Task<T>> action, ILogger? logger = null, CancellationToken ct = default)` passes the attempt number (from 1) to the action,
+`ExecuteAsync(Func<int, Task<T>> action, ILogger? logger = null, CancellationToken cancellationToken = default)` passes the attempt number (from 1) to the action,
 retries while `attempt < MaxAttempts` and the predicate accepts the exception, and rethrows the last exception.
 
 **Where it applies.** The framework does not call `RetryPolicy.ExecuteAsync` itself. The LLM providers take a `RetryPolicy?` as an optional

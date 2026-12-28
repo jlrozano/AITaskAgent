@@ -21,7 +21,7 @@ model (JSON arguments, text results, error messages written as guidance for the 
 | `list_dir` | `ListDirTool` | yes | Lists the children of a directory (`DirectoryPath`; empty = the root). |
 | `find_by_name` | `FindByNameTool` | yes | Recursive glob search (`Pattern`, default `**/*`; `Extensions`, `Excludes`, `Directory`). Paginated with `Skip`/`Take` (50 results by default, at most 100). `.git`, `bin` and `obj` are always excluded. |
 | `grep_search` | `GrepSearchTool` | yes | Text or regex search (`Query`, `IsRegex`, `CaseInsensitive`, `SearchPath`, `Includes`). Returns JSON with `Filename`, `LineNumber`, `LineContent`; capped at 50 matches, each line cut to 300 characters. |
-| `view_file_outline` | `ViewFileOutlineTool` | yes | Outline of classes and functions: Roslyn for `.cs` files, a regular-expression outline for other extensions. |
+| `view_file_outline` | `ViewFileOutlineTool` | yes | Outline of classes and functions: Roslyn for `.cs` files, a regular-expression outline for `.py`, `.js`, `.ts`, `.jsx` and `.tsx`; other extensions answer that the outline is not supported. |
 | `view_code_item` | `ViewCodeItemTool` | yes | Shows named declarations (`File`, `NodePaths` such as `Order.Total` or `Order.total(int,String)` for an overload). C# is built in; other languages need an `ICodeItemLocator` (see below). |
 
 Tool arguments are matched case-insensitively and a few aliases are accepted (`path` for `DirectoryPath` or

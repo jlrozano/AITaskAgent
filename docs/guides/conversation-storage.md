@@ -261,8 +261,8 @@ registered `IPipelineContextStorage` when the run ends suspended and deletes it 
 completes without error. Without a registered storage it only logs a warning, and if `Save` fails the
 exception propagates. Details in [Human-in-the-Loop](human-in-the-loop.md#persisting-a-suspended-run).
 
-`MessageHistory.CopyFrom(other)` is available when you need to merge into an existing history
-instead of replacing the context.
+`MessageHistory.CopyFrom(other)` replaces the messages and bookmarks of an existing history with those of
+`other`, for when you must keep the same object. To append to it instead, use `AddMessages(other.Messages)`.
 
 ## See also
 

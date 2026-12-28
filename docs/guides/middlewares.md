@@ -113,6 +113,7 @@ its flow in a controlled way (see [Agent coordinator](agent-coordinator.md)).
 Terminal middleware that handles retry logic:
 
 1. Executes `step.ExecuteAsync(...)` — emitting a `StepStartedEvent` for every attempt after the first
+   (none for the first attempt after a provider fallback, which restarts the count)
 2. Runs structural validation (`result.ValidateAsync`)
 3. Runs semantic validation (`step.ValidateAsync`, which in `StepBase` runs `step.Validators` in order)
 4. If invalid and attempts remain, retries with the error text as feedback, after waiting
