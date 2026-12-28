@@ -325,8 +325,11 @@ The sections below are the detailed contract of the demo: tools, endpoints, even
 
 #### The turn
 
-`ChatEndpoints.cs` runs each turn as **one framework step** (`BaseLlmStep` + `Pipeline`) with its tool loop (at most 6
-iterations; at the limit a final answer is requested). Framework events become `chat-protocol/1`: `LlmResponseEvent`
+`ChatEndpoints.cs` runs each turn as **one framework step** (`BaseLlmStep` + `Pipeline`) with its tool loop (at most
+`KitsDemo:Chat:MaxToolIterations` iterations, 100 by default, within 1..1000; at the limit a final answer is requested).
+The same setting limits the principal, the agents and the agents created in the Agents tab. The Features panel can change
+it for the chat turn (empty: the server's). A long turn also has the framework's step timeout,
+`AITaskAgent:Timeouts:DefaultStepTimeout` (10 minutes by default). Framework events become `chat-protocol/1`: `LlmResponseEvent`
 (streaming) becomes `text.delta`/`thinking.delta`, `ToolStartedEvent`/`ToolCompletedEvent` become
 `tool.started`/`tool.completed` (with input, output, time and error). The step streams unless the profile or provider says
 `UseStreaming=false`.
@@ -341,6 +344,7 @@ The switches of the panel are saved in `localStorage`. What the server cares abo
 | Switch | What it does | Where |
 |---|---|---|
 | Tools (one by one) | The server offers the model only those checked: `options.tools = ["get_current_time", ...]` | server |
+| Tool iterations | Number field, empty by default with the server's limit as placeholder (`maxToolIterations` of `GET /api/chat/models`); travels as `options.maxToolIterations` and the server keeps it within 1..1000 | both |
 | Feedback level, tool calls, inspector, reasoning | `feedbackLevel`, `showToolCalls`, `toolInspector`, `showThinking` of `ChatView` (with a level chosen, the three switches are disabled: an explicit filter would win over the level) | client |
 | Attachments | Clip button of the message box («Attach files», the `attachments` of `ChatView`): uploads to `POST .../attachments`; the turn carries `options.attachments = [ids]` | both |
 | Model picker | Drop-down in the `toolbar` with the profiles and the `Models` of each provider; travels as `options.profile` (`options.role` accepted as alias) or `options.modelRef = { profileId, modelId }` (the same shape `turn.start` returns) | both |
@@ -364,6 +368,14 @@ relative paths resolve against it and a path outside it is refused, so `llm.json
 folder. They start unchecked in the Chat tab because they read and write on the server's disk. The shipped agents do
 not have them; an agent that lists them in its `tools:`, or one created with them, does. The root is one per process
 (`FileToolsConfiguration` is static): every session and agent shares the folder.
+
+**Whole files.** Here `view_file` reads a whole file in one call: `KitsDemo:FileTools:MaxViewLines` (lines per call) and
+`KitsDemo:FileTools:MaxLineChars` (characters per line) are 0, no limit, by default; the package's own are 800 and 2000.
+So that the files already read stay in the requests of the turn, the demo sets
+`AITaskAgent:Conversation:SlidingWindowMaxTokens` to 150 000 (the framework's default is 8192) unless the configuration
+sets it: lower it for a model with a small context. With `claude-code` in `ToolMode` `InProcess`, Claude Code itself does
+not show the model a tool result over 50 000 characters (it saves it to a file, which the model cannot open here): see
+[File tools](../../docs/guides/file-tools.md#other-settings).
 
 **`web_fetch` SSRF guard**: http(s) only, no credentials in the URL; it rejects loopback, private networks (10/8, 172.16/12,
 192.168/16, 100.64/10), link-local (169.254/16, cloud metadata included), multicast, reserved ranges and their IPv6

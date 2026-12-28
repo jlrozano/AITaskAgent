@@ -27,7 +27,8 @@ namespace KitsDemo.Agents;
 /// for the user before the coordinator puts it to rest, and <c>SimulatedDelayMs</c> (100) is the base pause of the
 /// scripted model. The coordinator step has a limit of its own, shorter than the run's (<see cref="CoordinatorTimeout"/>):
 /// when it expires the coordinator waits for what is running and closes the flow keeping its state, instead of
-/// leaving the run's limit to cut it with nothing saved.
+/// leaving the run's limit to cut it with nothing saved. The principal, the agents and the agents created have the
+/// tool-iteration limit of <c>KitsDemo:Chat:MaxToolIterations</c> (<see cref="ToolIterations"/>).
 /// <para>
 /// Agent creation (<c>KitsDemo:Agents:Creation:Enabled</c>, true by default; each flow may turn it off with its
 /// <c>creation</c> option) adds the agent creator (<c>agents/catalog/creator.md</c>) to the catalog and <c>launch_agent</c>
@@ -384,12 +385,12 @@ public sealed class AgentsDemoCatalog(ToolCatalog tools, IConfiguration configur
                 {
                     // Its instructions are those of its file; with creation on, the host adds how to use the creator (the
                     // step's part, after the agent's). No OnToolLimit hook: the loop cut by ask_user is the question itself.
-                    step.MaxToolIterations = 12;
+                    step.MaxToolIterations = ToolIterations.Configured(configuration);
                     step.SystemPrompt = creation is null ? null : prompts.PrincipalCreation;
                     return;
                 }
 
-                step.MaxToolIterations = 8;
+                step.MaxToolIterations = ToolIterations.Configured(configuration);
                 step.Hooks = new LlmStepHooks
                 {
                     // Only the iteration limit: a loop cut by ask_user or ask_coordinator is the question itself, and a
@@ -465,6 +466,7 @@ public sealed class AgentsDemoCatalog(ToolCatalog tools, IConfiguration configur
         Tools = tools.All,
         Skills = skills?.GetAllSkills() ?? [],
         AgentTimeout = stepTimeout,
+        AgentMaxToolIterations = ToolIterations.Configured(configuration),
     };
 
     /// <summary>

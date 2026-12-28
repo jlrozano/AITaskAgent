@@ -49,6 +49,14 @@ public static class KitsDemoApp
         // The framework binds AITaskAgent:LlmProviders from IConfiguration: llm.json is one more source, reloaded when it changes.
         builder.Configuration.AddJsonFile(llmFile, optional: false, reloadOnChange: true);
 
+        // Each request sends the history the framework's sliding window keeps: 8192 tokens by default, which drops the files
+        // a turn read a moment ago. Raised here unless the configuration says otherwise (size it to the model's context).
+        const string window = "AITaskAgent:Conversation:SlidingWindowMaxTokens";
+        if (builder.Configuration[window] is null)
+        {
+            builder.Configuration.AddInMemoryCollection([new(window, "150000")]);
+        }
+
         IServiceCollection services = builder.Services;
         services.AddAITaskAgent();
 
@@ -89,6 +97,11 @@ public static class KitsDemoApp
         string workspace = Path.GetFullPath(Path.Combine(dir, builder.Configuration["KitsDemo:FileTools:Directory"] is { Length: > 0 } configured ? configured : Path.Combine("App_Data", "workspace")));
         Directory.CreateDirectory(workspace);
         services.AddFileTools(workspace);
+
+        // view_file reads whole files here (reading legacy code in 800-line pieces wastes the model's calls): 0, the default,
+        // means no limit of lines per call or of characters per line. Process-wide too.
+        FileToolsConfiguration.MaxViewLines = Math.Max(0, builder.Configuration.GetValue<int?>("KitsDemo:FileTools:MaxViewLines") ?? 0);
+        FileToolsConfiguration.MaxViewLineChars = Math.Max(0, builder.Configuration.GetValue<int?>("KitsDemo:FileTools:MaxLineChars") ?? 0);
 
         // Chat tools: get_current_time, web_fetch, create_download and the file tools always; web_search only with a search engine configured
         // (KitsDemo:Search, see README). web_fetch returns at most KitsDemo:WebFetch:MaxChars characters of a page (12000).

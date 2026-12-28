@@ -36,6 +36,8 @@ export interface Features {
   model: string;
   /** Chosen reasoning for the turn: "" = what the profile (or the provider) has; otherwise a value of the service's reasoning option. */
   reasoning: string;
+  /** Tool-iteration limit of a turn, as typed: "" = the server's (KitsDemo:Chat:MaxToolIterations). */
+  maxToolIterations: string;
 }
 
 export const defaultFeatures: Features = {
@@ -60,6 +62,7 @@ export const defaultFeatures: Features = {
   customEmptyState: true,
   model: "",
   reasoning: "",
+  maxToolIterations: "",
 };
 
 const KEY = "kitsdemo.features";

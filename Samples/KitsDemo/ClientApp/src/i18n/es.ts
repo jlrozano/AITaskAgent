@@ -36,6 +36,8 @@ export const es: Dictionary = {
   "chat.empty.demoFile": "/demo fichero",
   "chat.tools": "Herramientas (servidor)",
   "chat.tools.noSearch": "No hay buscador configurado (KitsDemo:Search, ver README).",
+  "chat.maxToolIterations": "Iteraciones de herramientas",
+  "chat.maxToolIterations.hint": "Máximo de rondas de llamadas a herramientas de un turno (1-1000). Vacío: el del servidor (KitsDemo:Chat:MaxToolIterations).",
   "chat.toolsView": "Qué se ve de las herramientas",
   "chat.feedbackLevel": "Nivel de feedback",
   "chat.feedbackLevel.off": "sin nivel (casillas)",

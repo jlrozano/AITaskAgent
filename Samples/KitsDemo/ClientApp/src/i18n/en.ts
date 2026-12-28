@@ -37,6 +37,8 @@ export const en = {
   "chat.empty.demoFile": "/demo file",
   "chat.tools": "Tools (server)",
   "chat.tools.noSearch": "No search engine configured (KitsDemo:Search, see the README).",
+  "chat.maxToolIterations": "Tool iterations",
+  "chat.maxToolIterations.hint": "Most rounds of tool calls of a turn (1-1000). Empty: the server's (KitsDemo:Chat:MaxToolIterations).",
   "chat.toolsView": "What you see of the tools",
   "chat.feedbackLevel": "Feedback level",
   "chat.feedbackLevel.off": "no level (checkboxes)",
