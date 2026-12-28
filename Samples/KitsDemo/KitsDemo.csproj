@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\ClaudeCodeLlmService\ClaudeCodeLlmService.csproj" />
     <ProjectReference Include="..\..\CopilotCliLlmService\CopilotCliLlmService.csproj" />
     <ProjectReference Include="..\..\AITaskAgent.Extensions.Agents\AITaskAgent.Extensions.Agents.csproj" />
+    <ProjectReference Include="..\..\FileTools\FileTools.csproj" />
   </ItemGroup>
 
   <ItemGroup>

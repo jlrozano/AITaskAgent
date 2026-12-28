@@ -200,7 +200,7 @@ del framework (`BaseLlmStep` dentro de un `Pipeline`) con su bucle de herramient
 error.
 
 El panel **Funcionalidades** de la derecha enciende y apaga en caliente cada capacidad, desde cada herramienta (`get_current_time`, `web_fetch`,
-`web_search`, `create_download`) hasta el nivel de feedback, las llamadas a herramientas, el inspector y el razonamiento.
+`web_search`, `create_download` y las nueve de fichero, que salen desmarcadas) hasta el nivel de feedback, las llamadas a herramientas, el inspector y el razonamiento.
 También controla los adjuntos, de los que las imágenes y los PDF van al modelo mientras que los ficheros de texto se pegan en
 el mensaje, el selector de modelo, un selector de razonamiento que sustituye al del perfil solo en ese turno, y las opciones de
 Markdown. Ver [LLM steps](../../docs/guides/llm-steps.md), [Tools](../../docs/guides/tools.md) y
@@ -294,7 +294,7 @@ el typecheck), `DemoLanguage.cs` en el servidor y los textos del coordinador por
 | `KitsDemoApp.cs`, `Program.cs` | El anfitrión: `AddAITaskAgent()`, los nueve servicios LLM, los endpoints de llm-config sobre `llm.json` y los de chat, agentes y ficheros |
 | `ChatEndpoints.cs`, `Attachments.cs`, `DemoReply.cs` | La pestaña Chat: un paso del framework por turno, adjuntos, `/demo` |
 | `DemoLanguage.cs` | El idioma de cada petición, sacado de su cabecera `Accept-Language` (`es*` es español; lo demás, inglés) |
-| `Tools/` | `get_current_time`, `web_fetch` (con bloqueo anti-SSRF), `web_search` (Tavily o SearXNG), `create_download` |
+| `Tools/` | `get_current_time`, `web_fetch` (con bloqueo anti-SSRF), `web_search` (Tavily o SearXNG), `create_download`; las herramientas de fichero vienen del proyecto `FileTools` |
 | `FileEndpoints.cs`, `Tools/Downloads.cs` | Ficheros descargables: almacén, purga y `/api/files` |
 | `Agents/` | La pestaña Agentes: sesiones y ejecución en segundo plano (`AgentFlowSessions`), registro de eventos y SSE, traducción de eventos, redacción de secretos, catálogo (`AgentsDemoCatalog`), modelo de guion (`SimulatedAgentsLlm`), quién puede llamar a qué (`InvocationOverrides`, `InvocationEndpoints`), skills del usuario (`DemoSkillStore`) y modificaciones de agentes (`AgentOverrides`) |
 | `Agents/Prompts/` | Todas las instrucciones para los modelos, como ficheros `.md`; `workflows/*.yaml` son los planes que se ejecutan por nombre |
@@ -304,7 +304,7 @@ el typecheck), `DemoLanguage.cs` en el servidor y los textos del coordinador por
 
 **Piezas del framework que consume** (referencias de proyecto en `KitsDemo.csproj`): `AITaskAgent.Extensions.Llm.AspNetCore`,
 con los endpoints de configuración y que trae el núcleo, `AITaskAgent.Extensions.Agents`, con el coordinador, los comandos, las
-skills, el creador y el almacén de resultados, y los proveedores `OpenAILLmService` (OpenAI, Azure OpenAI y OpenRouter),
+skills, el creador y el almacén de resultados, `AITaskAgent.FileTools`, con las herramientas de fichero, y los proveedores `OpenAILLmService` (OpenAI, Azure OpenAI y OpenRouter),
 `OllamaLlmService`, `GeminiLlmService`, `ClaudeCodeLlmService` y `CopilotCliLlmService`. En el cliente, los dos kits se toman
 de su código fuente en `Web/chat` y `Web/llm-config` mediante alias de Vite (la demo se compila contra el código del repositorio, no contra los paquetes de npm), y el grafo del
 plan usa `@xyflow/react` y `@dagrejs/dagre`. Los únicos paquetes NuGet de terceros de la propia demo son SmartReader y
@@ -369,6 +369,14 @@ el servidor lo respeta; lo demás son props del kit:
 | `web_fetch(url)` | Descarga una página http(s) y devuelve su contenido principal en **Markdown**: [SmartReader](https://github.com/Strumenta/SmartReader) 0.12.0 (port de Mozilla Readability, Apache-2.0) elige el artículo y [ReverseMarkdown](https://github.com/mysticmind/reversemarkdown-net) 6.4.1 (MIT) lo convierte; sin artículo, pasa la página entera por ReverseMarkdown sin scripts ni estilos. Máx. 1 MB descargado, 15 s y `KitsDemo:WebFetch:MaxChars` caracteres de texto devueltos (12 000 por defecto); si corta, lo dice al final: `[Truncated: showing the first N of M characters.]` (`M+` si además la descarga se paró en 1 MB). |
 | `web_search(query)` | Solo se ofrece si hay buscador configurado (ver abajo). |
 | `create_download(name, content)` | Guarda un texto como fichero descargable de la sesión y devuelve solo JSON: `{"fileId","name","size","url"}` (`url` = `/api/files/{fileId}/{name}`). Ver *Ficheros descargables*. |
+| `view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`, `view_file_outline`, `view_code_item` | Las herramientas de fichero de `AITaskAgent.FileTools`, confinadas a una carpeta. Ver *Herramientas de fichero*. |
+
+**Herramientas de fichero**: `services.AddFileTools(carpeta)` las registra y el catálogo del chat las ofrece. La carpeta
+es `App_Data/workspace` bajo la carpeta de datos (`KitsDemo:FileTools:Directory`, relativa a la carpeta de datos o
+absoluta); las rutas relativas se resuelven contra ella y una ruta de fuera se rechaza, así que con la carpeta por
+defecto `llm.json` queda fuera de su alcance. En la pestaña Chat salen desmarcadas porque leen y escriben en el disco
+del servidor. Los agentes de serie no las tienen; sí un agente que las liste en sus `tools:` o uno creado con ellas. La
+raíz es una por proceso (`FileToolsConfiguration` es estática): todas las sesiones y agentes comparten la carpeta.
 
 **Anti-SSRF de `web_fetch`**: solo http(s), sin credenciales en la URL; rechaza loopback, redes privadas (10/8, 172.16/12,
 192.168/16, 100.64/10), link-local (169.254/16, incluida la metadata de la nube), multicast, reservadas e IPv6 equivalentes,
@@ -723,7 +731,7 @@ cuando la creación está activa, la plantilla `creator` del coordinador en `cre
 | `DELETE /api/invocation/{section}/{name}` | — | Restaura los interruptores de un elemento de serie y lo devuelve. `400 invocation.notRestorable` en un agente de la biblioteca, `400 invocation.flagsNotApplicable` en uno del sistema, `404 invocation.notFound` |
 | `GET /api/invocation/skills/{name}` | — | El elemento más `file` (`name`, `description`, `argumentHint`, `userInvocable`, `disableModelInvocation`, `body`), `resources` (los demás ficheros de su carpeta, de solo lectura), `warnings` del analizador y `original` (el fichero de serie que tapa una skill personalizada) |
 | `POST /api/invocation/skills` | `{ name, description, argumentHint?, userInvocable?, disableModelInvocation?, body }` | `201` con la ficha. `400 skills.invalid` (nombre fuera de minúsculas, dígitos y guiones simples, hasta 64; descripción vacía; fichero que el analizador rechaza), `409 skills.exists`, `413 skills.tooLarge` (`SKILL.md` de más de 256 KB) |
-| `PUT /api/invocation/skills/{name}/content` | igual que `POST` | La ficha; un `name` distinto renombra la carpeta. `400 skills.notEditable` en una skill de serie, y `404`, `409` y `413` como arriba |
+| `PUT /api/invocation/skills/{name}/content` | igual que `POST` | La ficha; un `name` distinto renombra la carpeta. `400 skills.notEditable` en una skill de serie, y `404`, `409` y `413` como arriba, y `500 skills.io` (no se pudo escribir la carpeta) |
 | `DELETE /api/invocation/skills/{name}/content` | — | `{ deleted, item }`: borra la carpeta del usuario, e `item` es la skill de serie que tapaba, si la había (es «Restaurar original»). `400 skills.notEditable` en una skill de serie |
 | `POST /api/invocation/skills/{name}/duplicate` | — | `201` con la ficha de la copia: la carpeta de serie (hasta 200 ficheros y 4 MB) copiada a la del usuario con los interruptores vigentes. `409 skills.exists` si ya está personalizada |
 | `GET /api/invocation/agents/{name}` | — | El elemento más `systemPrompt`, `tools`, `skills`, `mode`, `original` (`description`, `systemPrompt` y `profile` del fichero de serie cuando hay modificación) y `addedPrompts` |
@@ -1108,6 +1116,10 @@ límite llega como herramienta correcta con el error en el texto, que es lo que 
 cortada del principal llega como `principal.completed` con `ok: false`; las sesiones viven en memoria y nada sobrevive a un
 reinicio (tampoco un flujo en reposo); y un flujo en reposo cuyo contexto guardado ya no está termina con `flow.completed`
 (`reason: "error"`) cuando se intenta reanudar, y si era con un mensaje, ese mensaje arranca un flujo nuevo.
+
+Las herramientas de fichero comparten una carpeta entre todas las sesiones, y quien pueda abrir la página puede hacer
+que el modelo lea y escriba en ella. No apuntes `KitsDemo:FileTools:Directory` a una carpeta con secretos, como la de
+datos con su `llm.json`.
 
 Los endpoints de configuración leen y escriben secretos y aquí no tienen autenticación: es un ejemplo local en 127.0.0.1.
 Lo mismo vale para los editores de skills y agentes, que escriben ficheros desde el navegador. Solo escriben bajo

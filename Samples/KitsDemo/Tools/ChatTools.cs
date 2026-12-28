@@ -137,13 +137,13 @@ internal static class ToolArgs
 
 /// <summary>
 /// What the chat offers: the tools available in this host. <c>web_search</c> exists only with a search provider configured,
-/// and <c>create_download</c> only with a <see cref="DownloadStore"/>.
+/// <c>create_download</c> only with a <see cref="DownloadStore"/>, and the file tools only when the host passes them.
 /// </summary>
 public sealed class ToolCatalog
 {
     private readonly List<ITool> _tools;
 
-    public ToolCatalog(ISearchProvider? search, WebFetcher? fetcher = null, DownloadStore? downloads = null)
+    public ToolCatalog(ISearchProvider? search, WebFetcher? fetcher = null, DownloadStore? downloads = null, IEnumerable<ITool>? fileTools = null)
     {
         _tools = [new GetCurrentTimeTool(), new WebFetchTool(fetcher ?? new WebFetcher())];
         if (search is not null)
@@ -155,6 +155,8 @@ public sealed class ToolCatalog
         {
             _tools.Add(new CreateDownloadTool(downloads));
         }
+
+        _tools.AddRange(fileTools ?? []);
     }
 
     public IReadOnlyList<ITool> All => _tools;

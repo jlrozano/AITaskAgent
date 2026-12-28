@@ -2,9 +2,12 @@ using AITaskAgent.Agents;
 using AITaskAgent.ClaudeCode;
 using AITaskAgent.Configuration;
 using AITaskAgent.CopilotCli;
+using AITaskAgent.FileTools;
+using AITaskAgent.FileTools.Tools;
 using AITaskAgent.LLM.Abstractions;
 using AITaskAgent.LLM.Skills;
 using AITaskAgent.LLM.AspNetCore;
+using AITaskAgent.LLM.Tools.Abstractions;
 using AITaskAgent.Ollama;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -80,13 +83,20 @@ public static class KitsDemoApp
         services.AddSingleton(sp => new DownloadStore(sp.GetRequiredService<IOptions<DownloadOptions>>(), sp.GetService<TimeProvider>()));
         services.AddHostedService(sp => new DownloadPurgeService(sp.GetRequiredService<DownloadStore>(), sp.GetService<ILogger<DownloadPurgeService>>(), sp.GetService<TimeProvider>()));
 
-        // Chat tools: get_current_time, web_fetch and create_download always; web_search only with a search engine configured
+        // The framework's file tools (view_file, write_to_file, grep_search…), confined to one folder of its own
+        // (KitsDemo:FileTools:Directory relative to the data folder; App_Data/workspace by default). Never the data folder
+        // itself: llm.json and its API keys live there. The root is process-wide (FileToolsConfiguration is static).
+        string workspace = Path.GetFullPath(Path.Combine(dir, builder.Configuration["KitsDemo:FileTools:Directory"] is { Length: > 0 } configured ? configured : Path.Combine("App_Data", "workspace")));
+        Directory.CreateDirectory(workspace);
+        services.AddFileTools(workspace);
+
+        // Chat tools: get_current_time, web_fetch, create_download and the file tools always; web_search only with a search engine configured
         // (KitsDemo:Search, see README). web_fetch returns at most KitsDemo:WebFetch:MaxChars characters of a page (12000).
         services.AddSingleton(sp =>
         {
             IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
             WebFetcher fetcher = new(maxChars: configuration.GetValue<int?>("KitsDemo:WebFetch:MaxChars"));
-            return new ToolCatalog(SearchProviderFactory.Create(configuration), fetcher, sp.GetRequiredService<DownloadStore>());
+            return new ToolCatalog(SearchProviderFactory.Create(configuration), fetcher, sp.GetRequiredService<DownloadStore>(), sp.GetServices<ITool>().OfType<BaseFileTool>());
         });
 
         // Agents tab: the coordinator package (its registry of running flows and the agents each conversation creates), the

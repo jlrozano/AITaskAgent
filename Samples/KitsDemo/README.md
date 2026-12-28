@@ -194,7 +194,7 @@ scene) drawn as diagrams with copy, `.excalidraw` download, JSON view and full s
 reach the browser as `chat-protocol/1`: streamed text and reasoning, tool calls with input, output, time and error.
 
 The **Features** panel on the right switches every capability on and off live: each tool (`get_current_time`, `web_fetch`, `web_search`,
-`create_download`), the feedback level, tool calls, inspector and reasoning, attachments (images and PDF go to the model,
+`create_download` and the nine file tools, unchecked until you tick them), the feedback level, tool calls, inspector and reasoning, attachments (images and PDF go to the model,
 text files are pasted into the message), the model picker and a reasoning-level picker that overrides the profile for one
 turn only, and the Markdown options. See [LLM steps](../../docs/guides/llm-steps.md), [Tools](../../docs/guides/tools.md) and
 [Attachments](../../docs/guides/attachments.md).
@@ -282,7 +282,7 @@ typecheck), `DemoLanguage.cs` on the server and the per-language coordinator tex
 | `KitsDemoApp.cs`, `Program.cs` | The host: `AddAITaskAgent()`, the nine LLM services, the llm-config endpoints over `llm.json`, the chat, agents and files endpoints |
 | `ChatEndpoints.cs`, `Attachments.cs`, `DemoReply.cs` | The Chat tab: one framework step per turn, attachments, `/demo` |
 | `DemoLanguage.cs` | The language of each request, from its `Accept-Language` header (`es*` is Spanish, anything else English) |
-| `Tools/` | `get_current_time`, `web_fetch` (with SSRF guard), `web_search` (Tavily or SearXNG), `create_download` |
+| `Tools/` | `get_current_time`, `web_fetch` (with SSRF guard), `web_search` (Tavily or SearXNG), `create_download`; the file tools come from the `FileTools` project |
 | `FileEndpoints.cs`, `Tools/Downloads.cs` | Downloadable files: store, purge and `/api/files` |
 | `Agents/` | The Agents tab: sessions and background runner (`AgentFlowSessions`), event log and SSE, event translation, secret redaction, catalog (`AgentsDemoCatalog`), the scripted model (`SimulatedAgentsLlm`), who can call what (`InvocationOverrides`, `InvocationEndpoints`), user skills (`DemoSkillStore`) and agent overrides (`AgentOverrides`) |
 | `Agents/Prompts/` | Every instruction for the models, as `.md` files; `workflows/*.yaml` are the plans run by name |
@@ -292,7 +292,7 @@ typecheck), `DemoLanguage.cs` on the server and the per-language coordinator tex
 
 **Framework pieces it consumes** (project references in `KitsDemo.csproj`): `AITaskAgent.Extensions.Llm.AspNetCore` (the
 configuration endpoints, which bring the core), `AITaskAgent.Extensions.Agents` (coordinator, commands, skills, creator,
-result store), and the providers `OpenAILLmService` (OpenAI, Azure OpenAI and OpenRouter), `OllamaLlmService`,
+result store), `AITaskAgent.FileTools` (the file tools), and the providers `OpenAILLmService` (OpenAI, Azure OpenAI and OpenRouter), `OllamaLlmService`,
 `GeminiLlmService`, `ClaudeCodeLlmService` and `CopilotCliLlmService`. On the client, the two kits come from their sources
 in `Web/chat` and `Web/llm-config` through Vite aliases (the demo builds against the repository's sources, not the npm packages); the plan graph uses `@xyflow/react`
 and `@dagrejs/dagre`. The only third-party NuGet packages of the demo itself are SmartReader and ReverseMarkdown, for
@@ -356,6 +356,14 @@ The switches of the panel are saved in `localStorage`. What the server cares abo
 | `web_fetch(url)` | Downloads an http(s) page and returns its main content as **Markdown**: [SmartReader](https://github.com/Strumenta/SmartReader) 0.12.0 (port of Mozilla Readability, Apache-2.0) picks the article and [ReverseMarkdown](https://github.com/mysticmind/reversemarkdown-net) 6.4.1 (MIT) converts it; with no article, the whole page goes through ReverseMarkdown without scripts or styles. At most 1 MB downloaded, 15 s, and `KitsDemo:WebFetch:MaxChars` characters returned (12 000 by default); when it cuts, it says so at the end: `[Truncated: showing the first N of M characters.]` (`M+` if the download also stopped at 1 MB). |
 | `web_search(query)` | Offered only when a search engine is configured (see below). |
 | `create_download(name, content)` | Saves a text as a downloadable file of the session and returns only JSON: `{"fileId","name","size","url"}` (`url` = `/api/files/{fileId}/{name}`). See *Downloadable files*. |
+| `view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`, `view_file_outline`, `view_code_item` | The file tools of `AITaskAgent.FileTools`, confined to one folder. See *File tools*. |
+
+**File tools**: `services.AddFileTools(folder)` registers them and the chat's catalog offers them. The folder is
+`App_Data/workspace` under the data folder (`KitsDemo:FileTools:Directory`, relative to the data folder or absolute);
+relative paths resolve against it and a path outside it is refused, so `llm.json` stays out of reach with the default
+folder. They start unchecked in the Chat tab because they read and write on the server's disk. The shipped agents do
+not have them; an agent that lists them in its `tools:`, or one created with them, does. The root is one per process
+(`FileToolsConfiguration` is static): every session and agent shares the folder.
 
 **`web_fetch` SSRF guard**: http(s) only, no credentials in the URL; it rejects loopback, private networks (10/8, 172.16/12,
 192.168/16, 100.64/10), link-local (169.254/16, cloud metadata included), multicast, reserved ranges and their IPv6
@@ -700,7 +708,7 @@ creation is on, the coordinator's `creator` template for `creator`) are shown bu
 | `DELETE /api/invocation/{section}/{name}` | — | Restores a built-in item's switches and returns it. `400 invocation.notRestorable` for a library agent, `400 invocation.flagsNotApplicable` for a system agent, `404 invocation.notFound` |
 | `GET /api/invocation/skills/{name}` | — | The item plus `file` (`name`, `description`, `argumentHint`, `userInvocable`, `disableModelInvocation`, `body`), `resources` (the other files of its folder, read-only), `warnings` of the parser and `original` (the shipped file a customized skill hides) |
 | `POST /api/invocation/skills` | `{ name, description, argumentHint?, userInvocable?, disableModelInvocation?, body }` | `201` with the detail. `400 skills.invalid` (name outside lowercase letters, digits and single hyphens, up to 64; missing description; a file the parser refuses), `409 skills.exists`, `413 skills.tooLarge` (`SKILL.md` over 256 KB) |
-| `PUT /api/invocation/skills/{name}/content` | same as `POST` | The detail; a different `name` renames the folder. `400 skills.notEditable` for a shipped skill, `404`, `409`, `413` as above |
+| `PUT /api/invocation/skills/{name}/content` | same as `POST` | The detail; a different `name` renames the folder. `400 skills.notEditable` for a shipped skill, `404`, `409`, `413` as above, `500 skills.io` (the folder could not be written) |
 | `DELETE /api/invocation/skills/{name}/content` | — | `{ deleted, item }`: deletes the user's folder; `item` is the shipped skill it was hiding, if any (that is «Restore original»). `400 skills.notEditable` for a shipped skill |
 | `POST /api/invocation/skills/{name}/duplicate` | — | `201` with the copy's detail: the shipped folder (up to 200 files, 4 MB) copied to the user folder with the switches in effect. `409 skills.exists` if it is already customized |
 | `GET /api/invocation/agents/{name}` | — | The item plus `systemPrompt`, `tools`, `skills`, `mode`, `original` (`description`, `systemPrompt`, `profile` of the shipped file when there is an override) and `addedPrompts` |
@@ -1082,6 +1090,10 @@ limit arrives as a successful tool with the error in its text (that is what the 
 interrupted activation arrives as `principal.completed` with `ok: false`; sessions live in memory and nothing survives a
 restart (neither does a flow at rest); a flow at rest whose saved context is gone ends with `flow.completed`
 (`reason: "error"`) when resuming is attempted, and if it was a message, that message starts a new flow.
+
+The file tools share one folder between all sessions, and whoever can open the page can have the model read and
+write in it. Do not point `KitsDemo:FileTools:Directory` at a folder that holds secrets, such as the data folder with
+its `llm.json`.
 
 The configuration endpoints read and write secrets and have no authentication here: this is a local sample bound to
 127.0.0.1. The same goes for the skill and agent editors, which write files from the browser: they only write under
