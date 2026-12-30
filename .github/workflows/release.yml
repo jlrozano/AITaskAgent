@@ -1,7 +1,7 @@
 # Release: a tag v<version> (v0.1.0, v0.2.0-preview.1, ...) builds, tests and publishes that version of
 #   - the 16 NuGet packages (every project with <IsPackable>true</IsPackable>) to nuget.org, with their .snupkg symbols;
 #   - the npm kits @jlrozano/aitaskagent-chat (Web/chat) and @jlrozano/aitaskagent-llm-config (Web/llm-config) to npmjs.com.
-# The version comes from the tag only; the files keep 0.1.0. Secrets: NUGET_API_KEY and NPM_TOKEN. See docs/RELEASING.md.
+# The version comes from the tag only; the files keep 0.1.0. Secrets: NUGET_USER and NPM_TOKEN. See docs/RELEASING.md.
 name: Release
 
 on:
@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  # GitHub issues the OIDC token that nuget.org exchanges for a temporary API key (trusted publishing).
+  id-token: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -115,11 +117,19 @@ jobs:
           name: nuget-packages-${{ env.VERSION }}
           path: artifacts/nuget
 
+      # Trusted publishing: the key lasts one hour and is good for one login, so it is requested right before the push.
+      # NUGET_USER is the nuget.org profile name, not the email address.
+      - name: Log in to nuget.org
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       # The .snupkg next to each .nupkg is pushed to the symbol server by the same command.
       - name: Publish to nuget.org
         run: >
           dotnet nuget push "artifacts/nuget/*.nupkg"
-          --api-key "${{ secrets.NUGET_API_KEY }}"
+          --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
 
