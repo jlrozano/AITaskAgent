@@ -456,20 +456,23 @@ public class OpenAILlmService : ILlmService, IDisposable
         if (request.Stop?.Count > 0)
             body["stop"] = new JArray(request.Stop);
 
-        if (request.ResponseFormat?.Type == ResponseFormatType.JsonObject)
+        if (request.ResponseFormat is { Type: ResponseFormatType.JsonObject, JsonSchema: null })
         {
-            body["response_format"] = request.ResponseFormat.JsonSchema == null
-                ? new JObject { ["type"] = "json_object" }
-                : new JObject
+            body["response_format"] = new JObject { ["type"] = "json_object" };
+        }
+        else if (request.ResponseFormat is { Type: ResponseFormatType.JsonObject, JsonSchema: { } jsonSchema })
+        {
+            var (schema, strict) = StrictJsonSchema.For(jsonSchema);
+            body["response_format"] = new JObject
+            {
+                ["type"] = "json_schema",
+                ["json_schema"] = new JObject
                 {
-                    ["type"] = "json_schema",
-                    ["json_schema"] = new JObject
-                    {
-                        ["name"]   = "custom_schema",
-                        ["strict"] = true,
-                        ["schema"] = JObject.Parse(request.ResponseFormat.JsonSchema.ToJson())
-                    }
-                };
+                    ["name"]   = "custom_schema",
+                    ["strict"] = strict,
+                    ["schema"] = schema
+                }
+            };
         }
 
         if (request.Tools?.Count > 0)

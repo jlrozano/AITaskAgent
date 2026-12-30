@@ -164,16 +164,19 @@ public class OpenAIResponsesLlmService : OpenAILlmService
             }));
 
         var text = new JObject();
-        if (request.ResponseFormat?.Type == ResponseFormatType.JsonObject)
-            text["format"] = request.ResponseFormat.JsonSchema == null
-                ? new JObject { ["type"] = "json_object" }
-                : new JObject
-                {
-                    ["type"] = "json_schema",
-                    ["name"] = "custom_schema",
-                    ["strict"] = true,
-                    ["schema"] = JObject.Parse(request.ResponseFormat.JsonSchema.ToJson())
-                };
+        if (request.ResponseFormat is { Type: ResponseFormatType.JsonObject, JsonSchema: null })
+            text["format"] = new JObject { ["type"] = "json_object" };
+        else if (request.ResponseFormat is { Type: ResponseFormatType.JsonObject, JsonSchema: { } jsonSchema })
+        {
+            var (schema, strict) = StrictJsonSchema.For(jsonSchema);
+            text["format"] = new JObject
+            {
+                ["type"] = "json_schema",
+                ["name"] = "custom_schema",
+                ["strict"] = strict,
+                ["schema"] = schema
+            };
+        }
         if (request.Options.GetValue("verbosity", StringComparison.OrdinalIgnoreCase) is { Type: JTokenType.String } verbosity)
             text["verbosity"] = verbosity.DeepClone();
         if (text.HasValues) body["text"] = text;

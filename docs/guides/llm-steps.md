@@ -456,7 +456,9 @@ For typed results, the step:
 2. Uses native structured output when `Inference.JsonSupport` is `true` — the profile's (or the
    active fallback's) when it sets it, else the provider's;
    otherwise it injects the schema into the system prompt (no JSON mode is requested)
-3. Deserializes the response; a parse failure is a recoverable error, retried with the parse error
+3. Leaves out the properties the schema does not require and the model wrote as `null` (in the strict mode of some
+   providers a model cannot omit them), so they keep the value the type gives them
+4. Deserializes the response; a parse failure is a recoverable error, retried with the parse error
    as feedback. The parsed value is **not** validated against the schema — the schema only guides
    the model — so add structural or semantic validation if you need its constraints enforced
 

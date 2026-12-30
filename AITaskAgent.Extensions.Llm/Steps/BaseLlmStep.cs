@@ -981,7 +981,7 @@ public abstract partial class BaseLlmStep(
             }
             else
             {
-                var cleanContent = LlmHelpers.CleanJsonResponse(content);
+                var cleanContent = OptionalNulls.Remove(LlmHelpers.CleanJsonResponse(content), Schema);
                 if (Logger.IsEnabled(LogLevel.Debug))
                 {
                     Logger.LogDebug("Parsing JSON response as {Type}", ValueType.Name);

@@ -130,9 +130,13 @@ Set them in the provider's or the profile's `Inference`; the profile wins.
 | `Stop` | `stop` | Not sent |
 | `UseMaxCompletionTokens` | See `MaxTokens` | Not used |
 | `UseStreaming` | Streamed call (`stream_options.include_usage` is requested so usage arrives) | Streamed call (SSE events) |
-| `JsonSupport` | Native structured output: `response_format` `json_schema` (strict) or `json_object` | `text.format` with the same shapes |
+| `JsonSupport` | Native structured output: `response_format` `json_schema` or `json_object`; strict unless the schema has something strict mode cannot express (see below) | `text.format` with the same shapes |
 | `RequestTimeoutSeconds` | Per-attempt limit of a non-streaming call, default 300; 0 or less: no limit | Same |
 | `StreamingInactivityTimeoutSeconds` | Longest wait for the next line of a stream (also for the response headers, the opening of the body and the error body of a non-2xx answer), default 120; 0 or less: no limit | Same |
+
+Strict mode refuses a schema with optional properties, so the ones the step leaves out of `required` are sent as required and nullable,
+and `default` is not sent; the step reads the null the model writes there as a property that did not come. A schema with a dictionary or
+with an object whose properties are not known goes with `strict: false`: the model is guided by it and not held to it.
 
 A model name "looks like a reasoning model" when it contains `gpt-5` or `gpt-6`, or has an o-series
 name (`o` and a digit) at the start or after a separator (`o3`, `openai/o4-mini`; not `gpt-4o`).
