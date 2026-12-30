@@ -125,13 +125,15 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      # The .snupkg next to each .nupkg is pushed to the symbol server by the same command.
+      # One push per package, with the shell expanding the list: on Windows `dotnet nuget push` does not expand a wildcard written
+      # with forward slashes. The .snupkg next to each .nupkg is pushed to the symbol server by the same command.
       - name: Publish to nuget.org
-        run: >
-          dotnet nuget push "artifacts/nuget/*.nupkg"
-          --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          for package in artifacts/nuget/*.nupkg; do
+            dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
 
       - name: Publish to npm
         env:
