@@ -3,7 +3,7 @@ namespace KitsDemo;
 /// <summary>
 /// The fixed answer of <c>/demo</c>: every block the chat renders, with no model call. The mermaid diagrams (a small one with classDef, a big flow, a long sequence and a
 /// state diagram, to try fit, zoom and pan) need react-super-mermaid + mermaid + svg-pan-zoom (or @streamdown/mermaid) and the
-/// highlighting needs @streamdown/code (the client loads both through <c>@aitaskagent/chat/rich</c>).
+/// highlighting needs @streamdown/code (the client loads both through <c>@jlrozano/aitaskagent-chat/rich</c>).
 /// </summary>
 public static class DemoReply
 {
@@ -68,8 +68,8 @@ public static class DemoReply
 
         | Kit | Package | Role |
         |---|---|---|
-        | Chat | `@aitaskagent/chat` | the conversation (chat-protocol/1) |
-        | LLM config | `@aitaskagent/llm-config` | providers, models and profiles |
+        | Chat | `@jlrozano/aitaskagent-chat` | the conversation (chat-protocol/1) |
+        | LLM config | `@jlrozano/aitaskagent-llm-config` | providers, models and profiles |
 
         ## Mermaid
 

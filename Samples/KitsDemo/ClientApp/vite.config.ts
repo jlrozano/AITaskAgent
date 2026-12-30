@@ -11,11 +11,11 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: [
-      { find: /^@aitaskagent\/chat\/chat\.css$/, replacement: resolve(chat, "chat.css") },
-      { find: /^@aitaskagent\/chat\/rich$/, replacement: resolve(chat, "rich.ts") },
-      { find: /^@aitaskagent\/chat$/, replacement: resolve(chat, "index.ts") },
-      { find: /^@aitaskagent\/llm-config\/llm-config\.css$/, replacement: resolve(llmConfig, "llm-config.css") },
-      { find: /^@aitaskagent\/llm-config$/, replacement: resolve(llmConfig, "index.ts") },
+      { find: /^@jlrozano\/aitaskagent-chat\/chat\.css$/, replacement: resolve(chat, "chat.css") },
+      { find: /^@jlrozano\/aitaskagent-chat\/rich$/, replacement: resolve(chat, "rich.ts") },
+      { find: /^@jlrozano\/aitaskagent-chat$/, replacement: resolve(chat, "index.ts") },
+      { find: /^@jlrozano\/aitaskagent-llm-config\/llm-config\.css$/, replacement: resolve(llmConfig, "llm-config.css") },
+      { find: /^@jlrozano\/aitaskagent-llm-config$/, replacement: resolve(llmConfig, "index.ts") },
     ],
     // The kit sources live outside this folder: they must use this app's React, not the one in their own node_modules.
     dedupe: ["react", "react-dom"],

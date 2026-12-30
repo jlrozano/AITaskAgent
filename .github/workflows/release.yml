@@ -1,6 +1,6 @@
 # Release: a tag v<version> (v0.1.0, v0.2.0-preview.1, ...) builds, tests and publishes that version of
 #   - the 16 NuGet packages (every project with <IsPackable>true</IsPackable>) to nuget.org, with their .snupkg symbols;
-#   - the npm kits @aitaskagent/chat (Web/chat) and @aitaskagent/llm-config (Web/llm-config) to npmjs.com.
+#   - the npm kits @jlrozano/aitaskagent-chat (Web/chat) and @jlrozano/aitaskagent-llm-config (Web/llm-config) to npmjs.com.
 # The version comes from the tag only; the files keep 0.1.0. Secrets: NUGET_API_KEY and NPM_TOKEN. See docs/RELEASING.md.
 name: Release
 

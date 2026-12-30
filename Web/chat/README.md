@@ -1,19 +1,19 @@
-# @aitaskagent/chat
+# @jlrozano/aitaskagent-chat
 
-Reusable React 19 chat that consumes the `chat-protocol/1` protocol (SSE). It is a generic AITaskAgent component: it knows nothing about any particular host; the only thing it needs from one is the `HostAdapter`. MIT license, published to npm as `@aitaskagent/chat` (see [Install](#install)).
+Reusable React 19 chat that consumes the `chat-protocol/1` protocol (SSE). It is a generic AITaskAgent component: it knows nothing about any particular host; the only thing it needs from one is the `HostAdapter`. MIT license, published to npm as `@jlrozano/aitaskagent-chat` (see [Install](#install)).
 
-- Protocol contract: [`schema/chat-protocol.schema.json`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/schema/chat-protocol.schema.json) (shipped in the package, importable as `@aitaskagent/chat/schema`).
-- Entry points: `@aitaskagent/chat` (`dist/index.js`, built from `src/index.ts`) and the optional `@aitaskagent/chat/mermaid` and `@aitaskagent/chat/rich` (see [Markdown and Mermaid](#markdown-and-mermaid)). Styles: `@aitaskagent/chat/chat.css`. The `src/…` files named below are in the repository, not in the package.
+- Protocol contract: [`schema/chat-protocol.schema.json`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/schema/chat-protocol.schema.json) (shipped in the package, importable as `@jlrozano/aitaskagent-chat/schema`).
+- Entry points: `@jlrozano/aitaskagent-chat` (`dist/index.js`, built from `src/index.ts`) and the optional `@jlrozano/aitaskagent-chat/mermaid` and `@jlrozano/aitaskagent-chat/rich` (see [Markdown and Mermaid](#markdown-and-mermaid)). Styles: `@jlrozano/aitaskagent-chat/chat.css`. The `src/…` files named below are in the repository, not in the package.
 - Runtime dependencies: `react`/`react-dom` 19 (peer) and `streamdown` 2.7.0 (safe Markdown). `@streamdown/mermaid` 1.0.3 (diagrams, legacy block), `@streamdown/code` 2.0.1 (Shiki code highlighting) and the Mermaid viewer trio `react-super-mermaid` ^0.28 + `mermaid` >=10 <12 + `svg-pan-zoom` ^3.6 are **optional** peers.
 
 ## Install
 
 ```bash
-npm install @aitaskagent/chat@next react react-dom
+npm install @jlrozano/aitaskagent-chat@next react react-dom
 ```
 
 `0.1.0-preview.1` is a prerelease, published under the npm `next` dist-tag, so it has to be asked for by tag (`@next`) or by
-version (`@0.1.0-preview.1`); a plain `npm install @aitaskagent/chat` only resolves once a stable version is on `latest`. React
+version (`@0.1.0-preview.1`); a plain `npm install @jlrozano/aitaskagent-chat` only resolves once a stable version is on `latest`. React
 and React DOM 19 are peers, `streamdown` (which draws the Markdown) comes as a dependency, and the Mermaid and
 code-highlighting extras are optional peers (see [Markdown and Mermaid](#markdown-and-mermaid)).
 
@@ -33,8 +33,8 @@ code-highlighting extras are optional peers (see [Markdown and Mermaid](#markdow
 ## Minimal integration
 
 ```tsx
-import { ChatClient, ChatView, useChat, type HostAdapter } from "@aitaskagent/chat";
-import "@aitaskagent/chat/chat.css";
+import { ChatClient, ChatView, useChat, type HostAdapter } from "@jlrozano/aitaskagent-chat";
+import "@jlrozano/aitaskagent-chat/chat.css";
 
 const client = new ChatClient({
   baseUrl: `/api/assistant/chat/sessions/${sessionId}`, // no trailing slash
@@ -158,7 +158,7 @@ Real events are validated against `schema/chat-protocol.schema.json`.
 ## Customizing
 
 ```tsx
-import { createRenderers, defaultRenderers } from "@aitaskagent/chat";
+import { createRenderers, defaultRenderers } from "@jlrozano/aitaskagent-chat";
 
 const renderers = createRenderers({ ...defaultRenderers, proposal: MyProposal }); // key = Part.type (plus `toolGroup`)
 <ChatView chat={chat} renderers={renderers} labels={{ /* your own texts */ }} />
@@ -170,7 +170,7 @@ The texts are English by default. The kit also exports the Spanish set, `labelsE
 `defaultLabels`). To show the kit in Spanish, give it to the view and to the client:
 
 ```tsx
-import { ChatClient, ChatView, labelsEs } from "@aitaskagent/chat";
+import { ChatClient, ChatView, labelsEs } from "@jlrozano/aitaskagent-chat";
 
 const client = new ChatClient({ baseUrl: "/api/chat", labels: labelsEs }); // texts the client writes itself
 <ChatView chat={chat} labels={labelsEs} />;
@@ -255,28 +255,28 @@ A single rule: **the wheel scrolls the thread; zooming with the wheel needs Ctrl
 The assistant's text is drawn with [Streamdown](https://github.com/vercel/streamdown) (no renderer of its own): it tolerates unclosed blocks while text is arriving and receives `isAnimating` (turn in progress and last part of the message). Unclosed markers (`**`, `***`, a backtick) are closed only while that part is arriving; a finished text is drawn as written, so a literal `***` (a redacted secret, for example) does not gain another one at the end. The host adds its own pieces **without replacing** the `text` renderer:
 
 ```tsx
-import { loadMermaidPlugin } from "@aitaskagent/chat/mermaid"; // optional: requires installing @streamdown/mermaid
+import { loadMermaidPlugin } from "@jlrozano/aitaskagent-chat/mermaid"; // optional: requires installing @streamdown/mermaid
 import type { DiagramPlugin } from "streamdown";               // a dependency of the kit
 const [mermaid, setMermaid] = useState<DiagramPlugin | null>(null);
 useEffect(() => { void loadMermaidPlugin().then(setMermaid); }, []);   // null if the package is not there
 <ChatView chat={chat} markdown={{ plugins: mermaid ? { mermaid } : undefined, components: { /* a, code… */ }, rehypePlugins: [myCitation] }} />
 ```
 
-- **Ready-made rich entry (optional)**: `@aitaskagent/chat/rich` exports `loadRichMarkdown(options?)`, which returns the `MarkdownOptions` with Mermaid **and** code highlighting already assembled (every Shiki language: json, yaml, sql, csharp, typescript, python, bash, powershell, xml, html, css, diff…). Mermaid comes as the kit's viewer (`plugins.renderers`, see below) plus Streamdown's block (`plugins.mermaid`) when each is installed. Like `/mermaid`, `index.ts` never imports it, and each piece is loaded with a deferred `import()`: a missing package is skipped without error (with no Mermaid at all the block stays plain code). `loadCodePlugin(shikiTheme?)` is exported too.
+- **Ready-made rich entry (optional)**: `@jlrozano/aitaskagent-chat/rich` exports `loadRichMarkdown(options?)`, which returns the `MarkdownOptions` with Mermaid **and** code highlighting already assembled (every Shiki language: json, yaml, sql, csharp, typescript, python, bash, powershell, xml, html, css, diff…). Mermaid comes as the kit's viewer (`plugins.renderers`, see below) plus Streamdown's block (`plugins.mermaid`) when each is installed. Like `/mermaid`, `index.ts` never imports it, and each piece is loaded with a deferred `import()`: a missing package is skipped without error (with no Mermaid at all the block stays plain code). `loadCodePlugin(shikiTheme?)` is exported too.
 
   ```tsx
-  import { loadRichMarkdown } from "@aitaskagent/chat/rich"; // optional: @streamdown/mermaid and/or @streamdown/code installed
-  import type { MarkdownOptions } from "@aitaskagent/chat";
+  import { loadRichMarkdown } from "@jlrozano/aitaskagent-chat/rich"; // optional: @streamdown/mermaid and/or @streamdown/code installed
+  import type { MarkdownOptions } from "@jlrozano/aitaskagent-chat";
   const [md, setMd] = useState<MarkdownOptions>({});
   useEffect(() => { void loadRichMarkdown().then(setMd); }, []);
   <ChatView chat={chat} markdown={md} />
   ```
 
 - `markdown` (`MarkdownOptions`) also goes in `RendererContext.markdown` if `MessageList` is used directly. Fields: `plugins` (`mermaid`, `code`, `math`, `cjk`, `renderers`), `components`, `rehypePlugins`, `mermaidTheme` (`auto` by default: derived from the text color the chat inherits; for the kit's viewer it is the initial theme when `mermaidViewer.defaultTheme` is not set) `mermaidViewer` (options of the kit's Mermaid viewer, below), `excalidraw` (`false`, or `{ maxHeight }`: Excalidraw diagram viewer, below), `codeMaxHeight`, `prettyJson` and `prettyXml` (code blocks, below) and `imagePrefixes` (same-origin path prefixes whose markdown images are drawn; see Security).
-- **Optional Mermaid**: `@streamdown/mermaid` is `peerDependenciesMeta.optional`; `index.ts` does not import it (only `@aitaskagent/chat/mermaid` does, with a deferred `import()`). Without the plugin, a ```mermaid block stays a code block. Invalid diagram: a code block with the message (label `mermaidError`) and the source; never an empty gap. Unclosed block while streaming: not drawn until it closes.
+- **Optional Mermaid**: `@streamdown/mermaid` is `peerDependenciesMeta.optional`; `index.ts` does not import it (only `@jlrozano/aitaskagent-chat/mermaid` does, with a deferred `import()`). Without the plugin, a ```mermaid block stays a code block. Invalid diagram: a code block with the message (label `mermaidError`) and the source; never an empty gap. Unclosed block while streaming: not drawn until it closes.
 - **Tables**: shown whole. Streamdown caps a table box at 300px inline and relies on Tailwind's `overflow-y-auto` to scroll it; the kit ships no Tailwind, so a taller table spilled over the text after it. The kit disables that cap (`tableMaxHeight={0}`); set `--atc-table-max-height` (any CSS length) on the chat to cap them again, with the scroll inside the box.
 - **Code blocks** (`src/renderers/CodeBlock.tsx`, replaces Streamdown's `components.code` in the `text` renderer; a host `components.code` still wins; `mermaid` and languages with a custom renderer keep Streamdown's path): the body scrolls vertically and horizontally above `--atc-code-max-height` (default `24rem`; `MarkdownOptions.codeMaxHeight` sets it per chat as a number in px or any CSS length; Streamdown's inline 400px is disabled), with the header (language) and the buttons fixed on top. Buttons once the block is closed: **Copy** (copies what is shown) and, from 12 lines, **Expand** in the kit's modal without height limit. Formatting only when the block closes (never while streaming, to avoid jumps) and only lossless: `prettyJson` (default on) indents a JSON object/array with 2 spaces if `JSON.stringify(JSON.parse(x))` gives back the same text without whitespace (huge integers, `1.50`, unicode escapes or duplicated keys leave it as is); `prettyXml` (default on) indents a well-formed XML that arrives in **one line** (tags only; text stays beside its tag; mixed content or malformed XML is left as is). HTML and CSS are **not** reformatted (no lightweight reliable formatter: HTML is not well-formed XML and a CSS splitter breaks on strings, `url()` and comments). Copy copies the formatted text. Shiki's per-line `display: block` is kept; line numbers are not shown (Streamdown draws them with Tailwind classes the kit does not ship), as before.
-- **Mermaid viewer (default of `loadRichMarkdown`)**: `loadMermaidViewer(options?)` in `@aitaskagent/chat/mermaid` returns a Streamdown custom renderer for the `mermaid` language (`plugins.renderers`; it wins over `plugins.mermaid`), or `null` if `react-super-mermaid` or Mermaid is missing. It is built on [react-super-mermaid](https://github.com/markku636/react-super-mermaid) (MIT; peers `mermaid` MIT and `svg-pan-zoom` BSD-2-Clause, no runtime dependencies of its own): its `colorful` and `sketch` (Excalidraw) themes, svg-pan-zoom with pinch, in-diagram search, `%% @tip` hover tips and SVG/PNG export. The three packages are loaded with deferred `import()` (in KitsDemo the library is a separate ~374 kB / 115 kB gzip chunk, mermaid its own chunks); without `svg-pan-zoom` the diagram is shown fitted but without zoom. Mermaid comes from the `mermaid` package or, if it is not installed, from the one `@streamdown/mermaid` brings. The library's CDN loading is never used. What the kit adds around it (`src/MermaidViewer.tsx`):
+- **Mermaid viewer (default of `loadRichMarkdown`)**: `loadMermaidViewer(options?)` in `@jlrozano/aitaskagent-chat/mermaid` returns a Streamdown custom renderer for the `mermaid` language (`plugins.renderers`; it wins over `plugins.mermaid`), or `null` if `react-super-mermaid` or Mermaid is missing. It is built on [react-super-mermaid](https://github.com/markku636/react-super-mermaid) (MIT; peers `mermaid` MIT and `svg-pan-zoom` BSD-2-Clause, no runtime dependencies of its own): its `colorful` and `sketch` (Excalidraw) themes, svg-pan-zoom with pinch, in-diagram search, `%% @tip` hover tips and SVG/PNG export. The three packages are loaded with deferred `import()` (in KitsDemo the library is a separate ~374 kB / 115 kB gzip chunk, mermaid its own chunks); without `svg-pan-zoom` the diagram is shown fitted but without zoom. Mermaid comes from the `mermaid` package or, if it is not installed, from the one `@streamdown/mermaid` brings. The library's CDN loading is never used. What the kit adds around it (`src/MermaidViewer.tsx`):
   - **Fit on load**: the inline frame gets the height of the diagram fitted to the width (never above 100 %), capped at `maxHeight` (default min(560 px, 70 % of the window), never below 200 px); above the cap the fit reduces it further, so the whole diagram is visible, never clipped. It refits when the width or the theme changes, unless the user zoomed or dragged (then the view is kept).
   - **Toolbar in the kit's language** (labels `mermaid*` in `labels.ts`; the library's own toolbar has fixed Chinese texts, so it is used with `toolbar={false}` and driven through its ref and the svg-pan-zoom instance): −, percentage (of the real size), +, Fit, 100 % · search · theme selector · show/hide source · copy source · download SVG/PNG · fullscreen.
   - **Wheel (decision)**: inline, the plain wheel scrolls the chat thread (the kit rule) and Ctrl/Cmd + wheel zooms at the pointer (a trackpad pinch arrives that way); in fullscreen there is no thread below, so the plain wheel zooms. Drag with mouse or finger pans; two-finger pinch zooms; double click fits. Keyboard with the frame focused: arrows pan (Shift: longer), + / − zoom, 0 fits, 1 is 100 %.

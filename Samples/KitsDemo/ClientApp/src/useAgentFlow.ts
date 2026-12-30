@@ -2,7 +2,7 @@
 // per session. The kit's `useChat`/`ChatClient` are one-turn-per-POST, so this hook replaces them: it owns the EventSource,
 // reduces the contract events (agentFlow.ts) and hands the thread back with the shape of `UseChat`, ready for `<ChatView>`.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { UseChat } from "@aitaskagent/chat";
+import type { UseChat } from "@jlrozano/aitaskagent-chat";
 import { t as tr } from "./i18n/index.ts";
 import { apiFetch } from "./api.ts";
 import { FLOW_EVENT_TYPES, agentFlowReducer, initialAgentFlow, isPrincipalQuestionCallId, parseFlowEvent, parseQuestionCallId, type AgentFlowState, type ServerState } from "./agentFlow.ts";

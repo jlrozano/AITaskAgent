@@ -1,5 +1,5 @@
 /* Estilos mínimos del editor de configuración LLM. Prefijo alc-. Se tematizan con las variables --atc-* del chat
-   (@aitaskagent/chat/chat.css): mismos nombres y mismos valores por defecto, para que un anfitrión que tematiza el chat
+   (@jlrozano/aitaskagent-chat/chat.css): mismos nombres y mismos valores por defecto, para que un anfitrión que tematiza el chat
    tematice también la configuración. Lo que el chat no tiene es --atc-cfg-* (con valor por defecto). */
 .alc-root {
   --atc-cfg-field-bg: #fff; --atc-cfg-field-fg: #1f2328; --atc-cfg-on-accent: #fff;

@@ -1,5 +1,5 @@
 // UI texts. English by default (`defaultLabels`); `labelsEs` is the Spanish set. A host passes a partial or whole set as
-// `labels` (as in @aitaskagent/chat), and the same set to `validateEnvironment` (`ValidationContext.labels`):
+// `labels` (as in @jlrozano/aitaskagent-chat), and the same set to `validateEnvironment` (`ValidationContext.labels`):
 // `labels={labelsEs}` switches the kit to Spanish. Texts with placeholders use {0}, {1}... (see `fmt`).
 const english = {
   loading: "Loading configuration…",

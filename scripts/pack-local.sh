@@ -151,8 +151,8 @@ if git -C "$consumer" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
     done
   done < <(git -C "$consumer" ls-files '*.csproj' '*.props' '*.targets')
   while IFS= read -r pj; do
-    if grep -q "packages/npm/aitaskagent-" "$consumer/$pj"; then
-      sed -i -E "s#(packages/npm/aitaskagent-(chat|llm-config)-)[^\"]*\.tgz#\1$version.tgz#g" "$consumer/$pj"
+    if grep -qE "packages/npm/(jlrozano-)?aitaskagent-" "$consumer/$pj"; then
+      sed -i -E "s#(packages/npm/)(jlrozano-)?aitaskagent-(chat|llm-config)-[^\"]*\.tgz#\1jlrozano-aitaskagent-\3-$version.tgz#g" "$consumer/$pj"
       echo "pack-local: updated kit references in $pj (run npm install there)"
     fi
   done < <(git -C "$consumer" ls-files '*package.json')

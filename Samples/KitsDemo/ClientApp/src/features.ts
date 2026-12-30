@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { FeedbackLevel, MermaidPattern, MermaidThemeName } from "@aitaskagent/chat";
+import type { FeedbackLevel, MermaidPattern, MermaidThemeName } from "@jlrozano/aitaskagent-chat";
 
 /** Every switch of the panel. The ones the server cares about travel in the turn's `options` (see ChatDemo); the rest are props of the kit. */
 export interface Features {

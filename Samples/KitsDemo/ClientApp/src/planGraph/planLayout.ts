@@ -2,7 +2,7 @@
 // minimum of the designer's canvas (Samples/WorkflowDesignerWeb/ClientApp/src/domain/layout.ts and features/canvas/),
 // adapted to the plan's tree. Pure (no React): sizes, containers that wrap their children and dagre positions, plus the
 // state of each node from the processes of the plan. Only the lazy graph chunk imports it (dagre stays out of the main
-// bundle). A shared `@aitaskagent/workflow-view` kit is planned after 0.1.0; until then this is a copy, not a dependency.
+// bundle). A shared `@jlrozano/aitaskagent-workflow-view` kit is planned after 0.1.0; until then this is a copy, not a dependency.
 import { Graph, layout as dagreLayout } from "@dagrejs/dagre";
 import type { PlanStepInfo, ProcessState } from "../agentFlow.ts";
 import { t, type Key } from "../i18n/index.ts";

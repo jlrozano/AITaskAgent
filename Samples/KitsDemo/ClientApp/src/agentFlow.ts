@@ -2,7 +2,7 @@
 // (a) the thread, kept in the chat kit's own ChatState through its `chatReducer`, and (b) the flow panel (flows, processes,
 // questions, tokens). Nothing here knows about React, fetch or EventSource: replaying the same events gives the same state,
 // which is what makes a page reload in the middle of a flow harmless.
-import { chatReducer, initialState as emptyChat, type ChatAction, type ChatMessage, type ChatState, type ServerEvent } from "@aitaskagent/chat";
+import { chatReducer, initialState as emptyChat, type ChatAction, type ChatMessage, type ChatState, type ServerEvent } from "@jlrozano/aitaskagent-chat";
 // The texts this reducer writes into the thread (a closed question, the end of a flow) go in the language of the page at
 // that moment; a later change of language does not rewrite them.
 import { t, type Key } from "./i18n/index.ts";

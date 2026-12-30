@@ -1,4 +1,4 @@
-// @aitaskagent/llm-config: editor reutilizable de la configuración LLM que consume llm-config-protocol/2.
+// @jlrozano/aitaskagent-llm-config: editor reutilizable de la configuración LLM que consume llm-config-protocol/2.
 export * from "./protocol.ts";
 export { createHttpClient, LlmConfigError, type EnvironmentResult, type HttpClientOptions, type LlmConfigClient, type SaveResult, type TemplatesClient } from "./client.ts";
 export { defaultLabels, fmt, labelsEs, type Labels } from "./labels.ts";

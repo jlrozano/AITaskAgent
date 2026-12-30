@@ -1,4 +1,4 @@
-// Entrada OPCIONAL «lista para usar» (`@aitaskagent/chat/rich`): las MarkdownOptions con Mermaid y resaltado de código (Shiki) ya montadas.
+// Entrada OPCIONAL «lista para usar» (`@jlrozano/aitaskagent-chat/rich`): las MarkdownOptions con Mermaid y resaltado de código (Shiki) ya montadas.
 // No cambia el diseño del kit: index.ts no la importa, y cada pieza sigue siendo un peer opcional que se resuelve con import() diferido.
 // Lo que falta se omite sin error: sin Mermaid el bloque ```mermaid se queda como código; sin @streamdown/code, sin resaltado.
 // Mermaid: por defecto el visor del kit (react-super-mermaid: zoom, mover, pantalla completa, temas…); si no está, el bloque de

@@ -9,7 +9,7 @@ KitsDemo is the showcase of the AITaskAgent framework: one web page, served by a
 agent coordinates background sub-agents, proposes a plan and runs it while you watch the graph, asks you questions,
 creates new agents on request, saves files for you to download and draws Excalidraw and Mermaid diagrams inside the chat.
 Next to it sit a plain chat with tools and the LLM configuration editor, the two React kits of the repository
-(`@aitaskagent/chat` and `@aitaskagent/llm-config`). Everything in the **Agents** tab also runs **without any model**:
+(`@jlrozano/aitaskagent-chat` and `@jlrozano/aitaskagent-llm-config`). Everything in the **Agents** tab also runs **without any model**:
 simulated mode, on by default, replaces the LLM with a scripted one, so the whole tour costs nothing and needs no key.
 
 ![A plan running in simulated mode: the two researchers finished, the writer working and the reviewer pending, with the live graph and the process panel](docs/images/plan-running-en.png)
@@ -186,7 +186,7 @@ diff) and three long blocks to test scrolling.
 **You'll see** Mermaid in the kit's viewer (zoom, pan, full screen, themes, downloads), code highlighted with Shiki and
 loaded per language, one-line JSON and XML pretty-printed, and ` ```excalidraw ` blocks (or ` ```json ` blocks holding a
 scene) drawn as diagrams with copy, `.excalidraw` download, JSON view and full screen. All of it comes from
-`loadRichMarkdown()` in `@aitaskagent/chat/rich`. See [`Web/chat/README.md`](../../Web/chat/README.md#markdown-and-mermaid).
+`loadRichMarkdown()` in `@jlrozano/aitaskagent-chat/rich`. See [`Web/chat/README.md`](../../Web/chat/README.md#markdown-and-mermaid).
 
 ### A chat with tools and a panel of switches
 
@@ -201,7 +201,7 @@ turn only, and the Markdown options. See [LLM steps](../../docs/guides/llm-steps
 
 ### The LLM configuration editor
 
-The **Models** sub-tab of the **Configuration** tab is the `@aitaskagent/llm-config` kit over the framework's
+The **Models** sub-tab of the **Configuration** tab is the `@jlrozano/aitaskagent-llm-config` kit over the framework's
 `AITaskAgent.Extensions.Llm.AspNetCore` endpoints: providers, profiles, defaults for every profile, fallbacks and prompt templates (`templates/`), with each service's
 own settings form, model listing and validation before saving. See [`Web/llm-config/README.md`](../../Web/llm-config/README.md)
 and [Configuration](../../docs/guides/configuration.md).
@@ -352,7 +352,7 @@ The switches of the panel are saved in `localStorage`. What the server cares abo
 | Attachments | Clip button of the message box («Attach files», the `attachments` of `ChatView`): uploads to `POST .../attachments`; the turn carries `options.attachments = [ids]` | both |
 | Model picker | Drop-down in the `toolbar` with the profiles and the `Models` of each provider; travels as `options.profile` (`options.role` accepted as alias) or `options.modelRef = { profileId, modelId }` (the same shape `turn.start` returns) | both |
 | Reasoning picker | Drop-down next to the model one with the levels of the option that the service of the chosen profile or provider marks with `x-reasoning` (`GET /api/chat/models` returns per profile and provider `reasoning = { key, levels, closed, value }`, with the effective value); travels as `options.reasoning` and the server sets it in that key for that turn only, without touching the configuration | both |
-| Markdown, Mermaid, code highlighting | On by default with `loadRichMarkdown()` of `@aitaskagent/chat/rich`; Markdown off replaces the `text` renderer with plain text. Mermaid uses the kit's viewer (react-super-mermaid); the Mermaid toolbar, theme, background and transparent-PNG switches set `mermaidViewer.toolbar`, `defaultTheme`, `defaultPattern` and `exportOptions.transparent` (the viewer's choice is kept in `kitsdemo.mermaidTheme`, `.pattern` and `.png`); «Format JSON» and «Max code height» set `prettyJson` and `codeMaxHeight` | client |
+| Markdown, Mermaid, code highlighting | On by default with `loadRichMarkdown()` of `@jlrozano/aitaskagent-chat/rich`; Markdown off replaces the `text` renderer with plain text. Mermaid uses the kit's viewer (react-super-mermaid); the Mermaid toolbar, theme, background and transparent-PNG switches set `mermaidViewer.toolbar`, `defaultTheme`, `defaultPattern` and `exportOptions.transparent` (the viewer's choice is kept in `kitsdemo.mermaidTheme`, `.pattern` and `.png`); «Format JSON» and «Max code height» set `prettyJson` and `codeMaxHeight` | client |
 | Custom labels, custom empty state | `labels` and `emptyState` | client |
 
 #### Tools (`Tools/`)
@@ -996,7 +996,7 @@ resends that same answer.
 | What | Where |
 |---|---|
 | Panel of switches and chat | `ClientApp/src/ChatDemo.tsx`, `features.ts` |
-| Ready-made Markdown, Mermaid and highlighting | `@aitaskagent/chat/rich` (`Web/chat/src/rich.ts`; optional packages `react-super-mermaid` + `mermaid` + `svg-pan-zoom`, `@streamdown/mermaid` and `@streamdown/code`) |
+| Ready-made Markdown, Mermaid and highlighting | `@jlrozano/aitaskagent-chat/rich` (`Web/chat/src/rich.ts`; optional packages `react-super-mermaid` + `mermaid` + `svg-pan-zoom`, `@streamdown/mermaid` and `@streamdown/code`) |
 | Excalidraw blocks | The chat kit: `Web/chat/src/renderers/ExcalidrawBlock.tsx`, `excalidrawScene.ts`, `excalidrawRender.tsx` |
 | Configuration kit, client and server | `ClientApp/src/App.tsx`; `KitsDemoApp.cs` (`AddLlmConfigEndpoints` + `MapLlmConfigEndpoints`) |
 | Turn, events, chosen model, attachments | `ChatEndpoints.cs`, `Attachments.cs`, `DemoReply.cs` |

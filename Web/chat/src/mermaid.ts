@@ -1,4 +1,4 @@
-// Carga diferida y OPCIONAL de Mermaid. Va en un punto de entrada aparte (`@aitaskagent/chat/mermaid`) para que un anfitrión sin
+// Carga diferida y OPCIONAL de Mermaid. Va en un punto de entrada aparte (`@jlrozano/aitaskagent-chat/mermaid`) para que un anfitrión sin
 // los paquetes no los resuelva nunca: index.ts no lo importa.
 //  - `loadMermaidViewer`: el visor del kit sobre react-super-mermaid (zoom, mover, pellizco, búsqueda, pantalla completa, temas,
 //    descargas) como renderer de Streamdown para el lenguaje «mermaid». Peers opcionales: react-super-mermaid, mermaid (o el que trae

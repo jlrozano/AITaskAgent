@@ -1,6 +1,6 @@
 # llm-config-protocol/2
 
-Contrato entre el kit React `@aitaskagent/llm-config` (`Web/llm-config`) y cualquier servidor que lo implemente.
+Contrato entre el kit React `@jlrozano/aitaskagent-llm-config` (`Web/llm-config`) y cualquier servidor que lo implemente.
 La implementación de referencia en .NET es `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
 Estado: borrador del 2026-12-19 (`/1` era del 2026-12-14). Este documento manda sobre lo que digan el kit o el servidor.
 

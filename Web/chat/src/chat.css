@@ -99,7 +99,7 @@
 .atc-md [data-streamdown="code-block-body"] pre { margin: 0; padding: 0; background: none; overflow: visible; }
 /* Shiki (via @streamdown/code) puts each line in a span with Tailwind's "block" class, which the kit does not ship: without this every line runs into the previous one. */
 .atc-md [data-streamdown="code-block-body"] pre > code > span { display: block; }
-/* Resaltado (@streamdown/code, `@aitaskagent/chat/rich`): Streamdown pone el color de Shiki como variable inline y lo aplica con clases Tailwind que el kit no trae. */
+/* Resaltado (@streamdown/code, `@jlrozano/aitaskagent-chat/rich`): Streamdown pone el color de Shiki como variable inline y lo aplica con clases Tailwind que el kit no trae. */
 .atc-md [data-streamdown="code-block-body"] span[style*="--sdm-c"] { color: var(--sdm-c, inherit); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atc-md [data-streamdown="code-block-body"] span[style*="--sdm-c"] { color: var(--shiki-dark, var(--sdm-c, inherit)); }

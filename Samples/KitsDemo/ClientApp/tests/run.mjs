@@ -17,7 +17,7 @@ try {
     const bundle = await rolldown({
       input: join(here, file),
       // The reducer only needs the kit's own reducer (no React): its state module stands for the whole package.
-      resolve: { alias: { "@aitaskagent/chat": resolve(repo, "Web/chat/src/state.ts") } },
+      resolve: { alias: { "@jlrozano/aitaskagent-chat": resolve(repo, "Web/chat/src/state.ts") } },
       external: [/^node:/],
       logLevel: "silent",
     });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadRichMarkdown } from "../src/rich.ts";
 
-describe("@aitaskagent/chat/rich", () => {
+describe("@jlrozano/aitaskagent-chat/rich", () => {
   it("returns the Markdown options with Mermaid and code highlighting for the common languages", async () => {
     const md = await loadRichMarkdown();
     expect(md.plugins?.mermaid).toBeTruthy();

@@ -1,6 +1,6 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ChatView, MessageList, createRenderers, defaultRenderers, type ActivityItem, type ActivityStatus, type Labels, type MarkdownOptions, type NoticePart, type NoticeRenderers, type QuestionPart, type Renderer, type RendererContext, type RendererProps, type SlashEntry, type UseChat } from "@aitaskagent/chat";
-import { loadRichMarkdown } from "@aitaskagent/chat/rich";
+import { ChatView, MessageList, createRenderers, defaultRenderers, type ActivityItem, type ActivityStatus, type Labels, type MarkdownOptions, type NoticePart, type NoticeRenderers, type QuestionPart, type Renderer, type RendererContext, type RendererProps, type SlashEntry, type UseChat } from "@jlrozano/aitaskagent-chat";
+import { loadRichMarkdown } from "@jlrozano/aitaskagent-chat/rich";
 import { CARD, groupByPlan, stateLabel, isPrincipalQuestionCallId, parseCard, planRows, type AgentInfo, type AgentListing, type AgentOrigin, type CommandCard, type CreatedAgentInfo, type CreatedCard, type FlowView, type PlanCard, type PlanInfo, type PlanStepInfo, type PrincipalQuestionView, type ProcessState, type ProcessView, type QuestionView, type SkillCard, type SlashEntryInfo, type UnknownCard } from "./agentFlow.ts";
 import { useAgentFlow, type ConnectionState, type FlowAlert } from "./useAgentFlow.ts";
 import { IconClose, IconPlus, IconStop } from "./icons.tsx";

@@ -926,13 +926,13 @@ deletes a finished conversation's session; `ToolMcpServer` serves framework `ITo
   `Web/chat/schema/chat-protocol.schema.json`). It provides `ChatClient` (send, cancel, resume with `Last-Event-ID`), a
   reducer and `useChat` hook (text, thinking, tool calls, attachments, proposals, questions, errors, usage), `ChatView` and
   `MessageList` with replaceable renderers and labels, and a `HostAdapter` that the host application supplies. The package
-  `@aitaskagent/chat` is MIT-licensed and published to npm; the `0.1.0-preview.1` prerelease is under the `next` dist-tag:
-  `npm install @aitaskagent/chat@next`.
+  `@jlrozano/aitaskagent-chat` is MIT-licensed and published to npm; the `0.1.0-preview.1` prerelease is under the `next` dist-tag:
+  `npm install @jlrozano/aitaskagent-chat@next`.
   → details: [Web/chat README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/chat/README.md)
 - **Web/llm-config** (`Web/llm-config`): a reusable React 19 editor of the LLM configuration (providers, profiles, defaults,
   templates) that consumes `llm-config-protocol/2` over HTTP; `AITaskAgent.Extensions.Llm.AspNetCore` serves it
-  (`MapLlmConfigEndpoints`). The package `@aitaskagent/llm-config` is MIT-licensed and published to npm like `Web/chat`:
-  `npm install @aitaskagent/llm-config@next`.
+  (`MapLlmConfigEndpoints`). The package `@jlrozano/aitaskagent-llm-config` is MIT-licensed and published to npm like `Web/chat`:
+  `npm install @jlrozano/aitaskagent-llm-config@next`.
   → details: [Web/llm-config README](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/README.md)
 
 ---

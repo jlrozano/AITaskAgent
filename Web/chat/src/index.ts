@@ -1,4 +1,4 @@
-// @aitaskagent/chat: componente de chat reutilizable que consume chat-protocol/1.
+// @jlrozano/aitaskagent-chat: componente de chat reutilizable que consume chat-protocol/1.
 export * from "./protocol.ts";
 export { ChatClient, type ChatClientOptions } from "./client.ts";
 export { applyTransform, type TransformEvent } from "./transform.ts";

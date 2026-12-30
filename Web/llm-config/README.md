@@ -1,9 +1,9 @@
-# @aitaskagent/llm-config
+# @jlrozano/aitaskagent-llm-config
 
-Reusable React 19 editor for the LLM configuration of an AITaskAgent application (providers, profiles, defaults for all profiles, global and per-profile fallbacks, prompt templates). It consumes `llm-config-protocol/2` over plain HTTP and knows nothing about any particular host: the only thing it needs is an `LlmConfigClient`. MIT license, published to npm as `@aitaskagent/llm-config` (see [Install](#install)), sibling of `Web/chat` with the same packaging and styling approach.
+Reusable React 19 editor for the LLM configuration of an AITaskAgent application (providers, profiles, defaults for all profiles, global and per-profile fallbacks, prompt templates). It consumes `llm-config-protocol/2` over plain HTTP and knows nothing about any particular host: the only thing it needs is an `LlmConfigClient`. MIT license, published to npm as `@jlrozano/aitaskagent-llm-config` (see [Install](#install)), sibling of `Web/chat` with the same packaging and styling approach.
 
-- Protocol contract: [`schema/llm-config-protocol.md`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/schema/llm-config-protocol.md) (it rules over this README and over the code; shipped in the package as `@aitaskagent/llm-config/protocol`). Reference server: `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
-- Entry point: `@aitaskagent/llm-config` (`dist/index.js`, built from `src/index.ts` in the repository). Styles: `@aitaskagent/llm-config/llm-config.css`.
+- Protocol contract: [`schema/llm-config-protocol.md`](https://github.com/jlrozano/AITaskAgent/blob/master/Web/llm-config/schema/llm-config-protocol.md) (it rules over this README and over the code; shipped in the package as `@jlrozano/aitaskagent-llm-config/protocol`). Reference server: `AITaskAgent.Extensions.Llm.AspNetCore` (`MapLlmConfigEndpoints`).
+- Entry point: `@jlrozano/aitaskagent-llm-config` (`dist/index.js`, built from `src/index.ts` in the repository). Styles: `@jlrozano/aitaskagent-llm-config/llm-config.css`.
 - Runtime dependencies: `react`/`react-dom` 19 (peer). Nothing else.
 
 ## What it does
@@ -39,29 +39,29 @@ Renamed exports (pre-publication, no deprecated aliases): `RolesEditor` → `Pro
 ## Install
 
 ```bash
-npm install @aitaskagent/llm-config@next react react-dom
+npm install @jlrozano/aitaskagent-llm-config@next react react-dom
 ```
 
 `0.1.0-preview.1` is a prerelease, published under the npm `next` dist-tag, so it has to be asked for by tag (`@next`) or by
-version (`@0.1.0-preview.1`); a plain `npm install @aitaskagent/llm-config` only resolves once a stable version is on `latest`.
+version (`@0.1.0-preview.1`); a plain `npm install @jlrozano/aitaskagent-llm-config` only resolves once a stable version is on `latest`.
 
 To try an unreleased build instead, pack it from a clone of the [repository](https://github.com/jlrozano/AITaskAgent):
 
 ```bash
 cd Web/llm-config
 npm install
-npm run pack:local          # builds and writes aitaskagent-llm-config-0.1.0.tgz into ../../../NpmLocal
+npm run pack:local          # builds and writes jlrozano-aitaskagent-llm-config-0.1.0.tgz into ../../../NpmLocal
 ```
 
 In the host application:
 
 ```bash
-npm install ../path/to/NpmLocal/aitaskagent-llm-config-0.1.0.tgz
+npm install ../path/to/NpmLocal/jlrozano-aitaskagent-llm-config-0.1.0.tgz
 ```
 
 ```tsx
-import { createHttpClient, LlmConfigEditor } from "@aitaskagent/llm-config";
-import "@aitaskagent/llm-config/llm-config.css";
+import { createHttpClient, LlmConfigEditor } from "@jlrozano/aitaskagent-llm-config";
+import "@jlrozano/aitaskagent-llm-config/llm-config.css";
 
 const client = createHttpClient({
   baseUrl: "/api/llm-config",            // no trailing slash
@@ -110,7 +110,7 @@ The texts are English by default. The kit also exports the Spanish set, `labelsE
 yourself if you use it without the editor):
 
 ```tsx
-import { LlmConfigEditor, labelsEs } from "@aitaskagent/llm-config";
+import { LlmConfigEditor, labelsEs } from "@jlrozano/aitaskagent-llm-config";
 
 <LlmConfigEditor client={client} labels={lang === "es" ? labelsEs : undefined} />;
 // Your own texts go on top of either set: labels={{ ...labelsEs, save: "Guardar cambios" }}.
@@ -118,7 +118,7 @@ import { LlmConfigEditor, labelsEs } from "@aitaskagent/llm-config";
 
 ## Theming
 
-`llm-config.css` uses classes prefixed `alc-` and **only** the `--atc-*` variables of `@aitaskagent/chat/chat.css`, with the same names and the same default values except `--atc-bg-assistant` (faint grey here, transparent in the chat) (`--atc-font`, `--atc-fg`, `--atc-border`, `--atc-error`, `--atc-added`, `--atc-changed`, `--atc-link`, `--atc-bg-assistant`, `--atc-font-mono`), so a host that themes the chat themes this too. Dark theme follows `prefers-color-scheme` and `data-theme="dark"` / `"light"` on the document, as the chat does. Variables the chat does not have are `--atc-cfg-*` with a default: `--atc-cfg-field-bg`, `--atc-cfg-field-fg`, `--atc-cfg-on-accent`.
+`llm-config.css` uses classes prefixed `alc-` and **only** the `--atc-*` variables of `@jlrozano/aitaskagent-chat/chat.css`, with the same names and the same default values except `--atc-bg-assistant` (faint grey here, transparent in the chat) (`--atc-font`, `--atc-fg`, `--atc-border`, `--atc-error`, `--atc-added`, `--atc-changed`, `--atc-link`, `--atc-bg-assistant`, `--atc-font-mono`), so a host that themes the chat themes this too. Dark theme follows `prefers-color-scheme` and `data-theme="dark"` / `"light"` on the document, as the chat does. Variables the chat does not have are `--atc-cfg-*` with a default: `--atc-cfg-field-bg`, `--atc-cfg-field-fg`, `--atc-cfg-on-accent`.
 
 ## Mock and demo
 

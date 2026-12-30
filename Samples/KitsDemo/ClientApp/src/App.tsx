@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 // Kit 2: chat (chat-protocol/1). Kit 1: llm-config editor (llm-config-protocol/2). Both come from their source by alias (vite.config.ts).
-import { createHttpClient, LlmConfigEditor } from "@aitaskagent/llm-config";
-import "@aitaskagent/chat/chat.css";
-import "@aitaskagent/llm-config/llm-config.css";
+import { createHttpClient, LlmConfigEditor } from "@jlrozano/aitaskagent-llm-config";
+import "@jlrozano/aitaskagent-chat/chat.css";
+import "@jlrozano/aitaskagent-llm-config/llm-config.css";
 import { ChatDemo } from "./ChatDemo.tsx";
 import { AgentsDemo } from "./AgentsDemo.tsx";
 import { InvocationSettings } from "./InvocationSettings.tsx";

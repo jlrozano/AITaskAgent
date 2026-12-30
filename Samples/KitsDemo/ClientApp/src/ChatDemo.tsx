@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChatClient, ChatView, createRenderers, defaultRenderers, useChat, type HostAdapter, type Labels, type MarkdownOptions, type MermaidPattern, type MermaidThemeName, type NoticeRenderers, type RendererProps, type TextPart } from "@aitaskagent/chat";
-import { loadRichMarkdown } from "@aitaskagent/chat/rich";
+import { ChatClient, ChatView, createRenderers, defaultRenderers, useChat, type HostAdapter, type Labels, type MarkdownOptions, type MermaidPattern, type MermaidThemeName, type NoticeRenderers, type RendererProps, type TextPart } from "@jlrozano/aitaskagent-chat";
+import { loadRichMarkdown } from "@jlrozano/aitaskagent-chat/rich";
 import { useFeatures, type Features } from "./features.ts";
 import { t as tNow, type Translate } from "./i18n/index.ts";
 import { useT } from "./i18n/react.tsx";

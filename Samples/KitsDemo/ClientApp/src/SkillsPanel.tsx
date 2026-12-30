@@ -2,7 +2,7 @@
 // edit the frontmatter and the Markdown body, rename, delete; a copy of a shipped skill is «customized» and deleting it
 // restores the original). Every save goes through the server, which parses the SKILL.md with the framework's parser first.
 import { useEffect, useMemo, useState } from "react";
-import { renderMarkdown } from "@aitaskagent/chat";
+import { renderMarkdown } from "@jlrozano/aitaskagent-chat";
 import { getJson } from "./api.ts";
 import {
   disableChoice, disableValue, emptySkillFile, nobodyCanUse, replaceItem, skillDraftProblems, skillFileChanged, skillFileNobodyCanUse, skillPayload,

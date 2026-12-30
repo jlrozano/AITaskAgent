@@ -2,7 +2,7 @@
 // list of the side panel, in both tabs. Every file belongs to one session: the agents tab's sid, or `chat:<id>` in the chat
 // tab. The server answers 404 to a request without the file's own session, so every link to /api/files carries `?sid=`.
 import { createContext, useCallback, useContext, useEffect, useState, type RefObject } from "react";
-import type { NoticePart, RendererProps } from "@aitaskagent/chat";
+import type { NoticePart, RendererProps } from "@jlrozano/aitaskagent-chat";
 import { parseCard, type FileCard } from "./agentFlow.ts";
 import { IconTrash } from "./icons.tsx";
 import { formatSize } from "./i18n/index.ts";

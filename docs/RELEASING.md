@@ -24,8 +24,8 @@ packs and publishes.
 | `AITaskAgent.Extensions.Llm.FileTools` | `FileTools` |
 | `AITaskAgent.Extensions.Llm.Mcp` | `McpIntegration` |
 | `AITaskAgent.Extensions.Agents` | `AITaskAgent.Extensions.Agents` |
-| `@aitaskagent/chat` (npm) | `Web/chat` |
-| `@aitaskagent/llm-config` (npm) | `Web/llm-config` |
+| `@jlrozano/aitaskagent-chat` (npm) | `Web/chat` |
+| `@jlrozano/aitaskagent-llm-config` (npm) | `Web/llm-config` |
 
 Only the package id differs from the project: namespaces and assembly names are unchanged. A project is packed only if it says
 `<IsPackable>true</IsPackable>` (`Directory.Build.props` defaults to `false`), so tests, samples and tools never reach nuget.org.
@@ -47,8 +47,10 @@ versions never go to nuget.org.
 1. **nuget.org**: create an account (or an organization) and an API key with the *Push* scope limited to the glob `AITaskAgent.*`.
 2. **Reserve the prefix** `AITaskAgent.` on nuget.org (ID prefix reservation, requested through nuget.org support), so that nobody
    else can publish packages under it. Not required to publish, but do it before the first release.
-3. **npm**: create the organization `aitaskagent` on npmjs.com (scoped public packages are free) and an access token that can
-   publish to it (a granular token limited to the `@aitaskagent` scope, with 2FA bypass for automation if the account uses 2FA).
+3. **npm**: the kits are published under the scope of the user `jlrozano` (`@jlrozano/...`), so no organization is needed (the
+   name `aitaskagent` is taken on npm). Create a granular access token with *Read and write* on the `@jlrozano` scope and *Bypass
+   two-factor authentication*. npm announces that direct publishing with such tokens ends in January 2027: once the two packages
+   exist, move the workflow to trusted publishing.
 4. **Repository secrets** (GitHub, Settings > Secrets and variables > Actions): `NUGET_API_KEY` and `NPM_TOKEN`. Consider a
    protected `release` environment with required reviewers if more people can push tags.
 5. `Web/chat/package.json` and `Web/llm-config/package.json` carry no `"private": true` (removed for `0.1.0-preview.1`). If it is
