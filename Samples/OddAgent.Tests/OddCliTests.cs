@@ -224,7 +224,8 @@ public sealed class OddCliLoopTests
 
         Assert.Equal(0, run.Exit);
         Assert.Contains("El agente pregunta: " + OddScenario.AmbiguousQuestion, run.Output, StringComparison.Ordinal);
-        Assert.Contains(OddScenario.ReadonlyAnswer, run.Output, StringComparison.Ordinal);
+        // The whole console goes in the message: xUnit cuts the strings of Assert.Contains, and this has to be read from a CI log.
+        Assert.True(run.Output.Contains(OddScenario.ReadonlyAnswer, StringComparison.Ordinal), run.Output + run.Error);
         Assert.Equal(2, h.Llm.Of(OddCall.Authorize).Count);
         Assert.Contains("solo explícamelo", h.Llm.Of(OddCall.Authorize)[1].User, StringComparison.Ordinal);
     }

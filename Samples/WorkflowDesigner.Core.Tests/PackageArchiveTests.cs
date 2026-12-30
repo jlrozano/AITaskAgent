@@ -386,11 +386,14 @@ public sealed class PackageArchiveTests : IAsyncLifetime
         PackageContents v2 = PackageArchive.Read(path, _ws.Reader);
         v2.SetText("prompts/p.md", "version 2");
 
+        // The reader lets go on this same thread and the write has its own: on a runner with few cores, waiting for a thread
+        // of the pool to run either of them can take longer than the whole retry budget.
         Task write;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            write = Task.Run(() => PackageArchive.WriteFile(path, v2, _ws.Reader));
-            await Task.Delay(300);
+            write = Task.Factory.StartNew(() => PackageArchive.WriteFile(path, v2, _ws.Reader),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Thread.Sleep(300);
         }
 
         await write;
